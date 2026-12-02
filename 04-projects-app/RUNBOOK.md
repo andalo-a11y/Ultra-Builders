@@ -2,11 +2,12 @@
 
 App: https://claude.ai/artifact/CbGCrJyg6LQGHgRQB3JH6a. It is the only one; never create a second app. Unpaid Bills sheet (read only): https://claude.ai/artifact/VMeh5h9nuMeq6pdD48jhYB.
 
-There are two kinds of run:
-- **update**: twice daily. It handles what is new since the last run.
-- **audit**: weekly. It re-verifies everything open on every project, so that nothing that slipped through an update stays wrong.
+There are two kinds of run. Both follow this file; read **RULES.md** and **AGENTS.md** first, and their hard stops apply at every step.
 
-Both follow this file. Read **RULES.md** first; its hard stops apply at every step.
+- **FULL**: the first run of each day (the 10:47 MT firing). Every job and every part of the app is brought up to date by a team of read-only agents (§4). Nick, 12/02: "this entire thing needs to be updated every day, every single project, every aspect."
+- **QUICK**: the 4:47 PM firing. It covers §2 (Nick's answers), §3.3 and §3.3b (sheet sync and totals), the calendar agent (AGENTS D), the draw-check agent (AGENTS C) for draws sent since the morning, and §5–§7.
+
+The old weekly audit is folded into FULL: every FULL run re-checks every open item on every job.
 
 ## 0. Setup (every run)
 
@@ -33,7 +34,9 @@ Both follow this file. Read **RULES.md** first; its hard stops apply at every st
 
 For every `review` item (company level and per project) with `status` "accepted" or "ignored" and no `appliedAt`:
 
-- **accepted**: apply `proposed` exactly, using `answerNote` where the item `needsNote` (e.g. the project he typed). Then set `{status:"applied", appliedAt:now}`. Add the decision to `ops/state.decisions` when it is a standing rule ("always", "from now on").
+- **accepted**: apply `proposed` exactly, using `answerNote` where the item `needsNote` (e.g. the project he typed). Then set `{status:"applied", appliedAt:now}`.
+  - For a schedule draft (`proposed.collection:"phases"`), add every phase (doc id `ph_<slug>`). If `setBaseline` is set, also set baselineStart/baselineFinish = start/finish.
+  - If his note changes a date or phase, apply his version. Add the decision to `ops/state.decisions` when it is a standing rule ("always", "from now on").
 - **ignored**: set `{appliedAt:now}`, and record its key in `ops/state.checked` so it is never raised again.
 - If the answer is ambiguous, leave the item open. Add one line to its `detail` saying what is unclear.
 
@@ -134,22 +137,24 @@ For every project, recompute and raise (once, keyed) any of the following:
 - a paid sub with no lien waiver (rank 3);
 - an owner draw submitted more than 30 days ago and not funded.
 
-## 4. Audit run (weekly) — delegate per project
+## 4. FULL run — the agent team
 
-1. Spawn **one subagent per project in parallel** (Agent tool, general-purpose). Give each one:
-   - the project id;
-   - the path to its saved JSON;
-   - RULES.md;
-   - this task: *"Re-verify every invoice that is not fully paid, every draw not funded, every CO not signed and every open estimate against QuickBooks and Ricky's Gmail. Also search the last 45 days of email for anything about this project that is missing from the app (invoices, pay apps, bids, COs, draws, plan revisions, permits, notices). READ-ONLY: do not write to the app, QuickBooks or Gmail. Return JSON: `{updates:[{collection, doc_id, fields, source, what}], adds:[{collection, doc, source, what}], review:[review items per RULES §5], gaps:[...]}`. Every value needs a source; use null for unknowns."*
-2. When all return, check their output against RULES:
-   - reject any value without a source, or any project they guessed;
-   - drop duplicates against the app and `ops/state.checked`.
-   Then write the results yourself (§5).
-3. The audit also checks totals per project:
-   - invoices total vs. the budget categories;
-   - draw requested vs. the invoices linked to it;
-   - funded vs. the owner payments found.
-   Raise a `conflict` for any gap over $1, with both figures and sources.
+1. **Save each job's records** to JSON (§0.3) and save the sheet's `ap-data` JSON.
+2. **Spawn the agents in parallel** with the Agent tool (general-purpose), giving each AGENTS.md, RULES.md, its input path and an output path:
+   - one **project agent** per job in `projects` (AGENTS A);
+   - **ap** (AGENTS B), **drawcheck** (AGENTS C), **calendar** (AGENTS D) and **newjobs** (AGENTS E).
+
+   That's about 16 agents. Run them all at once; if a connector rate-limits, run them in waves of 8. An agent that fails or times out is re-run once. If it fails again, write `ok:false` in the run log and say which job wasn't covered — never pretend it was.
+3. **Check every result before writing anything:**
+   - drop any value without an https source;
+   - drop anything that breaks RULES (vendors left off, invented projects or dates, bids written as invoices, a baseline change);
+   - remove duplicates across agents (the same event from the project agent and the calendar agent, the same invoice from the project agent and the ap agent) by the RULES keys;
+   - a human edit (`updatedAt` after `autoAt`) wins: raise a `conflict` item instead.
+4. **Totals check (§3.3b).** After the writes, the amounts owed in the app must equal the Unpaid Bills sheet to the cent: per job, and app jobs + other = the sheet total. If not, fix it before §7.
+5. **Schedules (Nick, 12/02: "take our time").** A job with no phases gets ONE draft from its project agent, as a Needs Your Call item. Nothing goes on the schedule until Nick says "Yes".
+   - On "Yes" (§2), write the phases and set `baselineStart`/`baselineFinish` equal to the confirmed dates.
+   - After that, dates move only with a source. The baseline never moves without Nick.
+6. **Draw checks and payment checks always go first** in the notification when they find something missing, duplicated or unpaid.
 
 ## 5. Write
 

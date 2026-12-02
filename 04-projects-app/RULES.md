@@ -17,7 +17,8 @@ Owner of every judgement call: **Nick**. The app's **Needs Your Call** list is h
    - the `ops/` files, when Nick changes a rule.
 6. **The Unpaid Bills sheet** (https://claude.ai/artifact/VMeh5h9nuMeq6pdD48jhYB) belongs to the Daily A/P update. Read it; never write to it.
 7. **Owner-facing text** must be professional and non-adversarial. Anything drafted for outside the company ends with `DRAFT — review before sending`. Runs draft nothing outside the app unless Nick asks.
-8. **Notification discipline.** If nothing changed and nothing needs Nick, write the run log and notify nobody.
+8. **Draws are Nicole's.** Never build, change or send a draw (Nick, 12/02). Claude **checks** each draw (AGENTS C: missing, duplicate, wrong amount, not allowed, math). When a draw funds, Claude checks that every bill in it gets paid (AGENTS B). Findings go to Needs Your Call, worded calmly and factually.
+9. **Notification discipline.** If nothing changed and nothing needs Nick, write the run log and notify nobody.
 
 ## 2. Projects
 
