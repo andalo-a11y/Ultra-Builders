@@ -91,6 +91,33 @@ For each sheet bill whose project maps to an app project:
 - **In the app as unpaid, but gone from the sheet and paid in QuickBooks or by a confirmation:** record the payment.
 - **Gone from the sheet with no payment found:** raise a `remove` / `conflict` item. Never mark it paid without a payment source.
 
+### 3.3b Keep the app's money totals equal to the Unpaid Bills sheet (every run)
+
+The sheet is the record of what is still owed. After 3.3:
+
+1. **Rewrite `ops/apsheet`** with these fields:
+   - `asOf`: the sheet's `meta.agingAsOf`, or `meta.snapshot` if that is missing. This is the same date the sheet ages bills by.
+   - `sheetUrl`, `syncedAt`.
+   - `total`, `overdue` (bills with due < asOf, not retainage), `n`.
+   - `byProject{appId:{total, overdue, n}}`.
+   - `other{total, overdue, n, projects}` for sheet jobs that are not in the app.
+
+   Project map:
+   - 225 N Willow→225-n-willow, 306 N Willow→306-n-willow, 545 W Columbia→545-w-columbia, 110 Cabin→110-lawson-cabin, 150 Fox Farm→150-fox-farm, 103 Granite Ridge→103-granite-ridge, Peaks 546→peaks-546, Peaks 617→peaks-617, 122 Adams Way→122-adams-way.
+   - 40 Mt Wilson Way→40-mt-wilson-deck for deck work (e.g. Prospect 11364), otherwise 40-mt-wilson-bathroom.
+2. **Every sheet bill on an app job must match exactly one app invoice.** Match by vendor + invoice # (normalised), then vendor + amount, then vendor + open balance. On the match, set:
+   - `apOn: <bill id>`, `apAmount: <sheet amount>` (the amount still owed),
+   - `apStatus` and `billStatus` = the sheet status,
+   - `apDue` = the sheet due date,
+   - delete `apOff`.
+
+   A sheet bill with no app invoice → add one (`inv_ap_<bill id>`), with the sheet's link, pay link and note.
+3. **Every unpaid app invoice that is NOT on the sheet** → `apOff: true` (not owed), and delete `apOn`. If it later reappears on the sheet, step 2 turns it back on.
+4. **Check before writing:** for each app job, the sum of what's owed must equal `byProject[job].total` to the cent, and the app jobs plus `other.total` must equal the sheet total. If not, find the mismatch; never publish a total that doesn't tie.
+5. **When a draw funds** (FUNDED/wire email), its bills on the sheet should read BILLED AND FUNDED. When a draw goes out unfunded, its bills should read Billed and not funded.
+   - Don't edit the sheet from this run. Raise one company `conflict` item listing the rows; on "Yes" the Daily A/P markup applies it.
+   - Only a person in a live session can tell Claude to edit the sheet directly.
+
 ### 3.4 Pay links
 
 For every unpaid app invoice without `payLink`, check that vendor's newest email for that invoice (`get_thread`, full content) for a real pay link (RULES §3.11). On an audit run do this for all unpaid invoices; on an update run only for invoices touched in the window.
