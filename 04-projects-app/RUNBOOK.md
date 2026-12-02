@@ -4,10 +4,22 @@ App: https://claude.ai/artifact/CbGCrJyg6LQGHgRQB3JH6a. It is the only one; neve
 
 There are two kinds of run. Both follow this file; read **RULES.md** and **AGENTS.md** first, and their hard stops apply at every step.
 
-- **FULL**: the first run of each day (the 10:47 MT firing). Every job and every part of the app is brought up to date by a team of read-only agents (§4). Nick, 12/02: "this entire thing needs to be updated every day, every single project, every aspect."
-- **QUICK**: the 4:47 PM firing. It covers §2 (Nick's answers), §3.3 and §3.3b (sheet sync and totals), the calendar agent (AGENTS D), the draw-check agent (AGENTS C) for draws sent since the morning, and §5–§7.
+- **DAILY**: every evening (6:17 PM Mountain), Monday to Saturday. It's lean and incremental, and the whole run is done by one session.
+  - **Window:** from `ops/state.lastUpdateAt` − 1 hour to now. Only new email (Trash included) and new QuickBooks bills and payments in that window.
+  - **Steps, in order:**
+    - §2 Nick's answers;
+    - §3.1–3.2 for the window only;
+    - §3.3 and §3.3b sheet sync and totals (always);
+    - calendar items in the window (AGENTS D, done by the session itself);
+    - the draw check (AGENTS C) only for draws sent in the window;
+    - the payment check (AGENTS B.2) only for draws funded in the window;
+    - §3.5 flags;
+    - §5–§7.
+  - **Helpers:** spawn helper agents only if the window holds more than about 80 new threads. Then spawn at most 3, one per group of jobs.
+  - **Cost:** keep it lean. Don't re-read old threads or re-check unchanged records.
+- **WEEKLY FULL**: Sunday evening. The agent team in §4 re-verifies every open item on every job from scratch. It drafts schedules for jobs that have none, and catches anything the daily runs missed.
 
-The old weekly audit is folded into FULL: every FULL run re-checks every open item on every job.
+Nick, 12/02: everything updated every day, without burning through the plan. If usage runs high, the weekly full check can go every other week. The daily run never skips.
 
 ## 0. Setup (every run)
 
@@ -137,7 +149,7 @@ For every project, recompute and raise (once, keyed) any of the following:
 - a paid sub with no lien waiver (rank 3);
 - an owner draw submitted more than 30 days ago and not funded.
 
-## 4. FULL run — the agent team
+## 4. WEEKLY FULL run — the agent team
 
 1. **Save each job's records** to JSON (§0.3) and save the sheet's `ap-data` JSON.
 2. **Spawn the agents in parallel** with the Agent tool (general-purpose), giving each AGENTS.md, RULES.md, its input path and an output path:
