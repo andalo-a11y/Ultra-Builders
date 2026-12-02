@@ -30,7 +30,7 @@ Owner of every judgement call: **Nick**. The app's **Needs Your Call** list is h
 | `225-n-willow` | 225 N Willow | Willow Ice, LLC (Robert Keith, Greg Boling; CFO Debbie Dillion — copy her on draws). Service Professionals spell it "WILOW". |
 | `306-n-willow` | 306 N Willow | Peacock Residence (Kathleen Peacock). |
 | `545-w-columbia` | 545 W Columbia | Reynolds residence remodel (Melanie Reynolds); near completion. |
-| `110-lawson-cabin` | 110 Lawson Cabin | Tate Residence (Jordan & Kimberly Tate). Aliases 110 Cabin, 110 Lawson, Lawson Overlook, BC-107. The "Lawson Overlook ADU" is a separate billing — never mix it in. |
+| `110-lawson-cabin` | 110 Lawson Cabin | Tate Residence (Jordan & Kimberly Tate). Aliases 110 Cabin, 110 Lawson, Lawson Overlook, BC-107. The ADU, the Cabin and the guest house are the same building — one project (admin, 12/2). |
 | `150-fox-farm` | 150 Fox Farm | 150 Fox Farm Rd (Stuart Brown); phased (Phases 2-4). |
 | `103-granite-ridge` | 103 Granite Ridge | Plank Residence deck remodel (Michael & Tracy Plank); phased. |
 | `peaks-546` | Peaks 546/8 | Peaks hotel unit (Dr. James Dooner). Never mix with 617. |
@@ -113,6 +113,10 @@ Owner of every judgement call: **Nick**. The app's **Needs Your Call** list is h
   - a draw email that Ultra sent to the owner or lender → submitted;
   - a "funded" / "wire" / "has been funded" notice → funded, with the amount only if stated;
   - link each vendor invoice listed in the package by `drawId`.
+  - **Funding rule (admin, 12/2):** every draw sent before a job's latest draw is funded, because a new draw only goes out once the previous one is paid. Mark older draws funded with a note; leave the date blank unless a source gives it.
+    - For the **latest** draw: a FUNDED/wire email → funded. Otherwise compare its sub bills with the Unpaid Bills sheet: if they are still on the sheet, it is **not funded**.
+    - Exception only with written evidence that an older draw is unpaid (e.g. 103 Granite Ridge Phase Two Draw Four, carried as past due on the Draw Five cover). Keep it unfunded and say why.
+    - When the sheet's status for a bill disagrees with its draw's funding, raise one company-level `conflict` item listing them. Never edit the sheet.
 - **Change orders** (`changeOrders`):
   - fields: number, status (identified|notice|submitted|approved|rejected), description, identified, noticeDue, amount, workDone, notes;
   - approved only on a signed CO (DocuSign completed, or a countersigned PDF);
