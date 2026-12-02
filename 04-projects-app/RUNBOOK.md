@@ -14,6 +14,7 @@ There are two kinds of run. Both follow this file; read **RULES.md** and **AGENT
     - the draw check (AGENTS C) only for draws sent in the window;
     - the payment check (AGENTS B.2) only for draws funded in the window;
     - §3.5 flags;
+    - §3.6 site photos (new day folders only);
     - §5–§7.
   - **Helpers:** spawn helper agents only if the window holds more than about 80 new threads. Then spawn at most 3, one per group of jobs.
   - **Cost:** keep it lean. Don't re-read old threads or re-check unchanged records.
@@ -148,6 +149,14 @@ For every project, recompute and raise (once, keyed) any of the following:
 - an estimate's price expired while it is still open;
 - a paid sub with no lien waiver (rank 3);
 - an owner draw submitted more than 30 days ago and not funded.
+
+### 3.6 Site photos (Dropbox, every run)
+
+1. `mcp__Dropbox__list_folder` each mapped job folder (RULES §4 "Site photos") with `recursive:false`, then only the month folders whose `modified_time` is after the window start (the current and previous month at least), then their day folders. Do not walk older months on a daily run; the weekly full run walks everything.
+2. Compare with the app's `projects/<id>/photos` docs: new day folder → new doc; changed file count → update. Use the file ids from the listing; never guess a path.
+3. Thumbnails for new or changed days only: `mcp__Dropbox__file_preview` (≤ 25 ids per call) → `curl` each `thumbnail_url` straight away into `scratchpad/photos/raw/` → resize with Python PIL (`ImageOps.exif_transpose`, `thumbnail((640,640))`, JPEG q72) → Artifact publish `asset:true`, `url` = app URL, `file_paths` (≤ 25 per call). Use the returned `/_blob/<id>` urls exactly. Never call `create_shared_link`; `download_link` is not needed.
+4. Write the docs (§5) and add one change line per job: "N new site photos (<date>, <building>)" with the folderUrl as the source.
+5. If Dropbox needs sign-in or fails, say so in the run log and carry on; never remove photo docs because a listing failed.
 
 ## 4. WEEKLY FULL run — the agent team
 
