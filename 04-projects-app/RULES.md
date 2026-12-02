@@ -1,0 +1,165 @@
+# Ultra Builders Projects — Rules
+
+The standing rules for keeping the Projects app (https://claude.ai/artifact/CbGCrJyg6LQGHgRQB3JH6a) correct. Every automatic run reads this file first. **RUNBOOK.md** is the step-by-step procedure. **Volatile facts** (what was already checked, decisions made, open questions) live in the app's database at `ops/state`. They are not kept in this file.
+
+Owner of every judgement call: **Nick**. The app's **Needs Your Call** list is how a run asks him. A run never waits for an answer, and never guesses one.
+
+---
+
+## 1. Hard stops — no exceptions, no "probably"
+
+1. **Never invent** a number, date, project, vendor, status, link, check number, clause or due date. If it is not in a document, an email, QuickBooks (for amounts and payments only) or an answer from Nick, it is unknown. Leave it blank and say so.
+2. **Every change has a source.** Each write carries a source (a Gmail message URL in the `authuser=ricky@ultrabuildersllc.com` form, a QuickBooks bill URL `https://app.qbo.intuit.com/app/bill?txnId=<id>`, or "Nick, review <id>") in the record's notes and in the run log.
+3. **Never delete a record automatically.** Removals, merges and re-assignments go to Needs Your Call. The one exception is applying Nick's own "Yes, Do It" on a removal item.
+4. **Never overwrite a human edit.** A record's `updatedAt` may be newer than its `autoAt` (the last time a run wrote it). If so, a person changed it. Do not overwrite the fields they touched. If the new source disagrees, raise a `conflict` item instead.
+5. **Read-only outside the app.** Gmail is Ricky's mailbox: never send, reply, draft, forward, label or trash. QuickBooks: never create, edit, pay or void. Dropbox and Notion: read only. Never publish the app page or delete an artifact. The only allowed exceptions:
+   - uploading a document file into the app's asset store;
+   - the `ops/` files, when Nick changes a rule.
+6. **The Unpaid Bills sheet** (https://claude.ai/artifact/VMeh5h9nuMeq6pdD48jhYB) belongs to the Daily A/P update. Read it; never write to it.
+7. **Owner-facing text** must be professional and non-adversarial. Anything drafted for outside the company ends with `DRAFT — review before sending`. Runs draft nothing outside the app unless Nick asks.
+8. **Notification discipline.** If nothing changed and nothing needs Nick, write the run log and notify nobody.
+
+## 2. Projects
+
+| App id | Name | Notes |
+|---|---|---|
+| `ar54` | AR54 · Lot AR-54 | Adams Ranch Lot AR-54, Mountain Village. Lender **ANB Bank**. Ultra's own job (spec/design phase). |
+| `122-adams-way` | 122 Adams Way | Lot **AR-56R**, owners Steven & Kristie Hendricks. **A separate job from AR-54. Never merge them.** |
+| `40-mt-wilson-deck` | 40 Mt. Wilson Deck Project | New deck at 40 Mount Wilson Way. |
+| `40-mt-wilson-bathroom` | 40 Mt. Wilson Bathroom Remodel | Earlier work at the same address (owner Jeffries Oliver-Li, cost-plus 26%). |
+
+- **Project aliases.** On the Unpaid Bills sheet, "40 Mt Wilson Way" = 40 Mount Wilson. Decide deck vs. bathroom from the document's date and scope:
+  - the deck started in fall 2026 (Prospect Steel 11364, micropiles, the deck permit);
+  - the bathroom covers Draws 1–11 (11/2025–10/2026).
+  - If the scope doesn't say, raise an `assign` item.
+- **"Adams Way" alone is ambiguous** (AR-54 and 122 are neighbours). Use the lot number, owner name, permit number (AR-54: BLD-26-218 / PLN-26-103; 122: BLD-26-132) or the architect to decide. Otherwise raise an `assign` item.
+- **A new job** (an address with invoices, a draw, a contract or a permit that isn't in the app) becomes a company-level `new_project` item. Never create a project without Nick's yes. After a yes, create `projects/<slug>` and do a full first load on that run (RUNBOOK §6).
+
+## 3. Invoices — the same rules as the Unpaid Bills sheet
+
+1. **Due date = invoice date + 30 days**, whatever the invoice or QuickBooks says. Store `dueDate` that way, `dueOverride:false`. If the invoice prints other terms ("Due on receipt"), put them in `termsNote`. Only Nick sets `dueOverride:true` (with a reason in notes).
+2. **Retainage** has no due date (`retainage:true`, `dueDate:""`). It is never overdue.
+3. **Aging** is computed by the app from `dueDate`. Never store it.
+4. **AIA G702/G703 and pay apps:** use **Current Payment Due** only, never "Total Due" (which repeats earlier draws). A pay app, payment application, application for payment, CAP702, requisition, pay request, progress billing or a sub's "Draw #N" **is an invoice**. Ref = "Pay App #N".
+5. **A bid, proposal, quote or estimate is not an invoice.** It goes in `estimates`, even if QuickBooks turned it into a bill. Flag that bill as an `issue`. Example: the Chavez $88,500 over-excavation bid.
+6. **Vendors left off — never itemised in a project:** **EAS Framing** (on payroll, invoices through his own LLC — Nick 11/24), **Builders First Source** and **Ace Hardware** (one monthly-statement line on the Unpaid Bills sheet only).
+7. **Not project invoices:**
+   - Ultra Builders' own labour, PM, timesheet or "UB" invoices to the owner, and Ultra's insurance invoices. Those show the client our hours; they are not vendor costs.
+   - Owner-direct invoices, where the owner pays the vendor (e.g. Black Canyon Engineers $6,250 on 122 Adams). Record them only with the note "owner-direct", and never count them as Ultra's payable.
+8. **One PDF can hold several invoices.** Read every page. In a draw package, only the subcontractor invoices *before* the MATERIALS divider are vendor invoices. Material tickets and in-house labour after it are not.
+9. **Never duplicate.**
+   - Before adding, match on vendor + normalised ref (strip "#", "INV", leading zeros, punctuation) and on vendor + amount.
+   - Same company, two names: Chavez Masonry, LLC = Chavez Excavation and Construction LLC; High Mesa = High Mesa Craftsmen.
+   - Different companies, never merged: Service Professionals ≠ Pro Services LLC ≠ Pro Services CO; West Co Electric ≠ San Juan Electric; Telluride Custom Millwork ≠ Telluride Engineering ≠ Telluride Plumbing ≠ Telluride Rocks Works; Montrose Millwork ≠ Telluride Custom Millwork.
+   - Vendor spellings are not typos: "225 N WILOW-0xx"; Telluride Custom Millwork numbers MMDDYY.
+10. **Invoice link (`link`)** goes on the invoice number. Use the QuickBooks bill URL if a bill exists, else the Gmail message that carried the invoice, else the draw-package email it appears in. A plain number means no document is reachable.
+11. **Pay online (`payOnline`, `payLink`)** goes only on **unpaid** invoices, and only when a pay button or URL was actually seen. Read the real `href` of "View and pay" / "Pay now" / "Pay invoice" / "Make a payment" in the newest email for that invoice, or a URL printed on the PDF.
+    - Never infer it from the vendor.
+    - Never use a tracking or unsubscribe link.
+    - "View details" alone is not a pay link.
+12. **Payment facts** (`paidAmount`, `paidDate`, `method`, `reference`):
+    - Sources: a QuickBooks bill payment matched by vendor + (invoice # in the memo, or exact amount, alone or summed), an Intuit "Payment confirmation" / vendor "has been paid" email for that exact invoice, a check image, or a bank or lender wire notice.
+    - The QuickBooks payment method field reads "Unknown". A numeric ref is Ultra's check number → `method:"Check"`. "Online" → `method:"Online"`.
+    - A partial payment is recorded as partial. Explain the gap in notes and raise an `issue`.
+13. **Paid-but-no-check rule.** Flag (`issue`, rank 0):
+    - a payment with no check number that isn't "Online";
+    - "To print" for more than 2 days;
+    - a bill marked paid in QuickBooks with no matching payment;
+    - any possible double payment (a check *and* an online confirmation).
+14. **QuickBooks is the source for whether a bill exists and for how much.** It is not the source for projects (it has no project field) or statuses. Owner payments and deposits are **not** in QuickBooks. They come from email (draw funded notices, wires, owner checks).
+15. **QuickBooks traps:**
+    - call `company_info` first;
+    - vendor search is loose and word-based, so read the vendor on every row;
+    - aging detail caps at 50 rows, so search per vendor;
+    - payments don't list linked bills, so match by memo or amount;
+    - refs may be keyed oddly ("3", "04", none).
+16. **Client billing status (`billStatus`)** answers whether the owner has been billed and has funded it. It does not say whether the sub is paid. The values:
+
+    | Value | Meaning |
+    |---|---|
+    | `paid` | Billed and Funded |
+    | `open` | Billed and Not Funded |
+    | `draw` | Draw for Review |
+    | `unbilled` | Unbilled |
+    | `personal` | Personal |
+    | `hold` | Holding |
+    | `othersub` | Paid by Other Sub |
+    | `done` | Paid |
+
+    - Leave it blank when the invoice is in a draw: the app derives it from the draw (funded → Billed and Funded, submitted → Billed and Not Funded, draft → Draw for Review).
+    - Set it only from the Unpaid Bills sheet row for the same bill (vendor + ref + amount), or from Nick.
+17. **New flag:** set `isNew:true` with `createdAt` = now on invoices a run adds. The app shows "NEW" for 7 days.
+
+## 4. Other records
+
+- **Estimates** (`estimates`):
+  - fields: vendor, type (Proposal|Estimate|Quote|Bid|Contract), number, date, expires, amount, category, status (open|accepted|declined|superseded), description, notes, attachments;
+  - accepted only on a signature or Nick's word;
+  - a revised quote supersedes the old one (mark the old one `superseded`, note which replaced it).
+- **Documents** (`documents`):
+  - fields: title, type (plans|co|report|permit|contract|spec|submittal|photo|other), discipline (Architectural, Structural, Civil / Site, Mechanical / Plumbing, Electrical, Energy / HERS, Interiors, Survey, Landscape, Loan / Legal, General), status (current|review|approved|superseded|void), date, rev, from, notes, attachments;
+  - a new plan-set revision marks the older one `superseded`;
+  - attach the PDF when it is 15 MB or less (upload to the app's asset store, then reference it); otherwise put the Gmail link in notes and say the file is too large.
+- **Draws** (`draws`):
+  - fields: number, status (draft|submitted|funded), requestedDate, requestedAmount, fundedDate, fundedAmount, notes;
+  - a draw email that Ultra sent to the owner or lender → submitted;
+  - a "funded" / "wire" / "has been funded" notice → funded, with the amount only if stated;
+  - link each vendor invoice listed in the package by `drawId`.
+- **Change orders** (`changeOrders`):
+  - fields: number, status (identified|notice|submitted|approved|rejected), description, identified, noticeDue, amount, workDone, notes;
+  - approved only on a signed CO (DocuSign completed, or a countersigned PDF);
+  - amounts only from the CO document.
+- **Closeout** (`closeout`): type (punch|doc), item, responsible, due, done, notes.
+- **Deadlines:** a county, town or HOA notice with a response date → a `deadline` item (rank 0). Also add or update a Key Dates document note for that project.
+- **Title Case** for every title, label and stored display value (vendor names stay exactly as the vendor writes them).
+
+## 5. What a run applies on its own, and what it asks
+
+**Apply automatically** (facts with a source, no judgement):
+- payment facts (§3.12) and QuickBooks or email links;
+- pay links seen on unpaid invoices;
+- net-30 due dates and termsNote on new records;
+- a new vendor invoice, pay app or bid **when the document itself names the project** (address, lot, permit #, owner name, architect job #), or when the same bill is on the Unpaid Bills sheet with that project;
+- draws sent or funded for an app project, and linking listed invoices to them;
+- new documents, plan revisions and permits that name the project;
+- signed change orders that name the project and CO number;
+- Nick's answered review items (RUNBOOK §2).
+
+**Ask in Needs Your Call** (never decide):
+
+| kind | when |
+|---|---|
+| `assign` | Invoice or document with no clear project (incl. "Adams Way" without a lot, and 40 Mt Wilson deck vs. bathroom unclear). |
+| `new_invoice` | An invoice from a vendor that has never billed this project, when the project came from a weaker hint (e.g. a cover email only). |
+| `remove` | A record looks duplicated, misassigned, voided, or should come off. |
+| `conflict` | A source disagrees with what a person entered (amount, status, project). |
+| `change_order` | Extra work with no signed CO, an unsigned CO already billed, or a CO notice date coming up. |
+| `deadline` | Any notice deadline, liquidated damages, pay-when-paid, no-damage-for-delay or waiver-of-claims language found. Rank 0. |
+| `new_project` | A job not in the app (company level). |
+| `issue` | Short pay, double payment, missing lien waiver for a paid sub, paid-but-no-check, bill in QuickBooks with no document, invoice in email not in QuickBooks. |
+
+Review item fields:
+- `{kind, rank (0 urgent … 5 low), title (one line), detail (plain words, the facts and their sources), question (what Nick must decide), proposed (machine-readable change applied on "Yes"), needsNote (true when the answer must be typed, e.g. which project), notePrompt, amount, source (https URL), status:"open", createdAt, runId}`.
+- Doc id: a stable key, `<kind>-<vendor-first-word>-<ref or date>`, so the same question is never raised twice.
+- Keep separate in `detail`: **Facts** (dated, documented), **Assumptions**, **Opinion**.
+
+## 6. Writing records
+
+- Use the ArtifactData tool on the app URL.
+- `batch` up to 50 writes. Pin `if_version` to the version you read.
+- On a version mismatch, re-read; never force.
+- Every auto-write sets `autoAt` = now and appends one dated line to `notes`: `AUTO <YYYY-MM-DD>: <what> (source <url>)`.
+- `updatedAt` stays as it was. It is the human-edit marker.
+- Collections: `projects/<id>`, `projects/<id>/{invoices,estimates,documents,draws,changeOrders,closeout,review}`, `review` (company-level), `runs` (log), `ops/state`.
+- Do not change field names or the shape the app expects (see app code: invoice form fields include vendor, invoiceNo, invoiceDate, dueDate, retainage, dueOverride, termsNote, amount, category, description, paidAmount, paidDate, method, reference, source, drawId, estimateId, waiver, billStatus, link, payOnline, payLink, isNew, notes, attachments, createdAt, updatedAt).
+- `method` is one of: Check, ACH, Online, Wire, Credit Card, Paid by Lender (Draw), Cash, Other.
+- `waiver` is one of: none, conditional, unconditional, na.
+
+## 7. Mailbox facts
+
+- Vendors email invoices to **ricky@**. Ricky forwards them to QuickBooks intake `ultra_builders_llc+expenses@assist.intuit.com`. Forwarded does not mean captured.
+- **Nicole Forness (nicolepm@)** is the PM. She sends draw packages and relays invoices.
+- **Black Canyon Fire & Security bills admin@**, not ricky@.
+- Exclude the recurring draw-package subjects from broad searches. Quote hyphenated refs.
+- Search previews show only the oldest messages, so use `get_thread` for the latest.
+- Open every attachment that could be an invoice, pay app, CO, plan set or permit. Scanned pages: render to PNG and look.
