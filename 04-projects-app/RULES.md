@@ -27,6 +27,14 @@ Owner of every judgement call: **Nick**. The app's **Needs Your Call** list is h
 | `122-adams-way` | 122 Adams Way | Lot **AR-56R**, owners Steven & Kristie Hendricks. **A separate job from AR-54. Never merge them.** |
 | `40-mt-wilson-deck` | 40 Mt. Wilson Deck Project | New deck at 40 Mount Wilson Way. |
 | `40-mt-wilson-bathroom` | 40 Mt. Wilson Bathroom Remodel | Earlier work at the same address (owner Jeffries Oliver-Li, cost-plus 26%). |
+| `225-n-willow` | 225 N Willow | Willow Ice, LLC (Robert Keith, Greg Boling; CFO Debbie Dillion — copy her on draws). Service Professionals spell it "WILOW". |
+| `306-n-willow` | 306 N Willow | Peacock Residence (Kathleen Peacock). |
+| `545-w-columbia` | 545 W Columbia | Reynolds residence remodel (Melanie Reynolds); near completion. |
+| `110-lawson-cabin` | 110 Lawson Cabin | Tate Residence (Jordan & Kimberly Tate). Aliases 110 Cabin, 110 Lawson, Lawson Overlook, BC-107. The "Lawson Overlook ADU" is a separate billing — never mix it in. |
+| `150-fox-farm` | 150 Fox Farm | 150 Fox Farm Rd (Stuart Brown); phased (Phases 2-4). |
+| `103-granite-ridge` | 103 Granite Ridge | Plank Residence deck remodel (Michael & Tracy Plank); phased. |
+| `peaks-546` | Peaks 546/8 | Peaks hotel unit (Dr. James Dooner). Never mix with 617. |
+| `peaks-617` | Peaks 617 | Peaks hotel unit (George Kast). Never mix with 546. |
 
 - **Project aliases.** On the Unpaid Bills sheet, "40 Mt Wilson Way" = 40 Mount Wilson. Decide deck vs. bathroom from the document's date and scope:
   - the deck started in fall 2026 (Prospect Steel 11364, micropiles, the deck permit);
@@ -110,6 +118,17 @@ Owner of every judgement call: **Nick**. The app's **Needs Your Call** list is h
   - approved only on a signed CO (DocuSign completed, or a countersigned PDF);
   - amounts only from the CO document.
 - **Closeout** (`closeout`): type (punch|doc), item, responsible, due, done, notes.
+- **Events (`events`) — the calendar. The most important thing a run keeps current.** Fields: type (inspection|meeting|deadline|delivery|work|milestone), title (Title Case, short: "Framing Inspection", "Owner Walkthrough", "County Response Due"), date (YYYY-MM-DD), time ("HH:MM" 24h or ""), endDate (multi-day), status (scheduled|tentative|done|failed|cancelled), who, location, notes, source (https), sourceDate, autoAt, createdAt, updatedAt.
+  - Inspections: every request confirmation, schedule, result (pass → done; fail/correction → failed, plus a new "Re-Inspection" event only when a date is given, otherwise an `issue` item "Failed <type> inspection — schedule the re-inspection"). Town of Telluride, Town of Mountain Village, San Miguel County, state electrical/plumbing, fire marshal, SMPA, elevator, special inspections (soils, concrete, steel).
+  - Meetings: calendar invites (.ics, "Invitation:", "Updated invitation", "Canceled event") → create/update/cancel; DRB/HARC/P&Z/BOCC hearings for the property; owner/architect/site walkthroughs.
+  - Deliveries and work: a stated delivery date, ship date, sub start/finish or "on site" date; utility work (gas, SMPA, water/sewer tap).
+  - Deadlines: response-due dates on notices (compute "within N days" from the notice date and say so in notes), permit expirations stated in a notice, HOA deadlines, bid due dates, dates promised to the owner.
+  - Milestones: target completion, TCO/CO, move-in, phase start/finish stated in a contract or owner email.
+  - Dedupe on (type, date, normalised title); an updated invite or a result updates the same event (match by title + date ± 3 days + source thread), never a second copy. A rescheduled date moves the event and adds "Rescheduled from <old date> (<source>)" to notes.
+  - Never invent a date. "Next week", "early January" → no event; raise a `deadline` or `issue` item if it matters.
+  - **Search Trash too** (`includeTrash: true` and `in:anywhere`) — the team deletes automated notices. Spam is not reachable through the Gmail API; say so once in the run log, never pretend it was searched.
+  - Invoice due dates are NOT stored as events (the calendar computes them and hides them unless "Bills Due" is switched on). Draw dates, CO notice dates, estimate expiries and closeout due dates are also computed from their own records — never copy them into `events`.
+- **Phases (`phases`) — the schedule.** Fields: name, who, start, finish, baselineStart, baselineFinish, status (not_started|in_progress|done), pct, constraints [{text, done}], notes, source, order. Only from a real schedule (contract exhibit, schedule PDF, dated plan in email) or Nick. Never set or move a baseline automatically — only Nick's "Set Baseline". When a source moves a phase's dates, update start/finish and note it; the app shows the slip against the baseline. Constraints (what must happen before a phase can start: permit, inspection passed, material delivered, sub confirmed) may be ticked done automatically only when a source proves it (e.g. the permit-issued email, a passed inspection).
 - **Deadlines:** a county, town or HOA notice with a response date → a `deadline` item (rank 0). Also add or update a Key Dates document note for that project.
 - **Title Case** for every title, label and stored display value (vendor names stay exactly as the vendor writes them).
 
@@ -135,7 +154,7 @@ Owner of every judgement call: **Nick**. The app's **Needs Your Call** list is h
 | `conflict` | A source disagrees with what a person entered (amount, status, project). |
 | `change_order` | Extra work with no signed CO, an unsigned CO already billed, or a CO notice date coming up. |
 | `deadline` | Any notice deadline, liquidated damages, pay-when-paid, no-damage-for-delay or waiver-of-claims language found. Rank 0. |
-| `new_project` | A job not in the app (company level). |
+| `new_project` | A job not in the app (company level). Active jobs = a draw sent to the owner in the last 3 weeks. |
 | `issue` | Short pay, double payment, missing lien waiver for a paid sub, paid-but-no-check, bill in QuickBooks with no document, invoice in email not in QuickBooks. |
 
 Review item fields:

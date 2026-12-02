@@ -49,6 +49,7 @@ c. `to:ultra_builders_llc+expenses@assist.intuit.com has:attachment`. Open every
 d. `("change order" OR "CO #" OR docusign OR "completed:" OR signed)`
 e. `(draw OR funded OR wire OR "has been funded" OR deposit OR "payment received")`
 f. `(permit OR "plan set" OR revision OR "revised plans" OR drawings OR "notice" OR "deficiency" OR "inspection" OR "certificate of occupancy" OR HOA OR DRB)`
+f2. **Calendar sweep — run with `includeTrash: true`:** `(inspection OR inspect OR "inspection request" OR "inspection result" OR passed OR failed OR "correction" OR "re-inspect" OR invitation OR "updated invitation" OR canceled OR meeting OR walkthrough OR "site visit" OR delivery OR "ship date" OR ETA OR "lead time" OR "on site" OR "start date" OR hearing OR agenda OR "due by" OR deadline OR "within" days) after:<window start>`, plus `from:(townofmountainvillage.com OR mtnvillage.org OR telluride.gov OR sanmiguelcountyco.gov OR smpa.com)` with `includeTrash: true`. Every dated item for an app project → an event per RULES §4 "Events"; update, don't duplicate.
 g. Each project's own terms:
    - **AR-54:** "AR-54" OR "AR54" OR "Lot 54" OR BLD-26-218 OR PLN-26-103 OR Wesson
    - **122 Adams Way:** "122 Adams" OR "AR-56R" OR Hendricks OR BLD-26-132
@@ -95,6 +96,8 @@ For each sheet bill whose project maps to an app project:
 For every unpaid app invoice without `payLink`, check that vendor's newest email for that invoice (`get_thread`, full content) for a real pay link (RULES §3.11). On an audit run do this for all unpaid invoices; on an update run only for invoices touched in the window.
 
 ### 3.5 Deadlines and flags
+
+Also: every inspection event dated before today still `scheduled` → search for its result; none found → `issue` "Inspection on <date> has no result on record". Every phase starting within 21 days with open constraints → `issue` (rank 1) naming the constraints. Every `deadline` event within 7 days → push notification line.
 
 For every project, recompute and raise (once, keyed) any of the following:
 - a CO notice due within 7 days or late;
