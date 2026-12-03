@@ -55,6 +55,17 @@ The tests sign in as each kind of person (owner, office, field, client, two diff
    where email = 'person@example.com';
    ```
    *(Later option: connect an email sender such as Resend to turn on "forgot password" emails.)*
+5b. **Optional: "Continue with Google".** Set up Google in **Supabase → Authentication → Sign In / Providers**, then add the site setting `NEXT_PUBLIC_AUTH_PROVIDERS` = `google`. The button stays hidden until you do.
+   - **Google (free, about 15 minutes):**
+     1. In Google Cloud Console, create a project.
+     2. Set up the **OAuth consent screen** as External. The app name is "Ultra Builders", with the email and profile scopes only. Then **publish** it.
+     3. Create an **OAuth client ID** of type *Web application*. Under **Authorized redirect URIs**, add the **Callback URL** shown on Supabase's Google provider page (`https://<project>.supabase.co/auth/v1/callback`).
+     4. Paste the Client ID and Client Secret into Supabase's Google provider and save.
+   - **Check before inviting people:**
+     1. Create a password account with a test email.
+     2. Sign in with Google using that same email.
+     3. Confirm the old password **no longer** opens the account, or that Supabase keeps them as two separate accounts. This makes sure someone can't pre-register a coworker's email with a password and keep access after the coworker signs in with Google.
+
 6. **Create the site on Netlify.** Click **Add new site → Import from Git**, pick this repository, and confirm the base directory is `platform`.
 7. **Add the site settings.** Open **Site configuration → Environment variables** and add these three:
 
@@ -78,7 +89,7 @@ npm run dev                    # http://localhost:3000
 
 ## What's built (phase 1: foundation)
 
-- **Sign-in:** email + password, joining by invite link. People change their own password under **Me**.
+- **Sign-in:** email + password, plus an optional "Continue with Google" button. Everyone joins by invite link. People change their own password under **Me**.
 - **Company setup:** create a company and switch between companies.
 - **Team management:**
   - invite employees with a role, change roles, remove people;

@@ -36,3 +36,10 @@ The website (Next.js on Netlify) talks to it with the public anon key plus the s
   - *Passwords can be guessed or reused.* Minimum 10 characters, enforced in the app and in Supabase's settings. Supabase rate-limits sign-in attempts. Leaked-password checking needs a paid Supabase plan.
   - *No self-service password reset* until an email sender is connected. The owner sets a temporary password from the Supabase SQL Editor (see README, go-live step 5), and the person changes it under **Me**.
 - **Revisit when:** clients are invited, or the app is sold to other companies. Add an email sender then, turn "Confirm email" back on, and add password reset.
+
+## Update 2026-12-03: Google sign-in
+- **Decision (owner):** offer "Continue with Google" next to email + password. It's turned on with `NEXT_PUBLIC_AUTH_PROVIDERS=google`, only after Google is configured in Supabase. Apple was considered and **dropped**, because it needs a $99/year developer account and a secret that expires every 6 months.
+- **Effect on privacy:** none to the walls. Google only proves who you are; access still comes only from accepted invites. Google gives a verified email, which is stronger than an unverified password sign-up.
+- **Known issues:**
+  - The invite is matched by email. Someone invited at a work email who signs in with a personal Google account won't match.
+  - **Account-linking check (go-live step 5b):** we must confirm that a password account pre-registered with someone's email can't keep access after that person signs in with Google. This has to be tested on the real Supabase project.

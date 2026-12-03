@@ -12,7 +12,7 @@ export default async function Invite({ params }: { params: Promise<{ token: stri
     <div className="auth">
       <div className="card stack">
         <div className="brand" style={{ padding: 0 }}><span className="brand-mark">UB</span> You’re invited</div>
-        <p className="muted">Signed in as <b>{user.email}</b>. The invitation must match this email address.</p>
+        <p className="muted">Signed in as <b>{user.email}</b>. The invitation must match this email address. If you used “Continue with Google”, that’s your Google account’s email.</p>
         <AcceptInvite token={token} />
       </div>
     </div>
