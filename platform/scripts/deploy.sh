@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Safe deploy: clean copy + real dependency install → build → PRIVATE preview → smoke test →
+# only then make that exact preview live. Stops before going live if any page crashes.
+# (2026-12-03: a deploy built with linked instead of installed dependencies crashed every page.)
+#   bash scripts/deploy.sh            # needs the Netlify credential (proxy) and the NEXT_PUBLIC_* values below
+set -euo pipefail
+REPO=$(cd "$(dirname "$0")/.." && pwd); SITE_ID=4a9441d0-6f87-4e96-833e-58131dacfd31; SITE=ultra-builders-app
+D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
+export NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=${NODE_EXTRA_CA_CERTS:-/root/.ccr/ca-bundle.crt} NETLIFY_AUTH_TOKEN=${NETLIFY_AUTH_TOKEN:-proxy-injected}
+export NEXT_PUBLIC_SUPABASE_URL=https://owxqtppmlwajfxphromd.supabase.co NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_uUWfXtRNxeDFUn6MT5L96w_OZiNQZQC
+export NEXT_PUBLIC_SITE_URL=https://ultra-builders-app.netlify.app NEXT_PUBLIC_AUTH_PROVIDERS=google NEXT_PUBLIC_GOOGLE_WORKSPACE_DOMAIN=ultrabuildersllc.com
+(cd "$REPO" && git ls-files -co --exclude-standard | grep -v '^netlify.toml$' | while read -r f; do mkdir -p "$D/$(dirname "$f")"; cp "$f" "$D/$f"; done)
+printf '[build]\n  command = "npm run build"\n  publish = ".next"\n' > "$D/netlify.toml"
+cd "$D" && npm ci --no-audit --no-fund >/dev/null
+npx -y netlify-cli@27.23.0 build --offline >/dev/null
+test -f .netlify/functions-internal/___netlify-server-handler/node_modules/next/dist/server/lib/start-server.js || { echo "STOP: server bundle is missing Next.js"; exit 1; }
+npx -y netlify-cli@27.23.0 deploy --no-build --site "$SITE" --dir .netlify/static --json 2>/dev/null > draft.json
+ID=$(python3 -c "import json;print(json.load(open('draft.json'))['deploy_id'])"); URL=$(python3 -c "import json;print(json.load(open('draft.json'))['deploy_url'])")
+echo "preview: $URL"
+for p in /login /invite/x /setup /auth/callback /home /hub /api/hub/read?parent=projects /manifest.webmanifest; do
+  code=$(curl -s -o page.out -w "%{http_code}" "$URL$p")
+  if [ "$code" -ge 500 ] || grep -q "has crashed" page.out; then echo "STOP: $p → $code on the preview; live site untouched"; exit 1; fi
+  echo "  ok $code $p"
+done
+curl -sf -X POST -H "Authorization: Bearer $NETLIFY_AUTH_TOKEN" "https://api.netlify.com/api/v1/sites/$SITE_ID/deploys/$ID/restore" >/dev/null
+echo "LIVE: deploy $ID"
