@@ -19,8 +19,11 @@ export interface Ctx {
 // Loads who is signed in, which companies they belong to, and which one is active.
 export const getCtx = cache(async (): Promise<Ctx> => {
   const sb = await supabaseServer();
-  const { data: { user } } = await sb.auth.getUser();
-  if (!user) redirect("/login");
+  // Signed login token, checked locally (no auth-server round trip). The database checks it again.
+  const { data: auth } = await sb.auth.getClaims();
+  const claims = auth?.claims;
+  if (!claims?.sub) redirect("/login");
+  const user = { id: claims.sub, email: typeof claims.email === "string" ? claims.email : "" };
   const [{ data: mem }, { data: guests }, { data: prof }, { data: pref }] = await Promise.all([
     sb.from("company_members").select("role, companies(id, name)").eq("user_id", user.id),
     sb.from("project_guests").select("*, companies(name), projects(name)").eq("user_id", user.id),

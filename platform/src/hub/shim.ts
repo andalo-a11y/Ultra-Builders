@@ -16,10 +16,25 @@ export function hubShim(me: string) {
 
   // ---- local copy of each collection the page has opened: parent -> {id: data} ----
   var cols = {}, loading = {}, listeners = [];   // listeners: {parent, id|null, cb}
+  // Collections asked for in the same moment go to the server as one request (the page opens
+  // ~15 at once when a project screen loads).
+  var queue = [], queueT = null;
+  function fetchMany(){
+    var batch = queue; queue = []; queueT = null;
+    var parents = batch.map(function(q){ return q.parent; });
+    fetch('/api/hub/read?parents=' + parents.map(encodeURIComponent).join('%7C'), {credentials:'same-origin', cache:'no-store'})
+      .then(function(r){ return r.ok ? r.json() : bad(r); })
+      .then(function(all){ batch.forEach(function(q){ q.ok(all[q.parent] || []); }); }, function(e){ batch.forEach(function(q){ q.fail(e); }); });
+  }
+  function fetchCol(parent){
+    return new Promise(function(ok, fail){
+      queue.push({parent: parent, ok: ok, fail: fail});
+      if (queue.length >= 40) { clearTimeout(queueT); fetchMany(); } else if (!queueT) queueT = setTimeout(fetchMany, 15);
+    });
+  }
   function load(parent){
     if (cols[parent]) return Promise.resolve(cols[parent]);
-    if (!loading[parent]) loading[parent] = fetch('/api/hub/read?parent=' + encodeURIComponent(parent), {credentials:'same-origin', cache:'no-store'})
-      .then(function(r){ return r.ok ? r.json() : bad(r); })
+    if (!loading[parent]) loading[parent] = fetchCol(parent)
       .then(function(rows){ var m = {}; rows.forEach(function(x){ m[x.id] = x.data; }); if (!cols[parent]) cols[parent] = m; startLive(); return cols[parent]; })
       .catch(function(e){ delete loading[parent]; throw e; });
     return loading[parent];
@@ -58,9 +73,8 @@ export function hubShim(me: string) {
     } catch (e) {}
   }
   function reload(parent){
-    return fetch('/api/hub/read?parent=' + encodeURIComponent(parent), {credentials:'same-origin', cache:'no-store'})
-      .then(function(r){ return r.ok ? r.json() : null; })
-      .then(function(rows){ if (!rows) return; var m = {}; rows.forEach(function(x){ m[x.id] = x.data; }); cols[parent] = m; notify(parent); })
+    return fetchCol(parent)
+      .then(function(rows){ var m = {}; rows.forEach(function(x){ m[x.id] = x.data; }); cols[parent] = m; notify(parent); })
       .catch(function(){});
   }
   addEventListener('beforeunload', function(e){ if (Object.keys(busy).length) { e.preventDefault(); e.returnValue = ''; } });

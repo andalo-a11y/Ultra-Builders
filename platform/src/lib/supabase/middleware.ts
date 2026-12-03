@@ -39,7 +39,10 @@ export async function updateSession(request: NextRequest, extraHeaders: Record<s
       },
     },
   );
-  const { data: { user } } = await supabase.auth.getUser();
+  // getClaims checks the signed login token here (keys fetched once and cached), instead of asking
+  // the auth server on every request; it refreshes an expired session the same way getUser did.
+  const { data: auth } = await supabase.auth.getClaims();
+  const user = auth?.claims?.sub ? auth.claims : null;
   const path = request.nextUrl.pathname;
   if (!user && !PUBLIC.some((p) => path.startsWith(p))) {
     const url = request.nextUrl.clone();
