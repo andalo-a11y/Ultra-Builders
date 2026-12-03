@@ -17,6 +17,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ? [
         { href: "/home", label: "Home", icon: "home" },
         { href: "/hub", label: "Project Hub", icon: "hub", plain: true },
+        { href: "/time", label: "Time", icon: "time" },
         { href: "/my-work", label: "My Work", icon: "work" },
         { href: "/projects", label: "Projects", icon: "projects" },
         { href: "/settings/company", label: isAdmin(role) ? "Team" : "Company", icon: "team" },

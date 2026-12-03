@@ -4,6 +4,8 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { calType, hubSummary, localDate, localHour, TZ, type HubEvent } from "@/lib/hub-summary";
 import HomeCalendar from "./HomeCalendar";
 import { HubCard, HubLink } from "./HubCard";
+import OnClock from "./OnClock";
+import { isManager } from "@/lib/roles";
 export const metadata = { title: "Home" };
 
 // Home: the company dashboard in the Project Hub's look. Today's due items, the next two weeks,
@@ -70,6 +72,8 @@ export default async function Home() {
         </div>
         <a className="btn primary" href="/hub">Open Project Hub ›</a>
       </div>
+
+      <OnClock sb={sb} companyId={ctx.active.id} userId={ctx.userId} manager={isManager(ctx.active.role)} />
 
       <div className="h-kpis">
         <HubLink tab="calendar" className="h-panel h-kpi"><span className="h-ic t-red"><Svg k="alert" /></span><div><div className="lb">Due today</div><div className="big">{s.today.length}</div><div className="sub">{breakdown(s.today)}</div></div></HubLink>

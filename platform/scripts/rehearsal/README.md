@@ -41,3 +41,9 @@ Found and fixed by the first rehearsal (2026-12-03): a title typed just before t
 lost (page fix in `scripts/hub-page-fixes.mjs`); on slow connections text typed while a save was
 still going out could vanish and saves could land out of order (saves now show instantly and go out
 in order, `src/hub/shim.ts`); field staff saw empty money screens (now hidden).
+
+## Time tracking (part 3)
+
+`node scripts/rehearsal/time.cjs` (after applying `0006_timesheets.sql` to the local database). Fake phones at the job,
+300 km away, and with location blocked; office pins a job, fixes an entry with a reason, approves the week, runs the client
+report. It clears the local time tables first.

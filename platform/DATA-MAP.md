@@ -148,6 +148,23 @@ Owner decision 2026-12-03: anyone signing in with an @ultrabuildersllc.com Googl
 - Reads Supabase's own `auth.identities` row for the person's Google sign-in (email, verified flag, Workspace `hd`). Nothing new is collected. Email + password accounts never qualify.
 - Tested in `supabase/tests/domain.sql` (password account, personal Google, unverified email, other company claiming our domain, removed person: all blocked).
 
+### 8d. Time tracking — `0006_timesheets.sql`
+
+Owner decisions 2026-12-03: build it in the Hub; location **only at clock-in and clock-out** (no background tracking); Owner + Office review and approve each week.
+
+| Data | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|
+| Time entry: person, Hub project, clock-in/out time (server clock, not the phone's), break minutes, "what I did" notes (required, 10+ characters) | `time_entries` | C2 (hours worked by a named person) | The person (own entries); owner, admin, office. Not coworkers, not clients/subs | Only through `time_clock_in` / `time_clock_out` (the person) and `time_add` / `time_correct` / `time_delete` (managers, reason required). No direct table writes | 3 years (Colorado wage-record rule). **No automatic delete** |
+| Location at clock-in and clock-out: latitude, longitude, accuracy, distance from the job pin, flag (ok / off site / no location / no pin / manual) | `time_entries.in_*`, `out_*` | **C2 (precise location)** | Same as the entry | Captured once at the tap, after the person accepts the location notice. Never tracked in between | **Location erased after 1 year**; the hours stay |
+| Location notice acceptance (what notice, when) | `time_consents` | C2 | The person; managers | The person, via `time_agree` | Life of employment record (3 years) |
+| Job-site pin per Hub project (lat/lng, radius, who set it) | `job_sites` | C2 (job-site location) | Company staff | Managers, by "use my location" standing on site or typed coordinates | Until changed / company deleted |
+| Change history of every add, correction, delete, approve and un-approve: who, when, before/after, reason | `time_entry_changes` | C2 | The person (own entries); managers | Database only | Same as the entry (3 years) |
+| Approval (who, when) | `time_entries.approved_at/by` | C1 | Same as the entry | Owner/admin/office via `time_approve`; approved entries are locked until un-approved with a reason | Same as the entry |
+
+- No new third party: location comes from the phone's browser (Geolocation API) and is sent only to our database. No map service, no geocoder.
+- Exports (client hours report, QuickBooks time CSV) are downloaded by managers to their device; not stored by us.
+- Tested in `supabase/tests/time.sql` (no clock-in before notice, server time, one open shift, notes required, workers can't edit/approve/add their own hours, coworkers and other companies see nothing, approval locks, reason required, off-site flag, 1-year location erase). Mutation-checked.
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |
@@ -156,7 +173,7 @@ Owner decision 2026-12-03: anyone signing in with an @ultrabuildersllc.com Googl
 | Netlify | Every page request: IP address, user agent, URLs visited (which contain project and item ids). Server logs | Website hosting | Chosen; not set up yet |
 | Google sign-in (employees only: Google app is Internal to the ultrabuildersllc.com Workspace) | When someone chooses it: their Google name, email, profile photo link and Google account ID go to Supabase. Google learns that the person signed in to this app | "Continue with Google" | Code ready; turned on only when configured |
 | Email sender (Resend, later) | Recipient email address | Password-reset emails, if turned on later | **Not used now.** Sign-in needs no email |
-| Browser APIs (camera, clipboard) | Nothing leaves the device except uploaded files | Photo capture; copy link | Live |
+| Browser APIs (camera, clipboard, **location**) | Nothing leaves the device except uploaded files, and the clock-in/out location (to our database only, see 8d) | Photo capture; copy link; clock-in location | Live |
 | Google Fonts (fonts.googleapis.com, fonts.gstatic.com) | Visitors' IP address and user agent when the Project Hub page loads its fonts | The hub page is the artifact's page unchanged, and it uses Google Fonts | Live with the hub. Could be self-hosted later to remove this |
 | *Not used:* analytics, error tracking (Sentry), push notifications, maps, payments, AI | — | — | If any is added, it needs a row here first, consent before analytics, and C2 scrubbed from error reports |
 

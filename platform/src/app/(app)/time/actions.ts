@@ -1,0 +1,54 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { supabaseServer } from "@/lib/supabase/server";
+import { getCtx } from "@/lib/context";
+import { NOTICE, addDays, fromLocal } from "@/lib/time";
+
+// Every call runs as the signed-in person; the database functions decide what is allowed
+// (own clock only; corrections, approval and job pins only for owner/admin/office).
+type R<T = null> = { ok: true; data: T } | { ok: false; error: string };
+function friendly(m: string) {
+  if (/Not allowed|permission denied|row-level/i.test(m)) return "You don’t have permission to do that.";
+  if (/violates|syntax|column|relation|function/i.test(m)) return "Something went wrong saving that. Please try again.";
+  return m;
+}
+async function call<T = null>(fn: string, args: Record<string, unknown>, paths = ["/time"]): Promise<R<T>> {
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc(fn, args);
+  if (error) return { ok: false, error: friendly(error.message) };
+  for (const p of paths) revalidatePath(p);
+  return { ok: true, data: data as T };
+}
+async function company() { const c = await getCtx(); if (!c.active) throw new Error("No company"); return c.active.id; }
+type Loc = { lat: number; lng: number; acc: number } | null;
+
+export async function agree() { return call("time_agree", { p_company: await company(), p_notice: NOTICE }); }
+export async function clockIn(project: string, loc: Loc) {
+  return call<string>("time_clock_in", { p_company: await company(), p_project: project, p_lat: loc?.lat ?? null, p_lng: loc?.lng ?? null, p_acc: loc?.acc ?? null }, ["/time", "/home"]);
+}
+export async function clockOut(loc: Loc, notes: string, breakMin: number) {
+  return call<string>("time_clock_out", { p_company: await company(), p_lat: loc?.lat ?? null, p_lng: loc?.lng ?? null, p_acc: loc?.acc ?? null, p_notes: notes, p_break_min: breakMin }, ["/time", "/home"]);
+}
+// switch jobs = clock out of this one (with its note) and straight into the next
+export async function switchJob(loc: Loc, notes: string, breakMin: number, project: string) {
+  const out = await clockOut(loc, notes, breakMin);
+  if (!out.ok) return out;
+  return clockIn(project, loc);
+}
+
+// ---- office ----
+const at = (local: string | null) => (local ? fromLocal(local).toISOString() : null);
+export async function correct(entry: string, project: string, inLocal: string, outLocal: string | null, breakMin: number, notes: string, reason: string) {
+  return call("time_correct", { p_entry: entry, p_project: project, p_in: at(inLocal), p_out: at(outLocal), p_break_min: breakMin, p_notes: notes, p_reason: reason }, ["/time", "/time/review"]);
+}
+export async function addEntry(user: string, project: string, inLocal: string, outLocal: string, breakMin: number, notes: string, reason: string) {
+  return call<string>("time_add", { p_company: await company(), p_user: user, p_project: project, p_in: at(inLocal), p_out: at(outLocal), p_break_min: breakMin, p_notes: notes, p_reason: reason }, ["/time/review"]);
+}
+export async function deleteEntry(entry: string, reason: string) { return call("time_delete", { p_entry: entry, p_reason: reason }, ["/time/review"]); }
+export async function approveWeek(user: string, weekStart: string, on: boolean, reason?: string) {
+  const from = fromLocal(weekStart + "T00:00"), end = fromLocal(addDays(weekStart, 7) + "T00:00");   // Monday to Monday, Denver time
+  return call<number>("time_approve", { p_company: await company(), p_user: user, p_from: from.toISOString(), p_to: end.toISOString(), p_on: on, p_reason: reason ?? null }, ["/time/review"]);
+}
+export async function setSite(project: string, lat: number, lng: number, radius: number, source: "here" | "manual") {
+  return call("time_set_site", { p_company: await company(), p_project: project, p_lat: lat, p_lng: lng, p_radius: radius, p_source: source }, ["/time/sites"]);
+}

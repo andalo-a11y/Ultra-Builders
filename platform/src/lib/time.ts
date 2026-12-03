@@ -1,0 +1,82 @@
+// Shared helpers for time tracking (server and browser). All days and weeks are in the company's
+// time zone (America/Denver). Weeks run Monday–Sunday.
+import { TZ } from "./hub-summary";
+
+export interface TimeEntry {
+  id: string; user_id: string; project_ref: string; project_name: string;
+  clock_in: string; clock_out: string | null; break_min: number; notes: string;
+  in_flag: string; out_flag: string | null; in_dist_m: number | null; out_dist_m: number | null;
+  in_lat: number | null; in_lng: number | null; out_lat: number | null; out_lng: number | null;
+  source: string; approved_at: string | null;
+}
+export const ENTRY_COLS = "id, user_id, project_ref, project_name, clock_in, clock_out, break_min, notes, in_flag, out_flag, in_dist_m, out_dist_m, in_lat, in_lng, out_lat, out_lng, source, approved_at";
+
+export const NOTICE =
+  "Ultra Builders records your location only at the moment you tap Clock in and Clock out, to confirm you were at the job site. " +
+  "It is not tracked at any other time. Your location is kept for 1 year; your hours are kept for 3 years. " +
+  "Your hours and locations are seen only by you and the office (owner, admin, office staff).";
+
+const parts = (d: Date) => Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: TZ, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(d).map((p) => [p.type, p.value]));
+// minutes the zone is ahead of UTC at that moment (Denver: -420 or -360)
+function offsetMin(d: Date) { const p = parts(d); return (Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(d.getTime() / 1000) * 1000) / 60000; }
+// "2026-12-03T07:30" in Denver → Date
+export function fromLocal(s: string) {
+  const [d, t = "00:00"] = s.split("T"); const [y, m, dd] = d.split("-").map(Number); const [hh, mi] = t.split(":").map(Number);
+  const guess = Date.UTC(y, m - 1, dd, hh, mi);
+  let r = new Date(guess - offsetMin(new Date(guess)) * 60000);
+  r = new Date(guess - offsetMin(r) * 60000);
+  return r;
+}
+// Date → "2026-12-03T07:30" in Denver (for <input type="datetime-local">)
+export function toLocal(iso: string) { const p = parts(new Date(iso)); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`; }
+export const dayOf = (iso: string) => toLocal(iso).slice(0, 10);
+export function addDays(day: string, n: number) { const d = new Date(day + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+export function mondayOf(day: string) { const d = new Date(day + "T12:00:00Z"); return addDays(day, -((d.getUTCDay() + 6) % 7)); }
+export const today = () => dayOf(new Date().toISOString());
+
+export const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: TZ });
+export const fmtDay = (day: string) => new Date(day + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+export const hrs = (min: number) => (min / 60).toFixed(2);
+export function dur(min: number) { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m`; }
+
+// paid minutes of an entry (open entries count up to now)
+export function workedMin(e: Pick<TimeEntry, "clock_in" | "clock_out" | "break_min">, now = Date.now()) {
+  const end = e.clock_out ? new Date(e.clock_out).getTime() : now;
+  return Math.max(0, (end - new Date(e.clock_in).getTime()) / 60000 - (e.break_min || 0));
+}
+export function spanMin(e: Pick<TimeEntry, "clock_in" | "clock_out">, now = Date.now()) {
+  return Math.max(0, ((e.clock_out ? new Date(e.clock_out).getTime() : now) - new Date(e.clock_in).getTime()) / 60000);
+}
+
+export const FLAG_LABEL: Record<string, string> = {
+  ok: "On site", off_site: "Off site", no_location: "No location", no_pin: "No job pin", manual: "Edited by office",
+};
+
+// Colorado overtime triggers (COMPS Order): over 40 h in the workweek, over 12 h in a workday,
+// or over 12 consecutive hours. These are flags for review, not pay calculations.
+export function overtime(entries: TimeEntry[]) {
+  const byDay = new Map<string, number>();
+  let week = 0;
+  const long: string[] = [];
+  for (const e of entries) {
+    const m = workedMin(e);
+    week += m;
+    byDay.set(dayOf(e.clock_in), (byDay.get(dayOf(e.clock_in)) ?? 0) + m);
+    if (spanMin(e) > 12 * 60) long.push(e.id);
+  }
+  const days = [...byDay].filter(([, m]) => m > 12 * 60).map(([d]) => d);
+  return { weekMin: week, overWeek: Math.max(0, week - 40 * 60), longDays: days, longShifts: long };
+}
+
+export function csv(rows: (string | number | null | undefined)[][]) {
+  return rows.map((r) => r.map((v) => {
+    let s = v == null ? "" : String(v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;   // keep spreadsheets from running it as a formula
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }).join(",")).join("\r\n");
+}
+export function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
