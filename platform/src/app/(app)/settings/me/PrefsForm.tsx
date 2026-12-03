@@ -39,7 +39,6 @@ export default function PrefsForm({ name, email, prefs }: { name: string; email:
       <section className="card pad stack">
         <h2>Make it yours</h2>
         <p className="muted">These only change what you see. Nobody else is affected.</p>
-        <div className="row wrap"><span style={{ width: 170, fontWeight: 600 }}>Appearance</span><Seg k="theme" opts={[["system", "Match device"], ["light", "Light"], ["dark", "Dark"]]} /></div>
         <div className="row wrap"><span style={{ width: 170, fontWeight: 600 }}>Spacing</span><Seg k="density" opts={[["comfortable", "Comfortable"], ["compact", "Compact"]]} /></div>
         <div className="row wrap"><span style={{ width: 170, fontWeight: 600 }}>Projects open in</span><Seg k="defaultView" opts={[["board", "Board"], ["location", "By location"], ["list", "List"]]} /></div>
         <div className="stack" style={{ gap: 6 }}>

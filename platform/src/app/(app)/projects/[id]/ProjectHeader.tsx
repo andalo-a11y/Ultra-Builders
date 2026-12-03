@@ -16,7 +16,7 @@ export default function ProjectHeader({ project, tab, manager, guestRole }: { pr
         {guestRole && <span className="chip">You’re viewing as {GUEST_LABEL[guestRole]}</span>}
       </div>
       {!guestRole && (
-        <div className="tabs" style={{ padding: "0 28px", marginBottom: 0, background: "var(--panel)" }}>
+        <div className="tabs" style={{ marginBottom: 16 }}>
           <Link href={base} aria-current={tab === "items" ? "page" : undefined}>Items</Link>
           <Link href={`${base}/people`} aria-current={tab === "people" ? "page" : undefined}>People</Link>
           {manager && <Link href={`${base}/client-view`} aria-current={tab === "client" ? "page" : undefined}>👁 View as client</Link>}

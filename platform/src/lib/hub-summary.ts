@@ -1,0 +1,85 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+// Reads the Project Hub copy (through the hub_read database function, which applies the same
+// staff / money rules as the Hub page) and boils it down for the home dashboard.
+
+type Doc = { doc_id: string; data: Record<string, unknown> };
+export interface HubEvent { date: string; title: string; type: string; projectId: string; projectName: string }
+export interface HubProjectCard { id: string; name: string; town: string; cover: string | null; dropbox: string | null; open: number; todo: number; doing: number; done: number }
+export interface HubSummary {
+  ready: boolean;
+  projects: HubProjectCard[];
+  today: HubEvent[];
+  next14: HubEvent[];
+  openPunch: number;
+  punchProjects: number;
+  towns: string[];
+}
+
+// Today's date where the company works. (One time zone for now; becomes a company setting later.)
+export const TZ = "America/Denver";
+export const localDate = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(d);
+export const localHour = () => Number(new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", hourCycle: "h23" }).format(new Date()));
+const addDays = (iso: string, n: number) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+// "103 Granite Ridge Drive, Mountain Village, CO 81435 — Lot 93 …" → "Mountain Village"
+export function townOf(address: string) {
+  const m = address.match(/,\s*([^,—·]+?),\s*[A-Z]{2}\s+\d{5}/);
+  return m ? m[1].trim() : "";
+}
+const DONE_EVENT = new Set(["done", "cancelled", "canceled", "complete", "completed", "failed"]);
+
+export async function hubSummary(sb: SupabaseClient, companyId: string): Promise<HubSummary> {
+  const read = async (parent: string): Promise<Doc[]> => {
+    const { data, error } = await sb.rpc("hub_read", { p_company: companyId, p_parent: parent });
+    if (error) return [];
+    return (data ?? []) as Doc[];
+  };
+  const projects = (await read("projects")).filter((p) => str(p.data.name));
+  const today = localDate();
+  const end = addDays(today, 14);
+  const per = await Promise.all(projects.map(async (p) => {
+    const [events, punch, photos] = await Promise.all([
+      read(`projects/${p.doc_id}/events`), read(`projects/${p.doc_id}/punch`), read(`projects/${p.doc_id}/photos`),
+    ]);
+    return { p, events, punch, photos };
+  }));
+
+  const cards: HubProjectCard[] = [];
+  const upcoming: HubEvent[] = [];
+  const towns = new Set<string>();
+  for (const { p, events, punch, photos } of per) {
+    const name = str(p.data.name);
+    const town = townOf(str(p.data.address));
+    if (town) towns.add(town);
+    let todo = 0, doing = 0, done = 0;
+    for (const x of punch) { const s = str(x.data.status); if (s === "done") done++; else if (s === "doing") doing++; else todo++; }
+    // cover: the newest photo album that has a preview stored
+    const albums = photos.map((x) => x.data).sort((a, b) => str(b.date).localeCompare(str(a.date)));
+    let cover: string | null = null;
+    for (const a of albums) {
+      const t = (Array.isArray(a.thumbs) ? a.thumbs : []) as Record<string, unknown>[];
+      const f = t.map((x) => str(x.f)).find((u) => /^\/_blob\/[0-9a-f]{32}$/.test(u));
+      if (f) { cover = f; break; }
+    }
+    const dropbox = albums.map((a) => str(a.jobUrl)).find((u) => u.startsWith("https://www.dropbox.com/")) ?? null;
+    cards.push({ id: p.doc_id, name, town, cover, dropbox, open: todo + doing, todo, doing, done });
+    for (const e of events) {
+      const date = str(e.data.date);
+      if (!date || date < today || date > end || DONE_EVENT.has(str(e.data.status))) continue;
+      upcoming.push({ date, title: str(e.data.title) || "Untitled", type: str(e.data.type) || "other", projectId: p.doc_id, projectName: name });
+    }
+  }
+  upcoming.sort((a, b) => a.date.localeCompare(b.date) || a.projectName.localeCompare(b.projectName));
+  cards.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  return {
+    ready: projects.length > 0,
+    projects: cards,
+    today: upcoming.filter((e) => e.date === today),
+    next14: upcoming,
+    openPunch: cards.reduce((n, c) => n + c.open, 0),
+    punchProjects: cards.filter((c) => c.open > 0).length,
+    towns: [...towns].sort(),
+  };
+}

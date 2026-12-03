@@ -5,6 +5,7 @@ import { isManager } from "@/lib/roles";
 import { isClosed } from "@/lib/format";
 import type { Project } from "@/lib/types";
 import NewProject from "./NewProject";
+import { ProjectCardMenu } from "@/components/DeleteProject";
 export const metadata = { title: "Projects" };
 
 const STATUS_LABEL: Record<string, string> = { lead: "Lead", active: "Active", closeout: "Closeout", closed: "Closed" };
@@ -30,16 +31,20 @@ export default async function Projects({ searchParams }: { searchParams: Promise
   const list = mineCo.filter((p) => (showClosed ? p.status === "closed" : p.status !== "closed"));
   const canCreate = isManager(ctx.active?.role);
 
+  const canDelete = ["owner", "admin"].includes(ctx.active?.role ?? "");
   const Card = ({ p, sub }: { p: Project; sub?: string }) => {
     const c = counts.get(p.id) ?? { open: 0, total: 0 };
     const pct = c.total ? Math.round(((c.total - c.open) / c.total) * 100) : 0;
     return (
+      <div style={{ position: "relative" }}>
       <Link href={`/projects/${p.id}`} className="card pcard">
-        <div className="row"><h3 className="grow">{p.name}</h3><span className="chip">{STATUS_LABEL[p.status]}</span></div>
+        <div className="row" style={{ paddingRight: p.company_id === ctx.active?.id ? 36 : 0 }}><h3 className="grow">{p.name}</h3><span className="chip">{STATUS_LABEL[p.status]}</span></div>
         <div className="faint">{sub ?? ([p.client_name, p.address].filter(Boolean).join(" · ") || "No client or address yet")}</div>
         <div className="meter"><i style={{ width: `${pct}%` }} /></div>
         <div className="faint">{c.open} open · {c.total - c.open} done</div>
       </Link>
+      {p.company_id === ctx.active?.id && <ProjectCardMenu id={p.id} name={p.name} canDelete={canDelete} />}
+      </div>
     );
   };
 

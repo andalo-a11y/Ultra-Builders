@@ -162,6 +162,31 @@ export async function updateProject(id: string, patch: Record<string, unknown>):
   return { ok: true, data: null };
 }
 
+// Deletes a project and everything in it. Owners/admins only (the database enforces this too).
+// The caller must type the project's exact name; its uploaded files are removed from storage first
+// so nothing is left behind.
+export async function deleteProject(id: string, typedName: string): Promise<Result> {
+  const ctx = await getCtx();
+  if (!ctx.active || !["owner", "admin"].includes(ctx.active.role)) return { ok: false, error: "Only an owner or admin can delete a project." };
+  const sb = await supabaseServer();
+  const { data: proj, error: e1 } = await sb.from("projects").select("id, name, company_id").eq("id", id).maybeSingle();
+  if (e1) return fail(e1);
+  if (!proj || proj.company_id !== ctx.active.id) return { ok: false, error: "That project wasn’t found." };
+  if (typedName.trim() !== proj.name.trim()) return { ok: false, error: "The name you typed doesn’t match the project’s name." };
+  const { data: files, error: e2 } = await sb.from("files").select("storage_path").eq("project_id", id);
+  if (e2) return fail(e2);
+  const paths = (files ?? []).map((f) => f.storage_path as string).filter(Boolean);
+  for (let i = 0; i < paths.length; i += 100) {
+    const { error } = await sb.storage.from("project-files").remove(paths.slice(i, i + 100));
+    if (error) return fail(error, "Couldn’t remove the project’s files. Nothing was deleted.");
+  }
+  const { data: gone, error: e3 } = await sb.from("projects").delete().eq("id", id).select("id");
+  if (e3) return fail(e3);
+  if (!gone?.length) return { ok: false, error: "You don’t have permission to do that." };
+  revalidatePath("/projects"); revalidatePath("/home"); revalidatePath("/my-work");
+  return { ok: true, data: null };
+}
+
 // ---------- items ----------
 const ITEM_FIELDS = ["title", "status", "kind", "location", "priority", "due_date", "end_date", "description", "checklist",
   "assignee_ids", "assigned_org", "ball_in_court", "visibility", "position"] as const;
@@ -172,7 +197,7 @@ export async function createItem(projectId: string, init: Partial<Item>): Promis
   const { data, error } = await sb.from("items").insert({ project_id: projectId, title: "Untitled", ...clean }).select("*").single();
   if (error) return fail(error);
   revalidatePath(`/projects/${projectId}`);
-  revalidatePath("/home");
+  revalidatePath("/home"); revalidatePath("/my-work");
   return { ok: true, data: data as Item };
 }
 
@@ -183,7 +208,7 @@ export async function updateItem(id: string, patch: Partial<Item>): Promise<Resu
   if (error) return fail(error);
   if (!data) return { ok: false, error: "You don’t have permission to change this item." };
   revalidatePath(`/projects/${(data as Item).project_id}`);
-  revalidatePath("/home");
+  revalidatePath("/home"); revalidatePath("/my-work");
   return { ok: true, data: data as Item };
 }
 
