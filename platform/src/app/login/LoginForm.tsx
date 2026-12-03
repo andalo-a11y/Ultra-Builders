@@ -7,6 +7,19 @@ export const MIN_PASSWORD = 10;
 
 // Email + password sign-in (owner decision 2026-12-03). An account on its own sees nothing:
 // people only see a company or project after accepting an invite link.
+// Fixed messages per error code from /auth/callback (never echo text from the URL).
+const ERRORS: Record<string, string> = {
+  provider_setup: "Google sign-in isn’t set up correctly yet (the Client ID or Client secret in Supabase doesn’t match Google). Use email and password for now. (code: provider_setup)",
+  denied: "Google sign-in was cancelled or blocked. Only @ultrabuildersllc.com accounts can use the Google button. Everyone else: use email and password. (code: denied)",
+  browser: "Sign-in has to finish in the same browser it started in. Open this site in Safari or Chrome (not inside another app), then try again. (code: browser)",
+  account: "Your account couldn’t be created. Tell your admin. (code: account)",
+  no_email: "Google didn’t share your email address, so you couldn’t be signed in. (code: no_email)",
+  signups_off: "New accounts are turned off right now. Tell your admin. (code: signups_off)",
+  expired: "That sign-in took too long or the link expired. Try again. (code: expired)",
+  link: "That link didn’t work. Sign in below.",
+};
+const errorText = (code: string) => ERRORS[code] ?? `Sign-in didn’t finish. Try again, or use email and password. (code: ${/^[a-z_]{1,20}$/.test(code) ? code : "other"})`;
+
 export default function LoginForm({ next, error, invited }: { next: string; error?: string; invited: boolean }) {
   const [mode, setMode] = useState<"signin" | "signup">(invited ? "signup" : "signin");
   const [name, setName] = useState("");
@@ -14,7 +27,7 @@ export default function LoginForm({ next, error, invited }: { next: string; erro
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ bad: boolean; text: string } | null>(error ? { bad: true, text: "That link didn’t work. Sign in below." } : null);
+  const [msg, setMsg] = useState<{ bad: boolean; text: string } | null>(error ? { bad: true, text: errorText(error) } : null);
   const router = useRouter();
   const sb = supabaseBrowser();
 
