@@ -15,6 +15,7 @@ There are two kinds of run. Both follow this file; read **RULES.md** and **AGENT
     - the payment check (AGENTS B.2) only for draws funded in the window;
     - §3.5 flags;
     - §3.6 site photos (new day folders only);
+    - §3.7 punch list check (read only);
     - §5–§7.
   - **Helpers:** spawn helper agents only if the window holds more than about 80 new threads. Then spawn at most 3, one per group of jobs.
   - **Cost:** keep it lean. Don't re-read old threads or re-check unchanged records.
@@ -157,6 +158,12 @@ For every project, recompute and raise (once, keyed) any of the following:
 3. Thumbnails for new or changed days only: `mcp__Dropbox__file_preview` (≤ 25 ids per call) → `curl` each `thumbnail_url` straight away into `scratchpad/photos/raw/` → resize with Python PIL (`ImageOps.exif_transpose`, `thumbnail((640,640))`, JPEG q72) → Artifact publish `asset:true`, `url` = app URL, `file_paths` (≤ 25 per call). Use the returned `/_blob/<id>` urls exactly. Never call `create_shared_link`; `download_link` is not needed.
 4. Write the docs (§5) and add one change line per job: "N new site photos (<date>, <building>)" with the folderUrl as the source.
 5. If Dropbox needs sign-in or fails, say so in the run log and carry on; never remove photo docs because a listing failed.
+
+### 3.7 Punch list (read only, every run)
+
+1. Read each active project's `projects/<id>/punch`. Never write to it (RULES §4 "Punch list").
+2. In the run summary list open items (status not `done`) whose `due` is before today: "<Project>: <title> — due <date>". If there are none, say nothing.
+3. If a new email/photo/document clearly matches an open item, add one `info` review item naming the item and the source. Do not change the item.
 
 ## 4. WEEKLY FULL run — the agent team
 
