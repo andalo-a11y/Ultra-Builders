@@ -49,3 +49,11 @@ The website (Next.js on Netlify) talks to it with the public anon key plus the s
 - **Why:** no Google publishing/review, no 100-user cap, and no outside Google account can use the button at all.
 - **Screen:** the sign-in page shows a highlighted "Ultra Builders employees only" box for Google and a separate "Subcontractors, clients and everyone else" section for email + password. The Google account picker is limited to the company domain (`hd` hint; Google's Internal setting is what actually enforces it).
 - **If another company ever uses the app:** this button would need to become per-company; revisit then.
+
+## Update 2026-12-03: Project Hub (copy of the Projects artifact)
+- **Decision (owner):** all Ultra Builders employees use the existing "Ultra Builders Projects" artifact, unchanged, inside the website ("absolutely everything transferred over in the exact format"). The artifact stays the master; its database and files are copied here every night.
+- **How:** the artifact's page is copied into the site as-is (`src/hub/page.ts`). A small stand-in for the artifact runtime (`src/hub/shim.ts`) feeds it from this site's copy (`hub_docs`, `hub_files`, bucket `hub-files`) through `/api/hub/read` and `/_blob/<id>`. The page runs under the site's CSP with a nonce. Saving is refused (read-only) because the artifact is the master.
+- **Access:** staff only; money records and their files for owner/admin/office only; field staff get project records without budget/loan fields. Guests never.
+- **Nightly copy:** `scripts/hub-sync.mjs`, authenticated by a per-company sync key in the `x-hub-sync-token` header (stored only as a hash; the key lives as an environment network secret). Only the copy can write; it can't touch another company, and an empty run can't wipe the copy.
+- **Accepted exception:** loan numbers and payment-proof images are copied (owner choice), see DATA-MAP section 8.
+- **Later:** make the website the master (the evening task writes here directly, editing turned on), then retire the artifact.

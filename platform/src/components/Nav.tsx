@@ -4,7 +4,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useTransition } from "react";
 import { switchCompany } from "@/app/actions";
 
-export interface NavItem { href: string; label: string; icon: string }
+// plain: a full page load (for pages that aren't part of this React app, like the Project Hub)
+export interface NavItem { href: string; label: string; icon: string; plain?: boolean }
 
 const isOn = (path: string, href: string) => (href === "/home" ? path === href : path === href || path.startsWith(href + "/"));
 
@@ -13,9 +14,11 @@ export function SideNav({ items }: { items: NavItem[] }) {
   return (
     <nav className="nav stack" style={{ gap: 2 }}>
       {items.map((i) => (
-        <Link key={i.href} href={i.href} aria-current={isOn(path, i.href) ? "page" : undefined}>
-          <span aria-hidden>{i.icon}</span>{i.label}
-        </Link>
+        i.plain
+          ? <a key={i.href} href={i.href}><span aria-hidden>{i.icon}</span>{i.label}</a>
+          : <Link key={i.href} href={i.href} aria-current={isOn(path, i.href) ? "page" : undefined}>
+              <span aria-hidden>{i.icon}</span>{i.label}
+            </Link>
       ))}
     </nav>
   );
@@ -26,9 +29,11 @@ export function MobileNav({ items }: { items: NavItem[] }) {
   return (
     <nav className="mobile-nav">
       {items.map((i) => (
-        <Link key={i.href} href={i.href} aria-current={isOn(path, i.href) ? "page" : undefined}>
-          <div aria-hidden style={{ fontSize: 18 }}>{i.icon}</div>{i.label}
-        </Link>
+        i.plain
+          ? <a key={i.href} href={i.href}><div aria-hidden style={{ fontSize: 18 }}>{i.icon}</div>{i.label}</a>
+          : <Link key={i.href} href={i.href} aria-current={isOn(path, i.href) ? "page" : undefined}>
+              <div aria-hidden style={{ fontSize: 18 }}>{i.icon}</div>{i.label}
+            </Link>
       ))}
     </nav>
   );

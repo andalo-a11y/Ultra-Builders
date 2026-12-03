@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CompanyRole } from "@/lib/types";
 import { ROLE_HELP, ROLE_LABEL } from "@/lib/roles";
-import { changeRole, inviteStaff, removeMember, renameCompany, revokeInvite } from "@/app/actions";
+import { changeRole, inviteStaff, newHubSyncKey, removeMember, renameCompany, revokeInvite } from "@/app/actions";
 import { useToast } from "@/components/Toast";
 
 export function CompanyName({ id, name, canEdit }: { id: string; name: string; canEdit: boolean }) {
@@ -97,5 +97,34 @@ export function InviteStaff() {
         </div>
       )}
     </form>
+  );
+}
+
+// Project Hub sync key: lets the nightly copy write the Projects app's records into this site.
+// Shown once; only a fingerprint is stored.
+export function HubSyncKey({ companyId, since }: { companyId: string; since: string | null }) {
+  const [key, setKey] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  async function make() {
+    if (since && !confirm("Make a new key? The old one stops working right away, so the nightly copy needs the new one.")) return;
+    setBusy(true); setErr(null);
+    const r = await newHubSyncKey(companyId);
+    setBusy(false);
+    if (r.ok) setKey(r.data); else setErr(r.error);
+  }
+  return (
+    <div className="card pad stack">
+      <p className="muted">The nightly copy of the Projects app needs this key to update the Project Hub. {since ? `A key was made ${new Date(since).toLocaleDateString()}.` : "No key yet."}</p>
+      {key ? (
+        <div className="stack">
+          <div className="notice ok">Copy this key now and paste it into the secure form Claude opens (not into the chat). It won’t be shown again.</div>
+          <input className="input mono" readOnly value={key} onFocus={(e) => e.currentTarget.select()} />
+        </div>
+      ) : (
+        <div><button type="button" className="btn" disabled={busy} onClick={make}>{busy ? "One moment…" : since ? "Make a new key" : "Make the key"}</button></div>
+      )}
+      {err && <div className="notice bad">{err}</div>}
+    </div>
   );
 }

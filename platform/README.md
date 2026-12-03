@@ -79,6 +79,13 @@ The tests sign in as each kind of person (owner, office, field, client, two diff
 8. **Deploy.** Then open the site, sign in with your email, and create your company. You are now its Owner.
 9. **Invite your team.** Open **Team → Invite an employee**. This makes a one-time link that only works for that email address. Send it yourself by text or email.
 
+## Project Hub (the Projects artifact inside the site)
+1. Supabase → SQL Editor: run `supabase/migrations/0003_project_hub.sql`.
+2. On the site, **Team → Project Hub nightly copy → Make the key**, then save it in the cloud environment as a network secret for the Supabase host, header `x-hub-sync-token` (Claude opens the secure form).
+3. Copy the data: export the artifact's database and files (ArtifactData / Artifact read with `out_dir`), then
+   `NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt SUPABASE_URL=… SUPABASE_PUBLISHABLE_KEY=… node scripts/hub-sync.mjs <export dir> <files dir>`.
+4. When the artifact's page changes: `node scripts/hub-page.mjs <saved index.html> <version>` and redeploy.
+
 ## Run it on your computer
 
 ```bash

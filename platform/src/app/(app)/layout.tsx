@@ -9,6 +9,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!ctx.companies.length && !ctx.guestOf.length) redirect("/onboarding");
   const role = ctx.active?.role;
   const items: NavItem[] = [
+    ...(ctx.active ? [{ href: "/hub", label: "Project Hub", icon: "◧", plain: true }] : []),
     { href: "/home", label: "My Work", icon: "◎" },
     { href: "/projects", label: "Projects", icon: "▦" },
   ];

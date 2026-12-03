@@ -1,6 +1,6 @@
 // Content-Security-Policy with a fresh nonce per request. Only scripts Next.js marks with the nonce
 // may run, so injected <script> tags can't execute. Images and API calls are limited to this site
-// and the Supabase project.
+// and the Supabase project. Google Fonts are allowed for the Project Hub page's fonts.
 export function buildCsp(nonce: string) {
   const supa = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).origin : "";
   const ws = supa.replace(/^http/, "ws");
@@ -9,10 +9,11 @@ export function buildCsp(nonce: string) {
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
-    "style-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     `img-src 'self' blob: data: ${supa}`,
     `connect-src 'self' ${supa} ${ws}`,
-    "font-src 'self'",
+    "font-src 'self' https://fonts.gstatic.com",
+    `media-src 'self' blob: ${supa}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

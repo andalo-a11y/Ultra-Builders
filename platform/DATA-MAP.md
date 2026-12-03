@@ -29,9 +29,11 @@ This is every piece of data the platform stores or sends anywhere, as of migrati
 - **Deleted columns** say what happens **today**. Account and company deletion are not built yet; see "Deletion gaps" below.
 - **Supabase** is the processor for everything stored. It hosts the database, Auth and Storage in the US West region (owner decision 1).
 
-## C3 data: none stored
+## C3 data: one approved exception (Project Hub)
 
-The app stores **no** tax IDs, SSNs, bank or routing numbers, insurance policy numbers or signatures.
+The app's own tables store **no** tax IDs, SSNs, bank or routing numbers, insurance policy numbers or signatures.
+
+**Exception approved by the owner 2026-12-03:** the Project Hub copy (section 8) includes the Projects artifact's **loan numbers** (project records) and **payment-proof images** (check/bill-payment screenshots attached to invoices, which can show bank details). They are copied unchanged so the hub matches the artifact exactly. Controls: owner/admin/office only (database-enforced, tested in `supabase/tests/hub.sql`); private storage bucket; 5-minute file links; no client, sub, architect or field access. Nothing new of this kind may be added outside the hub without another approval.
 
 **Rule:** keep W-9s, certificates of insurance (COIs) and bank details in QuickBooks or a payment processor. If the app ever needs them, it stores only a status, such as "W-9 on file" or "COI expires 2027-03-01". Adding any C3 field needs a new row here and owner approval first (playbook Phase 0).
 
@@ -101,6 +103,24 @@ The app stores **no** tax IDs, SSNs, bank or routing numbers, insurance policy n
 |---|---|---|---|---|---|---|---|---|---|---|
 | Company export (everything above for one company, as JSON; file contents not included) | example-builders-export-2026-12-03.json | Up to C2 + C1-financial | Data portability; backup | Owner and Admin (`export_company` checks this) | n/a | Downloaded to the admin's device; not stored by us | n/a | n/a | n/a | none |
 
+## 8. Project Hub (copy of the "Ultra Builders Projects" artifact) — `0003_project_hub.sql`
+
+Owner decisions 2026-12-03: the artifact stays the master and is copied here nightly, unchanged; money is for owner/admin/office only; loan numbers and payment images are copied too (see C3 exception above).
+
+| Data | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|
+| Project records: name, address, team, contacts | `hub_docs` (path `projects/<id>`) | C1 | All company staff | Nightly copy only | Mirrors the master: removed when the master removes them |
+| Project budget/loan fields: budget categories, bank budget doc, lender, **loan number**, loan amount, draw notes | same records | C1-financial / **C3 (loan number)** | Owner, admin, office (field staff get the record with these fields removed) | Nightly copy only | Mirrors the master |
+| Invoices (vendor, amounts, dates, payment method, check #, notes), estimates, draws, change orders | `hub_docs` | C1-financial | Owner, admin, office | Nightly copy only | Mirrors the master |
+| "Needs your call" review items, run logs, A/P summary (`review`, `runs`, `ops`) | `hub_docs` | C1-financial (can name vendors, amounts, people) | Owner, admin, office | Nightly copy only | Mirrors the master |
+| Calendar events, schedule phases, documents list, photo-folder records, punch items (titles, locations, assignee names, comments with names), closeout | `hub_docs` | C1 / C2 (names in comments and assignees) | All company staff | Nightly copy only | Mirrors the master |
+| Attached files: invoices and estimates (PDF), plans/permits/reports, punch photos, Dropbox photo thumbnails, **payment-proof images** | Storage bucket `hub-files` (private), `<company>/<asset id>`; list in `hub_files` | C1 / C1-financial / **C3 (payment images)** | A file used by any non-money, non-project record: all staff. Everything else: owner, admin, office | Nightly copy only | Kept (files are not removed when the master drops them; to clean up later) |
+| Sync key fingerprint | `private.hub_sync_keys` (sha256 only) | Secret (hash) | Nobody (server only) | Owner/admin on the Team page | Until replaced |
+
+- The key itself is shown once on the Team page and saved only as an environment network secret (header `x-hub-sync-token` for the Supabase host). It never appears in code, chat or logs.
+- Guests (subs, clients, architects) never see the hub. Photos may show people on job sites (C2).
+- The page code is the artifact's own page, copied into `src/hub/page.ts` by `scripts/hub-page.mjs`; saving is turned off (read-only copy).
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |
@@ -110,6 +130,7 @@ The app stores **no** tax IDs, SSNs, bank or routing numbers, insurance policy n
 | Google sign-in (employees only: Google app is Internal to the ultrabuildersllc.com Workspace) | When someone chooses it: their Google name, email, profile photo link and Google account ID go to Supabase. Google learns that the person signed in to this app | "Continue with Google" | Code ready; turned on only when configured |
 | Email sender (Resend, later) | Recipient email address | Password-reset emails, if turned on later | **Not used now.** Sign-in needs no email |
 | Browser APIs (camera, clipboard) | Nothing leaves the device except uploaded files | Photo capture; copy link | Live |
+| Google Fonts (fonts.googleapis.com, fonts.gstatic.com) | Visitors' IP address and user agent when the Project Hub page loads its fonts | The hub page is the artifact's page unchanged, and it uses Google Fonts | Live with the hub. Could be self-hosted later to remove this |
 | *Not used:* analytics, error tracking (Sentry), push notifications, maps, payments, AI | — | — | If any is added, it needs a row here first, consent before analytics, and C2 scrubbed from error reports |
 
 ## Deletion gaps (to fix in the deletion step; nothing deletes users or companies yet)

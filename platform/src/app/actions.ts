@@ -236,3 +236,12 @@ export async function saveProfile(fullName: string): Promise<Result> {
   revalidatePath("/", "layout");
   return { ok: true, data: null };
 }
+
+// ---------- project hub ----------
+export async function newHubSyncKey(companyId: string): Promise<Result<string>> {
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc("hub_new_sync_key", { p_company: companyId });
+  if (error) return fail(error);
+  revalidatePath("/settings/company");
+  return { ok: true, data: data as string };
+}

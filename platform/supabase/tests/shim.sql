@@ -36,7 +36,7 @@ create table storage.objects (
   unique (bucket_id, name)
 );
 alter table storage.objects enable row level security;
-grant select, insert, update, delete on storage.objects to authenticated;
+grant select, insert, update, delete on storage.objects to anon, authenticated;
 grant select on storage.buckets to authenticated;
 -- same definition as Supabase's storage.foldername()
 create function storage.foldername(name text) returns text[] language plpgsql as $$

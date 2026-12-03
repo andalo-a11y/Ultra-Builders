@@ -4,7 +4,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { nameOf } from "@/lib/data";
 import { isAdmin, ROLE_HELP, ROLE_LABEL } from "@/lib/roles";
 import type { CompanyRole } from "@/lib/types";
-import { CompanyName, InviteStaff, MemberRow, PendingInvite } from "./TeamClient";
+import { CompanyName, HubSyncKey, InviteStaff, MemberRow, PendingInvite } from "./TeamClient";
 export const metadata = { title: "Team" };
 
 export default async function Team() {
@@ -13,9 +13,10 @@ export default async function Team() {
   const co = ctx.active;
   const admin = isAdmin(co.role);
   const sb = await supabaseServer();
-  const [{ data: members }, { data: invites }] = await Promise.all([
+  const [{ data: members }, { data: invites }, { data: hubKeySince }] = await Promise.all([
     sb.from("company_members").select("user_id, role, title").eq("company_id", co.id),
     admin ? sb.from("invitations").select("id, email, role, expires_at").eq("company_id", co.id).is("project_id", null).is("accepted_at", null) : Promise.resolve({ data: [] }),
+    admin ? sb.rpc("hub_has_sync_key", { p_company: co.id }) : Promise.resolve({ data: null }),
   ]);
   const ids = (members ?? []).map((m) => m.user_id);
   const { data: profiles } = ids.length ? await sb.from("profiles").select("id, full_name, email").in("id", ids) : { data: [] };
@@ -43,6 +44,13 @@ export default async function Team() {
         </section>
 
         {admin && <InviteStaff />}
+
+        {admin && (
+          <section>
+            <div className="section-title"><h2>Project Hub nightly copy</h2></div>
+            <HubSyncKey companyId={co.id} since={(hubKeySince as string | null) ?? null} />
+          </section>
+        )}
 
         <section>
           <div className="section-title"><h2>What each role can do</h2></div>
