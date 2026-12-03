@@ -19,6 +19,12 @@ background:rgba(14,14,16,.88);border:1px solid rgba(255,255,255,.12);color:#fff;
 // Same home-screen icon and app settings as the rest of the site.
 const APP_HEAD = `<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1b1a1d">`;
 
+// Field staff can't see or change money (the database enforces that). Hide the money screens and
+// buttons so they don't land on empty pages or buttons that only say "no permission".
+const MONEY_TABS = ["invoices", "estimates", "budget", "draws", "changes"];
+const FIELD_VIEW = `<style>${MONEY_TABS.map((t) => `.tab[data-tab="${t}"]`).join(",")},#top-inv,.plink:has([data-p-link="invoices"]),.plink:has([data-p-link="estimates"]),.plink:has([data-p-link="changeOrders"]){display:none!important}</style>`;
+const fieldHashGuard = (nonce: string) => `<script nonce="${nonce}">(function(){var m=${JSON.stringify(MONEY_TABS)};function g(){if(m.indexOf(location.hash.slice(1))>=0)history.replaceState(null,"","#overview");}g();addEventListener("hashchange",function(){if(m.indexOf(location.hash.slice(1))>=0){location.hash="overview";}});})();</script>`;
+
 // The Project Hub: the Projects artifact's own page, unchanged, on top of this site's database.
 export async function GET() {
   const ctx = await getCtx();
@@ -27,10 +33,11 @@ export async function GET() {
   const { error } = await sb.rpc("hub_last_sync", { p_company: ctx.active.id });
   if (error) return new NextResponse("The Project Hub isn't set up yet.", { status: 503 });
   const nonce = (await headers()).get("x-nonce") ?? "";
+  const field = ctx.active.role === "field";
   const html = HUB_PAGE
-    .replace("<script>", `<script nonce="${nonce}">${hubShim(ctx.name)}</script><script nonce="${nonce}">`)
+    .replace("<script>", `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">${hubShim(ctx.name)}</script><script nonce="${nonce}">`)
     .replace("</body>", `${HOME_BUTTON}</body>`)
-    .replace("</head>", `${APP_HEAD}</head>`);
+    .replace("</head>", `${APP_HEAD}${field ? FIELD_VIEW : ""}</head>`);
   return new NextResponse(html, {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" },
   });

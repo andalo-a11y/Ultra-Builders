@@ -133,7 +133,7 @@ Owner decisions 2026-12-03: the website becomes the main record at switch-over; 
 | Files staff upload from the site (photos, PDFs, video; 50 MB max; image/pdf/mp4/mov only) | Bucket `hub-files`, listed in `hub_files` with `created_by` | C1 / C2 (people in photos); money files if uploaded by office | Field uploads: all staff once attached to a non-money record. Office/owner uploads: office until attached to a non-money record | Staff upload only to a file id the database registered for them; unattached uploads can be removed by their uploader | Kept |
 
 - Who can change what (enforced in the database, tested in `supabase/tests/hub_edit.sql`): owner/admin/office any Hub record; field staff only `projects/<id>/punch|events|photos|documents/<id>`; guests and other companies nothing.
-- Every save needs the current version, so two people can't silently overwrite each other (the second gets "changed by someone else, reload").
+- Website saves are last-save-wins per record (most edits are merges that only touch the fields changed); every earlier version is kept in `hub_changes` for 1 year so nothing is lost. The Claude sync is stricter: it writes only if the record is still at the version it read, otherwise it files a "Needs your call" item.
 
 ## 7. Services that receive data
 

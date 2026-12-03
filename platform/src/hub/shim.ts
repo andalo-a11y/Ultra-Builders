@@ -37,23 +37,57 @@ export function hubShim(me: string) {
     load(parent).then(function(m){ if (listeners.indexOf(l) >= 0) cb(id === null ? colSnap(m) : docSnap(m, id)); }, function(e){ if (err) err(e); });
     return function(){ var i = listeners.indexOf(l); if (i >= 0) listeners.splice(i, 1); };
   }
-  function applyLocal(parent, id, data){   // data undefined = deleted
+  function applyLocal(parent, id, data, quiet){   // data undefined = deleted; quiet = update the copy, don't redraw
     var m = cols[parent]; if (!m) return;
     if (data === undefined ? !(id in m) : same(m[id], data)) return;
     if (data === undefined) delete m[id]; else m[id] = data;
-    notify(parent, id);
+    if (!quiet) notify(parent, id);
   }
+  // Saving works like the artifact: the change shows on screen at once and the call returns right
+  // away; the save itself goes to the server in the background, one at a time per record and in
+  // the order made (so an older version can never land last). If the server refuses a save, the
+  // page shows why and this tab reloads the true version of that list.
+  //   ver[path]  = newest change number this tab knows for a record (feed entries older than it are skipped)
+  //   busy[path] = own saves still on the way (feed entries for it wait until they land)
+  var ver = {}, busy = {}, chain = {};
+  var sayT = null;
+  function say(msg){   // the Hub's own message bar (#toast), shown a little longer than usual
+    try {
+      var t = document.getElementById('toast'); if (!t) { alert(msg); return; }
+      t.textContent = msg; t.hidden = false; clearTimeout(sayT); sayT = setTimeout(function(){ t.hidden = true; }, 6000);
+    } catch (e) {}
+  }
+  function reload(parent){
+    return fetch('/api/hub/read?parent=' + encodeURIComponent(parent), {credentials:'same-origin', cache:'no-store'})
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(rows){ if (!rows) return; var m = {}; rows.forEach(function(x){ m[x.id] = x.data; }); cols[parent] = m; notify(parent); })
+      .catch(function(){});
+  }
+  addEventListener('beforeunload', function(e){ if (Object.keys(busy).length) { e.preventDefault(); e.returnValue = ''; } });
 
   // ---- saving ----
   function save(path, op, data){
     var i = path.lastIndexOf('/'), parent = path.slice(0, i), id = path.slice(i + 1);
-    return fetch('/api/hub/write', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({path: path, op: op, data: data === undefined ? null : clone(data)})})
-      .then(function(r){ return r.ok ? r.json() : bad(r); })
-      .then(function(){
-        var cur = cols[parent] ? cols[parent][id] : undefined;
-        applyLocal(parent, id, op === 'delete' ? undefined : op === 'merge' ? Object.assign({}, cur || {}, clone(data)) : clone(data));
-        setTimeout(poll, 300);
-      });
+    var body = JSON.stringify({path: path, op: op, data: data === undefined ? null : clone(data)});
+    var cur = cols[parent] ? cols[parent][id] : undefined;
+    applyLocal(parent, id, op === 'delete' ? undefined : op === 'merge' ? Object.assign({}, cur || {}, clone(data)) : clone(data));
+    busy[path] = (busy[path] || 0) + 1;
+    var done = function(){ if (!--busy[path]) delete busy[path]; };
+    chain[path] = (chain[path] || Promise.resolve()).then(function(){
+      return fetch('/api/hub/write', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: body})
+        .then(function(r){ return r.ok ? r.json() : bad(r); })
+        .then(function(j){
+          done();
+          // a merge's result can include other people's fields, so let the feed bring the full record
+          if (op !== 'merge' && j && typeof j.version === 'number' && j.version > (ver[path] || 0)) ver[path] = j.version;
+          setTimeout(poll, 300);
+        }, function(e){
+          done();
+          say("Couldn't save: " + ((e && e.message) || 'try again'));
+          return reload(parent);
+        });
+    });
+    return Promise.resolve();
   }
   function newId(){ var a = new Uint8Array(10); crypto.getRandomValues(a); return Array.prototype.map.call(a, function(b){ return ('0' + b.toString(16)).slice(-2); }).join(''); }
 
@@ -86,9 +120,15 @@ export function hubShim(me: string) {
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(j){
         if (!j) return;
-        (j.changes || []).forEach(function(c){ applyLocal(c.parent, c.id, c.op === 'delete' ? undefined : c.data); });
-        cursor = j.head;
-        if (j.more) setTimeout(poll, 50);
+        var again = null;
+        (j.changes || []).forEach(function(c){
+          if (busy[c.path]) { if (again === null || c.seq < again) again = c.seq; return; }   // look again once our save lands
+          if (c.seq <= (ver[c.path] || 0)) return;                                          // we already have newer
+          ver[c.path] = c.seq;
+          applyLocal(c.parent, c.id, c.op === 'delete' ? undefined : c.data);
+        });
+        cursor = again === null ? j.head : Math.min(j.head, again - 1);
+        if (j.more && again === null) setTimeout(poll, 50);
       })
       .catch(function(){})
       .then(function(){ polling = false; });
