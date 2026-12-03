@@ -107,7 +107,7 @@ The app stores **no** tax IDs, SSNs, bank or routing numbers, insurance policy n
 |---|---|---|---|
 | Supabase (database, Auth, Storage) | Everything in this file | Backend (processor) | Chosen; account not created yet |
 | Netlify | Every page request: IP address, user agent, URLs visited (which contain project and item ids). Server logs | Website hosting | Chosen; not set up yet |
-| Google sign-in (optional) | When someone chooses it: their Google name, email, profile photo link and Google account ID go to Supabase. Google learns that the person signed in to this app | "Continue with Google" | Code ready; turned on only when configured |
+| Google sign-in (employees only: Google app is Internal to the ultrabuildersllc.com Workspace) | When someone chooses it: their Google name, email, profile photo link and Google account ID go to Supabase. Google learns that the person signed in to this app | "Continue with Google" | Code ready; turned on only when configured |
 | Email sender (Resend, later) | Recipient email address | Password-reset emails, if turned on later | **Not used now.** Sign-in needs no email |
 | Browser APIs (camera, clipboard) | Nothing leaves the device except uploaded files | Photo capture; copy link | Live |
 | *Not used:* analytics, error tracking (Sentry), push notifications, maps, payments, AI | — | — | If any is added, it needs a row here first, consent before analytics, and C2 scrubbed from error reports |

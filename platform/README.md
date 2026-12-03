@@ -61,6 +61,7 @@ The tests sign in as each kind of person (owner, office, field, client, two diff
      2. Set up the **OAuth consent screen** as External. The app name is "Ultra Builders", with the email and profile scopes only. Then **publish** it.
      3. Create an **OAuth client ID** of type *Web application*. Under **Authorized redirect URIs**, add the **Callback URL** shown on Supabase's Google provider page (`https://<project>.supabase.co/auth/v1/callback`).
      4. Paste the Client ID and Client Secret into Supabase's Google provider and save.
+     5. Google Auth Platform → **Audience** → **Make internal**. Only @ultrabuildersllc.com Workspace accounts can then use the button (no publishing or Google review needed). Subs and clients use email + password. Set `NEXT_PUBLIC_GOOGLE_WORKSPACE_DOMAIN` if the domain ever changes.
    - **Check before inviting people:**
      1. Create a password account with a test email.
      2. Sign in with Google using that same email.

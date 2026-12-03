@@ -146,7 +146,8 @@ table.t td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align
 
 /* ---------- auth pages ---------- */
 .auth { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; }
-.auth .card { width: 100%; max-width: 420px; padding: 28px; }
+.auth .card { width: 100%; max-width: 420px; padding: 28px; box-sizing: border-box; min-width: 0; }
+@media (max-width: 480px) { .auth .card { padding: 20px; } }
 
 /* ---------- board ---------- */
 .board { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(260px, 1fr)); gap: 14px; align-items: start; overflow-x: auto; }
@@ -228,3 +229,9 @@ table.t td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align
 .quick-add { display: flex; gap: 8px; margin-bottom: 14px; }
 .vis-pill { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); }
 .vis-pill.internal { background: var(--panel-2); color: var(--ink-3); border: 1px solid var(--line); }
+
+/* sign-in page: staff (Google) vs everyone else (email + password) */
+.signin-group.staff { border: 2px solid var(--accent); background: var(--accent-soft); border-radius: 12px; padding: 14px; display: grid; gap: 8px; }
+.signin-h { margin: 0; font-size: 13px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.signin-sub { margin: 2px 0 0; font-size: 13px; color: var(--ink-2); }
+.btn.block { width: 100%; justify-content: center; gap: 8px; }

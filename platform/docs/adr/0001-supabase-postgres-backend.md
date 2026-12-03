@@ -43,3 +43,9 @@ The website (Next.js on Netlify) talks to it with the public anon key plus the s
 - **Known issues:**
   - The invite is matched by email. Someone invited at a work email who signs in with a personal Google account won't match.
   - **Account-linking check (go-live step 5b):** we must confirm that a password account pre-registered with someone's email can't keep access after that person signs in with Google. This has to be tested on the real Supabase project.
+
+## Update 2026-12-03: Google sign-in is employees only
+- **Decision (owner):** the Google app is set to **Internal** in Google Workspace, so only @ultrabuildersllc.com accounts can use "Continue with Google". Subcontractors, clients and anyone else use email + password.
+- **Why:** no Google publishing/review, no 100-user cap, and no outside Google account can use the button at all.
+- **Screen:** the sign-in page shows a highlighted "Ultra Builders employees only" box for Google and a separate "Subcontractors, clients and everyone else" section for email + password. The Google account picker is limited to the company domain (`hd` hint; Google's Internal setting is what actually enforces it).
+- **If another company ever uses the app:** this button would need to become per-company; revisit then.
