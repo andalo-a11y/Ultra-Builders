@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
-import { getCtx } from "@/lib/context";
+import { ACTIVE_COMPANY_COOKIE, getCtx } from "@/lib/context";
 import { HUB_PAGE } from "@/hub/page";
 import { hubShim } from "@/hub/shim";
 
@@ -28,7 +28,17 @@ const fieldHashGuard = (nonce: string) => `<script nonce="${nonce}">(function(){
 // The Project Hub: the Projects artifact's own page, unchanged, on top of this site's database.
 export async function GET() {
   const ctx = await getCtx();
-  if (!ctx.active) return NextResponse.redirect(new URL("/onboarding", process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"));
+  const site = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  if (!ctx.active) {
+    // Signed in with the company's Google Workspace account but not on the team yet: let them in.
+    const { data: joined } = await (await supabaseServer()).rpc("join_company_by_domain");
+    if (typeof joined === "string") {
+      const res = NextResponse.redirect(new URL("/hub", site));
+      res.cookies.set(ACTIVE_COMPANY_COOKIE, joined, { path: "/", httpOnly: true, sameSite: "lax", secure: true, maxAge: 60 * 60 * 24 * 365 });
+      return res;
+    }
+    return NextResponse.redirect(new URL("/onboarding", site));
+  }
   const sb = await supabaseServer();
   const { error } = await sb.rpc("hub_last_sync", { p_company: ctx.active.id });
   if (error) return new NextResponse("The Project Hub isn't set up yet.", { status: 503 });

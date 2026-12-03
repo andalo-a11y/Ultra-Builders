@@ -136,6 +136,18 @@ Owner decisions 2026-12-03: the website becomes the main record at switch-over; 
 - Hub files (`/_blob/<id>`): after the database check, the browser gets a storage link valid 1 hour and may reuse that answer for 50 minutes (private browser cache only, never shared caches), so photos don't re-load on every screen. On a shared device, sign out and close the browser.
 - Website saves are last-save-wins per record (most edits are merges that only touch the fields changed); every earlier version is kept in `hub_changes` for 1 year so nothing is lost. The Claude sync is stricter: it writes only if the record is still at the version it read, otherwise it files a "Needs your call" item.
 
+### 8c. Automatic access by Google Workspace domain — `0005_domain_join.sql`
+
+Owner decision 2026-12-03: anyone signing in with an @ultrabuildersllc.com Google account gets into the company and the Project Hub without an invite.
+
+| Data | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|
+| Company's domain + starting role (Field/Office) | `private.company_domains` | Internal | Owner/admin via `get_company_domain` | Owner via `set_company_domain`, only for the domain of their own Google Workspace sign-in | Until turned off / company deleted |
+| People removed from (or who left) the company, so they don't rejoin automatically | `private.company_domain_blocks` (company, user, date) | C2 (who left) | Nobody (server only) | Database triggers on member removal/add | Until re-added or account deleted |
+
+- Reads Supabase's own `auth.identities` row for the person's Google sign-in (email, verified flag, Workspace `hd`). Nothing new is collected. Email + password accounts never qualify.
+- Tested in `supabase/tests/domain.sql` (password account, personal Google, unverified email, other company claiming our domain, removed person: all blocked).
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |

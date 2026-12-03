@@ -270,3 +270,12 @@ export async function newHubSyncKey(companyId: string): Promise<Result<string>> 
   revalidatePath("/settings/company");
   return { ok: true, data: data as string };
 }
+
+// ---------- automatic access by Google Workspace domain (owner only; the database checks) ----------
+export async function setCompanyDomain(companyId: string, domain: string | null, role: CompanyRole): Promise<Result> {
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("set_company_domain", { p_company: companyId, p_domain: domain, p_role: role });
+  if (error) return fail(error);
+  revalidatePath("/settings/company");
+  return { ok: true, data: null };
+}

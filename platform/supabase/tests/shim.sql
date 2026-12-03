@@ -17,6 +17,14 @@ create table auth.users (
   email text unique,
   raw_user_meta_data jsonb default '{}'::jsonb
 );
+-- Sign-in identities (Supabase keeps one row per provider a person has used).
+create table auth.identities (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  provider text not null,
+  identity_data jsonb not null default '{}'::jsonb,
+  created_at timestamptz default now()
+);
 create function auth.uid() returns uuid language sql stable as $$
   select nullif(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub', '')::uuid
 $$;

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CompanyRole } from "@/lib/types";
 import { ROLE_HELP, ROLE_LABEL } from "@/lib/roles";
-import { changeRole, inviteStaff, newHubSyncKey, removeMember, renameCompany, revokeInvite } from "@/app/actions";
+import { changeRole, inviteStaff, newHubSyncKey, removeMember, renameCompany, revokeInvite, setCompanyDomain } from "@/app/actions";
 import { useToast } from "@/components/Toast";
 
 export function CompanyName({ id, name, canEdit }: { id: string; name: string; canEdit: boolean }) {
@@ -125,6 +125,43 @@ export function HubSyncKey({ companyId, since }: { companyId: string; since: str
         <div><button type="button" className="btn" disabled={busy} onClick={make}>{busy ? "One moment…" : since ? "Make a new key" : "Make the key"}</button></div>
       )}
       {err && <div className="notice bad">{err}</div>}
+    </div>
+  );
+}
+
+// Owner: let anyone who signs in with the company's Google Workspace account in automatically.
+export function DomainAccess({ companyId, current, suggested, isOwner }: { companyId: string; current: { domain: string; role: CompanyRole } | null; suggested: string; isOwner: boolean }) {
+  const toast = useToast();
+  const router = useRouter();
+  const [role, setRole] = useState<CompanyRole>(current?.role ?? "field");
+  const [busy, setBusy] = useState(false);
+  const domain = current?.domain ?? suggested;
+  const save = async (on: boolean, r: CompanyRole = role) => {
+    setBusy(true);
+    const res = await setCompanyDomain(companyId, on ? domain : null, r);
+    setBusy(false);
+    toast.show(res.ok ? (on ? "Automatic access is on" : "Automatic access is off") : res.error);
+    router.refresh();
+  };
+  if (!domain) return null;
+  return (
+    <div className="card pad stack">
+      <p>{current
+        ? <>Anyone who signs in with a <b>@{current.domain}</b> Google account joins automatically as <b>{ROLE_LABEL[current.role]}</b> and goes straight to the Project Hub.</>
+        : <>Let anyone who signs in with a <b>@{domain}</b> Google account join automatically (no invite needed) and go straight to the Project Hub.</>}</p>
+      <p className="faint">Only Google sign-in counts, because Google proves they own that work account. People you remove don’t get back in automatically. Change anyone’s role in the list above.</p>
+      {isOwner ? (
+        <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          <label className="row" style={{ gap: 6, alignItems: "center" }}>New people start as
+            <select className="input" style={{ maxWidth: 160 }} value={role} disabled={busy}
+              onChange={(e) => { const r = e.target.value as CompanyRole; setRole(r); if (current) save(true, r); }}>
+              <option value="field">{ROLE_LABEL.field}</option>
+              <option value="office">{ROLE_LABEL.office}</option>
+            </select>
+          </label>
+          <button className={`btn ${current ? "" : "primary"}`} disabled={busy} onClick={() => save(!current)}>{current ? "Turn off" : "Turn on"}</button>
+        </div>
+      ) : <p className="faint">Only the owner can change this.</p>}
     </div>
   );
 }
