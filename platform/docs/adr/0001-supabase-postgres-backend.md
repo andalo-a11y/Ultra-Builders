@@ -57,3 +57,18 @@ The website (Next.js on Netlify) talks to it with the public anon key plus the s
 - **Nightly copy:** `scripts/hub-sync.mjs`, authenticated by a per-company sync key in the `x-hub-sync-token` header (stored only as a hash; the key lives as an environment network secret). Only the copy can write; it can't touch another company, and an empty run can't wipe the copy.
 - **Accepted exception:** loan numbers and payment-proof images are copied (owner choice), see DATA-MAP section 8.
 - **Later:** make the website the master (the evening task writes here directly, editing turned on), then retire the artifact.
+
+## Product direction: the Project Hub is the product (owner, 2026-12-03)
+The Projects app's layout, dashboard, design and every feature (photos, punch, invoices,
+draws, change orders, documents, closeout…) is the product every company gets. A new company
+sees the same hub, empty, and fills it in or connects its own tools later. Priority now:
+get Ultra Builders' own version right first; selling it comes later.
+
+What this means for later work (not started):
+- The website becomes the master (hub writes go to the database with the same RLS walls),
+  instead of a nightly copy from the artifact.
+- Remove Ultra-specific text from the hub page: the "UB" badge and "Ultra Builders, LLC" title,
+  "Ultra Builders · All Projects", and the built-in people list (Nick, Nicole, Ricky). These
+  come from each company's own settings and team instead.
+- A new company's hub opens on a blank, working page (today it shows "not set up yet").
+- Integrations (QuickBooks, Dropbox, Gmail…) are per-company connections, added later.
