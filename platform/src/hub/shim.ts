@@ -1,38 +1,126 @@
-// Stands in for the artifact runtime (window.claude.use) so the Projects page runs unchanged.
-// Reads come from this site's copy (/api/hub/read). The copy is read-only: the artifact is
-// still the master, so every save is refused with a plain message the page shows as a toast.
-export const HUB_SHIM = `(function(){
-  var cache = {};
-  function load(path){
-    if (!cache[path]) cache[path] = fetch('/api/hub/read?parent=' + encodeURIComponent(path), {credentials:'same-origin', cache:'no-store'})
-      .then(function(r){
-        if (r.status === 401) { location.href = '/login?next=%2Fhub'; throw new Error('Please sign in again'); }
-        if (!r.ok) throw new Error('the server said ' + r.status);
-        return r.json();
-      });
-    return cache[path];
+// Stands in for the artifact runtime (window.claude.use) so the Projects page runs unchanged on
+// the website. Reads come from /api/hub/read, saves go to /api/hub/write (the database decides
+// who may change what and keeps the previous version), uploads go straight to storage, and every
+// ~10 seconds the page asks /api/hub/changes for what other people changed, then refreshes the
+// screens that show it, so everyone sees the same thing.
+export function hubShim(me: string) {
+  return `(function(){
+  var ME = ${JSON.stringify(me).replace(/</g, "\\u003c")};
+  try { if (ME && !localStorage.getItem('ubp-me')) localStorage.setItem('ubp-me', ME); } catch (e) {}
+  function clone(v){ return v === undefined || v === null ? v : JSON.parse(JSON.stringify(v)); }
+  function same(a, b){ return JSON.stringify(a) === JSON.stringify(b); }
+  function bad(r){
+    if (r.status === 401 || r.redirected && /\\/login/.test(r.url)) { location.href = '/login?next=%2Fhub'; return Promise.reject(new Error('Please sign in again')); }
+    return r.json().catch(function(){ return {}; }).then(function(j){ var e = new Error(j.error || ('the server said ' + r.status)); if (j.code) e.code = j.code; throw e; });
   }
-  function clone(v){ return v === undefined ? undefined : JSON.parse(JSON.stringify(v)); }
-  function snap(rows){ return {size: rows.length, empty: !rows.length, docs: rows.map(function(x){ return {id: x.id, exists: true, data: function(){ return clone(x.data); }}; })}; }
-  function readOnly(){ return Promise.reject(new Error('this is a read-only copy. Make changes in the master Projects app for now')); }
-  function collection(path){
+
+  // ---- local copy of each collection the page has opened: parent -> {id: data} ----
+  var cols = {}, loading = {}, listeners = [];   // listeners: {parent, id|null, cb}
+  function load(parent){
+    if (cols[parent]) return Promise.resolve(cols[parent]);
+    if (!loading[parent]) loading[parent] = fetch('/api/hub/read?parent=' + encodeURIComponent(parent), {credentials:'same-origin', cache:'no-store'})
+      .then(function(r){ return r.ok ? r.json() : bad(r); })
+      .then(function(rows){ var m = {}; rows.forEach(function(x){ m[x.id] = x.data; }); if (!cols[parent]) cols[parent] = m; startLive(); return cols[parent]; })
+      .catch(function(e){ delete loading[parent]; throw e; });
+    return loading[parent];
+  }
+  function colSnap(m){ var ids = Object.keys(m).sort(); return {size: ids.length, empty: !ids.length, docs: ids.map(function(id){ var d = m[id]; return {id: id, exists: true, data: function(){ return clone(d); }}; })}; }
+  function docSnap(m, id){ var d = m[id]; return {id: id, exists: d !== undefined, data: function(){ return clone(d); }}; }
+  function notify(parent, id){
+    listeners.slice().forEach(function(l){
+      if (l.parent !== parent || (l.id !== null && id !== undefined && l.id !== id)) return;
+      try { l.cb(l.id === null ? colSnap(cols[parent]) : docSnap(cols[parent], l.id)); } catch (e) { console.error(e); }
+    });
+  }
+  function listen(parent, id, cb, err){
+    var l = {parent: parent, id: id, cb: cb}; listeners.push(l);
+    load(parent).then(function(m){ if (listeners.indexOf(l) >= 0) cb(id === null ? colSnap(m) : docSnap(m, id)); }, function(e){ if (err) err(e); });
+    return function(){ var i = listeners.indexOf(l); if (i >= 0) listeners.splice(i, 1); };
+  }
+  function applyLocal(parent, id, data){   // data undefined = deleted
+    var m = cols[parent]; if (!m) return;
+    if (data === undefined ? !(id in m) : same(m[id], data)) return;
+    if (data === undefined) delete m[id]; else m[id] = data;
+    notify(parent, id);
+  }
+
+  // ---- saving ----
+  function save(path, op, data){
+    var i = path.lastIndexOf('/'), parent = path.slice(0, i), id = path.slice(i + 1);
+    return fetch('/api/hub/write', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({path: path, op: op, data: data === undefined ? null : clone(data)})})
+      .then(function(r){ return r.ok ? r.json() : bad(r); })
+      .then(function(){
+        var cur = cols[parent] ? cols[parent][id] : undefined;
+        applyLocal(parent, id, op === 'delete' ? undefined : op === 'merge' ? Object.assign({}, cur || {}, clone(data)) : clone(data));
+        setTimeout(poll, 300);
+      });
+  }
+  function newId(){ var a = new Uint8Array(10); crypto.getRandomValues(a); return Array.prototype.map.call(a, function(b){ return ('0' + b.toString(16)).slice(-2); }).join(''); }
+
+  function collection(parent){
     return {
-      onSnapshot: function(cb, err){ load(path).then(function(rows){ cb(snap(rows)); }, function(e){ if (err) err(e); }); return function(){}; },
-      get: function(){ return load(path).then(snap); },
-      add: readOnly, doc: function(id){ return doc(path + '/' + id); }
+      onSnapshot: function(cb, err){ return listen(parent, null, cb, err); },
+      get: function(){ return load(parent).then(colSnap); },
+      add: function(data){ var id = newId(); return save(parent + '/' + id, 'set', data).then(function(){ return doc(parent + '/' + id); }); },
+      doc: function(id){ return doc(parent + '/' + (id || newId())); }
     };
   }
   function doc(path){
     var i = path.lastIndexOf('/'), parent = path.slice(0, i), id = path.slice(i + 1);
-    function one(rows){ var r = rows.filter(function(x){ return x.id === id; })[0]; return {id: id, exists: !!r, data: function(){ return r ? clone(r.data) : undefined; }}; }
     return {
-      onSnapshot: function(cb, err){ load(parent).then(function(rows){ cb(one(rows)); }, function(e){ if (err) err(e); }); return function(){}; },
-      get: function(){ return load(parent).then(one); },
-      set: readOnly, update: readOnly, delete: readOnly
+      id: id,
+      onSnapshot: function(cb, err){ return listen(parent, id, cb, err); },
+      get: function(){ return load(parent).then(function(m){ return docSnap(m, id); }); },
+      set: function(data, opt){ return save(path, opt && opt.merge ? 'merge' : 'set', data); },
+      update: function(data){ return save(path, 'merge', data); },
+      delete: function(){ return save(path, 'delete'); }
     };
   }
+
+  // ---- live updates: ask for other people's changes every ~10 s (and when the tab comes back) ----
+  var cursor = null, polling = false, timer = null, started = false;
+  function poll(){
+    if (cursor === null || polling) return;
+    polling = true;
+    fetch('/api/hub/changes?after=' + cursor, {credentials:'same-origin', cache:'no-store'})
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){
+        if (!j) return;
+        (j.changes || []).forEach(function(c){ applyLocal(c.parent, c.id, c.op === 'delete' ? undefined : c.data); });
+        cursor = j.head;
+        if (j.more) setTimeout(poll, 50);
+      })
+      .catch(function(){})
+      .then(function(){ polling = false; });
+  }
+  function startLive(){
+    if (started) return; started = true;
+    fetch('/api/hub/changes?after=-1', {credentials:'same-origin', cache:'no-store'})
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){ if (!j) return; cursor = j.head; timer = setInterval(function(){ if (!document.hidden) poll(); }, 10000); });
+    document.addEventListener('visibilitychange', function(){ if (!document.hidden) poll(); });
+    addEventListener('focus', poll);
+  }
+
   var db = {collection: collection, doc: doc};
-  var assets = {upload: readOnly, delete: readOnly};
+
+  // ---- files ----
+  var assets = {
+    upload: function(file){
+      var type = file.type || 'application/octet-stream';
+      return fetch('/api/hub/upload', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({name: file.name || 'file', type: type, size: file.size})})
+        .then(function(r){ return r.ok ? r.json() : bad(r); })
+        .then(function(j){
+          return fetch(j.url, {method:'PUT', headers:{'content-type': type, 'x-upsert':'false'}, body: file})
+            .then(function(r){ if (!r.ok) throw new Error('the upload failed (' + r.status + ')'); })
+            .then(function(){ return fetch('/api/hub/upload', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({done: j.id})}); })
+            .then(function(r){ return r.ok ? {id: j.id, url: '/_blob/' + j.id, contentType: type, sizeBytes: file.size} : bad(r); });
+        });
+    },
+    delete: function(id){
+      return fetch('/api/hub/forget', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({id: id})}).then(function(){});
+    }
+  };
   var downloads = {save: function(o){
     var url = URL.createObjectURL(o.data), a = document.createElement('a');
     a.href = url; a.download = o.filename || 'download'; document.body.appendChild(a); a.click(); a.remove();
@@ -46,3 +134,4 @@ export const HUB_SHIM = `(function(){
     return Promise.reject(new Error(n + ' is not available here'));
   }};
 })();`;
+}

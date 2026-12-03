@@ -72,3 +72,11 @@ What this means for later work (not started):
   come from each company's own settings and team instead.
 - A new company's hub opens on a blank, working page (today it shows "not set up yet").
 - Integrations (QuickBooks, Dropbox, Gmail…) are per-company connections, added later.
+
+## Update 2026-12-03: the website is the main record for the Project Hub
+
+At switch-over (`hub_sync_go_live`) the nightly full copy is locked out and the website becomes the
+main record. Staff save through `hub_write` (version-checked, history kept 1 year, field staff limited
+to punch/calendar/photos/documents). Claude keeps the artifact matched with a two-way sync that copies
+only changes since the last run, uses version checks on both sides, and turns any conflict into a
+"Needs your call" item instead of overwriting.

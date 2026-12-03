@@ -119,7 +119,21 @@ Owner decisions 2026-12-03: the artifact stays the master and is copied here nig
 
 - The key itself is shown once on the Team page and saved only as an environment network secret (header `x-hub-sync-token` for the Supabase host). It never appears in code, chat or logs.
 - Guests (subs, clients, architects) never see the hub. Photos may show people on job sites (C2).
-- The page code is the artifact's own page, copied into `src/hub/page.ts` by `scripts/hub-page.mjs`; saving is turned off (read-only copy).
+- The page code is the artifact's own page, copied into `src/hub/page.ts` by `scripts/hub-page.mjs`; before switch-over it is read-only; after switch-over saves go through `hub_write` (below).
+
+### 8b. Editing on the website — `0004_hub_editing.sql`
+
+Owner decisions 2026-12-03: the website becomes the main record at switch-over; staff edit there and everyone sees changes within ~10 s; Claude keeps the artifact matched with a two-way sync every 2 hours 7am–7pm plus before the evening update; nothing is overwritten (conflicts become "Needs your call" items); field staff edit punch, calendar, photos and documents but never money; change history kept 1 year.
+
+| Data | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|
+| Version number and "last changed by" (user id + name) on every Hub record | `hub_docs.version`, `updated_by`, `updated_by_name` | C2 (name) | Same as the record | Set by the database on every change | Same as the record |
+| Change history: path, before and after copies of the record, who, when, from website or sync | `public.hub_changes` | Same as the record it copies (up to C1-financial / C3 loan number) | Nobody directly (RLS on, no policies, all revoked). Through `hub_changes_since` staff get the latest change per record they may see (money removed for field staff); the sync key gets all | Database only (`private.hub_apply`) | 1 year (purged by the sync) |
+| Website editing switch (copy / live, date) | `private.hub_settings` | Internal | Nobody (server only) | Sync key (`hub_sync_go_live`) | Until company is deleted |
+| Files staff upload from the site (photos, PDFs, video; 50 MB max; image/pdf/mp4/mov only) | Bucket `hub-files`, listed in `hub_files` with `created_by` | C1 / C2 (people in photos); money files if uploaded by office | Field uploads: all staff once attached to a non-money record. Office/owner uploads: office until attached to a non-money record | Staff upload only to a file id the database registered for them; unattached uploads can be removed by their uploader | Kept |
+
+- Who can change what (enforced in the database, tested in `supabase/tests/hub_edit.sql`): owner/admin/office any Hub record; field staff only `projects/<id>/punch|events|photos|documents/<id>`; guests and other companies nothing.
+- Every save needs the current version, so two people can't silently overwrite each other (the second gets "changed by someone else, reload").
 
 ## 7. Services that receive data
 
