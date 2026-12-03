@@ -1,0 +1,232 @@
+"use server";
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { supabaseServer } from "@/lib/supabase/server";
+import { ACTIVE_COMPANY_COOKIE, getCtx } from "@/lib/context";
+import type { CompanyRole, GuestRole, Item, Prefs, Visibility } from "@/lib/types";
+
+// Every action runs as the signed-in user. The database's company-wall rules decide
+// whether it is allowed; errors come back as plain messages for the screen.
+type Result<T = null> = { ok: true; data: T } | { ok: false; error: string };
+const fail = (e: { message: string } | null | undefined, fallback = "Something went wrong"): { ok: false; error: string } =>
+  ({ ok: false, error: friendly(e?.message ?? fallback) });
+
+function friendly(m: string) {
+  if (/row-level security|permission denied/i.test(m)) return "You don’t have permission to do that.";
+  if (/duplicate key/i.test(m)) return "That already exists.";
+  return m;
+}
+
+async function siteUrl() {
+  if (process.env.NEXT_PUBLIC_SITE_URL) return process.env.NEXT_PUBLIC_SITE_URL.replace(/\/$/, "");
+  const h = await headers();
+  return `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
+}
+
+// ---------- company ----------
+export async function createCompany(_: unknown, form: FormData): Promise<Result> {
+  const name = String(form.get("name") ?? "").trim();
+  if (!name) return { ok: false, error: "Enter your company name." };
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc("create_company", { company_name: name });
+  if (error) return fail(error);
+  (await cookies()).set(ACTIVE_COMPANY_COOKIE, data as string, { path: "/", httpOnly: true, sameSite: "lax", secure: true, maxAge: 60 * 60 * 24 * 365 });
+  redirect("/projects?welcome=1");
+}
+
+export async function switchCompany(id: string) {
+  (await cookies()).set(ACTIVE_COMPANY_COOKIE, id, { path: "/", httpOnly: true, sameSite: "lax", secure: true, maxAge: 60 * 60 * 24 * 365 });
+  revalidatePath("/", "layout");
+}
+
+export async function renameCompany(id: string, name: string): Promise<Result> {
+  const sb = await supabaseServer();
+  const { error } = await sb.from("companies").update({ name: name.trim() }).eq("id", id);
+  if (error) return fail(error);
+  revalidatePath("/", "layout");
+  return { ok: true, data: null };
+}
+
+// ---------- invitations ----------
+export async function inviteStaff(email: string, role: CompanyRole): Promise<Result<string>> {
+  const ctx = await getCtx();
+  if (!ctx.active) return { ok: false, error: "No company selected." };
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc("create_invitation", { p_company: ctx.active.id, p_email: email, p_role: role });
+  if (error) return fail(error);
+  revalidatePath("/settings/company");
+  return { ok: true, data: `${await siteUrl()}/invite/${data}` };
+}
+
+export async function inviteGuest(projectId: string, email: string, role: GuestRole, org: string): Promise<Result<string>> {
+  const ctx = await getCtx();
+  if (!ctx.active) return { ok: false, error: "No company selected." };
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc("create_invitation", {
+    p_company: ctx.active.id, p_email: email, p_project: projectId, p_guest_role: role, p_org: org || null,
+  });
+  if (error) return fail(error);
+  revalidatePath(`/projects/${projectId}/people`);
+  return { ok: true, data: `${await siteUrl()}/invite/${data}` };
+}
+
+export async function revokeInvite(id: string): Promise<Result> {
+  const sb = await supabaseServer();
+  const { error } = await sb.from("invitations").delete().eq("id", id);
+  if (error) return fail(error);
+  revalidatePath("/settings/company");
+  return { ok: true, data: null };
+}
+
+export async function acceptInvite(token: string): Promise<Result<{ company_id: string; project_id: string | null }>> {
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc("accept_invitation", { p_token: token });
+  if (error) return fail(error);
+  const res = data as { company_id: string; project_id: string | null };
+  if (!res.project_id) {
+    (await cookies()).set(ACTIVE_COMPANY_COOKIE, res.company_id, { path: "/", httpOnly: true, sameSite: "lax", secure: true, maxAge: 60 * 60 * 24 * 365 });
+  }
+  return { ok: true, data: res };
+}
+
+// ---------- people ----------
+export async function changeRole(userId: string, role: CompanyRole): Promise<Result> {
+  const ctx = await getCtx();
+  const sb = await supabaseServer();
+  const { error } = await sb.from("company_members").update({ role }).eq("company_id", ctx.active!.id).eq("user_id", userId);
+  if (error) return fail(error);
+  revalidatePath("/settings/company");
+  return { ok: true, data: null };
+}
+
+export async function removeMember(userId: string): Promise<Result> {
+  const ctx = await getCtx();
+  const sb = await supabaseServer();
+  const { error } = await sb.from("company_members").delete().eq("company_id", ctx.active!.id).eq("user_id", userId);
+  if (error) return fail(error);
+  revalidatePath("/settings/company");
+  return { ok: true, data: null };
+}
+
+export async function setAssignment(projectId: string, userId: string, on: boolean): Promise<Result> {
+  const ctx = await getCtx();
+  const sb = await supabaseServer();
+  const { error } = on
+    ? await sb.from("project_assignments").insert({ project_id: projectId, user_id: userId, company_id: ctx.active!.id })
+    : await sb.from("project_assignments").delete().eq("project_id", projectId).eq("user_id", userId);
+  if (error) return fail(error);
+  revalidatePath(`/projects/${projectId}/people`);
+  return { ok: true, data: null };
+}
+
+export async function removeGuest(projectId: string, userId: string): Promise<Result> {
+  const sb = await supabaseServer();
+  const { error } = await sb.from("project_guests").delete().eq("project_id", projectId).eq("user_id", userId);
+  if (error) return fail(error);
+  revalidatePath(`/projects/${projectId}/people`);
+  return { ok: true, data: null };
+}
+
+// ---------- projects ----------
+export async function createProject(_: unknown, form: FormData): Promise<Result> {
+  const ctx = await getCtx();
+  if (!ctx.active) return { ok: false, error: "No company selected." };
+  const name = String(form.get("name") ?? "").trim();
+  if (!name) return { ok: false, error: "Give the project a name (usually the street address)." };
+  const sb = await supabaseServer();
+  const { data, error } = await sb.from("projects").insert({
+    company_id: ctx.active.id,
+    name,
+    address: String(form.get("address") ?? "").trim() || null,
+    client_name: String(form.get("client_name") ?? "").trim() || null,
+    status: "active",
+  }).select("id").single();
+  if (error) return fail(error);
+  redirect(`/projects/${data.id}`);
+}
+
+export async function updateProject(id: string, patch: Record<string, unknown>): Promise<Result> {
+  const sb = await supabaseServer();
+  const allowed = ["name", "address", "client_name", "status", "start_date", "end_date"];
+  const clean = Object.fromEntries(Object.entries(patch).filter(([k]) => allowed.includes(k)));
+  const { error } = await sb.from("projects").update(clean).eq("id", id);
+  if (error) return fail(error);
+  revalidatePath(`/projects/${id}`, "layout");
+  return { ok: true, data: null };
+}
+
+// ---------- items ----------
+const ITEM_FIELDS = ["title", "status", "kind", "location", "priority", "due_date", "end_date", "description", "checklist",
+  "assignee_ids", "assigned_org", "ball_in_court", "visibility", "position"] as const;
+
+export async function createItem(projectId: string, init: Partial<Item>): Promise<Result<Item>> {
+  const sb = await supabaseServer();
+  const clean = Object.fromEntries(Object.entries(init).filter(([k]) => (ITEM_FIELDS as readonly string[]).includes(k)));
+  const { data, error } = await sb.from("items").insert({ project_id: projectId, title: "Untitled", ...clean }).select("*").single();
+  if (error) return fail(error);
+  revalidatePath(`/projects/${projectId}`);
+  revalidatePath("/home");
+  return { ok: true, data: data as Item };
+}
+
+export async function updateItem(id: string, patch: Partial<Item>): Promise<Result<Item>> {
+  const sb = await supabaseServer();
+  const clean = Object.fromEntries(Object.entries(patch).filter(([k]) => (ITEM_FIELDS as readonly string[]).includes(k)));
+  const { data, error } = await sb.from("items").update(clean).eq("id", id).select("*").maybeSingle();
+  if (error) return fail(error);
+  if (!data) return { ok: false, error: "You don’t have permission to change this item." };
+  revalidatePath(`/projects/${(data as Item).project_id}`);
+  revalidatePath("/home");
+  return { ok: true, data: data as Item };
+}
+
+export async function deleteItem(id: string): Promise<Result> {
+  const sb = await supabaseServer();
+  const { data, error } = await sb.from("items").delete().eq("id", id).select("project_id").maybeSingle();
+  if (error) return fail(error);
+  if (!data) return { ok: false, error: "Only owners, admins and office staff can delete items." };
+  revalidatePath(`/projects/${data.project_id}`);
+  return { ok: true, data: null };
+}
+
+export async function setItemCost(itemId: string, amount: number | null, costCode: string | null): Promise<Result> {
+  const sb = await supabaseServer();
+  const { error } = await sb.from("item_costs").upsert({ item_id: itemId, amount, cost_code: costCode || null });
+  if (error) return fail(error);
+  return { ok: true, data: null };
+}
+
+export async function addComment(itemId: string, body: string, shared: boolean): Promise<Result> {
+  const sb = await supabaseServer();
+  const ctx = await getCtx();
+  const { error } = await sb.from("comments").insert({ item_id: itemId, body: body.trim(), shared, author_id: ctx.userId });
+  if (error) return fail(error);
+  return { ok: true, data: null };
+}
+
+export async function recordFile(f: { id: string; project_id: string; item_id: string | null; storage_path: string; name: string; content_type: string; size_bytes: number; visibility: Visibility }): Promise<Result> {
+  const sb = await supabaseServer();
+  const { error } = await sb.from("files").insert(f);
+  if (error) return fail(error);
+  return { ok: true, data: null };
+}
+
+// ---------- me ----------
+export async function savePrefs(prefs: Prefs): Promise<Result> {
+  const ctx = await getCtx();
+  const sb = await supabaseServer();
+  const { error } = await sb.from("user_preferences").upsert({ user_id: ctx.userId, prefs, updated_at: new Date().toISOString() });
+  if (error) return fail(error);
+  revalidatePath("/", "layout");
+  return { ok: true, data: null };
+}
+
+export async function saveProfile(fullName: string): Promise<Result> {
+  const ctx = await getCtx();
+  const sb = await supabaseServer();
+  const { error } = await sb.from("profiles").update({ full_name: fullName.trim() || null }).eq("id", ctx.userId);
+  if (error) return fail(error);
+  revalidatePath("/", "layout");
+  return { ok: true, data: null };
+}

@@ -1,0 +1,101 @@
+"use client";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import type { CompanyRole } from "@/lib/types";
+import { ROLE_HELP, ROLE_LABEL } from "@/lib/roles";
+import { changeRole, inviteStaff, removeMember, renameCompany, revokeInvite } from "@/app/actions";
+import { useToast } from "@/components/Toast";
+
+export function CompanyName({ id, name, canEdit }: { id: string; name: string; canEdit: boolean }) {
+  const toast = useToast();
+  const router = useRouter();
+  return (
+    <div className="card pad stack">
+      <label className="field">Company name
+        <input className="input" defaultValue={name} readOnly={!canEdit} style={{ maxWidth: 420 }}
+          onBlur={async (e) => { const v = e.target.value.trim(); if (!v || v === name) return; const r = await renameCompany(id, v); toast.show(r.ok ? "Saved" : r.error); router.refresh(); }} />
+      </label>
+      <p className="faint">Only people you invite can see anything in this company.</p>
+    </div>
+  );
+}
+
+export function MemberRow({ member, me, canEdit, viewerIsOwner }: { member: { id: string; role: CompanyRole; name: string; email: string | null }; me: string; canEdit: boolean; viewerIsOwner: boolean }) {
+  const toast = useToast();
+  const router = useRouter();
+  const [confirm, setConfirm] = useState(false);
+  const roles = (Object.keys(ROLE_LABEL) as CompanyRole[]).filter((r) => r !== "owner" || viewerIsOwner);
+  const self = member.id === me;
+  return (
+    <tr>
+      <td><div style={{ fontWeight: 600 }}>{member.name}{self && <span className="faint"> (you)</span>}</div><div className="faint">{member.email}</div></td>
+      <td>
+        {canEdit && (member.role !== "owner" || viewerIsOwner) ? (
+          <select className="input" style={{ maxWidth: 180 }} value={member.role} title={ROLE_HELP[member.role]}
+            onChange={async (e) => { const r = await changeRole(member.id, e.target.value as CompanyRole); toast.show(r.ok ? "Role changed" : r.error); router.refresh(); }}>
+            {roles.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+          </select>
+        ) : ROLE_LABEL[member.role]}
+      </td>
+      <td style={{ textAlign: "right" }}>
+        {(canEdit || self) && (
+          <button className="btn ghost sm danger" onClick={async () => {
+            if (!confirm) { setConfirm(true); setTimeout(() => setConfirm(false), 4000); return; }
+            const r = await removeMember(member.id);
+            toast.show(r.ok ? (self ? "You left the company" : "Removed") : r.error);
+            router.refresh();
+          }}>{confirm ? "Click again" : self ? "Leave" : "Remove"}</button>
+        )}
+      </td>
+    </tr>
+  );
+}
+
+export function PendingInvite({ invite }: { invite: { id: string; email: string; role: CompanyRole; expires_at: string } }) {
+  const toast = useToast();
+  const router = useRouter();
+  return (
+    <tr>
+      <td><div style={{ fontWeight: 600 }}>{invite.email}</div><div className="faint">Invite pending · expires {new Date(invite.expires_at).toLocaleDateString()}</div></td>
+      <td>{ROLE_LABEL[invite.role]}</td>
+      <td style={{ textAlign: "right" }}><button className="btn ghost sm" onClick={async () => { const r = await revokeInvite(invite.id); toast.show(r.ok ? "Invite cancelled" : r.error); router.refresh(); }}>Cancel invite</button></td>
+    </tr>
+  );
+}
+
+export function InviteStaff() {
+  const toast = useToast();
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<CompanyRole>("field");
+  const [link, setLink] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <form className="card pad stack" onSubmit={async (e) => {
+      e.preventDefault(); setBusy(true);
+      const r = await inviteStaff(email.trim(), role);
+      setBusy(false);
+      if (!r.ok) return toast.show(r.error);
+      setLink(r.data); setEmail(""); router.refresh();
+    }}>
+      <h3>Invite an employee</h3>
+      <div className="row wrap">
+        <label className="field grow">Email<input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+        <label className="field">Role
+          <select className="input" value={role} onChange={(e) => setRole(e.target.value as CompanyRole)}>
+            {(["admin", "office", "field"] as CompanyRole[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+          </select>
+        </label>
+      </div>
+      <p className="faint">{ROLE_HELP[role]}</p>
+      <div><button className="btn primary" disabled={busy}>{busy ? "Creating…" : "Create invite link"}</button></div>
+      {link && (
+        <div className="notice ok stack" style={{ gap: 8 }}>
+          <div>Send this link to them. It works once, only for that email, and expires in 14 days.</div>
+          <div className="row"><input className="input" readOnly value={link} onFocus={(e) => e.target.select()} />
+            <button type="button" className="btn sm" onClick={() => { navigator.clipboard?.writeText(link); toast.show("Link copied"); }}>Copy</button></div>
+        </div>
+      )}
+    </form>
+  );
+}
