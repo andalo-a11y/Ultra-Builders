@@ -1,22 +1,14 @@
 import { redirect } from "next/navigation";
 import { getCtx } from "@/lib/context";
 import { supabaseServer } from "@/lib/supabase/server";
-import { hubSummary, localDate, localHour, TZ, type HubEvent } from "@/lib/hub-summary";
+import { calType, hubSummary, localDate, localHour, TZ, type HubEvent } from "@/lib/hub-summary";
+import HomeCalendar from "./HomeCalendar";
 import { HubCard, HubLink } from "./HubCard";
 export const metadata = { title: "Home" };
 
 // Home: the company dashboard in the Project Hub's look. Today's due items, the next two weeks,
 // punch lists by project, and every project as a photo card that opens it in the Hub.
 
-const TYPE: Record<string, { label: string; pill: string; av: string }> = {
-  deadline: { label: "Deadline", pill: "p-red", av: "red" },
-  inspection: { label: "Inspection", pill: "p-amber", av: "amber" },
-  work: { label: "Work", pill: "p-blue", av: "blue" },
-  delivery: { label: "Delivery", pill: "p-blue", av: "blue" },
-  meeting: { label: "Meeting", pill: "p-green", av: "green" },
-  milestone: { label: "Milestone", pill: "p-green", av: "green" },
-};
-const typeOf = (t: string) => TYPE[t] ?? { label: t ? t[0].toUpperCase() + t.slice(1) : "Other", pill: "p-grey", av: "amber" };
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 const dayLabel = (iso: string, today: string) => {
   if (iso === today) return "Today";
@@ -46,13 +38,14 @@ export default async function Home() {
   const ctx = await getCtx();
   if (!ctx.active) redirect("/my-work");
   const sb = await supabaseServer();
-  const s = await hubSummary(sb, ctx.active.id);
+  const [s, { data: synced }] = await Promise.all([hubSummary(sb, ctx.active.id), sb.rpc("hub_last_sync", { p_company: ctx.active.id })]);
+  const syncedLine = synced ? `Hub updated ${new Date(synced as string).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: TZ })}` : "";
   const today = localDate();
   const hour = localHour();
   const hello = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const first = ctx.name.split(" ")[0];
   const dateLine = new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: TZ });
-  const punchRows = s.projects.filter((p) => p.open > 0).sort((a, b) => b.open - a.open).slice(0, 6);
+  const punchRows = s.projects.filter((p) => p.open > 0).sort((a, b) => b.open - a.open).slice(0, 8);
 
   if (!s.ready) {
     return (
@@ -73,6 +66,7 @@ export default async function Home() {
         <div style={{ flex: 1, minWidth: 0 }}>
           <h1>{hello}, {first}</h1>
           <p>{dateLine} · {plural(s.projects.length, "project")} · {s.today.length ? `${plural(s.today.length, "thing")} due today` : "nothing due today"}</p>
+          {syncedLine && <p className="faint" style={{ marginTop: 2 }}>{syncedLine}</p>}
         </div>
         <a className="btn primary" href="/hub">Open Project Hub ›</a>
       </div>
@@ -85,26 +79,29 @@ export default async function Home() {
       </div>
 
       <div className="h-grid2">
+        <HomeCalendar events={s.events} today={today} />
         <section className="h-panel">
           <div className="h-head"><h2>Coming up · 14 days</h2><span className="h-count">{s.next14.length}</span><HubLink tab="calendar" className="btn">Calendar ›</HubLink></div>
-          {s.next14.length ? s.next14.slice(0, 6).map((e, i) => {
-            const t = typeOf(e.type);
+          {s.next14.length ? s.next14.slice(0, 7).map((e, i) => {
+            const t = calType(e.type);
             return (
               <HubLink key={i} projectId={e.projectId} tab="calendar" className="h-row">
-                <span className={`h-av ${t.av}`}>{Number(e.date.slice(8, 10))}</span>
+                <span className="h-av tone" style={{ ["--c" as string]: t.c }}>{Number(e.date.slice(8, 10))}</span>
                 <span className="h-rt"><b>{e.title}</b><span>{e.projectName} · {dayLabel(e.date, today)}</span></span>
-                <span className={`h-pill ${t.pill}`}>{t.label}</span>
+                <span className="h-pill tone" style={{ ["--c" as string]: t.c }}>{t.l}</span>
               </HubLink>
             );
           }) : <p className="muted">Nothing on the calendar for the next two weeks.</p>}
-          {s.next14.length > 6 && <p className="faint" style={{ marginTop: 4 }}>+ {s.next14.length - 6} more in the Calendar</p>}
+          {s.next14.length > 7 && <p className="faint" style={{ marginTop: 4 }}>+ {s.next14.length - 7} more in the Calendar</p>}
         </section>
 
-        <section className="h-panel">
+      </div>
+
+        <section className="h-panel" style={{ marginBottom: 16 }}>
           <div className="h-head"><h2>Punch lists</h2><span className="h-count">{s.openPunch} open</span></div>
           {punchRows.length ? (
             <>
-              {punchRows.map((p) => {
+              <div className="h-bars2">{punchRows.map((p) => {
                 const tot = p.todo + p.doing + p.done || 1;
                 return (
                   <HubLink key={p.id} projectId={p.id} tab="punch" className="h-bl">
@@ -117,12 +114,11 @@ export default async function Home() {
                     <span className="n">{p.open}</span>
                   </HubLink>
                 );
-              })}
+              })}</div>
               <div className="h-legend"><span><i style={{ background: "var(--red)" }} />To do</span><span><i style={{ background: "var(--blue)" }} />In progress</span><span><i style={{ background: "var(--green)" }} />Done</span></div>
             </>
           ) : <p className="muted">No open punch items. Nice.</p>}
         </section>
-      </div>
 
       <section className="h-panel">
         <div className="h-head"><h2>Projects</h2><span className="h-count">{s.projects.length}</span></div>

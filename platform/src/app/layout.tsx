@@ -4,10 +4,12 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: { default: "Ultra Builders", template: "%s · Ultra Builders" },
   description: "Projects, punch lists and client updates for builders — simple enough to use without training.",
+  appleWebApp: { capable: true, title: "Ultra Builders", statusBarStyle: "black-translucent" },
+  icons: { apple: "/apple-touch-icon.png" },
 };
 // Every page is rendered per request so it can carry that request's CSP nonce.
 export const dynamic = "force-dynamic";
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#1b1a1d" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#1b1a1d", viewportFit: "cover" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

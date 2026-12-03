@@ -4,13 +4,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // staff / money rules as the Hub page) and boils it down for the home dashboard.
 
 type Doc = { doc_id: string; data: Record<string, unknown> };
-export interface HubEvent { date: string; title: string; type: string; projectId: string; projectName: string }
+export interface HubEvent { date: string; title: string; type: string; status: string; time: string; projectId: string; projectName: string }
 export interface HubProjectCard { id: string; name: string; town: string; cover: string | null; dropbox: string | null; open: number; todo: number; doing: number; done: number }
 export interface HubSummary {
   ready: boolean;
   projects: HubProjectCard[];
   today: HubEvent[];
   next14: HubEvent[];
+  events: HubEvent[];   // every event except cancelled ones, for the month calendar
   openPunch: number;
   punchProjects: number;
   towns: string[];
@@ -48,6 +49,7 @@ export async function hubSummary(sb: SupabaseClient, companyId: string): Promise
 
   const cards: HubProjectCard[] = [];
   const upcoming: HubEvent[] = [];
+  const all: HubEvent[] = [];
   const towns = new Set<string>();
   for (const { p, events, punch, photos } of per) {
     const name = str(p.data.name);
@@ -67,8 +69,11 @@ export async function hubSummary(sb: SupabaseClient, companyId: string): Promise
     cards.push({ id: p.doc_id, name, town, cover, dropbox, open: todo + doing, todo, doing, done });
     for (const e of events) {
       const date = str(e.data.date);
-      if (!date || date < today || date > end || DONE_EVENT.has(str(e.data.status))) continue;
-      upcoming.push({ date, title: str(e.data.title) || "Untitled", type: str(e.data.type) || "other", projectId: p.doc_id, projectName: name });
+      const status = str(e.data.status);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || status === "cancelled" || status === "canceled") continue;
+      const ev = { date, title: str(e.data.title) || "Untitled", type: str(e.data.type) || "other", status, time: str(e.data.time), projectId: p.doc_id, projectName: name };
+      all.push(ev);
+      if (date >= today && date <= end && !DONE_EVENT.has(status)) upcoming.push(ev);
     }
   }
   upcoming.sort((a, b) => a.date.localeCompare(b.date) || a.projectName.localeCompare(b.projectName));
@@ -78,8 +83,16 @@ export async function hubSummary(sb: SupabaseClient, companyId: string): Promise
     projects: cards,
     today: upcoming.filter((e) => e.date === today),
     next14: upcoming,
+    events: all.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)),
     openPunch: cards.reduce((n, c) => n + c.open, 0),
     punchProjects: cards.filter((c) => c.open > 0).length,
     towns: [...towns].sort(),
   };
 }
+
+// Event colours and names, the same as the Project Hub's calendar.
+export const CAL_T: Record<string, { l: string; c: string }> = {
+  inspection: { l: "Inspection", c: "#ff7d7d" }, meeting: { l: "Meeting", c: "#6aa8ff" }, deadline: { l: "Deadline", c: "#ffc95c" },
+  delivery: { l: "Delivery", c: "#4fc3e8" }, work: { l: "Site Work", c: "#9b8cff" }, milestone: { l: "Milestone", c: "#ff7db0" },
+};
+export const calType = (t: string) => CAL_T[t] ?? { l: t ? t[0].toUpperCase() + t.slice(1) : "Other", c: "#a0a6ad" };
