@@ -28,6 +28,12 @@ export async function GET(request: NextRequest) {
   if (!code) return fail("no code");
   const sb = await supabaseServer();
   const { error } = await sb.auth.exchangeCodeForSession(code);
-  if (error) return fail(`${error.code ?? ""} ${error.message}`);
+  if (error) {
+    // Browsers sometimes load this link twice; the second try fails because the code was
+    // already used. If the first one signed the person in, just carry on.
+    const { data: { user } } = await sb.auth.getUser();
+    if (user) return NextResponse.redirect(new URL(next, url.origin));
+    return fail(`${error.code ?? ""} ${error.message}`);
+  }
   return NextResponse.redirect(new URL(next, url.origin));
 }
