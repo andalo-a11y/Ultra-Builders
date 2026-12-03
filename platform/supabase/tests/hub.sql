@@ -52,6 +52,8 @@ select pg_temp.check(public.hub_has_sync_key('c1000000-0000-0000-0000-0000000000
 reset role;
 -- the key is stored only as a hash
 select pg_temp.check(not exists (select 1 from private.hub_sync_keys k join pg_temp.keys t on k.key_hash = t.tok), 'sync key stored in plain text');
+select pg_temp.check(not has_table_privilege('anon','private.hub_sync_keys','select') and not has_table_privilege('authenticated','private.hub_sync_keys','select'), 'website roles can read the sync key table');
+select pg_temp.check((select relrowsecurity from pg_class where oid = 'private.hub_sync_keys'::regclass), 'RLS off on the sync key table');
 
 -- ---------- the nightly copy (anon + header) ----------
 select set_config('request.jwt.claims', '', false);

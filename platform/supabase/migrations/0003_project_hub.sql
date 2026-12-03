@@ -56,7 +56,9 @@ create table private.hub_sync_keys (
 
 alter table public.hub_docs  enable row level security;
 alter table public.hub_files enable row level security;
+alter table private.hub_sync_keys enable row level security;   -- no policies: only the hub_ functions read it
 revoke all on public.hub_docs, public.hub_files from anon, authenticated;
+revoke all on private.hub_sync_keys from public, anon, authenticated;
 grant select on public.hub_files to authenticated;   -- rows filtered by the policy below
 -- hub_docs: no direct access at all; reads go through hub_read().
 create policy "no direct access" on public.hub_docs for select to authenticated using (false);
