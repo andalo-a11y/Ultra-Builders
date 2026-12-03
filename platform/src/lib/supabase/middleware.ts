@@ -16,10 +16,10 @@ export async function updateSession(request: NextRequest, extraHeaders: Record<s
     url.pathname = "/setup";
     return NextResponse.redirect(url);
   }
-  // If Supabase sends someone back to the wrong page (e.g. the site's home page) with a
-  // sign-in code or error, forward it to the callback so it still finishes.
+  // If Supabase falls back to the site's front page with a sign-in code or error, forward it
+  // to the callback so it still finishes. Only the front page: anywhere else could loop.
   const sp = request.nextUrl.searchParams;
-  if (!request.nextUrl.pathname.startsWith("/auth/") && (sp.has("code") || sp.has("error_description"))) {
+  if (request.nextUrl.pathname === "/" && (sp.has("code") || sp.has("error_description"))) {
     const url = request.nextUrl.clone();
     url.pathname = "/auth/callback";
     return NextResponse.redirect(url);

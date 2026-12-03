@@ -14,6 +14,18 @@ function reasonCode(text: string): string {
   return "other";
 }
 
+// Finish with a tiny page that moves the browser on, instead of an HTTP redirect. Netlify
+// copies the old query string (including the one-time code) onto plain redirects, which
+// caused a redirect loop. A page refresh to a fixed address can't carry it along.
+function go(path: string, origin: string) {
+  const to = new URL(path, origin).toString();
+  const safe = to.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  return new NextResponse(
+    `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${safe}"><title>Signing in…</title><p style="font-family:system-ui;padding:24px">Signing you in… <a href="${safe}">Continue</a></p>`,
+    { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } },
+  );
+}
+
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
@@ -21,7 +33,7 @@ export async function GET(request: NextRequest) {
   const next = nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : "/home";
   const fail = (raw: string) => {
     console.error("auth callback failed:", raw.slice(0, 300));
-    return NextResponse.redirect(new URL(`/login?error=${reasonCode(raw)}`, url.origin));
+    return go(`/login?error=${reasonCode(raw)}`, url.origin);
   };
   const providerError = url.searchParams.get("error_description") ?? url.searchParams.get("error");
   if (providerError) return fail(providerError);
@@ -32,8 +44,8 @@ export async function GET(request: NextRequest) {
     // Browsers sometimes load this link twice; the second try fails because the code was
     // already used. If the first one signed the person in, just carry on.
     const { data: { user } } = await sb.auth.getUser();
-    if (user) return NextResponse.redirect(new URL(next, url.origin));
+    if (user) return go(next, url.origin);
     return fail(`${error.code ?? ""} ${error.message}`);
   }
-  return NextResponse.redirect(new URL(next, url.origin));
+  return go(next, url.origin);
 }
