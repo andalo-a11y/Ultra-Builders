@@ -6,7 +6,7 @@ This is every piece of data the platform stores or sends anywhere, as of migrati
 
 ## Owner decisions (2026-12-03)
 1. **Supabase region:** US West.
-2. **Sign-in email sender:** Resend.
+2. **Sign-in email sender:** Resend chosen, then **superseded the same day**: sign-in is email + password with "Confirm email" off, so no email sender is needed yet (see ADR-0001 update).
 3. **Record retention:** keep project, item, cost and file records **7 years** after a project closes or a company leaves; *provisional until the accountant/lawyer confirms*.
 4. **Change history:** kept for the life of the company plus the same 7-year hold. When a user is deleted, their comment text and name copies in the history are blanked; who/what/when stays.
 5. **Invitations:** deleted 30 days after they are accepted or expire.
@@ -41,9 +41,9 @@ The app stores **no** tax IDs, SSNs, bank or routing numbers, insurance policy n
 
 | Field | Example | Class | Why we need it | Read | Write | Stored in | Retention | Deleted on user delete | Deleted on company delete | Third parties |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Login email | pat@example.com | C2 | Sign-in codes; invite matching | Nobody through the app. Supabase admins in the dashboard | Supabase Auth | `auth.users.email` | While the account exists | Yes (it *is* the account) | No (users exist apart from companies) | Supabase Auth; Resend (sign-in emails) |
+| Login email | pat@example.com | C2 | Sign-in; invite matching (**not verified**: "Confirm email" is off, see ADR-0001 update) | Nobody through the app. Supabase admins in the dashboard | Supabase Auth | `auth.users.email` | While the account exists | Yes (it *is* the account) | No (users exist apart from companies) | Supabase Auth |
 | Sign-in metadata (last sign-in time, IP address, user agent) | 2026-12-03 09:14, 203.0.113.7 | C2 | Session security; Supabase keeps it automatically | Supabase admins only | Supabase Auth | `auth.users`, `auth.sessions`, Supabase auth logs | Supabase defaults (**Needs input:** confirm log retention on the chosen plan) | Sessions yes; Supabase logs age out | No | Supabase |
-| One-time sign-in code / magic link | 482913 | C2 | Passwordless login | Recipient only | Supabase Auth | Supabase Auth (hashed); the email | Expires per Supabase setting (default 1 hour) | n/a | n/a | Supabase; Resend |
+| Password | (never shown) | C2 (credential) | Sign-in | Nobody, not even admins; stored only as a one-way hash | The user (sign-up; **Me → Change password**). Minimum 10 characters | Supabase Auth (bcrypt hash) | While the account exists | Yes | No | Supabase |
 | Session cookies (`sb-*-auth-token`) | (signed JWT) | C2 | Keeps you signed in | The user's browser; our server reads them | Supabase client library | Browser cookie | Until sign-out or expiry | Cleared on sign-out | n/a | none |
 | Profile: full name | Pat Rivera | C2 | Shown on assignments, comments, team list | The user, and anyone who shares a company or project with them (`shares_context`) | The user; max 120 characters | `profiles.full_name` | While the account exists | Yes (cascade from `auth.users`) | No | Supabase |
 | Profile: email copy | pat@example.com | C2 | Team and People lists | Same as full name | Copied by the sign-up trigger only. Not writable through the API (0002). Still not re-synced if the login email changes | `profiles.email` | While the account exists | Yes (cascade) | No | Supabase |
@@ -107,7 +107,7 @@ The app stores **no** tax IDs, SSNs, bank or routing numbers, insurance policy n
 |---|---|---|---|
 | Supabase (database, Auth, Storage) | Everything in this file | Backend (processor) | Chosen; account not created yet |
 | Netlify | Every page request: IP address, user agent, URLs visited (which contain project and item ids). Server logs | Website hosting | Chosen; not set up yet |
-| Email sender (SMTP) | Recipient email address; sign-in code and link | Sign-in emails | Resend chosen (decision 2); account not created yet |
+| Email sender (Resend, later) | Recipient email address | Password-reset emails, if turned on later | **Not used now.** Sign-in needs no email |
 | Browser APIs (camera, clipboard) | Nothing leaves the device except uploaded files | Photo capture; copy link | Live |
 | *Not used:* analytics, error tracking (Sentry), push notifications, maps, payments, AI | — | — | If any is added, it needs a row here first, consent before analytics, and C2 scrubbed from error reports |
 

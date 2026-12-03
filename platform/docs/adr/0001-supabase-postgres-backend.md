@@ -27,3 +27,12 @@ The website (Next.js on Netlify) talks to it with the public anon key plus the s
 - **The owner is learning Supabase.** It's new to them (ROAMR used Firebase), so the go-live steps in `README.md` are written out click by click.
 - **Testing:** local tests currently run on plain Postgres with a small stand-in for Supabase's auth schema (`supabase/tests/shim.sql`). Tests against the real Supabase stack (`supabase start`, which needs Docker) are still to do. Until then, Storage policies and real sign-in are untested.
 - **C3 data** (tax IDs, bank details), if ever stored, would use Supabase Vault / pgsodium field encryption. Default: don't store it.
+
+## Update 2026-12-03: sign-in method
+- **Decision (owner):** email + password, joining by invite link. "Confirm email" is turned off in Supabase, so the app needs no email sender to start. This replaces the one-time email codes, which needed a custom email sender (Resend + DNS records), more setup than the owner wanted for an employees-and-subs rollout.
+- **Why it's still private:** an account by itself can read nothing. Every table's rules require company membership or a project guest record, and those are created only by `accept_invitation()`. That function checks that the account's email matches the email the invite was made for.
+- **Accepted risks:**
+  - *Unverified emails.* Someone could create an account using another person's email address. They still can't see anything without that person's invite link. So **invite links must be sent only to the invitee** (by text or direct email). They work once and expire in 14 days.
+  - *Passwords can be guessed or reused.* Minimum 10 characters, enforced in the app and in Supabase's settings. Supabase rate-limits sign-in attempts. Leaked-password checking needs a paid Supabase plan.
+  - *No self-service password reset* until an email sender is connected. The owner sets a temporary password from the Supabase SQL Editor (see README, go-live step 5), and the person changes it under **Me**.
+- **Revisit when:** clients are invited, or the app is sold to other companies. Add an email sender then, turn "Confirm email" back on, and add password reset.

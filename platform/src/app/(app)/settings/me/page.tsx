@@ -1,6 +1,7 @@
 import { getCtx } from "@/lib/context";
 import { GUEST_LABEL, ROLE_LABEL } from "@/lib/roles";
 import PrefsForm from "./PrefsForm";
+import PasswordForm from "./PasswordForm";
 export const metadata = { title: "My settings" };
 
 export default async function Me() {
@@ -10,6 +11,7 @@ export default async function Me() {
       <div className="top"><h1 style={{ fontSize: 18 }}>My settings</h1></div>
       <div className="page stack" style={{ gap: 22, maxWidth: 760 }}>
         <PrefsForm name={ctx.name} email={ctx.email} prefs={ctx.prefs} />
+        <PasswordForm />
         <section>
           <div className="section-title"><h2>Your access</h2></div>
           <div className="card">

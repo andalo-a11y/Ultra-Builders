@@ -7,7 +7,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
     <div className="auth">
       <div className="card stack">
         <div className="brand" style={{ padding: 0 }}><span className="brand-mark">UB</span> Ultra Builders</div>
-        <LoginForm next={next} error={sp.error} />
+        <LoginForm next={next} error={sp.error} invited={next.startsWith("/invite/")} />
       </div>
     </div>
   );

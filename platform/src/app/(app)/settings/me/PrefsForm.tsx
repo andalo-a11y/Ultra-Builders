@@ -33,7 +33,7 @@ export default function PrefsForm({ name, email, prefs }: { name: string; email:
           <input className="input" maxLength={120} defaultValue={name} style={{ maxWidth: 360 }}
             onBlur={async (e) => { if (e.target.value.trim() === name) return; const r = await saveProfile(e.target.value); toast.show(r.ok ? "Saved" : r.error); router.refresh(); }} />
         </label>
-        <div className="faint">Signed in as {email}. You sign in with a one-time code — there’s no password to forget or leak.</div>
+        <div className="faint">Signed in as {email}.</div>
       </section>
 
       <section className="card pad stack">

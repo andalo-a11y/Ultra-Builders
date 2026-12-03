@@ -21,7 +21,7 @@ The real, multi-company version of the Ultra Builders projects app. It has login
   - **Sub** sees only items marked *Sub* or *Client + Sub* that are **assigned to their company**.
 - **Money lives in its own table** (`item_costs`), which only Owner, Admin and Office can read.
 - **The change history (`activity_log`) is written by the database itself.** Nobody can edit or delete it, admins included.
-- **Logins use a one-time email code or link.** There are no passwords to leak.
+- **Logins use email + password** (at least 10 characters). Anyone can create an account, but **a new account sees nothing**. People only see a company or project after accepting an invite link from you. Invite links work once, only for the email they were made for, and expire in 14 days. Send them only to that person.
 - **The website uses only the public "anon" key plus the signed-in person's session.** The service key is never used.
 
 ## Test the walls locally (no Docker needed)
@@ -43,15 +43,18 @@ The tests sign in as each kind of person (owner, office, field, client, two diff
 
 1. **Create a Supabase project** at supabase.com (the free tier is fine to start). Choose the US region closest to you.
 2. **Run the database setup.** In Supabase, open **SQL Editor → New query**, paste the whole of `supabase/migrations/0001_foundation.sql`, then click **Run**.
-3. **Set up the login email.** Open **Authentication → Email Templates → Magic Link** and make the body include both the link and the code:
-   ```html
-   <p>Your sign-in code is <b>{{ .Token }}</b></p>
-   <p>Or click: <a href="{{ .ConfirmationURL }}">Sign in</a></p>
+3. **Set up sign-in.** Open **Authentication → Sign In / Providers → Email** (the labels may differ slightly):
+   - **Email provider:** On.
+   - **Confirm email:** **Off.** This means no email service is needed. Accounts can't see anything until they accept your invite, so this is safe.
+   - **Minimum password length:** `10`.
+   - Save.
+4. **Set the site address.** Open **Authentication → URL Configuration** and set **Site URL** to your website address once you have it, for example `https://ultra-builders-app.netlify.app`.
+5. **Forgotten passwords:** with no email service, people can't reset their own password. The owner sets a temporary one: in Supabase open **SQL Editor → New query**, run the line below with the person's email and a temporary password, then text them the temporary password. They change it under **Me → Change password**.
+   ```sql
+   update auth.users set encrypted_password = extensions.crypt('TEMPORARY-PASSWORD-HERE', extensions.gen_salt('bf'))
+   where email = 'person@example.com';
    ```
-4. **Set the site address.** Open **Authentication → URL Configuration**:
-   - Set **Site URL** to your website address, for example `https://app.ultrabuildersllc.com`.
-   - Add `https://<your-site>/auth/callback` under **Redirect URLs**.
-5. **Set up custom email sending.** The built-in sender is rate-limited and meant only for testing. Under **Authentication → SMTP Settings**, add a sending service such as Resend, Postmark or SendGrid before inviting real users.
+   *(Later option: connect an email sender such as Resend to turn on "forgot password" emails.)*
 6. **Create the site on Netlify.** Click **Add new site → Import from Git**, pick this repository, and confirm the base directory is `platform`.
 7. **Add the site settings.** Open **Site configuration → Environment variables** and add these three:
 
@@ -75,7 +78,7 @@ npm run dev                    # http://localhost:3000
 
 ## What's built (phase 1: foundation)
 
-- **Sign-in:** email code or link, with no passwords.
+- **Sign-in:** email + password, joining by invite link. People change their own password under **Me**.
 - **Company setup:** create a company and switch between companies.
 - **Team management:**
   - invite employees with a role, change roles, remove people;
