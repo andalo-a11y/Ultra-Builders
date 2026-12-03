@@ -105,11 +105,9 @@ select pg_temp.expect_error($q$select public.create_invitation('$q$ || :'company
 select pg_temp.expect_error($q$select public.export_company('$q$ || :'company_a' || $q$')$q$, 'B exports A') \g /dev/null
 select pg_temp.expect_error($q$insert into public.company_members (company_id, user_id, role) values ('$q$ || :'company_a' || $q$', 'b0000000-0000-0000-0000-000000000001', 'admin')$q$, 'B adds itself to A staff') \g /dev/null
 select pg_temp.expect_error($q$insert into public.project_guests (project_id, user_id, role) values ('a1000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'client')$q$, 'B adds itself as A guest') \g /dev/null
--- B files a record under its own project but claims A's company_id: the trigger corrects it
-insert into public.items (project_id, company_id, title) values ('b1000000-0000-0000-0000-000000000001', :'company_a', 'spoofed company');
-do $$ begin
-  assert (select company_id from public.items where title = 'spoofed company') = (select id from public.companies), 'company_id spoof was corrected';
-end $$;
+-- B files a record under its own project but claims A's company_id: refused outright
+-- (company_id is not a writable column since 0002; the trigger also overwrites it as a second guard)
+select pg_temp.expect_error($q$insert into public.items (project_id, company_id, title) values ('b1000000-0000-0000-0000-000000000001', '$q$ || :'company_a' || $q$', 'spoofed company')$q$, 'B claims A company_id') \g /dev/null
 select pg_temp.expect_error($q$insert into public.comments (item_id, body, shared) values ('11000000-0000-0000-0000-000000000005', 'hi', true)$q$, 'B comments on A item') \g /dev/null
 select pg_temp.expect_error($q$insert into public.activity_log (company_id, entity, action) values ('$q$ || :'company_a' || $q$', 'x', 'fake')$q$, 'anyone writes the audit log') \g /dev/null
 reset role;

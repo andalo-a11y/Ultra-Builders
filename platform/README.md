@@ -37,6 +37,8 @@ This command:
 
 The tests sign in as each kind of person (owner, office, field, client, two different subs, a new hire, and a rival company's owner) and check that each one sees exactly what they should. A passing run ends with `ALL WALL TESTS PASSED`.
 
+`supabase/tests/hardening.sql` then runs the attack tests from the security playbook: spoofed authors, fields the API must not write, oversized or malformed input, other companies' files and folders, and unsafe file types. It also checks that normal use still works. A passing run ends with `ALL HARDENING TESTS PASSED`. If any fail, it lists every hole it found, not just the first.
+
 ## Go live (about 30 minutes, one time)
 
 1. **Create a Supabase project** at supabase.com (the free tier is fine to start). Choose the US region closest to you.

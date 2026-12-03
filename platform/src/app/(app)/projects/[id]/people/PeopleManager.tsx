@@ -83,13 +83,13 @@ export function Guests({ projectId, manager, guests, invites }: {
         <form className="card pad stack" onSubmit={invite}>
           <h3>Invite someone outside your company</h3>
           <div className="row wrap">
-            <label className="field grow">Email<input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+            <label className="field grow">Email<input className="input" type="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
             <label className="field">They are the…
               <select className="input" value={role} onChange={(e) => setRole(e.target.value as GuestRole)}>
                 {(Object.keys(GUEST_LABEL) as GuestRole[]).map((r) => <option key={r} value={r}>{GUEST_LABEL[r]}</option>)}
               </select>
             </label>
-            {role === "sub" && <label className="field grow">Sub’s company<input className="input" required value={org} onChange={(e) => setOrg(e.target.value)} placeholder="e.g. Aplin Masonry" /></label>}
+            {role === "sub" && <label className="field grow">Sub’s company<input className="input" required maxLength={120} value={org} onChange={(e) => setOrg(e.target.value)} placeholder="e.g. Aplin Masonry" /></label>}
           </div>
           <p className="faint">{GUEST_HELP[role]}</p>
           <div><button className="btn primary" disabled={busy}>{busy ? "Creating…" : "Create invite link"}</button></div>

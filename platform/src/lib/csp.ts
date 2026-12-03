@@ -1,0 +1,22 @@
+// Content-Security-Policy with a fresh nonce per request. Only scripts Next.js marks with the nonce
+// may run, so injected <script> tags can't execute. Images and API calls are limited to this site
+// and the Supabase project.
+export function buildCsp(nonce: string) {
+  const supa = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).origin : "";
+  const ws = supa.replace(/^http/, "ws");
+  const dev = process.env.NODE_ENV !== "production";
+  const https = (process.env.NEXT_PUBLIC_SITE_URL ?? "").startsWith("https://");
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
+    "style-src 'self' 'unsafe-inline'",
+    `img-src 'self' blob: data: ${supa}`,
+    `connect-src 'self' ${supa} ${ws}`,
+    "font-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    https ? "upgrade-insecure-requests" : "",
+  ].filter(Boolean).join("; ");
+}

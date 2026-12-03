@@ -15,6 +15,12 @@ const fail = (e: { message: string } | null | undefined, fallback = "Something w
 function friendly(m: string) {
   if (/row-level security|permission denied/i.test(m)) return "You don’t have permission to do that.";
   if (/duplicate key/i.test(m)) return "That already exists.";
+  if (/invitations_email_valid/.test(m)) return "Enter a valid email address.";
+  if (/costs_amount_bounds/.test(m)) return "That amount is outside the allowed range.";
+  if (/files_type_allowed/.test(m)) return "Only photos (JPEG, PNG, WebP) and PDFs can be uploaded.";
+  if (/files_size_cap/.test(m)) return "Files must be 25 MB or smaller.";
+  if (/check constraint/i.test(m)) return "That’s too long or not in the right format.";
+  if (/violates|syntax|column|relation|function/i.test(m)) return "Something went wrong saving that. Please try again.";
   return m;
 }
 
@@ -199,8 +205,8 @@ export async function setItemCost(itemId: string, amount: number | null, costCod
 
 export async function addComment(itemId: string, body: string, shared: boolean): Promise<Result> {
   const sb = await supabaseServer();
-  const ctx = await getCtx();
-  const { error } = await sb.from("comments").insert({ item_id: itemId, body: body.trim(), shared, author_id: ctx.userId });
+  // author is stamped by the database (author_id defaults to the signed-in user)
+  const { error } = await sb.from("comments").insert({ item_id: itemId, body: body.trim(), shared });
   if (error) return fail(error);
   return { ok: true, data: null };
 }

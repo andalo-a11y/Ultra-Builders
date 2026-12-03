@@ -19,4 +19,6 @@ $RUNAS "$PGBIN/pg_ctl" -D "$TMP/data" -o "-p $PORT -k $TMP -c listen_addresses='
 PSQL=(psql -h "$TMP" -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1 -q -X)
 "${PSQL[@]}" -f supabase/tests/shim.sql
 for f in supabase/migrations/*.sql; do "${PSQL[@]}" -f "$f"; done
-"${PSQL[@]}" -f supabase/tests/walls.sql
+for t in supabase/tests/walls.sql supabase/tests/hardening.sql; do
+  [ -f "$t" ] && "${PSQL[@]}" -f "$t"
+done

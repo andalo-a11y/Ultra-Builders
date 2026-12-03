@@ -6,6 +6,7 @@ import { isManager, KIND_LABEL, PRIORITY, statusesFor, VIS_LABEL } from "@/lib/r
 import { addComment, deleteItem, recordFile, setItemCost, updateItem } from "@/app/actions";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useToast } from "./Toast";
+import { prepareUpload } from "@/lib/upload";
 
 interface FileRow { id: string; name: string; storage_path: string; content_type: string | null; visibility: Visibility; url?: string }
 
@@ -91,15 +92,17 @@ export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClos
     if (!fs?.length || !it) return;
     setUploading(true);
     for (const file of Array.from(fs)) {
+      const prep = await prepareUpload(file); // strips photo GPS/camera data; rejects unsafe types
+      if (!prep.ok) { toast.show(prep.error); continue; }
       const id = crypto.randomUUID();
-      const safe = file.name.replace(/[^\w.\-]+/g, "_").slice(-120);
+      const safe = prep.name.replace(/[^\w.\-]+/g, "_").slice(-120) || "file";
       const path = `${it.company_id}/${it.project_id}/${id}/${safe}`;
-      const up = await sb.storage.from("project-files").upload(path, file, { contentType: file.type || undefined });
-      if (up.error) { toast.show(up.error.message); continue; }
-      const r = await recordFile({ id, project_id: it.project_id, item_id: it.id, storage_path: path, name: file.name, content_type: file.type, size_bytes: file.size, visibility: "internal" });
+      const up = await sb.storage.from("project-files").upload(path, prep.blob, { contentType: prep.type });
+      if (up.error) { toast.show("Upload failed. Check your connection and try again."); continue; }
+      const r = await recordFile({ id, project_id: it.project_id, item_id: it.id, storage_path: path, name: prep.name.slice(0, 255), content_type: prep.type, size_bytes: prep.blob.size, visibility: "internal" });
       if (!r.ok) { toast.show(r.error); continue; }
       const { data: s } = await sb.storage.from("project-files").createSignedUrl(path, 3600);
-      setFiles((xs) => [...xs, { id, name: file.name, storage_path: path, content_type: file.type, visibility: "internal", url: s?.signedUrl }]);
+      setFiles((xs) => [...xs, { id, name: prep.name, storage_path: path, content_type: prep.type, visibility: "internal", url: s?.signedUrl }]);
     }
     setUploading(false);
   }
@@ -132,7 +135,7 @@ export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClos
           <button className="btn ghost sm" onClick={onClose} aria-label="Close">✕</button>
         </div>
         <div className="drawer-body">
-          <textarea className="title-edit" rows={1} defaultValue={it.title} readOnly={ro} aria-label="Title"
+          <textarea className="title-edit" rows={1} maxLength={500} defaultValue={it.title} readOnly={ro} aria-label="Title"
             onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== it.title) save({ title: v }); }} />
 
           <div className="props">
@@ -162,7 +165,7 @@ export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClos
             </div>
 
             <div className="k">Location</div>
-            <div className="v"><input className="input" defaultValue={it.location ?? ""} readOnly={ro} placeholder="e.g. Kitchen, Unit 2, Exterior"
+            <div className="v"><input className="input" defaultValue={it.location ?? ""} readOnly={ro} placeholder="e.g. Kitchen, Unit 2, Exterior" maxLength={120}
               onBlur={(e) => e.target.value.trim() !== (it.location ?? "") && save({ location: e.target.value.trim() || null })} /></div>
 
             <div className="k">Due</div>
@@ -194,7 +197,7 @@ export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClos
             <div className="props">
               <div className="k">Subcontractor</div>
               <div className="v" style={{ flexDirection: "column", alignItems: "stretch" }}>
-                <input className="input" list="sub-orgs" defaultValue={it.assigned_org ?? ""} readOnly={ro} placeholder="Sub company name"
+                <input className="input" list="sub-orgs" defaultValue={it.assigned_org ?? ""} readOnly={ro} placeholder="Sub company name" maxLength={120}
                   onBlur={(e) => e.target.value.trim() !== (it.assigned_org ?? "") && save({ assigned_org: e.target.value.trim() || null })} />
                 <datalist id="sub-orgs">{subOrgs.map((o) => <option key={o} value={o} />)}</datalist>
                 <span className="faint">Must match the company name on the sub’s invite for them to see it.</span>
@@ -221,7 +224,7 @@ export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClos
 
           <section>
             <div className="sec-h">Notes</div>
-            <textarea className="input" defaultValue={it.description ?? ""} readOnly={ro} placeholder={ro ? "" : "Details, measurements, what “done” looks like…"}
+            <textarea className="input" defaultValue={it.description ?? ""} readOnly={ro} placeholder={ro ? "" : "Details, measurements, what “done” looks like…"} maxLength={20000}
               onBlur={(e) => e.target.value !== (it.description ?? "") && save({ description: e.target.value || null })} />
           </section>
 
@@ -235,8 +238,8 @@ export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClos
               </label>
             ))}
             {!ro && (
-              <form className="row" onSubmit={(e) => { e.preventDefault(); if (step.trim()) { setChecklist([...checklist, { t: step.trim(), done: false }]); setStep(""); } }}>
-                <input className="input" value={step} onChange={(e) => setStep(e.target.value)} placeholder="Add a step" />
+              <form className="row" onSubmit={(e) => { e.preventDefault(); if (step.trim() && checklist.length < 200) { setChecklist([...checklist, { t: step.trim(), done: false }]); setStep(""); } }}>
+                <input className="input" value={step} onChange={(e) => setStep(e.target.value)} placeholder="Add a step" maxLength={500} />
                 <button className="btn sm">Add</button>
               </form>
             )}
@@ -259,7 +262,7 @@ export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClos
               ))}
               {!ro && (
                 <label className="up">
-                  <input type="file" multiple accept="image/*,application/pdf" capture="environment" hidden onChange={(e) => upload(e.target.files)} />
+                  <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf" capture="environment" hidden onChange={(e) => upload(e.target.files)} />
                   {uploading ? "Uploading…" : "📷 Add photo or file"}
                 </label>
               )}
@@ -273,7 +276,7 @@ export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClos
               <div className="row wrap">
                 <input className="input" style={{ maxWidth: 160 }} inputMode="decimal" placeholder="Amount $" value={cost.amount}
                   onChange={(e) => setCost({ ...cost, amount: e.target.value })} />
-                <input className="input" style={{ maxWidth: 160 }} placeholder="Cost code" value={cost.cost_code}
+                <input className="input" style={{ maxWidth: 160 }} placeholder="Cost code" maxLength={40} value={cost.cost_code}
                   onChange={(e) => setCost({ ...cost, cost_code: e.target.value })} />
                 <button className="btn sm" onClick={async () => {
                   const n = cost.amount.trim() === "" ? null : Number(cost.amount.replace(/[$,]/g, ""));
@@ -301,7 +304,7 @@ export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClos
               {!comments.length && <p className="faint">No messages yet.</p>}
             </div>
             <form className="stack" style={{ marginTop: 10, gap: 8 }} onSubmit={post}>
-              <textarea className="input" style={{ minHeight: 60 }} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write a message…" />
+              <textarea className="input" style={{ minHeight: 60 }} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write a message…" maxLength={5000} />
               <div className="row">
                 {role && it.visibility !== "internal" && (
                   <label className="row faint" style={{ gap: 6 }}>

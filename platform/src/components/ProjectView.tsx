@@ -209,7 +209,7 @@ export default function ProjectView(props: {
 
       {canEdit && (
         <form className="quick-add" onSubmit={quickAdd}>
-          <input className="input" value={draft} onChange={(e) => setDraft(e.target.value)}
+          <input className="input" maxLength={500} value={draft} onChange={(e) => setDraft(e.target.value)}
             placeholder={track === "change_order" ? "New change order — e.g. “Add heated floor in master bath”" : "Add an item — try “Kitchen: replace outlet cover”"} />
           <button className="btn primary">Add</button>
         </form>

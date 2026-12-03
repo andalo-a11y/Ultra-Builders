@@ -12,7 +12,7 @@ export function CompanyName({ id, name, canEdit }: { id: string; name: string; c
   return (
     <div className="card pad stack">
       <label className="field">Company name
-        <input className="input" defaultValue={name} readOnly={!canEdit} style={{ maxWidth: 420 }}
+        <input className="input" maxLength={120} defaultValue={name} readOnly={!canEdit} style={{ maxWidth: 420 }}
           onBlur={async (e) => { const v = e.target.value.trim(); if (!v || v === name) return; const r = await renameCompany(id, v); toast.show(r.ok ? "Saved" : r.error); router.refresh(); }} />
       </label>
       <p className="faint">Only people you invite can see anything in this company.</p>
@@ -80,7 +80,7 @@ export function InviteStaff() {
     }}>
       <h3>Invite an employee</h3>
       <div className="row wrap">
-        <label className="field grow">Email<input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+        <label className="field grow">Email<input className="input" type="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <label className="field">Role
           <select className="input" value={role} onChange={(e) => setRole(e.target.value as CompanyRole)}>
             {(["admin", "office", "field"] as CompanyRole[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}

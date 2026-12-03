@@ -3,14 +3,20 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const PUBLIC = ["/login", "/auth", "/invite", "/setup"];
 
-export async function updateSession(request: NextRequest) {
+export async function updateSession(request: NextRequest, extraHeaders: Record<string, string> = {}) {
+  // Forward the request (including any refreshed session cookies) plus extra headers such as the CSP nonce.
+  const next = () => {
+    const h = new Headers(request.headers);
+    for (const [k, v] of Object.entries(extraHeaders)) h.set(k, v);
+    return NextResponse.next({ request: { headers: h } });
+  };
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     const url = request.nextUrl.clone();
-    if (url.pathname.startsWith("/setup")) return NextResponse.next();
+    if (url.pathname.startsWith("/setup")) return next();
     url.pathname = "/setup";
     return NextResponse.redirect(url);
   }
-  let response = NextResponse.next({ request });
+  let response = next();
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
@@ -19,7 +25,7 @@ export async function updateSession(request: NextRequest) {
         getAll: () => request.cookies.getAll(),
         setAll: (list) => {
           list.forEach(({ name, value }) => request.cookies.set(name, value));
-          response = NextResponse.next({ request });
+          response = next();
           list.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
         },
       },
