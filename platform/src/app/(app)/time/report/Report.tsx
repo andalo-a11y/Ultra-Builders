@@ -1,5 +1,6 @@
 "use client";
-import { csv, dayOf, download, fmtDay, fmtTime, hrs, workedMin, type TimeEntry } from "@/lib/time";
+import { WORK_LABEL, csv, dayOf, download, fmtDay, fmtTime, hrs, workedMin, type TimeEntry } from "@/lib/time";
+const did = (e: TimeEntry) => [(e.work ?? []).map((k) => WORK_LABEL.en[k] ?? k).join(", "), e.notes].filter(Boolean).join(" · ");
 
 export default function Report({ projects, project, from, to, approvedOnly, entries, names, company }: {
   projects: { id: string; name: string }[]; project: { id: string; name: string; address: string } | null; from: string; to: string;
@@ -10,7 +11,7 @@ export default function Report({ projects, project, from, to, approvedOnly, entr
   const per = Object.entries(entries.reduce<Record<string, number>>((m, e) => ({ ...m, [who(e.user_id)]: (m[who(e.user_id)] ?? 0) + workedMin(e) }), {})).sort();
   const file = () => download(`${project?.name.replace(/[^\w.-]+/g, "-") ?? "job"}-hours-${from}-to-${to}.csv`, csv([
     ["Date", "Person", "Start", "End", "Break (min)", "Hours", "Work done"],
-    ...entries.map((e) => [dayOf(e.clock_in), who(e.user_id), fmtTime(e.clock_in), fmtTime(e.clock_out!), e.break_min, hrs(workedMin(e)), e.notes]),
+    ...entries.map((e) => [dayOf(e.clock_in), who(e.user_id), fmtTime(e.clock_in), fmtTime(e.clock_out!), e.break_min, hrs(workedMin(e)), did(e)]),
     [], ["Total", "", "", "", "", hrs(total), ""],
   ]));
   return (
@@ -32,7 +33,7 @@ export default function Report({ projects, project, from, to, approvedOnly, entr
               <table className="t-rep">
                 <thead><tr><th>Date</th><th>Person</th><th>Time</th><th className="n">Hours</th><th>Work done</th></tr></thead>
                 <tbody>{entries.map((e) => (
-                  <tr key={e.id}><td>{fmtDay(dayOf(e.clock_in))}</td><td>{who(e.user_id)}</td><td>{fmtTime(e.clock_in)}–{fmtTime(e.clock_out!)}{e.break_min ? ` (${e.break_min}m break)` : ""}</td><td className="n">{hrs(workedMin(e))}</td><td>{e.notes}</td></tr>
+                  <tr key={e.id}><td>{fmtDay(dayOf(e.clock_in))}</td><td>{who(e.user_id)}</td><td>{fmtTime(e.clock_in)}–{fmtTime(e.clock_out!)}{e.break_min ? ` (${e.break_min}m break)` : ""}</td><td className="n">{hrs(workedMin(e))}</td><td>{did(e)}</td></tr>
                 ))}</tbody>
                 <tfoot>{per.map(([n, m]) => <tr key={n}><td /><td>{n}</td><td /><td className="n">{hrs(m)}</td><td /></tr>)}
                   <tr><td /><td><b>Total</b></td><td /><td className="n"><b>{hrs(total)}</b></td><td /></tr></tfoot>

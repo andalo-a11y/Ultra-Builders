@@ -2,19 +2,22 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/Toast";
-import { FLAG_LABEL, NOTICE, addDays, dayOf, dur, fmtDay, fmtTime, mondayOf, today, workedMin, type TimeEntry } from "@/lib/time";
-import { agree, clockIn, clockOut, switchJob } from "./actions";
+import { FLAG_LABEL, NOTICE, NOTICE_ES, WORK, WORK_LABEL, addDays, dayOf, dur, fmtDay, fmtTime, fromLocal, mondayOf, today, toLocal, workedMin, type TimeEntry } from "@/lib/time";
+import { addStop, agree, clockIn, dispute, finish, lunch, reportOut, setLang, setWork, switchTo } from "./actions";
+import Crew, { type CrewRow } from "./Crew";
 
 type Proj = { id: string; name: string; pinned: boolean };
 type Loc = { lat: number; lng: number; acc: number } | null;
+export type Lang = "en" | "es";
+type Res = { ok: boolean; error?: string };
 
-// One location reading, only when the button is tapped. Never watched or repeated.
+// One location reading, only when a button is tapped. Never watched or repeated.
 export function getLocation(): Promise<{ loc: Loc; why?: string }> {
   return new Promise((done) => {
-    if (!("geolocation" in navigator)) return done({ loc: null, why: "This browser can’t share location." });
+    if (!("geolocation" in navigator)) return done({ loc: null, why: "no_geo" });
     navigator.geolocation.getCurrentPosition(
       (p) => done({ loc: { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) } }),
-      (e) => done({ loc: null, why: e.code === 1 ? "Location is turned off for this site. Allow it in your browser settings." : "Couldn’t get a location fix." }),
+      (e) => done({ loc: null, why: e.code === 1 ? "denied" : "no_fix" }),
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
     );
   });
@@ -26,109 +29,345 @@ export function Flag({ f }: { f: string | null }) {
   return <span className={`h-pill ${cls}`}>{FLAG_LABEL[f] ?? f}</span>;
 }
 
-export default function TimeClock({ agreed: agreedAtLoad, entries, projects }: { agreed: boolean; entries: TimeEntry[]; projects: Proj[] }) {
+export const TX = {
+  es: {
+    notice: "Antes de empezar", understand: "ENTENDIDO", today: "Hoy trabajas en", pickJob: "Elige la obra", change: "Cambiar de obra",
+    in: "ENTRAR", out: "SALIR", inOk: "Entraste", outOk: "Saliste", working: "Trabajando", locating: "Buscando ubicación…",
+    noLoc: "No encontramos tu ubicación.", noLocGo: "SEGUIR SIN UBICACIÓN", tryAgain: "Intentar otra vez", noLocNote: "La oficina verá “Sin ubicación”.",
+    byForeman: "Tu capataz te marcó", notRight: "¿No es correcto?", disputeQ: "¿Qué no está bien?", send: "Enviar", sent: "Enviado a la oficina",
+    lunchBtn: "ALMUERZO", onLunch: "En almuerzo", back: "VOLVER AL TRABAJO", lunchTook: "Almuerzo",
+    lunchQ: "¿Tomaste almuerzo?", l30: "Sí, 30 min", l45: "Sí, 45 min", l60: "Sí, 1 hora", lno: "No",
+    why: "¿Por qué?", busy: "Mucho trabajo", ate: "Comí trabajando", other: "Otro", pick: "Contesta la pregunta del almuerzo",
+    what: "¿Qué hiciste?", eachJob: "¿Qué hiciste en cada obra?", opt: "opcional", note: "Escribir una nota", finish: "TERMINAR",
+    todayTot: "Hoy", week: "Semana", ok: "Listo", cancel: "Cancelar", now: "ahora",
+    whatAt: "¿Qué hiciste en", goingTo: "¿A dónde vas?", switchBtn: "CAMBIAR", switchJob: "Cambiar de obra",
+    forgot: "¿Fuiste a otra obra y no cambiaste?", addJob: "+ Agregar otra obra", from: "Desde", to: "Hasta", add: "AGREGAR",
+    missed: "No marcaste SALIDA", when: "¿A qué hora te fuiste?", otherTime: "Otra hora", save: "GUARDAR", review: "La oficina lo va a revisar.",
+    me: "Yo", crew: "Cuadrilla", thisWeek: "Esta semana", lastWeek: "Semana pasada", noTime: "Sin horas todavía.",
+    approved: "Aprobado", waiting: "En revisión", needsCheck: "Falta hora de salida", officeChecks: "La oficina confirma",
+  },
+  en: {
+    notice: "Before you start", understand: "I UNDERSTAND", today: "Today you’re at", pickJob: "Pick the job", change: "Change job",
+    in: "CLOCK IN", out: "CLOCK OUT", inOk: "Clocked in", outOk: "Clocked out", working: "Working", locating: "Finding location…",
+    noLoc: "Couldn’t find your location.", noLocGo: "CONTINUE WITHOUT LOCATION", tryAgain: "Try again", noLocNote: "The office will see “No location”.",
+    byForeman: "Your foreman clocked you in", notRight: "Not right?", disputeQ: "What’s wrong?", send: "Send", sent: "Sent to the office",
+    lunchBtn: "LUNCH", onLunch: "On lunch", back: "BACK TO WORK", lunchTook: "Lunch",
+    lunchQ: "Did you take lunch?", l30: "Yes, 30 min", l45: "Yes, 45 min", l60: "Yes, 1 hour", lno: "No",
+    why: "Why?", busy: "Too busy", ate: "Ate while working", other: "Other", pick: "Answer the lunch question",
+    what: "What did you do?", eachJob: "What did you do at each job?", opt: "optional", note: "Type a note", finish: "FINISH",
+    todayTot: "Today", week: "Week", ok: "OK", cancel: "Cancel", now: "now",
+    whatAt: "What did you do at", goingTo: "Where are you going?", switchBtn: "SWITCH", switchJob: "Switch job",
+    forgot: "Went to another job and didn’t switch?", addJob: "+ Add another job", from: "From", to: "To", add: "ADD",
+    missed: "You didn’t clock out", when: "What time did you leave?", otherTime: "Other time", save: "SAVE", review: "The office will review it.",
+    me: "Me", crew: "Crew", thisWeek: "This week", lastWeek: "Last week", noTime: "No time yet.",
+    approved: "Approved", waiting: "Being checked", needsCheck: "Needs leave time", officeChecks: "Office confirms",
+  },
+};
+type T = (typeof TX)["es"];
+const LUNCH: ["30" | "45" | "60" | "none", keyof T][] = [["30", "l30"], ["45", "l45"], ["60", "l60"], ["none", "lno"]];
+const WHY: ["busy" | "ate_working" | "other", keyof T][] = [["busy", "busy"], ["ate_working", "ate"], ["other", "other"]];
+
+export function Ic({ k }: { k: "play" | "stop" | "check" | "lunch" | "swap" }) {
+  const d = {
+    play: <path d="M7 4.5v15l12-7.5z" fill="currentColor" />,
+    stop: <rect x="5.5" y="5.5" width="13" height="13" rx="2" fill="currentColor" />,
+    check: <path d="M4.5 12.5l5 5 10-11" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />,
+    lunch: <path d="M7 3v8M5 3v5a2 2 0 004 0V3M7 11v10M17 3c-2 1-3 3.5-3 6.5V13h3v8" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />,
+    swap: <path d="M4 8h14l-3-3M20 16H6l3 3" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />,
+  }[k];
+  return <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">{d}</svg>;
+}
+
+export function Chips({ lang, value, onChange }: { lang: Lang; value: string[]; onChange: (v: string[]) => void }) {
+  return (
+    <div className="tz-chips">
+      {WORK.map((w) => <button key={w} type="button" className={`tz-chip ${value.includes(w) ? "on" : ""}`} aria-pressed={value.includes(w)}
+        onClick={() => onChange(value.includes(w) ? value.filter((x) => x !== w) : [...value, w])}>{WORK_LABEL[lang][w]}</button>)}
+    </div>
+  );
+}
+export function LunchQ({ t, value, why, onValue, onWhy }: { t: T; value: string | null; why: string | null; onValue: (v: "30" | "45" | "60" | "none") => void; onWhy: (v: "busy" | "ate_working" | "other") => void }) {
+  return (
+    <>
+      <div className="tz-q">{t.lunchQ}</div>
+      <div className="tz-grid">{LUNCH.map(([v, k]) => <button key={v} type="button" className={`tz-opt ${value === v ? "on" : ""}`} aria-pressed={value === v} onClick={() => onValue(v)}>{t[k]}</button>)}</div>
+      {value === "none" && <div className="tz-chips"><span className="tz-small">{t.why}</span>{WHY.map(([v, k]) => <button key={v} type="button" className={`tz-chip ${why === v ? "on" : ""}`} onClick={() => onWhy(v)}>{t[k]}</button>)}</div>}
+    </>
+  );
+}
+export function LangPill({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
+  return (
+    <div className="tz-lang" role="group" aria-label="Idioma / Language">
+      <button aria-pressed={lang === "es"} onClick={() => onLang("es")}>ES</button>
+      <button aria-pressed={lang === "en"} onClick={() => onLang("en")}>EN</button>
+    </div>
+  );
+}
+
+type Done = { big: string; sub: string; lines?: [string, string, string][] };
+type Mode = "main" | "switch" | "out" | "add";
+
+export default function TimeClock(props: {
+  agreed: boolean; entries: TimeEntry[]; projects: Proj[]; lang: Lang | null; names: Record<string, string>; crew: CrewRow[] | null;
+}) {
+  const { entries, projects, names, crew } = props;
   const router = useRouter();
   const toast = useToast();
   const [pending, start] = useTransition();
-  const [busy, setBusy] = useState("");
+  const [lang, setLangS] = useState<Lang>(props.lang ?? "es");
+  const t = TX[lang];
+  const [tab, setTab] = useState<"me" | "crew">("me");
   const [now, setNow] = useState(() => Date.now());
-  const open = entries.find((e) => !e.clock_out) ?? null;
+  const [agreed, setAgreed] = useState(props.agreed);
   const [project, setProject] = useState("");
-  const [notes, setNotes] = useState("");
-  const [brk, setBrk] = useState(0);
-  const [noLoc, setNoLoc] = useState<string | null>(null);   // why location failed; offer to go on without it
-  const [switching, setSwitching] = useState(false);
-  const [agreed, setAgreed] = useState(agreedAtLoad);
+  const [picking, setPicking] = useState(false);
+  const [mode, setMode] = useState<Mode>("main");
+  const [busy, setBusy] = useState(false);
+  const [noLoc, setNoLoc] = useState<null | (() => void)>(null);
+  const [done, setDone] = useState<Done | null>(null);
+  // forms
+  const [next, setNext] = useState<string | null>(null);
+  const [work, setWorkS] = useState<Record<string, string[]>>({});
+  const [note, setNote] = useState("");
+  const [showNote, setShowNote] = useState(false);
+  const [lunchAns, setLunchAns] = useState<"30" | "45" | "60" | "none" | null>(null);
+  const [why, setWhy] = useState<"busy" | "ate_working" | "other" | null>(null);
+  const [warn, setWarn] = useState(false);
+  const [addJob, setAddJob] = useState<string | null>(null);
+  const [addFrom, setAddFrom] = useState("");
+  const [addTo, setAddTo] = useState("");
+  const [left, setLeft] = useState("");
+  const [disp, setDisp] = useState<string | null>(null);
 
+  const open = entries.find((e) => !e.clock_out) ?? null;
+  const missed = entries.filter((e) => e.out_status === "auto_closed" && !e.approved_at).sort((a, b) => a.clock_in.localeCompare(b.clock_in))[0] ?? null;
+  const day = today();
+  const todays = useMemo(() => entries.filter((e) => dayOf(e.clock_in) === day && e.out_status !== "auto_closed").sort((a, b) => a.clock_in.localeCompare(b.clock_in)), [entries, day]);
+  const hadLunch = todays.some((e) => e.lunch_start || e.lunch_answer);
+  const dayMin = todays.reduce((s, e) => s + (e.clock_out ? new Date(e.clock_out).getTime() : now) / 60000 - new Date(e.clock_in).getTime() / 60000, 0);
+  const onLunch = !!open?.lunch_start && !open.lunch_end;
+  const pname = (id: string) => projects.find((p) => p.id === id)?.name ?? id;
+
+  useEffect(() => {
+    if (props.lang) return;
+    try { const l = localStorage.getItem("ub:lang"); if (l === "es" || l === "en") { setLangS(l); return; } } catch { /* ok */ }
+    if (typeof navigator !== "undefined" && !navigator.language.toLowerCase().startsWith("es")) setLangS("en");
+  }, [props.lang]);
   useEffect(() => { try { const p = localStorage.getItem("ub:time-project"); if (p && projects.some((x) => x.id === p)) setProject(p); } catch { /* ok */ } }, [projects]);
-  useEffect(() => { if (!open) return; const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, [open]);
+  useEffect(() => { const i = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(i); }, []);
 
-  const run = (label: string, fn: (loc: Loc) => Promise<{ ok: boolean; error?: string }>, allowNoLoc = false) => {
-    setBusy(label);
+  const chooseLang = (l: Lang) => { setLangS(l); try { localStorage.setItem("ub:lang", l); } catch { /* ok */ } void setLang(l); };
+  const pick = (v: string) => { setProject(v); setPicking(false); try { localStorage.setItem("ub:time-project", v); } catch { /* ok */ } };
+  const reset = () => { setMode("main"); setNext(null); setWorkS({}); setNote(""); setShowNote(false); setLunchAns(null); setWhy(null); setWarn(false); setAddJob(null); setAddFrom(""); setAddTo(""); setNoLoc(null); };
+  const after = (r: Res, d?: Done) => { if (!r.ok) { toast.show(r.error ?? "Error"); return false; } reset(); if (d) setDone(d); router.refresh(); return true; };
+  // run with one location reading; if there's none, offer to continue without it
+  const withLoc = (fn: (loc: Loc) => Promise<Res>, d: () => Done) => {
+    setBusy(true);
     start(async () => {
-      const { loc, why } = await getLocation();
-      if (!loc && !allowNoLoc) { setNoLoc(why ?? "No location."); setBusy(""); return; }
-      const r = await fn(loc);
-      setBusy("");
-      if (!r.ok) { toast.show(r.error ?? "Couldn’t save."); return; }
-      setNoLoc(null); setNotes(""); setBrk(0); setSwitching(false);
-      toast.show(label === "in" ? "Clocked in" : label === "out" ? "Clocked out" : "Switched job");
-      router.refresh();
+      const { loc } = await getLocation();
+      setBusy(false);
+      const go = () => start(async () => { after(await fn(loc), d()); });
+      if (!loc) { setNoLoc(() => go); return; }
+      go();
     });
   };
-  const pick = (v: string) => { setProject(v); try { localStorage.setItem("ub:time-project", v); } catch { /* ok */ } };
-  const notesOk = notes.trim().length >= 10;
+  const plain = (p: Promise<Res>, d?: Done) => start(async () => { after(await p, d); });
+
+  const clock = () => fmtTime(new Date().toISOString());
+  const doIn = () => {
+    if (!project) { setPicking(true); return; }
+    withLoc((loc) => clockIn(project, loc), () => ({ big: `${t.inOk} ${clock()}`, sub: pname(project) }));
+  };
+  const doSwitch = () => {
+    if (!open || !next) return;
+    withLoc((loc) => switchTo(next, loc, work[open.id] ?? [], ""), () => ({ big: `${t.switchJob} · ${clock()}`, sub: pname(next) }));
+  };
+  const needLunch = !!open && !open.lunch_start && !hadLunch && dayMin > 300;
+  const doOut = () => {
+    if (!open) return;
+    if (needLunch && !lunchAns) { setWarn(true); return; }
+    const changed = todays.filter((e) => e.clock_out && e.id !== open.id && work[e.id] && work[e.id].join() !== (e.work ?? []).join());
+    const lines: [string, string, string][] = todays.map((e) => [e.project_name, dur(workedMin(e, Date.now())), (work[e.id] ?? e.work ?? []).map((w) => WORK_LABEL[lang][w] ?? w).join(", ")]);
+    withLoc(async (loc) => {
+      for (const e of changed) { const r = await setWork(e.id, work[e.id], e.notes ?? ""); if (!r.ok) return r; }
+      return finish(loc, work[open.id] ?? open.work ?? [], note, needLunch ? lunchAns : null, lunchAns === "none" ? why : null);
+    }, () => ({ big: `${t.outOk} ${clock()}`, sub: `${t.todayTot}: ${dur(todays.reduce((s, e) => s + workedMin(e, Date.now()), 0))}`, lines: todays.length > 1 ? lines : undefined }));
+  };
+  const doAdd = () => {
+    if (!open || !addJob || !addFrom || !addTo) return;
+    plain(addStop(addJob, `${day}T${addFrom}`, `${day}T${addTo}`, work.__add ?? []));
+  };
+  const doMissed = () => {
+    if (!missed || !left) return;
+    const d = dayOf(missed.clock_in);
+    const span = (fromLocal(`${d}T${left}`).getTime() - new Date(missed.clock_in).getTime()) / 60000;   // Denver time, not the phone's
+    const needs = !missed.lunch_start && span > 300;
+    if (needs && !lunchAns) { setWarn(true); return; }
+    plain(reportOut(missed.id, `${d}T${left}`, needs ? lunchAns : null, lunchAns === "none" ? why : null), { big: `${t.outOk} ${fmtHM(left)}`, sub: t.review });
+  };
+
+  const header = (
+    <div className="tz-top">
+      <LangPill lang={lang} onLang={chooseLang} />
+      {crew && <div className="seg" role="group"><button aria-pressed={tab === "me"} onClick={() => setTab("me")}>{t.me}</button><button aria-pressed={tab === "crew"} onClick={() => setTab("crew")}>{t.crew}</button></div>}
+    </div>
+  );
 
   if (!agreed) {
     return (
-      <div className="h-panel t-card">
-        <h2>Before you clock in</h2>
-        <p style={{ margin: "8px 0 14px" }}>{NOTICE}</p>
-        <button className="btn primary" disabled={pending} onClick={() => start(async () => { const r = await agree(); if (!r.ok) toast.show(r.error); else { setAgreed(true); router.refresh(); } })}>I understand</button>
+      <div className="tz-wrap">{header}
+        <div className="h-panel tz-card">
+          <div className="tz-q">{t.notice}</div>
+          <p style={{ textAlign: "left", fontSize: 17 }}>{lang === "es" ? NOTICE_ES : NOTICE}</p>
+          <button className="tz-btn go" disabled={pending} onClick={() => start(async () => { const r = await agree(lang); if (!r.ok) toast.show(r.error); else { setAgreed(true); router.refresh(); } })}><Ic k="check" />{t.understand}</button>
+        </div>
       </div>
     );
   }
 
-  const doIn = (withoutLoc = false) => { if (!project) { toast.show("Pick the job first."); return; } run("in", (loc) => clockIn(project, loc), withoutLoc); };
-  const doOut = (withoutLoc = false) => { if (!notesOk) { toast.show("Write what you did (a few words)."); return; } run(switching ? "switch" : "out", (loc) => (switching ? switchJob(loc, notes, brk, project) : clockOut(loc, notes, brk)), withoutLoc); };
+  let body: React.ReactNode;
+  if (done) {
+    body = (
+      <div className="tz-done">
+        <div className="tz-check"><Ic k="check" /></div>
+        <div className="tz-place">{done.big}</div>
+        <div className="tz-sub">{done.sub}</div>
+        {done.lines && <ul className="tz-day">{done.lines.map(([n, h, w], i) => <li key={i}><b>{n}</b><span>{h}</span>{w && <em>{w}</em>}</li>)}</ul>}
+        <button className="tz-btn mid grey wide" onClick={() => setDone(null)}>{t.ok}</button>
+      </div>
+    );
+  } else if (noLoc) {
+    body = (
+      <>
+        <div className="t-warn tz-mw"><b>{t.noLoc}</b></div>
+        <div className="tz-small">{t.noLocNote}</div>
+        <button className="tz-btn mid wide" disabled={pending} onClick={() => { const go = noLoc; setNoLoc(null); go(); }}>{t.noLocGo}</button>
+        <button className="tz-link" onClick={() => setNoLoc(null)}>{t.tryAgain}</button>
+      </>
+    );
+  } else if (busy) {
+    body = <div className="tz-done"><div className="tz-sub">{t.locating}</div></div>;
+  } else if (missed && !open) {
+    const d = dayOf(missed.clock_in);
+    const opts = ["15:30", "16:00", "16:30", "17:00"].filter((h) => fromLocal(`${d}T${h}`).getTime() > new Date(missed.clock_in).getTime());
+    body = (
+      <>
+        <div className="t-warn tz-mw"><b>{t.missed}</b> · {fmtDay(d)} · {missed.project_name}</div>
+        <div className="tz-q">{t.when}</div>
+        <div className="tz-grid">{opts.map((h) => <button key={h} className={`tz-opt ${left === h ? "on" : ""}`} onClick={() => setLeft(h)}>{fmtHM(h)}</button>)}</div>
+        <label className="tz-times"><span>{t.otherTime}</span><input className="input" type="time" min={toLocal(missed.clock_in).slice(11)} max="18:00" value={left} onChange={(e) => setLeft(e.target.value)} /></label>
+        {!missed.lunch_start && <LunchQ t={t} value={lunchAns} why={why} onValue={(v) => { setLunchAns(v); setWarn(false); }} onWhy={setWhy} />}
+        {warn && <div className="t-warn">{t.pick}</div>}
+        <button className="tz-btn go" disabled={pending || !left} onClick={doMissed}><Ic k="check" />{t.save}</button>
+      </>
+    );
+  } else if (!open) {
+    body = picking || !project ? (
+      <>
+        <div className="tz-q">{t.pickJob}</div>
+        <div className="tz-jobs">{projects.map((p) => <button key={p.id} className={`tz-job ${p.id === project ? "on" : ""}`} onClick={() => pick(p.id)}><b>{p.name}</b></button>)}</div>
+        {project && <button className="tz-link" onClick={() => setPicking(false)}>{t.cancel}</button>}
+      </>
+    ) : (
+      <>
+        <div className="tz-sub">{t.today}</div>
+        <div className="tz-place">{pname(project)}</div>
+        <button className="tz-link" onClick={() => setPicking(true)}>{t.change}</button>
+        <button className="tz-btn go" disabled={pending} onClick={doIn}><Ic k="play" />{t.in}</button>
+      </>
+    );
+  } else if (onLunch) {
+    body = (
+      <>
+        <div className="tz-sub"><Ic k="lunch" /> {t.onLunch} · {open.project_name}</div>
+        <div className="tz-timer amber">{dur((now - new Date(open.lunch_start!).getTime()) / 60000)}</div>
+        <div className="tz-small">{fmtTime(open.lunch_start!)} →</div>
+        <button className="tz-btn go" disabled={pending} onClick={() => plain(lunch(false))}><Ic k="play" />{t.back}</button>
+      </>
+    );
+  } else if (mode === "switch") {
+    body = (
+      <>
+        <div className="tz-q">{t.whatAt} {open.project_name}?</div>
+        <Chips lang={lang} value={work[open.id] ?? []} onChange={(v) => setWorkS((w) => ({ ...w, [open.id]: v }))} />
+        <div className="tz-q">{t.goingTo}</div>
+        <div className="tz-jobs">{projects.filter((p) => p.id !== open.project_ref).map((p) => <button key={p.id} className={`tz-job ${p.id === next ? "on" : ""}`} onClick={() => setNext(p.id)}><b>{p.name}</b></button>)}</div>
+        <button className="tz-btn mid wide" disabled={pending || !next} onClick={doSwitch}><Ic k="swap" />{t.switchBtn}{next ? ` → ${pname(next)}` : ""}</button>
+        <button className="tz-link" onClick={reset}>{t.cancel}</button>
+      </>
+    );
+  } else if (mode === "add") {
+    body = (
+      <>
+        <div className="tz-q">{t.addJob.replace("+ ", "")}</div>
+        <div className="tz-jobs">{projects.filter((p) => p.id !== open.project_ref).map((p) => <button key={p.id} className={`tz-job ${p.id === addJob ? "on" : ""}`} onClick={() => setAddJob(p.id)}><b>{p.name}</b></button>)}</div>
+        <div className="tz-times">
+          <label>{t.from}<input className="input" type="time" min={toLocal(open.clock_in).slice(11)} value={addFrom} onChange={(e) => setAddFrom(e.target.value)} /></label>
+          <label>{t.to}<input className="input" type="time" value={addTo} onChange={(e) => setAddTo(e.target.value)} /></label>
+        </div>
+        <Chips lang={lang} value={work.__add ?? []} onChange={(v) => setWorkS((w) => ({ ...w, __add: v }))} />
+        <div className="tz-small">{t.officeChecks}</div>
+        <button className="tz-btn mid wide" disabled={pending || !addJob || !addFrom || !addTo || addTo <= addFrom} onClick={doAdd}>{t.add}</button>
+        <button className="tz-link" onClick={() => setMode("out")}>{t.cancel}</button>
+      </>
+    );
+  } else if (mode === "out") {
+    body = (
+      <>
+        {open.lunch_start ? <div className="tz-note"><Ic k="lunch" /> {t.lunchTook}: {fmtTime(open.lunch_start)} – {fmtTime(open.lunch_end ?? new Date().toISOString())}</div>
+          : needLunch && <LunchQ t={t} value={lunchAns} why={why} onValue={(v) => { setLunchAns(v); setWarn(false); }} onWhy={setWhy} />}
+        <div className="tz-q sm">{todays.length > 1 ? t.eachJob : t.what} <span className="faint">({t.opt})</span></div>
+        {todays.map((e) => (
+          <div key={e.id} className="tz-stop">
+            <div className="tz-stoph"><b>{e.project_name}</b><span>{fmtTime(e.clock_in)} – {e.clock_out ? fmtTime(e.clock_out) : t.now}</span></div>
+            <Chips lang={lang} value={work[e.id] ?? e.work ?? []} onChange={(v) => setWorkS((w) => ({ ...w, [e.id]: v }))} />
+          </div>
+        ))}
+        {showNote ? <textarea className="input" rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} /> : <button className="tz-link" onClick={() => setShowNote(true)}>{t.note}</button>}
+        <div className="tz-small">{t.forgot} <button className="tz-link" onClick={() => setMode("add")}>{t.addJob}</button></div>
+        {warn && <div className="t-warn">{t.pick}</div>}
+        <button className="tz-btn stop" disabled={pending} onClick={doOut}><Ic k="check" />{t.finish}</button>
+        <button className="tz-link" onClick={reset}>{t.cancel}</button>
+      </>
+    );
+  } else {
+    body = (
+      <>
+        <div className="tz-sub"><span className="t-dot tz-dot" />{t.working} · {open.project_name}</div>
+        <div className="tz-timer">{dur(workedMin(open, now))}</div>
+        {todays.length > 1 && <ul className="tz-day">{todays.map((e) => <li key={e.id}><b>{e.project_name}</b><span>{fmtTime(e.clock_in)} – {e.clock_out ? fmtTime(e.clock_out) : t.now}</span></li>)}</ul>}
+        {open.source === "foreman" && (
+          <div className="tz-small">{t.byForeman} {open.clocked_by && names[open.clocked_by] ? `(${names[open.clocked_by]}) ` : ""}· {fmtTime(open.clock_in)} · <button className="tz-link inl" onClick={() => setDisp("")}>{t.notRight}</button></div>
+        )}
+        {disp !== null && (
+          <div className="tz-times"><input className="input" placeholder={t.disputeQ} maxLength={500} value={disp} onChange={(e) => setDisp(e.target.value)} />
+            <button className="btn" disabled={pending || disp.trim().length < 3} onClick={() => { plain(dispute(open.id, disp)); setDisp(null); toast.show(t.sent); }}>{t.send}</button></div>
+        )}
+        <div className="tz-two">
+          <button className="tz-btn mid" disabled={pending || !!open.lunch_start} onClick={() => plain(lunch(true))}><Ic k="lunch" />{t.lunchBtn}</button>
+          <button className="tz-btn mid grey" onClick={() => setMode("switch")}><Ic k="swap" />{t.switchJob}</button>
+        </div>
+        <button className="tz-btn stop" onClick={() => setMode("out")}><Ic k="stop" />{t.out}</button>
+      </>
+    );
+  }
 
   return (
-    <>
-      <div className="h-panel t-card">
-        {!open ? (
-          <>
-            <h2>You’re not clocked in</h2>
-            <label className="t-lbl" htmlFor="t-proj">Job</label>
-            <select id="t-proj" className="input" value={project} onChange={(e) => pick(e.target.value)}>
-              <option value="">Pick the job…</option>
-              {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-            <button className="btn primary t-big" disabled={pending} onClick={() => doIn()}>{busy === "in" ? "Getting location…" : "Clock in"}</button>
-          </>
-        ) : (
-          <>
-            <div className="t-on"><span className="t-dot" />On the clock · <b>{open.project_name}</b></div>
-            <div className="t-timer">{dur(workedMin(open, now))}</div>
-            <p className="muted">Since {fmtTime(open.clock_in)} {dayOf(open.clock_in) !== today() && `(${fmtDay(dayOf(open.clock_in))})`} <Flag f={open.in_flag} /></p>
-            <label className="t-lbl" htmlFor="t-notes">What did you do? <span className="faint">(required)</span></label>
-            <textarea id="t-notes" className="input" rows={3} maxLength={2000} placeholder="e.g. Framed north wall, set 2 headers, cleaned up" value={notes} onChange={(e) => setNotes(e.target.value)} />
-            <div className="t-row">
-              <label className="t-lbl" htmlFor="t-break">Unpaid break</label>
-              <select id="t-break" className="input" value={brk} onChange={(e) => setBrk(Number(e.target.value))}>
-                {[0, 15, 30, 45, 60, 90].map((m) => <option key={m} value={m}>{m ? `${m} min` : "None"}</option>)}
-              </select>
-            </div>
-            {switching && (
-              <>
-                <label className="t-lbl" htmlFor="t-next">Switch to</label>
-                <select id="t-next" className="input" value={project} onChange={(e) => pick(e.target.value)}>
-                  <option value="">Pick the next job…</option>
-                  {projects.filter((p) => p.id !== open.project_ref).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
-              </>
-            )}
-            <div className="t-row">
-              <button className="btn primary t-big" disabled={pending || !notesOk || (switching && (!project || project === open.project_ref))} onClick={() => doOut()}>
-                {busy ? "Getting location…" : switching ? "Clock out & switch" : "Clock out"}
-              </button>
-              <button className="btn" disabled={pending} onClick={() => { setSwitching((s) => !s); if (!switching) setProject(""); }}>{switching ? "Cancel switch" : "Switch job"}</button>
-            </div>
-          </>
-        )}
-        {noLoc && (
-          <div className="t-warn" role="alert">
-            <b>No location.</b> {noLoc}
-            <div className="t-row"><button className="btn sm" onClick={() => (open ? doOut(true) : doIn(true))}>Continue without location</button><button className="btn sm ghost" onClick={() => setNoLoc(null)}>Try again</button></div>
-            <span className="faint">The office will see this entry marked “No location”.</span>
-          </div>
-        )}
-      </div>
-      <MyWeeks entries={entries} now={now} />
-    </>
+    <div className="tz-wrap">
+      {header}
+      {tab === "crew" && crew ? <Crew rows={crew} projects={projects} lang={lang} /> : (
+        <>
+          <div className="h-panel tz-card">{body}</div>
+          <MyWeeks entries={entries} now={now} t={t} lang={lang} />
+        </>
+      )}
+    </div>
   );
 }
 
-function MyWeeks({ entries, now }: { entries: TimeEntry[]; now: number }) {
+const fmtHM = (hm: string) => { const [h, m] = hm.split(":").map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
+
+function MyWeeks({ entries, now, t, lang }: { entries: TimeEntry[]; now: number; t: T; lang: Lang }) {
   const thisWeek = mondayOf(today());
   const weeks = useMemo(() => [thisWeek, addDays(thisWeek, -7)].map((w) => {
     const list = entries.filter((e) => { const d = dayOf(e.clock_in); return d >= w && d < addDays(w, 7); }).sort((a, b) => a.clock_in.localeCompare(b.clock_in));
@@ -137,15 +376,16 @@ function MyWeeks({ entries, now }: { entries: TimeEntry[]; now: number }) {
   return (
     <>
       {weeks.map(({ w, list, total }) => (
-        <div key={w} className="h-panel">
-          <div className="t-head"><h2>{w === thisWeek ? "This week" : "Last week"} <span className="faint">{fmtDay(w)} – {fmtDay(addDays(w, 6))}</span></h2><b>{dur(total)}</b></div>
-          {!list.length ? <p className="muted">No time yet.</p> : (
+        <div key={w} className="h-panel tz-weeks">
+          <div className="t-head"><h2>{w === thisWeek ? t.thisWeek : t.lastWeek} <span className="faint">{fmtDay(w)} – {fmtDay(addDays(w, 6))}</span></h2><b>{dur(total)}</b></div>
+          {!list.length ? <p className="muted">{t.noTime}</p> : (
             <ul className="t-list">
               {list.map((e) => (
                 <li key={e.id}>
-                  <div className="t-l1"><b>{fmtDay(dayOf(e.clock_in))}</b> · {e.project_name}<span className="t-sp" />{dur(workedMin(e, now))}</div>
-                  <div className="faint">{fmtTime(e.clock_in)} – {e.clock_out ? fmtTime(e.clock_out) : "now"}{e.break_min ? ` · ${e.break_min} min break` : ""} <Flag f={e.in_flag} /> {e.approved_at && <span className="h-pill p-green">Approved</span>}</div>
-                  {e.notes && <div className="t-notes">{e.notes}</div>}
+                  <div className="t-l1"><b>{fmtDay(dayOf(e.clock_in))}</b> · {e.project_name}<span className="t-sp" />{e.out_status === "auto_closed" ? "—" : dur(workedMin(e, now))}</div>
+                  <div className="faint">{fmtTime(e.clock_in)} – {e.clock_out ? fmtTime(e.clock_out) : t.now}{e.break_min ? ` · ${t.lunchTook} ${e.break_min} min` : ""}{" "}
+                    {e.approved_at ? <span className="h-pill p-green">{t.approved}</span> : e.out_status === "auto_closed" ? <span className="h-pill p-amber">{t.needsCheck}</span> : e.out_status === "reported" ? <span className="h-pill p-blue">{t.waiting}</span> : null}</div>
+                  {(e.work?.length > 0 || e.notes) && <div className="t-notes">{(e.work ?? []).map((k) => WORK_LABEL[lang][k] ?? k).join(", ")}{e.work?.length && e.notes ? " · " : ""}{e.notes}</div>}
                 </li>
               ))}
             </ul>

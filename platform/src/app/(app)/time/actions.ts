@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase/server";
 import { getCtx } from "@/lib/context";
-import { NOTICE, addDays, fromLocal } from "@/lib/time";
+import { NOTICE, NOTICE_ES, addDays, fromLocal } from "@/lib/time";
 
 // Every call runs as the signed-in person; the database functions decide what is allowed
 // (own clock only; corrections, approval and job pins only for owner/admin/office).
@@ -22,7 +22,7 @@ async function call<T = null>(fn: string, args: Record<string, unknown>, paths =
 async function company() { const c = await getCtx(); if (!c.active) throw new Error("No company"); return c.active.id; }
 type Loc = { lat: number; lng: number; acc: number } | null;
 
-export async function agree() { return call("time_agree", { p_company: await company(), p_notice: NOTICE }); }
+export async function agree(lang: "en" | "es" = "en") { return call("time_agree", { p_company: await company(), p_notice: lang === "es" ? NOTICE_ES : NOTICE }); }
 export async function clockIn(project: string, loc: Loc) {
   return call<string>("time_clock_in", { p_company: await company(), p_project: project, p_lat: loc?.lat ?? null, p_lng: loc?.lng ?? null, p_acc: loc?.acc ?? null }, ["/time", "/home"]);
 }
@@ -35,6 +35,34 @@ export async function switchJob(loc: Loc, notes: string, breakMin: number, proje
   if (!out.ok) return out;
   return clockIn(project, loc);
 }
+
+// ---- v2 (0008): lunch, switch, clock-out with work buttons, missed clock-out, forgotten job, foreman ----
+const L = (loc: Loc) => ({ p_lat: loc?.lat ?? null, p_lng: loc?.lng ?? null, p_acc: loc?.acc ?? null });
+type Lunch = "30" | "45" | "60" | "none" | null;
+export async function setLang(lang: "en" | "es") { return call("set_my_lang", { p_lang: lang }, []); }
+export async function lunch(on: boolean) { return call("time_lunch", { p_company: await company(), p_on: on }); }
+export async function switchTo(project: string, loc: Loc, work: string[], notes: string) {
+  return call<string>("time_switch", { p_company: await company(), p_project: project, ...L(loc), p_work: work, p_notes: notes }, ["/time", "/home"]);
+}
+export async function finish(loc: Loc, work: string[], notes: string, lunchAns: Lunch, why: string | null) {
+  return call<string>("time_out", { p_company: await company(), ...L(loc), p_work: work, p_notes: notes, p_lunch: lunchAns, p_no_lunch_reason: why }, ["/time", "/home"]);
+}
+export async function setWork(entry: string, work: string[], notes: string) { return call("time_set_work", { p_entry: entry, p_work: work, p_notes: notes }); }
+export async function reportOut(entry: string, outLocal: string, lunchAns: Lunch, why: string | null) {
+  return call("time_report_out", { p_entry: entry, p_out: fromLocal(outLocal).toISOString(), p_lunch: lunchAns, p_no_lunch_reason: why });
+}
+export async function addStop(project: string, fromLoc: string, toLoc: string, work: string[]) {
+  return call<string>("time_add_stop", { p_company: await company(), p_project: project, p_from: fromLocal(fromLoc).toISOString(), p_to: fromLocal(toLoc).toISOString(), p_work: work });
+}
+export async function dispute(entry: string, text: string) { return call("time_dispute", { p_entry: entry, p_text: text }); }
+export async function crewIn(project: string, users: string[], loc: Loc) {
+  return call<number>("time_crew_in", { p_company: await company(), p_project: project, p_users: users, ...L(loc) });
+}
+export async function crewOut(users: string[], loc: Loc, lunchAns: Lunch) {
+  return call<number>("time_crew_out", { p_company: await company(), p_users: users, ...L(loc), p_lunch: lunchAns });
+}
+export async function setForeman(user: string, on: boolean) { return call("time_set_foreman", { p_company: await company(), p_user: user, p_on: on }, ["/time/review"]); }
+export async function accept(entry: string) { return call("time_accept", { p_entry: entry }, ["/time/review"]); }
 
 // ---- office ----
 const at = (local: string | null) => (local ? fromLocal(local).toISOString() : null);

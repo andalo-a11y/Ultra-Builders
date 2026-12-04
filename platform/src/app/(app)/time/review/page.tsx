@@ -15,12 +15,15 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const week = mondayOf(w && /^\d{4}-\d{2}-\d{2}$/.test(w) && !isNaN(Date.parse(w)) ? w : today());
   const from = fromLocal(week + "T00:00").toISOString(), to = fromLocal(addDays(week, 7) + "T00:00").toISOString();
   const sb = await supabaseServer();
+  await sb.rpc("time_sweep", { p_company: ctx.active.id });
   const [{ data: rows }, { data: stillOn }, team, projects] = await Promise.all([
     sb.from("time_entries").select(ENTRY_COLS).eq("company_id", ctx.active.id).gte("clock_in", from).lt("clock_in", to).order("clock_in").limit(5000),
     sb.from("time_entries").select(ENTRY_COLS).eq("company_id", ctx.active.id).is("clock_out", null).lt("clock_in", from).limit(500),
     teamNames(sb, ctx.active.id),
     hubProjects(sb, ctx.active.id),
   ]);
+  const { data: fm } = await sb.from("company_members").select("user_id, foreman").eq("company_id", ctx.active.id);
+  const isForeman = new Set((fm ?? []).filter((m) => m.foreman).map((m) => m.user_id as string));
   const entries = [...((stillOn ?? []) as TimeEntry[]), ...((rows ?? []) as TimeEntry[])];
   const ids = entries.map((e) => e.id);
   const { data: ch } = ids.length
@@ -29,6 +32,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   return (
     <Review week={week} entries={entries} changes={(ch ?? []) as Change[]}
       people={team.members.map((m) => ({ id: m.id, name: m.name }))}
+      crew={team.members.filter((m) => m.role === "field").map((m) => ({ id: m.id, name: m.name, foreman: isForeman.has(m.id) }))}
       projects={projects.map((p) => ({ id: p.id, name: p.name }))} />
   );
 }

@@ -8,13 +8,26 @@ export interface TimeEntry {
   in_flag: string; out_flag: string | null; in_dist_m: number | null; out_dist_m: number | null;
   in_lat: number | null; in_lng: number | null; out_lat: number | null; out_lng: number | null;
   source: string; approved_at: string | null;
+  work: string[]; lunch_start: string | null; lunch_end: string | null; lunch_answer: string | null; no_lunch_reason: string | null;
+  out_status: "auto_closed" | "reported" | null; clocked_by: string | null; dispute: string | null; checked_at: string | null;
 }
-export const ENTRY_COLS = "id, user_id, project_ref, project_name, clock_in, clock_out, break_min, notes, in_flag, out_flag, in_dist_m, out_dist_m, in_lat, in_lng, out_lat, out_lng, source, approved_at";
+export const ENTRY_COLS = "id, user_id, project_ref, project_name, clock_in, clock_out, break_min, notes, in_flag, out_flag, in_dist_m, out_dist_m, in_lat, in_lng, out_lat, out_lng, source, approved_at, work, lunch_start, lunch_end, lunch_answer, no_lunch_reason, out_status, clocked_by, dispute, checked_at";
+
+// work buttons (keys are what the database accepts)
+export const WORK = ["framing", "concrete", "drywall", "paint", "plumbing", "electrical", "carpentry", "demo", "material", "cleanup", "other"] as const;
+export const WORK_LABEL: Record<"en" | "es", Record<string, string>> = {
+  en: { framing: "Framing", concrete: "Concrete", drywall: "Drywall", paint: "Paint", plumbing: "Plumbing", electrical: "Electrical", carpentry: "Carpentry", demo: "Demo", material: "Material run", cleanup: "Cleanup", other: "Other" },
+  es: { framing: "Marco", concrete: "Concreto", drywall: "Tablaroca", paint: "Pintura", plumbing: "Plomería", electrical: "Eléctrico", carpentry: "Carpintería", demo: "Demolición", material: "Material", cleanup: "Limpieza", other: "Otro" },
+};
+export const NOTICE_ES =
+  "Ultra Builders guarda tu ubicación solo en el momento en que tocas ENTRAR, SALIR o Cambiar de obra, para confirmar que estás en la obra. " +
+  "No te seguimos en ningún otro momento. Tu ubicación se guarda 1 año y tus horas 3 años. " +
+  "Tus horas y ubicaciones las ves tú y la oficina (dueño, administración, oficina). Si tu capataz te marca, se guarda la ubicación del teléfono del capataz.";
 
 export const NOTICE =
-  "Ultra Builders records your location only at the moment you tap Clock in and Clock out, to confirm you were at the job site. " +
+  "Ultra Builders records your location only at the moment you tap Clock in, Clock out or Switch job, to confirm you were at the job site. " +
   "It is not tracked at any other time. Your location is kept for 1 year; your hours are kept for 3 years. " +
-  "Your hours and locations are seen only by you and the office (owner, admin, office staff).";
+  "Your hours and locations are seen only by you and the office (owner, admin, office staff). If your foreman clocks you in or out, the foreman's phone location is recorded.";
 
 const parts = (d: Date) => Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: TZ, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(d).map((p) => [p.type, p.value]));
 // minutes the zone is ahead of UTC at that moment (Denver: -420 or -360)
@@ -40,7 +53,9 @@ export const hrs = (min: number) => (min / 60).toFixed(2);
 export function dur(min: number) { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m`; }
 
 // paid minutes of an entry (open entries count up to now)
-export function workedMin(e: Pick<TimeEntry, "clock_in" | "clock_out" | "break_min">, now = Date.now()) {
+// A shift the system closed at the cutoff counts 0 until someone says when the person really left.
+export function workedMin(e: Pick<TimeEntry, "clock_in" | "clock_out" | "break_min"> & { out_status?: string | null }, now = Date.now()) {
+  if (e.out_status === "auto_closed") return 0;
   const end = e.clock_out ? new Date(e.clock_out).getTime() : now;
   return Math.max(0, (end - new Date(e.clock_in).getTime()) / 60000 - (e.break_min || 0));
 }
@@ -49,7 +64,7 @@ export function spanMin(e: Pick<TimeEntry, "clock_in" | "clock_out">, now = Date
 }
 
 export const FLAG_LABEL: Record<string, string> = {
-  ok: "On site", off_site: "Off site", no_location: "No location", no_pin: "No job pin", manual: "Edited by office",
+  ok: "On site", off_site: "Off site", no_location: "No location", no_pin: "No job pin", manual: "Edited by office", auto: "Auto-closed",
 };
 
 // Colorado overtime triggers (COMPS Order): over 40 h in the workweek, over 12 h in a workday,

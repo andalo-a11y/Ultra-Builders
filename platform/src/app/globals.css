@@ -547,7 +547,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .tz-crew li { border-top: 1px solid var(--line); }
 .tz-crew label { display: flex; align-items: center; gap: 12px; min-height: 60px; cursor: pointer; }
 .tz-crew input { width: 26px; height: 26px; accent-color: #1a9e5c; flex: none; }
-.tz-crew b { flex: 1; font-size: 17px; }
+.tz-crew b { font-size: 17px; }
 .tz-need { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .tz-lang { background: var(--panel); }
 .tz-head h1 { white-space: nowrap; }
@@ -575,3 +575,10 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .tz-day li em { flex-basis: 100%; font-style: normal; color: var(--ink-3); font-size: 14px; }
 .tz-btn:disabled { opacity: .45; cursor: default; }
 .tz-small .tz-link { font-size: 15px; }
+.tz-cn { flex: 1; display: grid; min-width: 0; }
+.tz-cn .faint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tz-crew b { flex: none; }
+.tz-weeks { margin-top: 16px; }
+.tz-card textarea.input { font-size: 16px; }
+.tz-times input.input { font-size: 17px; height: 48px; }
+.tz-need .h-rt span { white-space: normal; }

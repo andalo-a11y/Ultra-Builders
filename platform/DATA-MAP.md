@@ -165,6 +165,24 @@ Owner decisions 2026-12-03: build it in the Hub; location **only at clock-in and
 - Exports (client hours report, QuickBooks time CSV) are downloaded by managers to their device; not stored by us.
 - Tested in `supabase/tests/time.sql` (no clock-in before notice, server time, one open shift, notes required, workers can't edit/approve/add their own hours, coworkers and other companies see nothing, approval locks, reason required, off-site flag, 1-year location erase). Mutation-checked.
 
+### 8f. Time clock v2 — `0008_time_clock_v2.sql`
+
+Owner request 2026-12-04 ("ship"): several jobs a day with what was done at each, lunch, Spanish, foremen clocking their crew, auto-close of forgotten shifts. Same location rule as 8d: only at taps.
+
+| Data | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|
+| Work done per job entry (from a fixed list: framing, concrete, drywall, paint, plumbing, electrical, carpentry, demo, material, cleanup, other) | `time_entries.work` | C2 | Same as the entry (8d) | The person via `time_switch` / `time_out` / `time_set_work` / `time_add_stop`; foreman crew out; managers via correction | Same as the entry (3 years) |
+| Lunch start/end taps, lunch answer (30/45/60/none) and no-lunch reason (busy / ate while working / other) | `time_entries.lunch_start`, `lunch_end`, `lunch_answer`, `no_lunch_reason` | C2 (break record) | Same as the entry | The person via `time_lunch` / `time_out` / `time_report_out`; foreman via `time_crew_out` | Same as the entry |
+| Auto-close status of a forgotten shift (auto-closed at 6 pm Denver or 12 h; counts 0 h until the worker reports a leave time or the office fixes it) | `time_entries.out_status`, `out_flag='auto'` | C2 | Same as the entry | Database (`time_sweep`, every 15 min by pg_cron and on page load); worker via `time_report_out` | Same as the entry |
+| Who clocked someone in/out (foreman) and the source (`foreman` / `worker`). The foreman's phone location is stored for crew taps | `time_entries.clocked_by`, `source`, `in_*`/`out_*` | C2 (precise location of the foreman) | Same as the entry | Foreman via `time_crew_in` / `time_crew_out`, only for field staff or other foremen of the same company | Hours 3 years; **location erased after 1 year** (same rule as 8d) |
+| Worker's dispute note about time someone else entered (≤500 characters) | `time_entries.dispute` | C2 | Same as the entry | The person via `time_dispute` | Same as the entry |
+| Office "checked" mark (who, when) | `time_entries.checked_at/by` | C1 | Same as the entry | Managers via `time_accept` / `time_correct` | Same as the entry |
+| Foreman flag | `company_members.foreman` | C1 | Company staff (via `time_crew` board: names and current job only — no history, pay or locations) | Owner/admin/office via `time_set_foreman` | Membership lifetime |
+| Language choice (en / es); the Spanish notice text is stored on consent | `profiles.lang`, `time_consents` | C1 | The person; managers | The person via `set_my_lang` / `time_agree` | Profile lifetime |
+
+- No new third party. pg_cron runs inside Supabase (job `time-auto-close`). Push reminders are **not** built (would need a row in §7 first).
+- Tested in `supabase/tests/time2.sql` (lunch rule, switch/add stop, lunch question, auto-close + report, foreman limits incl. other company and office staff, dispute, accept, anon blocked). Mutation-checked (crew limit, 30-min lunch rule).
+
 ### 8e. Job Cost tab — `0007_jobcost.sql`
 
 Owner decision 2026-12-04: every project gets a Job Cost tab that tracks what the 225 N Willow sub audit tracked (subs paid vs. contract, overpayments, open bills, change orders, lien waivers), starting with 225.
@@ -184,7 +202,7 @@ Owner decision 2026-12-04: every project gets a Job Cost tab that tracks what th
 | Netlify | Every page request: IP address, user agent, URLs visited (which contain project and item ids). Server logs | Website hosting | Chosen; not set up yet |
 | Google sign-in (employees only: Google app is Internal to the ultrabuildersllc.com Workspace) | When someone chooses it: their Google name, email, profile photo link and Google account ID go to Supabase. Google learns that the person signed in to this app | "Continue with Google" | Code ready; turned on only when configured |
 | Email sender (Resend, later) | Recipient email address | Password-reset emails, if turned on later | **Not used now.** Sign-in needs no email |
-| Browser APIs (camera, clipboard, **location**) | Nothing leaves the device except uploaded files, and the clock-in/out location (to our database only, see 8d) | Photo capture; copy link; clock-in location | Live |
+| Browser APIs (camera, clipboard, **location**) | Nothing leaves the device except uploaded files, and the clock-in/out location (to our database only, see 8d/8f) | Photo capture; copy link; clock-in location | Live |
 | Google Fonts (fonts.googleapis.com, fonts.gstatic.com) | Visitors' IP address and user agent when the Project Hub page loads its fonts | The hub page is the artifact's page unchanged, and it uses Google Fonts | Live with the hub. Could be self-hosted later to remove this |
 | *Not used:* analytics, error tracking (Sentry), push notifications, maps, payments, AI | — | — | If any is added, it needs a row here first, consent before analytics, and C2 scrubbed from error reports |
 
