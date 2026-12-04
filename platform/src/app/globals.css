@@ -562,3 +562,16 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
   .tz-card .tz-btn.go, .tz-card .tz-btn.stop { margin-top: 18px; }
   .tz-timer { font-size: 48px; }
 }
+.tz-stop { text-align: left; padding: 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel-2); display: grid; gap: 8px; }
+.tz-stoph { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.tz-stoph b { font-size: 18px; } .tz-stoph span { color: var(--ink-3); font-size: 14px; white-space: nowrap; }
+.tz-stop .tz-chip { min-height: 40px; font-size: 14px; padding: 0 12px; }
+.tz-times { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tz-times label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); }
+.tz-times .input { height: 48px; font-size: 17px; }
+.tz-day { list-style: none; padding: 0; margin: 0; width: 100%; text-align: left; }
+.tz-day li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; padding: 10px 2px; border-top: 1px solid var(--line); }
+.tz-day li span { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tz-day li em { flex-basis: 100%; font-style: normal; color: var(--ink-3); font-size: 14px; }
+.tz-btn:disabled { opacity: .45; cursor: default; }
+.tz-small .tz-link { font-size: 15px; }

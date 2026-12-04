@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 // Look-only preview of the redesigned time clock. Sample data; no saves.
 type Lang = "es" | "en";
 type Who = "worker" | "foreman" | "office";
-type Scr = "home" | "inok" | "on" | "lunch" | "out" | "outok" | "missed";
+type Scr = "home" | "inok" | "on" | "sw" | "lunch" | "out" | "outok" | "missed";
+type Stop = { job: number; from: string; to: string | null; chips: number[] };
 
 const T = {
   es: {
@@ -19,6 +20,8 @@ const T = {
     chips: ["Marco", "Concreto", "Tablaroca", "Pintura", "Plomería", "Eléctrico", "Carpintería", "Demolición", "Material", "Limpieza", "Otro"],
     crew: "Mi cuadrilla", allIn: "ENTRAR A TODOS", allOut: "SALIR A TODOS", inAt: "Entró", notIn: "No ha entrado", selected: "seleccionado(s)",
     crewLunch: "¿Todos tomaron almuerzo?", sameAll: "Igual para todos",
+    whatAt: "¿Qué hiciste en", goingTo: "¿A dónde vas?", switchBtn: "CAMBIAR", eachJob: "¿Qué hiciste en cada obra?", addJob: "+ Agregar otra obra",
+    forgot: "¿Fuiste a otra obra y no cambiaste?", hrsFrom: "Desde", hrsTo: "Hasta", officeChecks: "La oficina confirma las horas", now: "ahora", cancel: "Cancelar",
   },
   en: {
     today: "Today you’re at", change: "Change job", in: "CLOCK IN", out: "CLOCK OUT", inOk: "Clocked in", outOk: "Clocked out",
@@ -32,6 +35,8 @@ const T = {
     chips: ["Framing", "Concrete", "Drywall", "Paint", "Plumbing", "Electrical", "Carpentry", "Demo", "Material run", "Cleanup", "Other"],
     crew: "My crew", allIn: "CLOCK IN ALL", allOut: "CLOCK OUT ALL", inAt: "In", notIn: "Not in yet", selected: "selected",
     crewLunch: "Did everyone take lunch?", sameAll: "Same for everyone",
+    whatAt: "What did you do at", goingTo: "Where are you going?", switchBtn: "SWITCH", eachJob: "What did you do at each job?", addJob: "+ Add another job",
+    forgot: "Went to another job and didn’t switch?", hrsFrom: "From", hrsTo: "To", officeChecks: "The office confirms the hours", now: "now", cancel: "Cancel",
   },
 };
 // Sample names only (not real staff).
@@ -42,6 +47,7 @@ const NEEDS = [
   { who: "José A.", what: "No lunch on an 8 h shift", detail: "Reason: Too busy · paid", tone: "amber" },
   { who: "Mario S.", what: "Lunch 18 min", detail: "Under 30 min: counted as paid", tone: "blue" },
   { who: "Luis M.", what: "Clocked in 2.1 km from the job", detail: "Fox Farm · pin radius 300 m", tone: "red" },
+  { who: "Daniel V.", what: "Added a job after the fact", detail: "Fox Farm 1:00–3:00 pm · not switched on the phone", tone: "amber" },
   { who: "Carlos R.", what: "Disputed foreman time", detail: "“I got there 8:15”", tone: "blue" },
 ];
 
@@ -54,7 +60,9 @@ export default function Preview() {
   const [lunch, setLunch] = useState<string | null>(null);
   const [tookLunch, setTookLunch] = useState(false);
   const [why, setWhy] = useState<string | null>(null);
-  const [chips, setChips] = useState<number[]>([]);
+  const [stops, setStops] = useState<Stop[]>([]);
+  const [next, setNext] = useState<number | null>(null);
+  const [adding, setAdding] = useState(false);
   const [warn, setWarn] = useState(false);
   const [left, setLeft] = useState<string | null>(null);
   const [sel, setSel] = useState<number[]>([3]);
@@ -62,8 +70,14 @@ export default function Preview() {
   useEffect(() => { try { const l = localStorage.getItem("ub:lang"); if (l === "es" || l === "en") setLang(l); } catch { /* ok */ } }, []);
   const t = T[lang];
   const setL = (l: Lang) => { setLang(l); try { localStorage.setItem("ub:lang", l); } catch { /* ok */ } };
-  const go = (x: Scr) => { setS(x); setWarn(false); if (x === "out") { setLunch(tookLunch ? "took" : null); setWhy(null); setChips([]); } if (x === "missed") setLeft(null); if (x === "home") setTookLunch(false); };
-  const steps: [Scr, string][] = [["home", "1"], ["inok", "2"], ["on", "3"], ["lunch", "4"], ["out", "5"], ["outok", "6"], ["missed", "7"]];
+  const go = (x: Scr) => { setS(x); setWarn(false); setAdding(false); if (x === "out") { setLunch(tookLunch ? "took" : null); setWhy(null); } if (x === "sw") setNext(null); if (x === "missed") setLeft(null); if (x === "home") { setTookLunch(false); setStops([]); } };
+  // step buttons jump straight to a screen with a sample two-job day
+  const jump = (x: Scr) => { if (["on", "sw", "lunch", "out", "outok"].includes(x)) setStops([{ job: 0, from: "8:32", to: "11:10", chips: [2] }, { job: 1, from: "11:10", to: null, chips: [] }]); go(x); };
+  const cur = stops[stops.length - 1];
+  const curJob = cur ? cur.job : job;
+  const toggle = (i: number, c: number) => setStops((xs) => xs.map((x, k) => (k === i ? { ...x, chips: x.chips.includes(c) ? x.chips.filter((y) => y !== c) : [...x.chips, c] } : x)));
+  const doSwitch = () => { if (next === null) return; setStops((xs) => [...xs.slice(0, -1), { ...xs[xs.length - 1], to: "11:10" }, { job: next, from: "11:10", to: null, chips: [] }]); go("on"); };
+  const steps: [Scr, string][] = [["home", "1"], ["inok", "2"], ["on", "3"], ["sw", "4"], ["lunch", "5"], ["out", "6"], ["outok", "7"], ["missed", "8"]];
 
   return (
     <>
@@ -81,7 +95,7 @@ export default function Preview() {
               <button aria-pressed={lang === "es"} onClick={() => setL("es")}>ES</button>
               <button aria-pressed={lang === "en"} onClick={() => setL("en")}>EN</button>
             </div>
-            {who === "worker" && <div className="tz-steps" aria-label="Screens">{steps.map(([k, n]) => <button key={k} aria-current={s === k} onClick={() => go(k)}>{n}</button>)}</div>}
+            {who === "worker" && <div className="tz-steps" aria-label="Screens">{steps.map(([k, n]) => <button key={k} aria-current={s === k} onClick={() => jump(k)}>{n}</button>)}</div>}
           </div>
 
           {who === "worker" && (
@@ -96,20 +110,31 @@ export default function Preview() {
                   <div className="tz-sub">{t.today}</div>
                   <div className="tz-place">{JOBS[job][0]}</div>
                   <button className="tz-link" onClick={() => setPicking(true)}>{t.change}</button>
-                  <button className="tz-btn go" onClick={() => go("inok")}><Ic k="play" />{t.in}</button>
+                  <button className="tz-btn go" onClick={() => { setStops([{ job, from: "8:32", to: null, chips: [] }]); go("inok"); }}><Ic k="play" />{t.in}</button>
                 </>
               ))}
-              {s === "inok" && <Done big={`${t.inOk} 8:32 AM`} sub={JOBS[job][0]} ok={t.ok} onOk={() => go("on")} />}
+              {s === "inok" && <Done big={`${t.inOk} 8:32 AM`} sub={JOBS[curJob][0]} ok={t.ok} onOk={() => go("on")} />}
               {s === "on" && (
                 <>
-                  <div className="tz-sub"><span className="t-dot tz-dot" />{t.working} · {JOBS[job][0]}</div>
+                  <div className="tz-sub"><span className="t-dot tz-dot" />{t.working} · {JOBS[curJob][0]}</div>
                   <div className="tz-timer">3h 12m</div>
+                  {stops.length > 1 && <Day stops={stops} t={t} />}
                   <div className="tz-small">{t.byForeman} · <button className="tz-link inl">{t.notRight}</button></div>
                   <div className="tz-two">
                     <button className="tz-btn mid" onClick={() => { setTookLunch(true); go("lunch"); }}><Ic k="lunch" />{t.lunchBtn}</button>
-                    <button className="tz-btn mid grey"><Ic k="swap" />{t.switchJob}</button>
+                    <button className="tz-btn mid grey" onClick={() => go("sw")}><Ic k="swap" />{t.switchJob}</button>
                   </div>
                   <button className="tz-btn stop" onClick={() => go("out")}><Ic k="stop" />{t.out}</button>
+                </>
+              )}
+              {s === "sw" && cur && (
+                <>
+                  <div className="tz-q">{t.whatAt} {JOBS[cur.job][0]}?</div>
+                  <div className="tz-chips">{t.chips.map((c, i) => <button key={c} className={`tz-chip ${cur.chips.includes(i) ? "on" : ""}`} onClick={() => toggle(stops.length - 1, i)}>{c}</button>)}</div>
+                  <div className="tz-q">{t.goingTo}</div>
+                  <div className="tz-jobs">{JOBS.map(([n, d], i) => i === cur.job ? null : <button key={n} className={`tz-job ${i === next ? "on" : ""}`} onClick={() => setNext(i)}><b>{n}</b><span>{d}</span></button>)}</div>
+                  <button className="tz-btn mid wide" disabled={next === null} onClick={doSwitch}><Ic k="swap" />{t.switchBtn}{next !== null ? ` → ${JOBS[next][0]}` : ""}</button>
+                  <button className="tz-link" onClick={() => go("on")}>{t.cancel}</button>
                 </>
               )}
               {s === "lunch" && (
@@ -135,13 +160,28 @@ export default function Preview() {
                       )}
                     </>
                   )}
-                  <div className="tz-q sm">{t.what} <span className="faint">({t.opt})</span></div>
-                  <div className="tz-chips">{t.chips.map((c, i) => <button key={c} className={`tz-chip ${chips.includes(i) ? "on" : ""}`} onClick={() => setChips((x) => (x.includes(i) ? x.filter((y) => y !== i) : [...x, i]))}>{c}</button>)}</div>
+                  <div className="tz-q sm">{stops.length > 1 ? t.eachJob : t.what} <span className="faint">({t.opt})</span></div>
+                  {stops.map((st, k) => (
+                    <div key={k} className="tz-stop">
+                      <div className="tz-stoph"><b>{JOBS[st.job][0]}</b><span>{st.from === "?" ? t.officeChecks : `${st.from} – ${st.to ?? "4:02"}`}</span></div>
+                      {st.from === "?" && (
+                        <div className="tz-times"><label>{t.hrsFrom}<select className="input" defaultValue="1:00 PM">{["12:00 PM", "12:30 PM", "1:00 PM", "1:30 PM", "2:00 PM"].map((h) => <option key={h}>{h}</option>)}</select></label><label>{t.hrsTo}<select className="input" defaultValue="3:00 PM">{["2:00 PM", "2:30 PM", "3:00 PM", "3:30 PM", "4:00 PM"].map((h) => <option key={h}>{h}</option>)}</select></label></div>
+                      )}
+                      <div className="tz-chips">{t.chips.map((c, i) => <button key={c} className={`tz-chip ${st.chips.includes(i) ? "on" : ""}`} onClick={() => toggle(k, i)}>{c}</button>)}</div>
+                    </div>
+                  ))}
+                  {adding ? (
+                    <div className="tz-jobs">{JOBS.map(([n, d], i) => <button key={n} className="tz-job" onClick={() => { setStops((xs) => [...xs, { job: i, from: "?", to: null, chips: [] }]); setAdding(false); }}><b>{n}</b><span>{d}</span></button>)}</div>
+                  ) : (
+                    <div className="tz-small">{t.forgot} <button className="tz-link" onClick={() => setAdding(true)}>{t.addJob}</button></div>
+                  )}
                   {warn && <div className="t-warn">{t.pick}</div>}
                   <button className="tz-btn stop" onClick={() => (lunch === null ? setWarn(true) : go("outok"))}><Ic k="check" />{t.finish}</button>
                 </>
               )}
-              {s === "outok" && <Done big={`${t.outOk} 4:02 PM`} sub={`${t.todayTot}: 7h 02m · ${t.week}: 28h 10m`} ok={t.ok} onOk={() => go("home")} />}
+              {s === "outok" && <Done big={`${t.outOk} 4:02 PM`} sub={`${t.todayTot}: 7h 02m · ${t.week}: 28h 10m`} ok={t.ok} onOk={() => go("home")}>
+                {stops.length > 1 && <Day stops={stops} t={t} hours />}
+              </Done>}
               {s === "missed" && (
                 <>
                   <div className="t-warn tz-mw"><b>{t.missed}</b></div>
@@ -194,19 +234,32 @@ export default function Preview() {
               </li>
             ))}
           </ul>
-          <p className="faint" style={{ marginTop: 10 }}>Settings: cutoff 6:00 pm · max shift 12 h · reminders 4:15 and 5:00 pm. Payroll CSV adds lunch, source (self / foreman / auto-closed / office) and worker-reported columns.</p>
+          <p className="faint" style={{ marginTop: 10 }}>Settings: cutoff 6:00 pm · max shift 12 h · reminders 4:15 and 5:00 pm. Payroll CSV gets one row per job visited (hours and work done at each), plus lunch, source (self / foreman / auto-closed / office) and worker-reported columns.</p>
         </div>
       )}
     </>
   );
 }
 
-function Done({ big, sub, ok, onOk }: { big: string; sub: string; ok: string; onOk: () => void }) {
+// sample split of a 7h 02m day across the jobs visited
+const SPLIT = ["2h 38m", "4h 24m", "1h 00m", "0h 30m"];
+function Day({ stops, t, hours }: { stops: Stop[]; t: (typeof T)["es"]; hours?: boolean }) {
+  return (
+    <ul className="tz-day">
+      {stops.map((st, k) => (
+        <li key={k}><b>{JOBS[st.job][0]}</b><span>{hours ? SPLIT[k] : `${st.from} – ${st.to ?? t.now}`}</span>{hours && st.chips.length > 0 && <em>{st.chips.map((c) => t.chips[c]).join(", ")}</em>}</li>
+      ))}
+    </ul>
+  );
+}
+
+function Done({ big, sub, ok, onOk, children }: { big: string; sub: string; ok: string; onOk: () => void; children?: React.ReactNode }) {
   return (
     <div className="tz-done">
       <div className="tz-check"><Ic k="check" /></div>
       <div className="tz-place">{big}</div>
       <div className="tz-sub">{sub}</div>
+      {children}
       <button className="tz-btn mid grey wide" onClick={onOk}>{ok}</button>
     </div>
   );
