@@ -75,6 +75,7 @@ select pg_temp.allowed($q$select public.hub_sync_docs('[
   {"path":"projects/p1/changeOrders/c1","data":{"amount":"10"}},
   {"path":"projects/p1/estimates/e1","data":{"amount":"20"}},
   {"path":"projects/p1/review/r1","data":{"title":"Draw check"}},
+  {"path":"projects/p1/jobcost/audit","data":{"subsTotal":"5000"}},
   {"path":"projects/p1/punch/u1","data":{"title":"Fix door","attachments":[{"id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]}},
   {"path":"projects/p1/events/v1","data":{"title":"Inspection"}},
   {"path":"review/q1","data":{"title":"Company call"}},
@@ -88,7 +89,7 @@ select pg_temp.blocked($q$select public.hub_sync_docs('[{"path":"projects/p1/../
 select pg_temp.blocked($q$select public.hub_sync_docs('[{"path":"projects/p2","data":[1,2]}]')$q$, 'sync a non-object document');
 select pg_temp.blocked($q$select public.hub_sync_files('[{"id":"../../etc","name":"x","contentType":"x","size":1}]')$q$, 'sync a file id that is not an asset id');
 select pg_temp.blocked($q$select public.hub_sync_finish(array[]::text[])$q$, 'finish with an empty list (would wipe the copy)');
-select pg_temp.allowed($q$select public.hub_sync_finish(array['projects/p1','projects/p1/invoices/i1','projects/p1/draws/d1','projects/p1/changeOrders/c1','projects/p1/estimates/e1','projects/p1/review/r1','projects/p1/punch/u1','projects/p1/events/v1','review/q1','runs/r1','ops/apsheet'])$q$, 'finish the copy');
+select pg_temp.allowed($q$select public.hub_sync_finish(array['projects/p1','projects/p1/invoices/i1','projects/p1/draws/d1','projects/p1/changeOrders/c1','projects/p1/estimates/e1','projects/p1/review/r1','projects/p1/jobcost/audit','projects/p1/punch/u1','projects/p1/events/v1','review/q1','runs/r1','ops/apsheet'])$q$, 'finish the copy');
 -- storage: the sync may upload only known files, only into its own company folder
 select pg_temp.allowed($q$insert into storage.objects (bucket_id, name) values ('hub-files', 'c1000000-0000-0000-0000-000000000000/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')$q$, 'sync uploads a known file');
 select pg_temp.blocked($q$insert into storage.objects (bucket_id, name) values ('hub-files', 'c1000000-0000-0000-0000-000000000000/cccccccccccccccccccccccccccccccc')$q$, 'sync uploads an unknown file');
@@ -114,6 +115,7 @@ set role authenticated;
 select pg_temp.check((select count(*) from public.hub_read('c1000000-0000-0000-0000-000000000000', 'projects/p1/invoices')) = 1, 'office cannot read invoices');
 select pg_temp.check((select data ? 'loanNumber' from public.hub_read('c1000000-0000-0000-0000-000000000000', 'projects')), 'office cannot see loan fields');
 select pg_temp.check((select count(*) from public.hub_read('c1000000-0000-0000-0000-000000000000', 'runs')) = 1, 'office cannot read run log');
+select pg_temp.check((select count(*) from public.hub_read('c1000000-0000-0000-0000-000000000000', 'projects/p1/jobcost')) = 1, 'office cannot read job cost');
 select pg_temp.check((select count(*) from public.hub_files) = 3, 'office cannot see all file records');
 select pg_temp.check((select count(*) from storage.objects where bucket_id = 'hub-files') = 1, 'office cannot open the stored payment image');
 reset role;
@@ -129,6 +131,7 @@ select pg_temp.check((select count(*) from public.hub_read('c1000000-0000-0000-0
 select pg_temp.check((select count(*) from public.hub_read('c1000000-0000-0000-0000-000000000000', 'projects/p1/changeOrders')) = 0, 'field reads change orders');
 select pg_temp.check((select count(*) from public.hub_read('c1000000-0000-0000-0000-000000000000', 'projects/p1/estimates')) = 0, 'field reads estimates');
 select pg_temp.check((select count(*) from public.hub_read('c1000000-0000-0000-0000-000000000000', 'projects/p1/review')) = 0, 'field reads review items');
+select pg_temp.check((select count(*) from public.hub_read('c1000000-0000-0000-0000-000000000000', 'projects/p1/jobcost')) = 0, 'field reads job cost');
 select pg_temp.check((select count(*) from public.hub_read('c1000000-0000-0000-0000-000000000000', 'review')) = 0, 'field reads company review');
 select pg_temp.check((select count(*) from public.hub_read('c1000000-0000-0000-0000-000000000000', 'ops')) = 0, 'field reads ops');
 select pg_temp.check((select count(*) from public.hub_files) = 1, 'field sees the payment image record');

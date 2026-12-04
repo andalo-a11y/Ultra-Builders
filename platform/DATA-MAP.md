@@ -165,6 +165,17 @@ Owner decisions 2026-12-03: build it in the Hub; location **only at clock-in and
 - Exports (client hours report, QuickBooks time CSV) are downloaded by managers to their device; not stored by us.
 - Tested in `supabase/tests/time.sql` (no clock-in before notice, server time, one open shift, notes required, workers can't edit/approve/add their own hours, coworkers and other companies see nothing, approval locks, reason required, off-site flag, 1-year location erase). Mutation-checked.
 
+### 8e. Job Cost tab — `0007_jobcost.sql`
+
+Owner decision 2026-12-04: every project gets a Job Cost tab that tracks what the 225 N Willow sub audit tracked (subs paid vs. contract, overpayments, open bills, change orders, lien waivers), starting with 225.
+
+| Data | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|
+| Project job-cost audit: sub/vendor names, contract and paid amounts, overpayments, open bills, change-order amounts and status, lien-waiver status, audit notes and source documents named | `hub_docs` (path `projects/<id>/jobcost/<doc>`) | C1-financial | Owner, admin, office (marked money; tab hidden from field staff) | Nightly copy of the master only (Claude writes the master record on the owner's request) | Mirrors the master |
+
+- No new personal data, table or third party: the same kind of vendor/amount data already in invoices and change orders.
+- Tested in `supabase/tests/hub.sql` (office reads it; field staff get nothing). Failing-then-passing checked.
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |

@@ -4,6 +4,11 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { ACTIVE_COMPANY_COOKIE, getCtx } from "@/lib/context";
 import { HUB_PAGE } from "@/hub/page";
 import { hubShim } from "@/hub/shim";
+import { JOBCOST_SCRIPT, JOBCOST_STYLE, withJobCost } from "@/hub/jobcost";
+
+// The Hub page with the Job Cost tab added (office roles only). null if the artifact changed the
+// text the tab hooks into; the Hub then loads without the tab.
+const HUB_WITH_JOBCOST = withJobCost(HUB_PAGE);
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +26,7 @@ const APP_HEAD = `<link rel="manifest" href="/manifest.webmanifest"><link rel="a
 
 // Field staff can't see or change money (the database enforces that). Hide the money screens and
 // buttons so they don't land on empty pages or buttons that only say "no permission".
-const MONEY_TABS = ["invoices", "estimates", "budget", "draws", "changes"];
+const MONEY_TABS = ["invoices", "jobcost", "estimates", "budget", "draws", "changes"];
 const FIELD_VIEW = `<style>${MONEY_TABS.map((t) => `.tab[data-tab="${t}"]`).join(",")},#top-inv,.plink:has([data-p-link="invoices"]),.plink:has([data-p-link="estimates"]),.plink:has([data-p-link="changeOrders"]){display:none!important}</style>`;
 const fieldHashGuard = (nonce: string) => `<script nonce="${nonce}">(function(){var m=${JSON.stringify(MONEY_TABS)};function g(){if(m.indexOf(location.hash.slice(1))>=0)history.replaceState(null,"","#overview");}g();addEventListener("hashchange",function(){if(m.indexOf(location.hash.slice(1))>=0){location.hash="overview";}});})();</script>`;
 
@@ -44,10 +49,11 @@ export async function GET() {
   if (error) return new NextResponse("The Project Hub isn't set up yet.", { status: 503 });
   const nonce = (await headers()).get("x-nonce") ?? "";
   const field = ctx.active.role === "field";
-  const html = HUB_PAGE
+  const jobCost = !field && HUB_WITH_JOBCOST !== null;
+  const html = (jobCost ? HUB_WITH_JOBCOST! : HUB_PAGE)
     .replace("<script>", `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">${hubShim(ctx.name)}</script><script nonce="${nonce}">`)
-    .replace("</body>", `${HOME_BUTTON}</body>`)
-    .replace("</head>", `${APP_HEAD}${field ? FIELD_VIEW : ""}</head>`);
+    .replace("</body>", `${HOME_BUTTON}${jobCost ? `<script nonce="${nonce}">${JOBCOST_SCRIPT}</script>` : ""}</body>`)
+    .replace("</head>", `${APP_HEAD}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}</head>`);
   return new NextResponse(html, {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" },
   });
