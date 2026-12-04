@@ -136,6 +136,9 @@ console.log(`files uploaded: ${uploaded}; still to copy: ${notHere.length}`);
 if (notHere.length) console.log(`MISSING_FILES ${notHere.join(",")}`);
 
 // ---- 5. finish: drop records the master no longer has; settle who may see each file ----
-const removed = await rpc("hub_sync_finish", { p_paths: docs.map((d) => d.path) });
+// HUB_SYNC_PARTIAL=1: the export holds only some records (e.g. one project refreshed by hand),
+// so skip this step; otherwise everything not in the export would be dropped.
+const removed = process.env.HUB_SYNC_PARTIAL === "1" ? (console.log("partial copy: nothing removed"), 0)
+  : await rpc("hub_sync_finish", { p_paths: docs.map((d) => d.path) });
 console.log(`records removed (no longer in the master): ${removed}`);
 console.log("HUB SYNC OK");
