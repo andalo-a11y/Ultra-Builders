@@ -53,7 +53,8 @@ function render(){
   var rows = {billed: sum(subs, function(s){ return s.billed; }), paid: sum(subs, function(s){ return s.paid; })};
   // live checks against the Hub's own records
   var draws = data.draws.filter(function(d){ return !data.draws.some(function(o){ return o !== d && String(o.number).replace(/\\s*R\\d+$/i, "") === String(d.number) && /R\\d+$/i.test(String(o.number)); }); });
-  var drawTot = sum(draws, function(d){ return d.requestedAmount; });
+  // Only funded draws count toward "owner paid"; a sent-but-unfunded draw (e.g. the latest) is shown apart.
+  var drawTot = sum(draws.filter(function(d){ return d.status === "funded"; }), function(d){ return d.requestedAmount; });
   var ownerPaid = (((a.tie || [])[0] || {}).lines || [])[0]; ownerPaid = ownerPaid ? ownerPaid.amount : null;
   var coLive = sum(data.cos, function(c){ return c.amount; });
   var agreedCos = null; (a.contract || []).forEach(function(c){ c.lines.forEach(function(l){ if (/change orders/i.test(l.label)) agreedCos = l.amount; }); });
