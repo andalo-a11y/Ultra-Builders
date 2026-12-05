@@ -7,6 +7,8 @@
 //    screens 760 px wide or less, so phones keep the Hub's own bottom bar.
 // Only rearranges the existing buttons; the Hub's own code still switches tabs.
 
+import { NAV_KEY } from "@/lib/nav";
+
 const ORDER: [string, string[]][] = [
   ["Project", ["overview", "calendar", "schedule"]],
   ["Field", ["documents", "photos", "punch", "closeout"]],
@@ -82,7 +84,7 @@ var more=document.createElement("button");more.type="button";more.className="ub-
 var punch=btn("punch");nav.insertBefore(more,punch?punch.nextSibling:null);
 var scrim=document.createElement("div");scrim.className="ub-scrim";document.body.appendChild(scrim);
 function sync(){heads.forEach(function(x){var vis=x[1].some(function(b){return getComputedStyle(b).display!=="none";});x[0].classList.toggle("ub-empty",!vis);});}
-var KEY="ub-hub-menu";
+var KEY=${JSON.stringify(NAV_KEY)};
 function want(){var s=null;try{s=localStorage.getItem(KEY);}catch(e){}return s?s==="big":innerWidth>=1000;}
 function setBig(v,save){document.body.classList.toggle("ub-big",v);if(save){try{localStorage.setItem(KEY,v?"big":"small");}catch(e){}}sync();}
 var phone=function(){return innerWidth<=760;},pad=function(){return innerWidth>760&&innerWidth<1000;};

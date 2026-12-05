@@ -1,14 +1,17 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCtx, initials } from "@/lib/context";
 import { isAdmin } from "@/lib/roles";
 import { ToastProvider } from "@/components/Toast";
-import { CompanySwitcher, MobileNav, TopNav, type NavItem } from "@/components/Nav";
+import { CompanySwitcher, MobileNav, SideNav, TopNav, type NavItem } from "@/components/Nav";
+import { NAV_KEY } from "@/lib/nav";
 import QuickSearch from "@/components/QuickSearch";
 import { supabaseServer } from "@/lib/supabase/server";
 
-// The app shell: brand pill, pill tabs and the person's avatar across the top (like the Project Hub);
-// on phones the tabs move to a floating bar at the bottom.
+// The app shell. Computers and iPads: a labeled side menu like the Project Hub's (big or icons-only,
+// remembered per device), with search and company switch across the top. Phones: brand and avatar on
+// top, the pages in a floating bar at the bottom.
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ctx = await getCtx();
   if (!ctx.companies.length && !ctx.guestOf.length) redirect("/onboarding");
@@ -29,10 +32,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const brand = ctx.active?.name ?? "Guest access";
   const { data: siteProjects } = await (await supabaseServer()).from("projects").select("id, name").neq("status", "closed").order("name").limit(500);
 
+  const nonce = (await headers()).get("x-nonce") ?? "";
+  // Set big/small before the page paints so the menu doesn't jump (same choice as the Hub's).
+  const navBoot = `(function(){var s=null;try{s=localStorage.getItem(${JSON.stringify(NAV_KEY)})}catch(e){}var w=innerWidth;document.documentElement.classList.toggle("ub-big",w>760&&w<1000?false:s?s==="big":w>=1000);})();`;
+  const homeHref = ctx.active ? "/home" : "/my-work";
   return (
     <div className={`gshell ${ctx.prefs.density === "compact" ? "shell compact" : ""}`}>
+      <script nonce={nonce} dangerouslySetInnerHTML={{ __html: navBoot }} />
+      <SideNav items={items} brand={brand} brandMark={initials(ctx.active?.name ?? "UB")} homeHref={homeHref} me={initials(ctx.name)} meName={ctx.name} />
       <header className="gbar">
-        <Link href={ctx.active ? "/home" : "/my-work"} className="gbrand" title={brand}>
+        <Link href={homeHref} className="gbrand" title={brand}>
           <span className="gmark">{initials(ctx.active?.name ?? "UB")}</span><span>{brand}</span>
         </Link>
         <CompanySwitcher companies={ctx.companies} active={ctx.active?.id ?? null} />
