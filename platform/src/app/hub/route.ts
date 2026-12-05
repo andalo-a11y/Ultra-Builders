@@ -4,6 +4,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { ACTIVE_COMPANY_COOKIE, getCtx } from "@/lib/context";
 import { HUB_PAGE } from "@/hub/page";
 import { hubShim } from "@/hub/shim";
+import { LOOK_STYLE } from "@/hub/look";
 import { NAV_SCRIPT, NAV_STYLE } from "@/hub/nav";
 import { JOBCOST_SCRIPT, JOBCOST_STYLE, withJobCost } from "@/hub/jobcost";
 
@@ -54,7 +55,7 @@ export async function GET() {
   const html = (jobCost ? HUB_WITH_JOBCOST! : HUB_PAGE)
     .replace("<script>", `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">${hubShim(ctx.name)}</script><script nonce="${nonce}">`)
     .replace("</body>", `${HOME_BUTTON}${jobCost ? `<script nonce="${nonce}">${JOBCOST_SCRIPT}</script>` : ""}<script nonce="${nonce}">${NAV_SCRIPT}</script></body>`)
-    .replace("</head>", `${APP_HEAD}${NAV_STYLE}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}</head>`);
+    .replace("</head>", `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}</head>`);
   return new NextResponse(html, {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" },
   });

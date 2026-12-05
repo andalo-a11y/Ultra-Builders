@@ -56,7 +56,7 @@ body .side.ub-nav .side-btn[aria-selected="true"]{background:#f4f1ec;color:#1413
 /* iPad: the large menu slides over the page instead of pushing it */
 @media (min-width:761px) and (max-width:999px){
   body.ub-big .wrap{padding-left:84px!important;max-width:1404px}
-  body.ub-big .side.ub-nav{z-index:60;box-shadow:0 30px 80px -20px rgba(0,0,0,.7);background:rgba(20,19,21,.94)}
+  body.ub-big .side.ub-nav{z-index:60;box-shadow:0 30px 80px -20px rgba(0,0,0,.7);background:rgba(20,19,21,.96)}
   body.ub-big .ub-scrim{display:block;position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.35)}
 }
 @media print{.ub-scrim{display:none!important}}
