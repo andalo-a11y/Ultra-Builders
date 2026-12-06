@@ -29,4 +29,6 @@ export interface Prefs {
   density?: "comfortable" | "compact";
   digest?: "daily" | "instant" | "off";
   theme?: "system" | "light" | "dark";
+  // the person's own menu: pages hidden and their order (by page address). Display only; access is unchanged.
+  menu?: { hidden?: string[]; order?: string[] };
 }

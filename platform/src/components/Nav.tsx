@@ -44,7 +44,6 @@ export function TopNav({ items }: { items: NavItem[] }) {
 
 // Phone bottom bar (owner 2026-12-06: "fix the phone bottom bar"): at most 4 sections with words, plus
 // "More", which opens every page as a list (same idea as the Project Hub's phone bar).
-const PHONE_MAIN: NavIcon[] = ["home", "hub", "time", "work"];
 const MORE_ICON = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="6" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="18" cy="12" r="1.4" /></svg>;
 export function MobileNav({ items }: { items: NavItem[] }) {
   const path = usePathname();
@@ -55,7 +54,8 @@ export function MobileNav({ items }: { items: NavItem[] }) {
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
     addEventListener("keydown", esc); return () => removeEventListener("keydown", esc);
   }, [open]);
-  const main = items.length > 5 ? items.filter((i) => PHONE_MAIN.includes(i.icon)) : items;
+  // the phone bar shows the person's first four pages (their own order); the rest go under More
+  const main = items.length > 5 ? items.slice(0, 4) : items;
   const rest = items.filter((i) => !main.includes(i));
   const moreOn = rest.some((i) => isOn(path, i.href)) || path.startsWith("/settings/me");
   const link = (i: NavItem, label: string) => i.plain

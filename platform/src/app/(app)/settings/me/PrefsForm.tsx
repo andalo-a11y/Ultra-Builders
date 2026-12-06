@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import type { Prefs } from "@/lib/types";
 import { savePrefs, saveProfile } from "@/app/actions";
 import { useToast } from "@/components/Toast";
+import MenuEditor from "./MenuEditor";
 
 const HOME_SECTIONS: { key: keyof NonNullable<Prefs["home"]>; label: string }[] = [
   { key: "overdue", label: "Overdue items" },
@@ -12,7 +13,7 @@ const HOME_SECTIONS: { key: keyof NonNullable<Prefs["home"]>; label: string }[] 
   { key: "recent", label: "Recently changed" },
 ];
 
-export default function PrefsForm({ name, email, prefs }: { name: string; email: string; prefs: Prefs }) {
+export default function PrefsForm({ name, email, prefs, menu }: { name: string; email: string; prefs: Prefs; menu: { href: string; label: string; locked: boolean }[] }) {
   const toast = useToast();
   const router = useRouter();
   const [p, setP] = useState<Prefs>({ theme: "system", density: "comfortable", defaultView: "board", ...prefs, home: { overdue: true, mine: true, waiting: true, recent: true, ...prefs.home } });
@@ -41,11 +42,12 @@ export default function PrefsForm({ name, email, prefs }: { name: string; email:
         <p className="muted">These only change what you see. Nobody else is affected.</p>
         <div className="row wrap"><span style={{ width: 170, fontWeight: 600 }}>Spacing</span><Seg k="density" opts={[["comfortable", "Comfortable"], ["compact", "Compact"]]} /></div>
         <div className="row wrap"><span style={{ width: 170, fontWeight: 600 }}>Projects open in</span><Seg k="defaultView" opts={[["board", "Board"], ["location", "By location"], ["list", "List"]]} /></div>
+        <MenuEditor pages={menu} prefs={p} onChange={update} />
         <div className="stack" style={{ gap: 6 }}>
           <span style={{ fontWeight: 600 }}>Show on My Work</span>
           {HOME_SECTIONS.map((s) => (
             <label key={s.key} className="ck">
-              <input type="checkbox" checked={p.home?.[s.key] !== false} onChange={(e) => update({ ...p, home: { ...p.home, [s.key]: e.target.checked } })} />
+              <input type="checkbox" role="switch" className="ub-switch" checked={p.home?.[s.key] !== false} onChange={(e) => update({ ...p, home: { ...p.home, [s.key]: e.target.checked } })} />
               <span>{s.label}</span>
             </label>
           ))}

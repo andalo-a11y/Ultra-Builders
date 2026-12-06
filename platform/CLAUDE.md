@@ -12,3 +12,6 @@ failing-then-passing access test is not done.
 - The website uses only the anon key plus the user's session. The service-role key never goes in this code or the browser.
 - New tables: enable RLS and add policies in the same migration, plus attack tests in `supabase/tests/`.
 - Run `bash scripts/test-db.sh` before every commit that touches `supabase/`.
+
+## Design and motion
+- Follow docs/design/MOTION.md for any animation: use the motion tokens in globals.css, never one-off timings.
