@@ -18,6 +18,14 @@ export const PAGE_FIXES = [
     find: 'const P_ST = {todo:{l:"To Do", c:"#a0a6ad"}, doing:{l:"In Progress", c:"#6aa8ff"}, done:{l:"Done", c:"#5ee69a"}};',
     replace: 'const P_ST = new Proxy({todo:{l:"To Do", c:"#a0a6ad"}, doing:{l:"In Progress", c:"#6aa8ff"}, done:{l:"Done", c:"#5ee69a"}}, {get:(o, k) => (k in o ? o[k] : typeof k === "string" ? o.todo : undefined)});',
   },
+  {
+    // New record and file ids came from Math.random(), which is predictable (security audit 2026-12-06, check 13).
+    // Ids don't grant access on their own (the database checks every read and write), but they now come from
+    // the browser's cryptographic random source like every other id in the app.
+    name: "crypto-ids",
+    find: 'const uid = p => p + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2,7);',
+    replace: 'const uid = p => p + "_" + Date.now().toString(36) + Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, "0")).join("");',
+  },
 ];
 export function applyPageFixes(html) {
   for (const f of PAGE_FIXES) {

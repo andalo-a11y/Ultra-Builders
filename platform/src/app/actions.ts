@@ -24,8 +24,12 @@ function friendly(m: string) {
   return m;
 }
 
+// Invite links use the configured site address. The request's Host header is only trusted on a developer's machine:
+// on the live site a forged Host could otherwise put an attacker's address into an invite link (security audit
+// 2026-12-06, check 10).
 async function siteUrl() {
   if (process.env.NEXT_PUBLIC_SITE_URL) return process.env.NEXT_PUBLIC_SITE_URL.replace(/\/$/, "");
+  if (process.env.NODE_ENV === "production") throw new Error("NEXT_PUBLIC_SITE_URL is not set");
   const h = await headers();
   return `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
 }

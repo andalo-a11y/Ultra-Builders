@@ -7,6 +7,18 @@ export const HUB_PATH = /^[A-Za-z0-9_.~:@+-]{1,200}(\/[A-Za-z0-9_.~:@+-]{1,200})
 export const okPath = (p: unknown): p is string =>
   typeof p === "string" && HUB_PATH.test(p) && !/(^|\/)\.\.?(\/|$)/.test(p) && p.split("/").length % 2 === 0;
 
+// Record contents may not carry the keys "__proto__", "constructor" or "prototype" at any depth: pages merge records
+// into objects, and those keys would change how every object behaves (security audit 2026-12-06, check 16).
+const BAD_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+export function safeRecord(v: unknown, depth = 0): boolean {
+  if (depth > 20) return false;
+  if (Array.isArray(v)) return v.every((x) => safeRecord(x, depth + 1));
+  if (v && typeof v === "object") {
+    for (const k of Object.keys(v)) if (BAD_KEYS.has(k) || !safeRecord((v as Record<string, unknown>)[k], depth + 1)) return false;
+  }
+  return true;
+}
+
 // Signed-in staff member's Supabase client + active company, for the Hub API routes.
 // POSTs must come from this site (blocks cross-site form posts).
 export async function hubCtx(request: NextRequest) {

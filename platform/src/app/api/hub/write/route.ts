@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { dbError, hubCtx, NO_STORE, okPath } from "@/lib/hub-api";
+import { dbError, hubCtx, NO_STORE, okPath, safeRecord } from "@/lib/hub-api";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +12,7 @@ export async function POST(request: NextRequest) {
   if (!body || !okPath(body.path) || !["set", "merge", "delete"].includes(String(body.op))) {
     return NextResponse.json({ error: "Bad request." }, { status: 400, headers: NO_STORE });
   }
-  if (body.op !== "delete" && (!body.data || typeof body.data !== "object" || Array.isArray(body.data))) {
+  if (body.op !== "delete" && (!body.data || typeof body.data !== "object" || Array.isArray(body.data) || !safeRecord(body.data))) {
     return NextResponse.json({ error: "Bad request." }, { status: 400, headers: NO_STORE });
   }
   const { data, error } = await c.sb.rpc("hub_write", { p_company: c.cid, p_path: body.path, p_op: body.op, p_data: body.op === "delete" ? null : body.data });
