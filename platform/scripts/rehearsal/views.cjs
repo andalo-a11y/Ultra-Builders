@@ -109,42 +109,44 @@ async function closePop(p) { await p.keyboard.press("Escape"); await sleep(200);
   check("Garbage in saved views: page still works", (await rowsShown(p)) === total && !p.errs.length, p.errs.join(" | ").slice(0, 200));
 
   // ===== company views (step 4) =====
-  const cv = (col) => sql(`select coalesce((select ${col} from saved_views where company_id='${C}' and name='Crew walk'), 'none')`);
+  const cv = (col) => sql(`select coalesce((select (${col})::text from saved_views where company_id='${C}' and name='Crew walk'), 'none')`);
   const listOf = async (pg) => { await pg.goto(`${BASE}/projects/${P}`); await sleep(800); await pg.getByRole("button", { name: "List", exact: true }).click(); await sleep(400); };
   const plus = async (pg) => { await pg.locator(".vb-tabs .vb-wrap > button").click(); await sleep(250); };
   const CO = { name: "Crew walk (company view)" };
+  // clicking the selected tab renames it, so only click when it isn't selected
+  const openCo = async (pg) => { const t = pg.getByRole("tab", CO); if ((await t.getAttribute("aria-selected")) !== "true") { await t.click(); await sleep(400); } };
   await listOf(p);
   await pop(p, "Fields"); await p.getByRole("switch", { name: "Show Location" }).click(); await sleep(200); await closePop(p);
   p.once("dialog", (d) => d.accept("Crew walk"));
   await plus(p); await p.getByRole("button", { name: /^Share .* with the company/ }).click(); await sleep(1500);
-  check("Manager shares a view with the company", cv("settings->'hidden' ? 'location'") === "t" && (await p.getByRole("tab", CO).getAttribute("aria-selected")) === "true", cv("settings::text"));
+  check("Manager shares a view with the company", cv("settings->'hidden' ? 'location'") === "true" && (await p.getByRole("tab", CO).getAttribute("aria-selected")) === "true", cv("settings::text"));
 
   const field = await login(b, "field");
   await listOf(field);
-  await field.getByRole("tab", CO).click(); await sleep(400);
+  await openCo(field);
   check("Field crew can use the company view", !(await heads(field)).includes("Location") && (await heads(field)).includes("Status"), (await heads(field)).join(", "));
   await pop(field, "Fields"); await field.getByRole("switch", { name: "Show Location" }).click(); await sleep(200); await closePop(field);
   const strip = field.locator(".vb-dirty");
   check("Field tweak stays on their screen, no Save for everyone", (await strip.isVisible()) && !(await strip.getByRole("button", { name: "Save for everyone" }).count()) && (await heads(field)).includes("Location"));
   await sleep(900);
-  check("Field tweak didn't change the company view", cv("settings->'hidden' ? 'location'") === "t");
+  check("Field tweak didn't change the company view", cv("settings->'hidden' ? 'location'") === "true");
   await strip.getByRole("button", { name: "Copy to my views" }).click(); await sleep(1200);
   check("Field copies it to their own views", (await field.getByRole("tab", { name: "Crew walk", exact: true }).getAttribute("aria-selected")) === "true"
     && prefsOf("field").includes("Crew walk") && (await heads(field)).includes("Location"));
 
   await listOf(office);
-  await office.getByRole("tab", CO).click(); await sleep(400);
+  await openCo(office);
   await pop(office, "Group"); await office.getByLabel("Group by").selectOption("status"); await closePop(office);
   await office.locator(".vb-dirty").getByRole("button", { name: "Save for everyone" }).click(); await sleep(1200);
   check("Office saves a change for everyone", cv("settings->>'group'") === "status" && !(await office.locator(".vb-dirty").count()));
-  await listOf(field); await field.getByRole("tab", CO).click(); await sleep(400);
+  await listOf(field); await openCo(field);
   check("Field sees the saved change", (await field.locator("tr.vb-grp").count()) >= 2);
 
   const sub = await login(b, "sub");
   await sub.goto(`${BASE}/projects/${P}`); await sleep(900);
   check("Project guest (sub) never sees company views", !(await sub.locator("body").innerText()).includes("Crew walk") && !(await sub.locator(".vb-sep").count()));
 
-  await listOf(p); await p.getByRole("tab", CO).click(); await sleep(300);
+  await listOf(p); await openCo(p);
   p.once("dialog", (d) => d.accept());
   await plus(p); await p.getByRole("button", { name: /for everyone$/ }).click(); await sleep(1200);
   check("Manager deletes it for everyone", cv("id") === "none" && !(await p.getByRole("tab", CO).count()));
