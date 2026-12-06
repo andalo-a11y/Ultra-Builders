@@ -11,6 +11,8 @@ const sql = (q) => execSync(`psql ${DB} -Atc "${q.replace(/"/g, '\\"')}"`).toStr
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const res = [];
 const check = (n, ok, d = "") => { res.push(ok); console.log((ok ? "PASS " : "FAIL ") + n + (d ? " — " + d : "")); };
 const SITE = { latitude: 37.9375, longitude: -107.8123, accuracy: 12 }, NEAR = { latitude: 37.9380, longitude: -107.8120, accuracy: 20 }, DENVER = { latitude: 39.7392, longitude: -104.9903, accuracy: 15 };
+// Backdate a shift without crossing 6:00 pm Denver (after 6 pm the forgotten-clock-out rule would close it — by design).
+const ago = (iv) => `greatest(now() - interval '${iv}', case when now() >= private.cutoff_of(now()) then private.cutoff_of(now()) + interval '1 minute' else '-infinity'::timestamptz end)`;
 const PHONE = { width: 390, height: 844 };
 async function login(b, who, geo, vp = { width: 1300, height: 900 }, locale = "en-US") {
   const ctx = await b.newContext({ viewport: vp, locale, ...(geo ? { geolocation: geo, permissions: ["geolocation"] } : {}) });
@@ -47,7 +49,7 @@ const tap = async (p, name, wait = 1500) => { await btn(p, name).first().click()
   await tap(field, "ALMUERZO");
   check("Lunch tap starts lunch", sql(`select lunch_start is not null from time_entries where user_id='${F}'`) === "t");
   await field.screenshot({ path: SH + "t2-lunch.png" });
-  sql(`update time_entries set clock_in = now() - interval '6 hours', lunch_start = now() - interval '35 minutes' where user_id='${F}'`);
+  sql(`update time_entries set clock_in = ${ago('6 hours')}, lunch_start = now() - interval '35 minutes' where user_id='${F}'`);
   await field.reload(); await sleep(800);
   await tap(field, "VOLVER AL TRABAJO");
   check("Back from a 35-min lunch → 35 min deducted", sql(`select break_min from time_entries where user_id='${F}'`) === "35");
@@ -59,7 +61,7 @@ const tap = async (p, name, wait = 1500) => { await btn(p, name).first().click()
   check("Switch job → two entries, work saved on the first", sql(`select count(*) from time_entries where user_id='${F}'`) === "2" &&
     sql(`select array_to_string(work, ',') from time_entries where user_id='${F}' and clock_out is not null`) === "drywall,cleanup");
   await tap(field, "Listo", 500);
-  sql(`update time_entries set clock_out = now() - interval '2 hours' where user_id='${F}' and clock_out is not null; update time_entries set clock_in = now() - interval '2 hours' where user_id='${F}' and clock_out is null`);
+  sql(`update time_entries set clock_out = greatest(${ago('2 hours')}, clock_in + interval '1 minute') where user_id='${F}' and clock_out is not null; update time_entries set clock_in = (select max(clock_out) from time_entries where user_id='${F}') where user_id='${F}' and clock_out is null`);
   await field.reload(); await sleep(800);
   await field.screenshot({ path: SH + "t2-on-2jobs.png" });
   await tap(field, "SALIR", 600);
@@ -120,7 +122,7 @@ const tap = async (p, name, wait = 1500) => { await btn(p, name).first().click()
     warned && sql(`select out_status || ',' || break_min || ',' || to_char(clock_out at time zone 'America/Denver', 'HH24:MI') from time_entries where user_id='${F2}'`) === "reported,30,16:00");
 
   // ---- foreman clocks worker 1 out ----
-  sql(`update time_entries set clock_in = now() - interval '1 hour' where user_id='${F}' and clock_out is null`);
+  sql(`update time_entries set clock_in = ${ago('1 hour')} where user_id='${F}' and clock_out is null`);
   await tap(f2, "Crew", 600);
   await f2.locator(".tz-crew li", { hasText: fname }).locator("input").check();
   await f2.getByRole("button", { name: /^CLOCK OUT · 1/ }).click(); await sleep(400);

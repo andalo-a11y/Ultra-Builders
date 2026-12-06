@@ -55,7 +55,7 @@ async function openHub(p, tab) {
   await openHub(owner, "punch"); await openHub(office, "punch"); await openHub(field, "punch");
   await owner.screenshot({ path: SHOTS + "hub-owner-punch.png" });
   const ownerProjects = await hubCall(owner, async (db) => (await db.collection("projects").get()).size);
-  check("Owner's Hub loads all projects", ownerProjects.ok && ownerProjects.v >= 10, JSON.stringify(ownerProjects));
+  check("Owner's Hub loads all projects", ownerProjects.ok && ownerProjects.v >= Number(process.env.REHEARSAL_MIN_PROJECTS || 10), JSON.stringify(ownerProjects));
   const r = await sub.goto(BASE + "/hub"); check("Sub cannot open the Hub", !/\/hub$/.test(new URL(sub.url()).pathname) || r.status() >= 400, sub.url() + " " + r.status());
   const subApi = await sub.evaluate(async () => { const r = await fetch("/api/hub/read?parent=projects"); return r.status + " " + (await r.text()).slice(0, 80); }); check("Sub gets no Hub data", /^40[13]/.test(subApi) || /^200 \[\]$/.test(subApi), subApi);
   const outApi = await outsider.evaluate(async () => { const r = await fetch("/api/hub/read?parent=projects"); return r.ok ? (await r.json()).length : r.status; });
@@ -155,5 +155,5 @@ async function openHub(p, tab) {
   const failed = results.filter((x) => !x.ok).length;
   console.log(`\n${results.length - failed}/${results.length} passed in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
   require("fs").writeFileSync((process.env.REHEARSAL_DIR || __dirname) + "/results.json", JSON.stringify({ results, errs: [...new Set(errs)] }, null, 1));
-  await b.close();
+  await b.close(); process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error("RUN ERROR", e); process.exit(1); });

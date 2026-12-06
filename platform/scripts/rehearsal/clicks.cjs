@@ -71,5 +71,5 @@ async function login(b, who, vp = { width: 1400, height: 950 }) {
   const ovf = await ph.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   check("Hub punch list on a phone: no sideways scroll", ovf <= 1, ovf + "px");
   check("No page crashes anywhere", ![field, office, ph, slow].some((p) => p.errs.length), [field, office, ph, slow].flatMap((p) => p.errs).slice(0, 3).join(" | "));
-  console.log(`\n${res.filter(Boolean).length}/${res.length} passed`); await b.close();
+  console.log(`\n${res.filter(Boolean).length}/${res.length} passed`); await b.close(); process.exit(res.every(Boolean) ? 0 : 1);
 })().catch((e) => { console.error("RUN ERROR", e.message); process.exit(1); });

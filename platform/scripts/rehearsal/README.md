@@ -47,3 +47,11 @@ in order, `src/hub/shim.ts`); field staff saw empty money screens (now hidden).
 `node scripts/rehearsal/time.cjs` (after applying `0006_timesheets.sql` to the local database). Fake phones at the job,
 300 km away, and with location blocked; office pins a job, fixes an entry with a reason, approves the week, runs the client
 report. It clears the local time tables first.
+
+## Nightly run (owner decision 2026-12-06)
+`bash scripts/rehearsal/nightly.sh [work dir] [crowd rounds]` builds the throwaway copy from **made-up data only**
+(`fake-export/`, see FAKE-DATA.md; never real company data) and runs every suite: database attack tests,
+50 fake users (`crowd.mjs`), two-way sync end to end, roles, clicks, time. One line per suite, a JSON report
+in `<work dir>/nightly-report.json`, logs in `<work dir>/logs/`, exit 0 only if everything passed.
+Scheduled task "Nightly test run" runs it every night; "Weekly AI testers" adds 5 exploratory testers once a week.
+The time test backdates shifts without crossing 6 pm Denver, so the run works at any hour.

@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Nightly test run (owner decision 2026-12-06): a private throwaway copy of the site on this machine with
+# MADE-UP data only (scripts/rehearsal/fake-export — never real company data), then every automated test:
+# database attack tests, 50 fake users (crowd), the two-way sync end to end, and the browser tests per role.
+# Writes $WORK/nightly-report.json and prints one summary line per suite. Exit code 0 only if all passed.
+#   bash scripts/rehearsal/nightly.sh [work dir] [crowd rounds]
+set -uo pipefail
+REPO=$(cd "$(dirname "$0")/../.." && pwd); WORK=${1:-$(mktemp -d)}; ROUNDS=${2:-10}
+stop_site() { pkill -f "next start -p 3000" 2>/dev/null; pkill -f "next-server" 2>/dev/null; for i in $(seq 1 20); do curl -s --noproxy '*' -o /dev/null http://localhost:3000/ || return 0; sleep 1; done; }
+stop_site
+cd "$REPO"; [ -d node_modules ] || npm ci --no-audit --no-fund >/dev/null
+declare -A RES; LOG="$WORK/logs"; mkdir -p "$LOG"
+suite() { local name=$1; shift; local t=$SECONDS; "$@" >"$LOG/$name.log" 2>&1; local rc=$?
+  RES[$name]="$rc"; echo "$([ $rc = 0 ] && echo PASS || echo FAIL) $name ($((SECONDS-t))s) — $(grep -E 'PASSED|FAILED|checks passed|passed|failed' "$LOG/$name.log" | tail -1 | cut -c1-160)"; }
+suite database bash scripts/test-db.sh
+# made-up data + one event dated today (the calendar test looks for something this month)
+rm -rf "$WORK/export" && mkdir -p "$WORK" && cp -r "$REPO/scripts/rehearsal/fake-export" "$WORK/export"
+echo "{\"title\":\"Walkthrough (made up)\",\"date\":\"$(TZ=America/Denver date +%F)\"}" >"$WORK/export/projects/103-granite-ridge/events/today.json"
+export REHEARSAL_MIN_PROJECTS=1
+bash scripts/rehearsal/setup.sh "$WORK/export" "$REPO/scripts/rehearsal/fake-files" "$WORK" >"$LOG/setup.log" 2>&1 || { echo "FAIL setup — see $LOG/setup.log"; tail -20 "$LOG/setup.log"; exit 2; }
+. "$WORK/env.sh"
+(cd "$WORK/app" && npx next start -p 3000 -H 127.0.0.1 >"$LOG/site.log" 2>&1 &)
+for i in $(seq 1 60); do curl -sf --noproxy '*' -o /dev/null http://localhost:3000/login && break; sleep 1; done
+grep -q EADDRINUSE "$LOG/site.log" && { echo "FAIL site — port 3000 already in use"; exit 2; }
+suite crowd node scripts/rehearsal/crowd.mjs "$ROUNDS" "$WORK/crowd-report.json"
+suite sync node scripts/rehearsal/sync-e2e.mjs
+suite roles node scripts/rehearsal/roles.cjs
+suite clicks node scripts/rehearsal/clicks.cjs
+suite time node scripts/rehearsal/time.cjs
+stop_site
+python3 - "$WORK" <<PY
+import json,sys
+r={$(for k in "${!RES[@]}"; do printf '"%s":%s,' "$k" "${RES[$k]}"; done)}
+json.dump({"suites":{k:("pass" if v==0 else "fail") for k,v in r.items()}},open(sys.argv[1]+"/nightly-report.json","w"),indent=1)
+PY
+for k in "${!RES[@]}"; do [ "${RES[$k]}" = 0 ] || exit 1; done; echo "ALL PASSED"

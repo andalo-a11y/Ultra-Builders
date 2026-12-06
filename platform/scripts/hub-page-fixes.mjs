@@ -10,6 +10,14 @@ export const PAGE_FIXES = [
     find: 'clearTimeout(pSaveT); pSaveT = setTimeout(() => pSet(id, {[k]:v}, `Changed the ${P_FLD[k]}`), k === "due" || k === "endDate" ? 0 : 700);',
     replace: 'if (pSaveT && pSaveT.k !== k) { clearTimeout(pSaveT.t); pSaveT.run(); } else if (pSaveT) clearTimeout(pSaveT.t); { const run = () => { if (pSaveT && pSaveT.run === run) pSaveT = null; pSet(id, {[k]:v}, `Changed the ${P_FLD[k]}`); }; pSaveT = {k, run, t:setTimeout(run, k === "due" || k === "endDate" ? 0 : 700)}; }',
   },
+  {
+    // Punch status labels: a punch item with a status the page doesn't know (anything but todo/doing/done,
+    // e.g. "open" from another source or an older record) crashed the whole Hub page ("reading 'l'").
+    // Found by the nightly test copy 2026-12-06. Unknown statuses now show as "To Do".
+    name: "punch-unknown-status",
+    find: 'const P_ST = {todo:{l:"To Do", c:"#a0a6ad"}, doing:{l:"In Progress", c:"#6aa8ff"}, done:{l:"Done", c:"#5ee69a"}};',
+    replace: 'const P_ST = new Proxy({todo:{l:"To Do", c:"#a0a6ad"}, doing:{l:"In Progress", c:"#6aa8ff"}, done:{l:"Done", c:"#5ee69a"}}, {get:(o, k) => (k in o ? o[k] : typeof k === "string" ? o.todo : undefined)});',
+  },
 ];
 export function applyPageFixes(html) {
   for (const f of PAGE_FIXES) {

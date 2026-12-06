@@ -23,6 +23,8 @@ For every record it keeps a fingerprint of the version both sides last agreed on
   the website by the full copy script when needed (`scripts/hub-sync.mjs` lists MISSING_FILES).
 
 ## Every run
+Scheduled runs start in an empty folder: clone first (`git clone https://github.com/andalo-a11y/Ultra-Builders.git`,
+then check out branch `claude/adoring-hamilton-xy0j0i`; call add_repo first only if the session offers it).
 Work folder `W=$(mktemp -d)`. Env (cloud environment): the proxy adds the sync key header.
 ```
 cd platform
@@ -58,6 +60,7 @@ If `plan` or `commit` says the state moved, another run is going: stop and let t
 
 ## Tests
 - `node scripts/hub-twoway.test.mjs` — decision rules.
+- `bash scripts/rehearsal/nightly.sh` — everything below plus 50 fake users, nightly, on made-up data.
 - `. $REHEARSAL_DIR/env.sh && node scripts/rehearsal/sync-e2e.mjs` — end to end on the rehearsal copy
   with a stand-in artifact: website edits reach the app, app edits reach the website, no echo, both-side
   change asked (answered on the website), delete asked (answered in the app), race during a run, field
