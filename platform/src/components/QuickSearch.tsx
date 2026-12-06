@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 // ⌘K / Ctrl+K (or the search button): jump to any page, any Project Hub project or tab,
 // or any website project, by typing a few letters.
 type Entry = { key: string; label: string; hint: string; go: () => void };
-const HUB_TABS: [string, string][] = [["overview", "Overview"], ["calendar", "Calendar"], ["punch", "Punch list"], ["photos", "Photos"], ["documents", "Documents"], ["invoices", "Invoices"], ["schedule", "Schedule"]];
+const HUB_TABS: [string, string][] = [["overview", "Overview"], ["calendar", "Calendar"], ["punch", "Punch list"], ["photos", "Photos"], ["documents", "Documents"], ["invoices", "Invoices"], ["schedule", "Phases / Schedule"]];
 
 function openHub(projectId?: string, tab?: string) {
   if (projectId) { try { localStorage.setItem("ubp-project", projectId); } catch { /* ignore */ } }

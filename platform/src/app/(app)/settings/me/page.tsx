@@ -27,7 +27,7 @@ export default async function Me() {
           </div>
           <p className="faint" style={{ marginTop: 8 }}>Your name and email are visible only to people you share a company or project with.</p>
         </section>
-        <form action="/auth/signout" method="post"><button className="btn on-photo">Sign out</button></form>
+        <form action="/auth/signout" method="post" style={{ alignSelf: "flex-start" }}><button className="btn sm on-photo">Sign out</button></form>
       </div>
     </>
   );

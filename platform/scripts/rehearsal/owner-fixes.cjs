@@ -19,8 +19,8 @@ async function login(b, who) {
 }
 
 (async () => {
-  const C = sql(`select id from companies where name like 'Ultra Builders (rehearsal)%'`);
-  const orig = sql(`select name from companies where id='${C}'`);
+  const C = "11111111-1111-1111-1111-111111111111", orig = "Ultra Builders (rehearsal)";   // the rehearsal company (setup.sh)
+  sql(`update companies set name = '${orig}' where id='${C}'`);                              // in case an earlier run stopped midway
   sql(`delete from hub_docs where company_id='${C}' and path like 'projects/9-fix-lane%'`);
   const b = await chromium.launch();
   const p = await login(b, "owner");
@@ -33,9 +33,20 @@ async function login(b, who) {
     const s = el.querySelector(".ub-switch").getBoundingClientRect(), t = el.querySelector("span").getBoundingClientRect(); return t.left - s.right;
   });
   check("Switch label starts after the switch", label >= 4, "gap " + label);
-  const so = await p.getByRole("button", { name: "Sign out" }).evaluate((e) => getComputedStyle(e).backgroundColor);
+  const so = await p.locator(".page").getByRole("button", { name: "Sign out" }).evaluate((e) => getComputedStyle(e).backgroundColor);
   check("Sign out has a dark background on the photo", /rgba\(14, 14, 16, 0\.8/.test(so), so);
   await p.screenshot({ path: SH + "fixes-1-settings.png", fullPage: true });
+
+  // ---- the circle in the side menu opens My settings / Sign out ----
+  await p.goto(BASE + "/home"); await sleep(700);
+  check("Side menu has no Sign out until the circle is clicked", !(await p.locator(".gside").getByRole("menuitem", { name: "Sign out" }).count()));
+  await p.locator(".gside .gs-me").click(); await sleep(300);
+  const items = (await p.locator(".gs-memenu [role=menuitem]").allInnerTexts()).map((x) => x.trim());
+  check("Circle menu offers My settings and Sign out", items.join("|") === "My settings|Sign out", items.join("|"));
+  await p.keyboard.press("Escape"); await sleep(200);
+  check("Escape closes the circle menu", !(await p.locator(".gs-memenu").count()));
+  await p.locator(".gside .gs-me").click(); await sleep(300);
+  await Promise.all([p.waitForURL(/settings\/me/), p.locator(".gs-memenu").getByRole("menuitem", { name: "My settings" }).click()]);
 
   // ---- rename the company from My settings ----
   await p.getByRole("link", { name: "Rename company" }).click(); await p.waitForURL(/settings\/company/); await sleep(600);
@@ -56,6 +67,8 @@ async function login(b, who) {
   const head = await p.locator("#tb-name").innerText();
   check("Hub company view header shows the company's name", head.includes("Fixlane Homes") && !head.includes("Ultra Builders"), head);
 
+  check("Hub menu says Phases / Schedule", (await p.locator('[data-tab="schedule"]').first().innerText()).includes("Phases / Schedule"));
+
   // ---- Add a Project: address / lot + type of construction ----
   const addVal = await sel.locator("option", { hasText: "Add a Project" }).getAttribute("value");
   await sel.selectOption(addVal); await sleep(600);
@@ -69,7 +82,7 @@ async function login(b, who) {
   check("Address / lot is required", (await p.locator("#np-err").innerText()).includes("address or lot"));
   await p.fill("#np-name", "9 Fix Lane"); await p.selectOption("#np-type", "Bathroom remodel");
   await p.locator("#np-save").click(); await sleep(2500);
-  const rec = sql(`select data->>'name' || '|' || data->>'address' || '|' || coalesce(data->>'type','') from hub_docs where company_id='${C}' and path like 'projects/9-fix-lane%' and parent='projects'`);
+  const rec = sql(`select (data->>'name') || '|' || (data->>'address') || '|' || coalesce(data->>'type','') from hub_docs where company_id='${C}' and path like 'projects/9-fix-lane%' and parent='projects'`);
   check("New project saved with address and type", rec === "9 Fix Lane|9 Fix Lane|Bathroom remodel", rec);
 
   check("No page errors", !p.errs.length, p.errs.join(" | ").slice(0, 300));

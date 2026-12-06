@@ -151,11 +151,37 @@ export function SideNav({ items, brand, brandMark, homeHref, me, meName, ordered
             </div>
           ))}
         </nav>
-        <Link href="/settings/me" className="gs-me" data-tip="My settings" aria-current={path.startsWith("/settings/me") ? "page" : undefined}>
-          <span className="gs-av">{me}</span><span className="gs-l"><b>{meName}</b><small>My settings</small></span>
-        </Link>
+        <MeMenu me={me} meName={meName} current={path.startsWith("/settings/me")} />
       </aside>
       <div className="gs-scrim" onClick={() => setBig(false, false)} />
     </>
+  );
+}
+
+// The person's circle at the bottom of the side menu opens a small menu: My settings, Sign out
+// (owner 2026-12-06: sign out shouldn't be a big button you can hit by accident).
+function MeMenu({ me, meName, current }: { me: string; meName: string; current: boolean }) {
+  const [open, setOpen] = useState(false);
+  const path = usePathname();
+  useEffect(() => setOpen(false), [path]);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const away = (e: MouseEvent) => { if (!(e.target as Element).closest?.(".gs-mewrap")) setOpen(false); };
+    addEventListener("keydown", esc); addEventListener("mousedown", away);
+    return () => { removeEventListener("keydown", esc); removeEventListener("mousedown", away); };
+  }, [open]);
+  return (
+    <div className="gs-mewrap">
+      <button type="button" className="gs-me" data-tip={meName} aria-haspopup="menu" aria-expanded={open} aria-current={current ? "page" : undefined} onClick={() => setOpen(!open)}>
+        <span className="gs-av">{me}</span><span className="gs-l"><b>{meName}</b><small>Settings · Sign out</small></span>
+      </button>
+      {open && (
+        <div className="gs-memenu" role="menu" aria-label="Your account">
+          <Link role="menuitem" href="/settings/me" className="gs-mi">My settings</Link>
+          <form action="/auth/signout" method="post"><button role="menuitem" className="gs-mi">Sign out</button></form>
+        </div>
+      )}
+    </div>
   );
 }

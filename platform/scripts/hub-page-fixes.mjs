@@ -64,6 +64,27 @@ function openAddProject(){`,
     find: `address:$("#s-addr").value.trim(), lender:$("#s-lender").value.trim(),`,
     replace: `address:$("#s-addr").value.trim(), type:$("#s-type").value, lender:$("#s-lender").value.trim(),`,
   },
+  {
+    // "Schedule" is called "Phases / Schedule" everywhere in the Hub (owner request 2026-12-06).
+    name: "phases-schedule-tab",
+    find: `aria-label="Schedule" type="button">`,
+    replace: `aria-label="Phases / Schedule" type="button">`,
+  },
+  {
+    name: "phases-schedule-label",
+    find: `<span class="side-lbl">Schedule<span class="side-n" id="c-ph">`,
+    replace: `<span class="side-lbl">Phases / Schedule<span class="side-n" id="c-ph">`,
+  },
+  {
+    name: "phases-schedule-title",
+    find: `closeout:"Closeout", schedule:"Schedule",`,
+    replace: `closeout:"Closeout", schedule:"Phases / Schedule",`,
+  },
+  {
+    name: "phases-schedule-heading",
+    find: `<div class="toolbar"><div class="grow"><h2>Schedule</h2>`,
+    replace: `<div class="toolbar"><div class="grow"><h2>Phases / Schedule</h2>`,
+  },
 ];
 export function applyPageFixes(html) {
   for (const f of PAGE_FIXES) {

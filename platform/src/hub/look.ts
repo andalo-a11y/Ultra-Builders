@@ -2,6 +2,8 @@
 // see-through), and a box behind text that used to sit straight on the background photo.
 // Added on top of the artifact's page; the artifact is unchanged.
 export const LOOK_STYLE = `<style>
+/* calendar day numbers in full white (owner 2026-12-06: the grey was hard to read); other-month days stay dimmed by their box */
+body .cnum{color:#fff;font-weight:700}
 body .panel,body .kpi,body .table-wrap,body .draw{background:rgba(22,21,23,.9)}
 body .titleblock{background:rgba(20,19,21,.9)}
 body .toolbar,body .chips,body #banner{background:rgba(18,18,20,.9)}
