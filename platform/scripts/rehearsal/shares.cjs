@@ -63,7 +63,8 @@ const rest = async (tok, path, body) => {
   check("Client never sees Internal items", !t.includes("Share-Internal margin"));
   await cl.getByText("Share-Kitchen tile").first().click(); await sleep(800);
   const drawer = await cl.locator(".drawer").innerText();
-  check("Client drawer: notes shown by default (owner decision)", drawer.includes("SECRET-DESC"));
+  const notesVal = await cl.locator(".drawer textarea.input").first().inputValue().catch(() => "");
+  check("Client drawer: notes shown by default (owner decision)", notesVal.includes("SECRET-DESC"), notesVal);
   check("Client drawer: our crew shows as the company, never names", drawer.includes("Handled by") && drawer.includes(coName) && !drawer.includes("Fiona"), drawer.slice(0, 200));
   check("Client drawer: no priority or sub company", !drawer.includes("Priority") && !drawer.includes("Subcontractor"));
   await cl.screenshot({ path: SH + "shares-1-client-default.png" });
@@ -83,7 +84,7 @@ const rest = async (tok, path, body) => {
   t = await sub.locator(".page").innerText();
   check("Sub sees only its own company's shared item", t.includes("Share-Bath fan") && !t.includes("Share-Kitchen tile") && !t.includes("Share-Internal margin"));
   await sub.getByText("Share-Bath fan").first().click(); await sleep(800);
-  check("Sub drawer: no notes by default (clients only)", !(await sub.locator(".drawer").innerText()).includes("Fan notes"));
+  check("Sub drawer: no notes by default (clients only)", (await sub.locator(".drawer textarea.input").count()) === 0 && !(await sub.locator(".drawer").innerText()).toUpperCase().includes("NOTES"));
 
   // ===== office publishes "Kitchen only" for clients, without notes =====
   const office = await login(b, "office");
@@ -91,7 +92,7 @@ const rest = async (tok, path, body) => {
   await office.getByRole("button", { name: "＋ Share a view" }).click(); await sleep(300);
   const form = office.locator("form[aria-label='Share a view']");
   await form.getByLabel("Name").fill("Kitchen only");
-  await form.getByLabel("Notes (description)").uncheck();
+  await form.getByRole("checkbox", { name: "Notes (description)" }).uncheck();
   await form.getByRole("button", { name: "＋ Add a condition" }).click();
   await form.getByLabel("Value").fill("Kitchen");
   await form.getByRole("button", { name: "Publish" }).click(); await sleep(1800);
@@ -105,7 +106,7 @@ const rest = async (tok, path, body) => {
   t = await cl.locator(".page").innerText();
   check("Client now sees the published view only", t.includes("Kitchen only") && t.includes("Share-Kitchen tile") && !t.includes("Share-Bath fan"));
   await cl.getByText("Share-Kitchen tile").first().click(); await sleep(800);
-  check("Published view hides the notes", !(await cl.locator(".drawer").innerText()).includes("SECRET-DESC"));
+  check("Published view hides the notes", (await cl.locator(".drawer textarea.input").count()) === 0 && !(await cl.locator(".drawer").innerText()).toUpperCase().includes("NOTES"));
   const viaApi = await rest(ct, "rpc/guest_items", { p_project: P, p_page: "items", p_share: null });
   check("Client can't get the hidden notes from the API either", !JSON.stringify(viaApi.json).includes("SECRET-DESC"));
   const fake = await rest(ct, "rpc/guest_items", { p_project: P, p_page: "items", p_share: "00000000-0000-0000-0000-000000000000" });
