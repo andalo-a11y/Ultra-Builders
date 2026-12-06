@@ -53,7 +53,7 @@ curl -sf --noproxy '*' -X POST "$API/rest/v1/rpc/hub_sync_go_live" -H "apikey: $
 rm -rf app && mkdir app && (cd "$REPO" && git ls-files -co --exclude-standard | grep -v '^netlify.toml$' | while read -r f; do mkdir -p "$WORK/app/$(dirname "$f")"; cp "$f" "$WORK/app/$f"; done)
 ln -s "$REPO/node_modules" app/node_modules
 cat > env.sh <<ENV
-export NO_PROXY=127.0.0.1,localhost REHEARSAL_DIR=$WORK REHEARSAL_SYNC_TOKEN=$TOKEN
+export NO_PROXY=127.0.0.1,localhost REHEARSAL_DIR=$WORK REHEARSAL_SYNC_TOKEN=$TOKEN REHEARSAL_SECRET=$SECRET
 export NEXT_PUBLIC_SUPABASE_URL=$API NEXT_PUBLIC_SUPABASE_ANON_KEY=$PUB NEXT_PUBLIC_SITE_URL=http://localhost:3000
 ENV
 . ./env.sh && (cd app && npx next build >/dev/null)

@@ -17,6 +17,7 @@
 //                                                    (db_write ops) and <W>/needs.json (Needs your call)
 //   node scripts/hub-twoway.mjs commit <W>           after Claude applied to-artifact.json (and listed any
 //                                                    refused paths in <W>/failed.json): saves the new state
+//   node scripts/hub-twoway.mjs todir <W>            <W>/art → <W>/export (for scripts/hub-sync.mjs, the final full copy)
 //   node scripts/hub-twoway.mjs init  <W>            once, right after the final full copy and before go-live:
 //                                                    both sides are identical; records the starting state
 //
@@ -160,6 +161,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     await saveState(prev, seq, h, { init: true, pending: diff });
     console.log(`init: ${Object.keys(h).length} records match; ${diff.length} differ (left for the first run)`);
     if (diff.length) console.log(`DIFFER ${diff.slice(0, 50).join(",")}`);
+    process.exit(0);
+  }
+
+  if (cmd === "todir") {   // <W>/art/*.jsonl → <W>/export/<path>.json (the layout scripts/hub-sync.mjs reads), for the final full copy
+    const { art, tooLarge } = readArt(W);
+    if (tooLarge.length) throw new Error(`too large to export: ${tooLarge.join(", ")}`);
+    for (const [p, v] of art) { const f = join(W, "export", ...p.split("/")) + ".json"; mkdirSync(join(f, ".."), { recursive: true }); writeFileSync(f, JSON.stringify(v.data)); }
+    console.log(`todir: ${art.size} records written to ${join(W, "export")}`);
     process.exit(0);
   }
 
