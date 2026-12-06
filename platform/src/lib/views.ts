@@ -1,6 +1,7 @@
 // Saved views (Airtable-style), views plan step 3: which fields show and in what order, filters, sort and grouping.
-// Personal only for now: stored in the person's own preferences (prefs.views[page]). A view changes what you see,
-// never what you may see: the rows come from the database already limited to your access.
+// Personal views live in the person's own preferences (prefs.views[page]); company views in the saved_views table
+// (0012), shown to all staff, saved by owner/admin/office. A view changes what you see, never what you may see:
+// the rows come from the database already limited to your access.
 // Pure functions (no React), so they're tested on their own (src/lib/views.test.mjs).
 
 export type FieldKind = "text" | "date" | "choice" | "people" | "number";
@@ -93,27 +94,49 @@ export function applyView<T>(rows: T[], fields: Field<T>[], v: View): Group<T>[]
 
 // Clean up whatever comes back from storage: unknown keys dropped, sizes capped. Never trust stored prefs blindly.
 export function cleanPage<T>(raw: unknown, fields: Field<T>[]): PageViews {
-  const keys = new Set(fields.map((f) => f.key));
   const str = (x: unknown, max: number) => (typeof x === "string" ? x.slice(0, max) : "");
   const r = (raw && typeof raw === "object" ? raw : {}) as { active?: unknown; views?: unknown };
   const views: View[] = (Array.isArray(r.views) ? r.views : []).slice(0, LIMITS.views).flatMap((x): View[] => {
     if (!x || typeof x !== "object") return [];
     const o = x as Record<string, unknown>;
     const id = str(o.id, 40).replace(/[^a-z0-9_-]/gi, "");
-    if (!id) return [];
-    const arr = (a: unknown) => (Array.isArray(a) ? a.filter((k): k is string => typeof k === "string" && keys.has(k)) : []);
-    const ops: FilterOp[] = ["is", "is_not", "contains", "empty", "not_empty", "before", "after"];
-    const filters = (Array.isArray(o.filters) ? o.filters : []).slice(0, LIMITS.filters).flatMap((f): Filter[] => {
-      const g = (f ?? {}) as Record<string, unknown>;
-      return typeof g.key === "string" && keys.has(g.key) && ops.includes(g.op as FilterOp)
-        ? [{ key: g.key, op: g.op as FilterOp, value: str(g.value, LIMITS.value) }] : [];
-    });
-    const s = o.sort as { key?: unknown; dir?: unknown } | null;
-    const sort = s && typeof s.key === "string" && keys.has(s.key) ? { key: s.key, dir: s.dir === "desc" ? "desc" as const : "asc" as const } : null;
-    const group = typeof o.group === "string" && keys.has(o.group) ? o.group : null;
-    return [{ id, name: str(o.name, LIMITS.name) || "View", hidden: arr(o.hidden), order: arr(o.order), filters, sort, group }];
+    if (!id || id.startsWith(COMPANY_PREFIX)) return [];
+    return [cleanView(o, fields, id, str(o.name, LIMITS.name) || "View")];
   });
   if (!views.some((v) => v.id === DEFAULT_ID)) views.unshift(defaultView(fields));
-  const active = typeof r.active === "string" && views.some((v) => v.id === r.active) ? r.active : views[0].id;
+  // a company view stays active by id; the page falls back to the first view if it's gone
+  const active = typeof r.active === "string" && (views.some((v) => v.id === r.active) || isCompanyId(r.active)) ? r.active : views[0].id;
   return { active, views };
 }
+
+// One view's settings, cleaned (shared by personal views and company views).
+export function cleanView<T>(raw: unknown, fields: Field<T>[], id: string, name: string): View {
+  const keys = new Set(fields.map((f) => f.key));
+  const str = (x: unknown, max: number) => (typeof x === "string" ? x.slice(0, max) : "");
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const arr = (a: unknown) => (Array.isArray(a) ? a.filter((k): k is string => typeof k === "string" && keys.has(k)) : []);
+  const ops: FilterOp[] = ["is", "is_not", "contains", "empty", "not_empty", "before", "after"];
+  const filters = (Array.isArray(o.filters) ? o.filters : []).slice(0, LIMITS.filters).flatMap((f): Filter[] => {
+    const g = (f ?? {}) as Record<string, unknown>;
+    return typeof g.key === "string" && keys.has(g.key) && ops.includes(g.op as FilterOp)
+      ? [{ key: g.key, op: g.op as FilterOp, value: str(g.value, LIMITS.value) }] : [];
+  });
+  const s = o.sort as { key?: unknown; dir?: unknown } | null;
+  const sort = s && typeof s.key === "string" && keys.has(s.key) ? { key: s.key, dir: s.dir === "desc" ? "desc" as const : "asc" as const } : null;
+  const group = typeof o.group === "string" && keys.has(o.group) ? o.group : null;
+  return { id, name, hidden: arr(o.hidden), order: arr(o.order), filters, sort, group };
+}
+
+// ----- company views (saved_views table) -----
+export const COMPANY_PREFIX = "c-";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isCompanyId = (id: string) => id.startsWith(COMPANY_PREFIX) && UUID.test(id.slice(COMPANY_PREFIX.length));
+export const companyRowId = (id: string) => id.slice(COMPANY_PREFIX.length);
+export interface CompanyViewRow { id: string; name: string; settings: unknown }
+export function companyViews<T>(rows: CompanyViewRow[] | null | undefined, fields: Field<T>[]): View[] {
+  return (rows ?? []).filter((r) => r && typeof r.id === "string" && UUID.test(r.id))
+    .map((r) => cleanView(r.settings, fields, COMPANY_PREFIX + r.id, String(r.name ?? "").slice(0, LIMITS.name) || "View"));
+}
+// what's stored for a view (no id or name: those are their own columns / keys)
+export const settingsOf = (v: View) => ({ hidden: v.hidden, order: v.order, filters: v.filters, sort: v.sort, group: v.group });
+export const sameSettings = (a: View, b: View) => JSON.stringify(settingsOf(a)) === JSON.stringify(settingsOf(b));

@@ -242,6 +242,18 @@ Owner OK 2026-12-06 ("you're okay to build it … I'll approve the suggestions")
 - **New third party:** the AI provider (Anthropic API, §7). Web search/fetch are run by the provider on public pages the model chooses.
 - **Tested** in `supabase/tests/assistant.sql` (signed out, coworker, other company, field without money, money suggestions, deciding without admin, settings without admin, retention), failing-then-passing checked; plus `supabase/tests/security.sql`.
 
+### 8j. Saved views (personal and company) — `0012_saved_views.sql`
+
+Owner OK 2026-12-06 ("whatever is best", on the rows described: view settings only, no personal or money data). Plan: `docs/adr/plan-views-and-motion.md` steps 3–4.
+
+| Data | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Personal views: which fields show and in what order, filters, sort, grouping, per list | "Kitchen walk": hide Sub, status is not Done, group by Status | `user_preferences.prefs.views` (existing table) | C1 (a filter value can name a person or place, e.g. "assigned includes Ricky") | The person only | The person (`saveViews`, max 32 KB a page, 40 pages, 64 KB all prefs) | Until the person changes it, or the account is deleted |
+| Company views: page, name, the same settings, who made/last changed it, when | "Walkthrough" on project items | `saved_views` | C1 (same note on filter values) | Company staff (owner, admin, office, field). **Not** project guests (clients, architects, subs) | Owner/admin/office via `saved_view_save` / `saved_view_delete` only (name 1–40 chars, settings ≤ 16 KB, 30 views a page) | Until deleted; with the company |
+
+- **A view never widens access:** it only hides, orders, filters and groups rows the person's own RLS already returns. Showing a view to a client or sub (step 5) needs its own table and database-enforced field filtering, not this one.
+- **Tested** in `supabase/tests/saved_views.sql` (signed out, field crew, project guest, other company, office create/change/delete, name/page/size/count limits), failing-then-passing checked.
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |

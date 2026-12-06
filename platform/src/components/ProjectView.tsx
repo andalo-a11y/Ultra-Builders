@@ -17,6 +17,7 @@ type Track = "work" | "change_order";
 export default function ProjectView(props: {
   project: Project; initialItems: Item[]; staff: Person[]; subOrgs: string[]; me: string;
   role: CompanyRole | null; canEdit: boolean; openItem: string | null; defaultView: View; savedViews?: Record<string, unknown>;
+  companyViews?: { page: string; id: string; name: string; settings: unknown }[];
 }) {
   const { project, staff, me, role, canEdit } = props;
   const [items, setItems] = useState(props.initialItems);
@@ -61,8 +62,14 @@ export default function ProjectView(props: {
   };
   const workFields = useMemo(() => fieldsFor("work"), [people, manager]); // eslint-disable-line react-hooks/exhaustive-deps
   const coFields = useMemo(() => fieldsFor("change_order"), [people, manager]); // eslint-disable-line react-hooks/exhaustive-deps
-  const workViews = useViews("items", workFields, props.savedViews?.items);
-  const coViews = useViews("change-orders", coFields, props.savedViews?.["change-orders"]);
+  // company views: staff see them, owner/admin/office save them (0012); guests get none
+  const cvRows = useMemo(() => {
+    const by = (pg: string) => (props.companyViews ?? []).filter((r) => r.page === pg);
+    return { items: by("items"), co: by("change-orders") };
+  }, [props.companyViews]);
+  const company = (rows: typeof cvRows.items) => role ? { companyId: project.company_id, rows, canManage: manager } : undefined;
+  const workViews = useViews("items", workFields, props.savedViews?.items, company(cvRows.items));
+  const coViews = useViews("change-orders", coFields, props.savedViews?.["change-orders"], company(cvRows.co));
   const vs = track === "change_order" ? coViews : workViews;
   const fields = track === "change_order" ? coFields : workFields;
   const off = (key: string) => { const f = fields.find((x) => x.key === key); return !!f && isHidden(f, vs.view); };

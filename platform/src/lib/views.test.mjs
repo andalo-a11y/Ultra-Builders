@@ -1,5 +1,5 @@
 // Unit checks for the saved-views engine: node --experimental-strip-types src/lib/views.test.mjs
-import { applyView, cleanPage, visibleFields, defaultView, matches } from "./views.ts";
+import { applyView, cleanPage, visibleFields, defaultView, matches, companyViews, isCompanyId, companyRowId, settingsOf, sameSettings } from "./views.ts";
 let fails = 0; const ok = (c, why) => { if (!c) { fails++; console.log("FAIL:", why); } };
 const fields = [
   { key: "title", label: "Item", kind: "text", locked: true, value: (r) => r.title },
@@ -38,4 +38,16 @@ ok(a.filters.length === 1 && a.filters[0].op === "after" && a.sort === null && a
 ok(bad.active === "default", "unknown active view kept");
 ok(cleanPage({ views: Array.from({ length: 50 }, (_, i) => ({ id: "v" + i })) }, fields).views.length <= 21, "view count not capped");
 ok(cleanPage(null, fields).views[0].hidden.join() === "upd", "default view for a new person");
+// company views
+const U = "0b3c4d5e-1111-4222-8333-944455556666";
+const cv = companyViews([{ id: U, name: "Walkthrough", settings: { hidden: ["due", "nope"], group: "status", filters: [{ key: "x", op: "is" }] } },
+  { id: "not-a-uuid", name: "x", settings: {} }, { id: U.replace("0b", "0c"), name: 5, settings: "junk" }], fields);
+ok(cv.length === 2 && cv[0].id === "c-" + U && cv[0].hidden.join() === "due" && cv[0].group === "status" && cv[0].filters.length === 0, "company rows not cleaned");
+ok(cv[1].name === "5" || cv[1].name === "View", "bad company name not handled");
+ok(isCompanyId("c-" + U) && !isCompanyId("c-x") && !isCompanyId(U) && companyRowId("c-" + U) === U, "company id helpers");
+ok(cleanPage({ active: "c-" + U }, fields).active === "c-" + U, "active company view not kept");
+ok(cleanPage({ active: "c-<script>" }, fields).active === "default", "bad company id kept as active");
+ok(cleanPage({ views: [{ id: "c-" + U, name: "spoof" }] }, fields).views.every((v) => !v.id.startsWith("c-")), "personal view can pose as a company view");
+ok(!("id" in settingsOf(cv[0])) && !("name" in settingsOf(cv[0])), "settings carry id/name");
+ok(sameSettings(cv[0], { ...cv[0], name: "other" }) && !sameSettings(cv[0], { ...cv[0], group: null }), "sameSettings");
 console.log(fails ? `${fails} FAILED` : "ALL VIEW ENGINE CHECKS PASSED"); process.exit(fails ? 1 : 0);

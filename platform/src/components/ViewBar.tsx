@@ -3,13 +3,20 @@
 // Works with any list: the page passes its fields (lib/views.ts) and the rows; this only decides what shows.
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { saveViews } from "@/app/actions";
+import { deleteCompanyView, saveCompanyView, saveViews } from "@/app/actions";
 import { useToast } from "@/components/Toast";
-import { cleanPage, defaultView, isHidden, orderedFields, LIMITS, type Field, type FilterOp, type PageViews, type View } from "@/lib/views";
+import { cleanPage, companyRowId, companyViews, COMPANY_PREFIX, defaultView, isHidden, orderedFields, sameSettings, settingsOf, LIMITS,
+  type CompanyViewRow, type Field, type FilterOp, type PageViews, type View } from "@/lib/views";
 
-// Keeps a page's views, saves them (debounced) to the person's own preferences.
-export function useViews<T>(page: string, fields: Field<T>[], stored: unknown) {
+export interface CompanyViewsProps { companyId: string; rows: CompanyViewRow[]; canManage: boolean }
+
+// Keeps a page's views. Personal ones save (debounced) to the person's own preferences. Company ones (saved_views)
+// can be tweaked by anyone, but a tweak stays on that screen until a manager presses "Save for everyone".
+export function useViews<T>(page: string, fields: Field<T>[], stored: unknown, company?: CompanyViewsProps) {
   const [pv, setPv] = useState<PageViews>(() => cleanPage(stored, fields));
+  const [shared, setShared] = useState<View[]>(() => companyViews(company?.rows, fields));
+  const [drafts, setDrafts] = useState<Record<string, View>>({});
+  const [busy, setBusy] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const { show } = useToast();
   const update = (next: PageViews) => {
@@ -17,9 +24,47 @@ export function useViews<T>(page: string, fields: Field<T>[], stored: unknown) {
     clearTimeout(timer.current);
     timer.current = setTimeout(async () => { const r = await saveViews(page, next); if (!r.ok) show(r.error); }, 600);
   };
-  const view = pv.views.find((v) => v.id === pv.active) ?? pv.views[0];
-  const setView = (v: View) => update({ ...pv, views: pv.views.map((x) => (x.id === v.id ? v : x)) });
-  return { pv, view, setView, update };
+  const saved = shared.find((v) => v.id === pv.active);
+  const isCompany = !!saved;
+  const view = (saved && (drafts[saved.id] ?? saved)) ?? pv.views.find((v) => v.id === pv.active) ?? pv.views[0];
+  const dirty = !!saved && !!drafts[saved.id] && !sameSettings(drafts[saved.id], saved);
+  const setView = (v: View) => {
+    if (isCompany) setDrafts({ ...drafts, [v.id]: v });
+    else update({ ...pv, views: pv.views.map((x) => (x.id === v.id ? v : x)) });
+  };
+  const select = (id: string) => update({ ...pv, active: id });
+  const dropDraft = (id: string) => { const d = { ...drafts }; delete d[id]; setDrafts(d); };
+  const run = async <R,>(fn: () => Promise<{ ok: true; data: R } | { ok: false; error: string }>, done: (r: R) => void, msg?: string) => {
+    setBusy(true);
+    const r = await fn();
+    setBusy(false);
+    if (!r.ok) return show(r.error);
+    done(r.data);
+    if (msg) show(msg);
+  };
+  const co = company && {
+    canManage: company.canManage,
+    // save this company view's changes (or a new name) for everyone
+    save: () => company && saved && run(() => saveCompanyView(company.companyId, page, companyRowId(saved.id), saved.name, settingsOf(view)),
+      () => { setShared(shared.map((x) => (x.id === saved.id ? { ...view, name: saved.name } : x))); dropDraft(saved.id); }, "Saved for everyone"),
+    // rename only: keeps the saved settings (and any unsaved tweak stays a tweak)
+    rename: (name: string) => company && saved && name !== saved.name && run(() => saveCompanyView(company.companyId, page, companyRowId(saved.id), name, settingsOf(saved)),
+      () => { setShared(shared.map((x) => (x.id === saved.id ? { ...x, name } : x))); if (drafts[saved.id]) setDrafts({ ...drafts, [saved.id]: { ...drafts[saved.id], name } }); }),
+    // share the current view with the company as a new company view
+    publish: (name: string) => company && run(() => saveCompanyView(company.companyId, page, null, name, settingsOf(view)),
+      (id) => { const nv = { ...view, id: COMPANY_PREFIX + id, name }; setShared([...shared, nv]); update({ ...pv, active: nv.id }); }, "Shared with the company"),
+    remove: () => company && saved && run(() => deleteCompanyView(companyRowId(saved.id)),
+      () => { setShared(shared.filter((x) => x.id !== saved.id)); dropDraft(saved.id); update({ ...pv, active: pv.views[0].id }); }, "Company view deleted"),
+    discard: () => saved && dropDraft(saved.id),
+  };
+  // copy whatever is on screen into the person's own views
+  const copyToMine = () => {
+    if (pv.views.length >= LIMITS.views) return show("You have the most views allowed here. Delete one first.");
+    const id = "v" + Date.now().toString(36);
+    update({ active: id, views: [...pv.views, { ...view, id, name: view.name.slice(0, LIMITS.name) }] });
+    if (saved) dropDraft(saved.id);
+  };
+  return { pv, view, setView, update, select, shared, isCompany, dirty, busy, co, copyToMine };
 }
 
 const OPS: Record<string, { id: FilterOp; label: string }[]> = {
@@ -58,7 +103,8 @@ function Pop({ label, badge, children, name }: { label: string; badge?: string; 
   );
 }
 
-export default function ViewBar<T>({ fields, pv, view, setView, update }: { fields: Field<T>[] } & ReturnType<typeof useViews<T>>) {
+export default function ViewBar<T>({ fields, pv, view, setView, update, select, shared, isCompany, dirty, busy, co, copyToMine }:
+  { fields: Field<T>[] } & ReturnType<typeof useViews<T>>) {
   const [renaming, setRenaming] = useState(false);
   const ordered = orderedFields(fields, view);
   const hiddenCount = fields.filter((f) => isHidden(f, view)).length;
@@ -72,6 +118,7 @@ export default function ViewBar<T>({ fields, pv, view, setView, update }: { fiel
   const fieldOf = (key: string) => fields.find((f) => f.key === key)!;
   const filterable = fields;
   const groupable = fields.filter((f) => f.kind === "choice" || f.kind === "people" || f.kind === "text");
+  const canRename = !isCompany || !!co?.canManage;
 
   const newView = (copy: boolean) => {
     if (pv.views.length >= LIMITS.views) return;
@@ -84,25 +131,54 @@ export default function ViewBar<T>({ fields, pv, view, setView, update }: { fiel
     const rest = pv.views.filter((v) => v.id !== view.id);
     update({ active: rest[0].id, views: rest });
   };
+  const share = () => {
+    const name = prompt("Name for everyone in the company to see:", view.name)?.trim().slice(0, LIMITS.name);
+    if (name) co?.publish(name);
+  };
+  const removeShared = () => { if (confirm(`Delete “${view.name}” for everyone in the company?`)) co?.remove(); };
+  const finishRename = (value: string) => {
+    const name = value.trim().slice(0, LIMITS.name);
+    setRenaming(false);
+    if (!name) return;
+    if (isCompany) co?.rename(name); else setView({ ...view, name });
+  };
+  const tab = (v: View, company: boolean) => v.id === view.id && renaming ? (
+    <input key={v.id} className="input vb-rename" autoFocus defaultValue={v.name} maxLength={LIMITS.name} aria-label="View name"
+      onBlur={(e) => finishRename(e.target.value)}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") (e.target as HTMLInputElement).blur(); }} />
+  ) : (
+    <button key={v.id} type="button" role="tab" aria-selected={v.id === view.id} className={`vb-tab${company ? " co" : ""}`}
+      onClick={() => v.id === view.id ? canRename && setRenaming(true) : select(v.id)}
+      title={v.id === view.id && canRename ? "Click to rename" : company ? "Company view" : undefined}>
+      {company && <span className="vb-co" aria-hidden>●</span>}{v.name}{company && <span className="sr-only"> (company view)</span>}
+    </button>
+  );
 
   return (
     <div className="vb">
       <div className="vb-tabs" role="tablist" aria-label="Saved views">
-        {pv.views.map((v) => v.id === view.id && renaming ? (
-          <input key={v.id} className="input vb-rename" autoFocus defaultValue={v.name} maxLength={LIMITS.name} aria-label="View name"
-            onBlur={(e) => { setView({ ...view, name: e.target.value.trim() || view.name }); setRenaming(false); }}
-            onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") (e.target as HTMLInputElement).blur(); }} />
-        ) : (
-          <button key={v.id} type="button" role="tab" aria-selected={v.id === view.id} className="vb-tab"
-            onClick={() => v.id === view.id ? setRenaming(true) : update({ ...pv, active: v.id })}
-            title={v.id === view.id ? "Click to rename" : undefined}>{v.name}</button>
-        ))}
+        {pv.views.map((v) => tab(v, false))}
+        {shared.length > 0 && <span className="vb-sep" role="presentation">Company</span>}
+        {shared.map((v) => tab(v, true))}
         <Pop label="＋" name="New view">
           <button type="button" className="vb-item" onClick={() => newView(false)}>New view</button>
-          <button type="button" className="vb-item" onClick={() => newView(true)}>Copy “{view.name}”</button>
-          {view.id !== "default" && <button type="button" className="vb-item danger" onClick={removeView}>Delete “{view.name}”</button>}
+          {isCompany
+            ? <button type="button" className="vb-item" onClick={copyToMine}>Copy “{view.name}” to my views</button>
+            : <button type="button" className="vb-item" onClick={() => newView(true)}>Copy “{view.name}”</button>}
+          {co?.canManage && <button type="button" className="vb-item" disabled={busy} onClick={share}>Share “{view.name}” with the company…</button>}
+          {!isCompany && view.id !== "default" && <button type="button" className="vb-item danger" onClick={removeView}>Delete “{view.name}”</button>}
+          {isCompany && co?.canManage && <button type="button" className="vb-item danger" disabled={busy} onClick={removeShared}>Delete “{view.name}” for everyone</button>}
         </Pop>
       </div>
+      {isCompany && dirty && (
+        <div className="vb-dirty" role="status">
+          <span>{co?.canManage ? "Changed. Only you see this until you save it." : "Changed. Only you see this. Company views are saved by the office."}</span>
+          <span className="spacer" />
+          {co?.canManage && <button type="button" className="btn sm primary" disabled={busy} onClick={() => co.save()}>Save for everyone</button>}
+          <button type="button" className="btn sm" onClick={copyToMine}>Copy to my views</button>
+          <button type="button" className="btn sm ghost" onClick={() => co?.discard()}>Undo changes</button>
+        </div>
+      )}
       <div className="vb-tools">
         <Pop label="Fields" badge={hiddenCount ? `${hiddenCount} hidden` : undefined} name="Fields">
           <div className="vb-head"><b>Fields</b><span className="spacer" />

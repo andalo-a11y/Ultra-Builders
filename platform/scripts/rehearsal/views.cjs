@@ -1,5 +1,6 @@
-// Rehearsal, part 6: personal saved views on a project's items (views plan step 3, lib/views.ts).
-// Hide/reorder fields, filter, sort, group, save named views; saved per person; bad stored data can't break the page.
+// Rehearsal, part 6: saved views on a project's items (views plan steps 3–4, lib/views.ts, 0012 saved_views).
+// Personal: hide/reorder fields, filter, sort, group, named views, saved per person; bad stored data can't break the page.
+// Company: a manager shares a view, field crew use it but can't change it for everyone, guests never see it.
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");
 const BASE = "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
@@ -13,7 +14,7 @@ async function login(b, who, opts = {}) {
   const p = await ctx.newPage(); p.errs = [];
   p.on("pageerror", (e) => p.errs.push(e.message));
   await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
-  await Promise.all([p.waitForURL(/home|my-work|hub/), p.click("form button.btn.primary")]);
+  await Promise.all([p.waitForURL(/home|my-work|hub|projects/), p.click("form button.btn.primary")]);
   return p;
 }
 const heads = async (p) => (await p.locator("table.t thead th").allTextContents()).map((s) => s.trim());
@@ -27,6 +28,7 @@ async function closePop(p) { await p.keyboard.press("Escape"); await sleep(200);
   const owner = sql(`select id from auth.users where email='owner@rehearsal.test'`);
   sql(`delete from items where project_id = '${P}' and title like 'VW %'`);
   sql(`update user_preferences set prefs = prefs - 'views' - 'defaultView'`);
+  sql(`delete from saved_views where company_id = '${C}'`);
   for (const [t, st, loc, due] of [["VW Outlet cover", "todo", "Kitchen", "2026-12-20"], ["VW Paint touch-up", "doing", "Hall", "2026-12-10"],
     ["VW Door stop", "done", "Kitchen", "2026-12-05"], ["VW Grout seal", "todo", null, null], ["VW Light trim", "doing", "Bath", "2026-12-15"]]) {
     sql(`insert into items (company_id, project_id, title, status, location, due_date, created_by) values ('${C}', '${P}', '${t}', '${st}', ${loc ? `'${loc}'` : "null"}, ${due ? `'${due}'` : "null"}, '${owner}')`);
@@ -106,6 +108,47 @@ async function closePop(p) { await p.keyboard.press("Escape"); await sleep(200);
   await p.getByRole("button", { name: "List", exact: true }).click(); await sleep(400);
   check("Garbage in saved views: page still works", (await rowsShown(p)) === total && !p.errs.length, p.errs.join(" | ").slice(0, 200));
 
+  // ===== company views (step 4) =====
+  const cv = (col) => sql(`select coalesce((select ${col} from saved_views where company_id='${C}' and name='Crew walk'), 'none')`);
+  const listOf = async (pg) => { await pg.goto(`${BASE}/projects/${P}`); await sleep(800); await pg.getByRole("button", { name: "List", exact: true }).click(); await sleep(400); };
+  const plus = async (pg) => { await pg.locator(".vb-tabs .vb-wrap > button").click(); await sleep(250); };
+  const CO = { name: "Crew walk (company view)" };
+  await listOf(p);
+  await pop(p, "Fields"); await p.getByRole("switch", { name: "Show Location" }).click(); await sleep(200); await closePop(p);
+  p.once("dialog", (d) => d.accept("Crew walk"));
+  await plus(p); await p.getByRole("button", { name: /^Share .* with the company/ }).click(); await sleep(1500);
+  check("Manager shares a view with the company", cv("settings->'hidden' ? 'location'") === "t" && (await p.getByRole("tab", CO).getAttribute("aria-selected")) === "true", cv("settings::text"));
+
+  const field = await login(b, "field");
+  await listOf(field);
+  await field.getByRole("tab", CO).click(); await sleep(400);
+  check("Field crew can use the company view", !(await heads(field)).includes("Location") && (await heads(field)).includes("Status"), (await heads(field)).join(", "));
+  await pop(field, "Fields"); await field.getByRole("switch", { name: "Show Location" }).click(); await sleep(200); await closePop(field);
+  const strip = field.locator(".vb-dirty");
+  check("Field tweak stays on their screen, no Save for everyone", (await strip.isVisible()) && !(await strip.getByRole("button", { name: "Save for everyone" }).count()) && (await heads(field)).includes("Location"));
+  await sleep(900);
+  check("Field tweak didn't change the company view", cv("settings->'hidden' ? 'location'") === "t");
+  await strip.getByRole("button", { name: "Copy to my views" }).click(); await sleep(1200);
+  check("Field copies it to their own views", (await field.getByRole("tab", { name: "Crew walk", exact: true }).getAttribute("aria-selected")) === "true"
+    && prefsOf("field").includes("Crew walk") && (await heads(field)).includes("Location"));
+
+  await listOf(office);
+  await office.getByRole("tab", CO).click(); await sleep(400);
+  await pop(office, "Group"); await office.getByLabel("Group by").selectOption("status"); await closePop(office);
+  await office.locator(".vb-dirty").getByRole("button", { name: "Save for everyone" }).click(); await sleep(1200);
+  check("Office saves a change for everyone", cv("settings->>'group'") === "status" && !(await office.locator(".vb-dirty").count()));
+  await listOf(field); await field.getByRole("tab", CO).click(); await sleep(400);
+  check("Field sees the saved change", (await field.locator("tr.vb-grp").count()) >= 2);
+
+  const sub = await login(b, "sub");
+  await sub.goto(`${BASE}/projects/${P}`); await sleep(900);
+  check("Project guest (sub) never sees company views", !(await sub.locator("body").innerText()).includes("Crew walk") && !(await sub.locator(".vb-sep").count()));
+
+  await listOf(p); await p.getByRole("tab", CO).click(); await sleep(300);
+  p.once("dialog", (d) => d.accept());
+  await plus(p); await p.getByRole("button", { name: /for everyone$/ }).click(); await sleep(1200);
+  check("Manager deletes it for everyone", cv("id") === "none" && !(await p.getByRole("tab", CO).count()));
+
   // phone: panels open as a bottom sheet
   const phone = await login(b, "owner", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await phone.goto(`${BASE}/projects/${P}`); await sleep(700);
@@ -114,9 +157,10 @@ async function closePop(p) { await p.keyboard.press("Escape"); await sleep(200);
   check("Phone: Fields panel fits the screen", !!bx && bx.x >= 0 && bx.x + bx.width <= 390, JSON.stringify(bx));
   await phone.screenshot({ path: SH + "views-2-phone.png" });
 
-  check("No page errors", !p.errs.length && !office.errs.length && !phone.errs.length, [...p.errs, ...office.errs, ...phone.errs].join(" | ").slice(0, 300));
+  check("No page errors", ![p, office, phone, field, sub].some((x) => x.errs.length), [p, office, phone, field, sub].flatMap((x) => x.errs).join(" | ").slice(0, 300));
   sql(`delete from items where project_id = '${P}' and title like 'VW %'`);
   sql(`update user_preferences set prefs = prefs - 'views'`);
+  sql(`delete from saved_views where company_id = '${C}'`);
   await b.close();
   const n = res.filter(Boolean).length;
   console.log(n === res.length ? `ALL ${n} VIEW CHECKS PASSED` : `${res.length - n} of ${res.length} FAILED`);

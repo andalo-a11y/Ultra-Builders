@@ -1,6 +1,7 @@
 import { getCtx } from "@/lib/context";
 import { loadProject } from "@/lib/data";
 import { isManager } from "@/lib/roles";
+import { supabaseServer } from "@/lib/supabase/server";
 import ProjectHeader from "./ProjectHeader";
 import ProjectView from "@/components/ProjectView";
 
@@ -18,6 +19,11 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const myRole = ctx.companies.find((c) => c.id === data.project.company_id)?.role ?? null;
   const guest = ctx.guestOf.find((g) => g.project_id === id) ?? null;
   const isStaff = !!myRole && (myRole !== "field" || data.assigned.has(ctx.userId));
+  // company views for this page's lists (0012; RLS: company staff only)
+  const { data: companyViews } = myRole
+    ? await (await supabaseServer()).from("saved_views").select("id, page, name, settings")
+        .eq("company_id", data.project.company_id).in("page", ["items", "change-orders"]).order("created_at")
+    : { data: null };
   return (
     <>
       <ProjectHeader project={data.project} tab="items" manager={isManager(myRole)} guestRole={guest?.role ?? null} />
@@ -33,6 +39,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           openItem={sp.item ?? null}
           defaultView={ctx.prefs.defaultView ?? "board"}
           savedViews={ctx.prefs.views as Record<string, unknown> | undefined}
+          companyViews={companyViews ?? []}
         />
       </div>
     </>

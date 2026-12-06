@@ -14,6 +14,7 @@ const fail = (e: { message: string } | null | undefined, fallback = "Something w
 
 function friendly(m: string) {
   if (/row-level security|permission denied/i.test(m)) return "You don’t have permission to do that.";
+  if (/^Not allowed$/.test(m)) return "You don’t have permission to do that.";
   if (/duplicate key/i.test(m)) return "That already exists.";
   if (/invitations_email_valid/.test(m)) return "Enter a valid email address.";
   if (/costs_amount_bounds/.test(m)) return "That amount is outside the allowed range.";
@@ -286,6 +287,25 @@ export async function saveViews(page: string, views: unknown): Promise<Result> {
   if (Object.keys(all).length > 40) return { ok: false, error: "Too many saved views. Reset a page’s views and try again." };
   prefs.views = all;
   const { error } = await sb.from("user_preferences").upsert({ user_id: ctx.userId, prefs, updated_at: new Date().toISOString() });
+  if (error) return fail(error);
+  return { ok: true, data: null };
+}
+
+// Company views (0012 saved_views): settings only. The database checks the role (owner/admin/office), sizes and limits.
+export async function saveCompanyView(companyId: string, page: string, id: string | null, name: string, settings: unknown): Promise<Result<string>> {
+  if (!/^[a-z0-9:_-]{1,60}$/.test(page)) return { ok: false, error: "Couldn’t save that view." };
+  const n = name.trim().slice(0, 40);
+  if (!n) return { ok: false, error: "Give the view a name." };
+  if (JSON.stringify(settings ?? {}).length > 16_000) return { ok: false, error: "That view is too big to save." };
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc("saved_view_save", { p_company: companyId, p_page: page, p_id: id, p_name: n, p_settings: settings ?? {} });
+  if (error) return fail(error);
+  return { ok: true, data: data as string };
+}
+
+export async function deleteCompanyView(id: string): Promise<Result> {
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("saved_view_delete", { p_id: id });
   if (error) return fail(error);
   return { ok: true, data: null };
 }

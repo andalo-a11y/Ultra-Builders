@@ -1,6 +1,6 @@
 # Plan: custom menus, saved views (Airtable-style), client views, and motion
 
-Status: **draft, waiting for owner OK** (2026-12-06). Nothing built yet.
+Status: owner OK on the order (2026-12-06, "i like the order"). **Steps 1–4 built** on the branch (not deployed); 0012 must be run in production by the owner before step 4 works there.
 
 Owner request (2026-12-06): people can hide what they want in the menu; every page can hide/show fields and be
 arranged the way they like; a view can be sent to a client so they see only what you chose; employees can strip a
@@ -74,10 +74,12 @@ drag-to-reorder and layout changes if needed. Each change gets a before/after sc
 copy for you to approve.
 
 ## Suggested order
-1. Custom menu + company default menu (days, no schema change).
-2. Motion pass on buttons, toggles, menu, panels, drawers (in parallel; final values once Muse's file arrives).
-3. Personal views on website pages.
-4. Shared company views (needs DATA-MAP OK).
+1. Custom menu + company default menu (days, no schema change). **Built.**
+2. Motion pass on buttons, toggles, menu, panels, drawers (in parallel; final values once Muse's file arrives). **Built** (docs/design/MOTION.md).
+3. Personal views on website pages. **Built** for project items and change orders.
+4. Shared company views (needs DATA-MAP OK). **Built** (`0012_saved_views.sql`, DATA-MAP §8j, owner OK "whatever is best").
+   All staff can use them; owner/admin/office share, save and delete them. Anyone can tweak a company view on their own
+   screen; the tweak is not saved for others until a manager presses "Save for everyone" (others can "Copy to my views").
 5. Client/sub views (needs DATA-MAP OK; full attack tests and crowd test).
 6. Views inside the Project Hub tabs, one tab at a time.
 
