@@ -76,11 +76,12 @@ copy for you to approve.
 ## Suggested order
 1. Custom menu + company default menu (days, no schema change). **Built.**
 2. Motion pass on buttons, toggles, menu, panels, drawers (in parallel; final values once Muse's file arrives). **Built** (docs/design/MOTION.md).
-3. Personal views on website pages. **Built** for project items and change orders.
+3. Personal views on website pages. **Built** for project items and change orders, and the **Projects** list
+   (cards: filter, sort, group, which details show; page key `projects`, no schema change). Next: Time review, Team.
 4. Shared company views (needs DATA-MAP OK). **Built** (`0012_saved_views.sql`, DATA-MAP §8j, owner OK "whatever is best").
    All staff can use them; owner/admin/office share, save and delete them. Anyone can tweak a company view on their own
    screen; the tweak is not saved for others until a manager presses "Save for everyone" (others can "Copy to my views").
-5. Client/sub views (needs DATA-MAP OK; full attack tests and crowd test).
+5. Client/sub views (needs DATA-MAP OK; full attack tests and crowd test). **Built** (`0014_view_shares.sql`, §8l).
 6. Views inside the Project Hub tabs, one tab at a time.
 
 ## Owner decisions needed

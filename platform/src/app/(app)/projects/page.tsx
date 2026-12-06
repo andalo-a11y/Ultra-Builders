@@ -6,6 +6,7 @@ import { isClosed } from "@/lib/format";
 import type { Project } from "@/lib/types";
 import NewProject from "./NewProject";
 import { ProjectCardMenu } from "@/components/DeleteProject";
+import ProjectsGrid from "./ProjectsGrid";
 export const metadata = { title: "Projects" };
 
 const STATUS_LABEL: Record<string, string> = { lead: "Lead", active: "Active", closeout: "Closeout", closed: "Closed" };
@@ -14,10 +15,12 @@ export default async function Projects({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   const ctx = await getCtx();
   const sb = await supabaseServer();
-  const [{ data: projects }, { data: items }, { data: guestCounts }] = await Promise.all([
+  const [{ data: projects }, { data: items }, { data: guestCounts }, { data: companyViews }] = await Promise.all([
     sb.from("projects").select("*").order("name"),
     sb.from("items").select("project_id, status"),               // staff only (0014)
     ctx.guestOf.length ? sb.rpc("guest_item_counts") : Promise.resolve({ data: [] }),   // clients/subs: their shared items
+    ctx.active ? sb.from("saved_views").select("id, name, settings").eq("company_id", ctx.active.id).eq("page", "projects").order("created_at")
+      : Promise.resolve({ data: [] }),                            // company views for this list (0012; staff only)
   ]);
   const counts = new Map<string, { open: number; total: number }>();
   for (const i of items ?? []) {
@@ -60,7 +63,9 @@ export default async function Projects({ searchParams }: { searchParams: Promise
       <div className="page stack" style={{ gap: 18 }}>
         {sp.welcome && <div className="notice ok">Your company is set up. Create a project, then invite your team from <Link href="/settings/company" style={{ textDecoration: "underline" }}>Team</Link>.</div>}
         {canCreate && !showClosed && <NewProject />}
-        {ctx.active && (list.length ? <div className="grid-cards">{list.map((p) => <Card key={p.id} p={p} />)}</div>
+        {ctx.active && (list.length ? <ProjectsGrid projects={list.map((p) => ({ ...p, ...(counts.get(p.id) ?? { open: 0, total: 0 }) }))}
+            stored={(ctx.prefs.views as Record<string, unknown> | undefined)?.projects} companyId={ctx.active.id}
+            companyRows={companyViews ?? []} canManage={canCreate} canDelete={canDelete} />
           : !canCreate ? <div className="card empty"><h3>No projects yet</h3><p>You’ll see projects here once the office assigns you to one.</p></div>
           : showClosed ? <div className="card empty"><h3>No closed projects</h3></div> : null)}
         {guestProjects.length > 0 && (

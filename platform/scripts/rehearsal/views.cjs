@@ -159,6 +159,37 @@ async function closePop(p) { await p.keyboard.press("Escape"); await sleep(200);
   check("Phone: Fields panel fits the screen", !!bx && bx.x >= 0 && bx.x + bx.width <= 390, JSON.stringify(bx));
   await phone.screenshot({ path: SH + "views-2-phone.png" });
 
+  // ===== Projects list (views plan section 2): same views on the project cards =====
+  sql(`delete from projects where name like 'VW %'`);
+  sql(`insert into projects (company_id, name, status, client_name, address, created_by) values
+    ('${C}', 'VW Lead house', 'lead', 'Pat Client', '9 Lead Ln', '${owner}'), ('${C}', 'VW Closeout cabin', 'closeout', 'Quinn Client', '7 Close Ct', '${owner}')`);
+  await p.goto(`${BASE}/projects`); await sleep(900);
+  const cards = async () => (await p.locator(".pcard h3").allTextContents()).map((x) => x.trim());
+  const c0 = await cards();
+  check("Projects: cards show with the view bar", c0.includes("VW Lead house") && c0.includes("VW Closeout cabin") && await p.locator(".vb-tools").count() === 1, c0.join(" | "));
+  await pop(p, "Filter");
+  await p.getByRole("button", { name: "＋ Add filter" }).click(); await sleep(200);
+  const pf = p.locator(".vb-filter").first();
+  await pf.getByLabel("Field").selectOption("status"); await pf.getByLabel("Condition").selectOption("is"); await pf.getByLabel("Value").selectOption("lead"); await sleep(300);
+  await closePop(p);
+  const c1 = await cards();
+  check("Projects: filter Status is Lead", c1.includes("VW Lead house") && !c1.includes("VW Closeout cabin"), c1.join(" | "));
+  await pop(p, "Fields"); await p.getByRole("switch", { name: "Show Client" }).click(); await sleep(200); await closePop(p);
+  const leadCard = await p.locator(".pcard", { hasText: "VW Lead house" }).innerText();
+  check("Projects: hiding Client takes it off the card", !leadCard.includes("Pat Client") && leadCard.includes("9 Lead Ln"), leadCard.replace(/\n/g, " / "));
+  await pop(p, "Filter"); await p.getByRole("button", { name: /Remove filter/ }).first().click(); await sleep(200); await closePop(p);
+  await pop(p, "Group"); await p.getByLabel("Group by").selectOption("status"); await closePop(p);
+  const secs = (await p.locator(".section-title h2").allTextContents()).map((x) => x.trim());
+  check("Projects: group by status, in status order", secs.indexOf("Lead") >= 0 && secs.indexOf("Lead") < secs.indexOf("Closeout"), secs.join(" | "));
+  await sleep(900);
+  check("Projects: the view is saved to the person", prefsOf("owner").includes('"projects"') || JSON.parse(prefsOf("owner")).projects !== undefined);
+  await p.reload(); await sleep(900);
+  check("Projects: the view is still there after reload", (await p.locator(".section-title h2").allTextContents()).map((x) => x.trim()).includes("Lead"));
+  await p.screenshot({ path: SH + "views-3-projects.png" });
+  await field.goto(`${BASE}/projects`); await sleep(800);
+  check("Projects: field crew get the view bar on their list", await field.locator(".vb-tools").count() === 1);
+  sql(`delete from projects where name like 'VW %'`);
+
   check("No page errors", ![p, office, phone, field, sub].some((x) => x.errs.length), [p, office, phone, field, sub].flatMap((x) => x.errs).join(" | ").slice(0, 300));
   sql(`delete from items where project_id = '${P}' and title like 'VW %'`);
   sql(`update user_preferences set prefs = prefs - 'views'`);
