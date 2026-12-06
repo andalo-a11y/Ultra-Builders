@@ -59,7 +59,7 @@ export default async function ClientViews({ params, searchParams }: {
 
         <section className="stack" style={{ gap: 10 }}>
           <h2>Preview</h2>
-          <form className="row wrap" method="get">
+          <form key={`${page}-${share?.id ?? ""}-${as?.user_id ?? ""}`} className="row wrap" method="get">
             <input type="hidden" name="page" value={page} />
             <label className="field">View
               <select className="input" name="share" defaultValue={share?.id ?? ""}>
