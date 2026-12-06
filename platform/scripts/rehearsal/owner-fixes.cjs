@@ -89,6 +89,23 @@ async function login(b, who) {
   check("Pressing it again shows all invoices", (await pb.getAttribute("aria-pressed")) === "false");
   sql(`delete from hub_docs where company_id='${C}' and path='${INV}'`);
 
+  // ---- the simpler invoice form: documents left, essentials right, payment on one line, the rest under More options ----
+  sql(`delete from hub_docs where company_id='${C}' and parent='projects/${PID}/invoices' and data->>'vendor' = 'Form Test Supply'`);
+  await p.locator("#btn-add-inv").click(); await sleep(500);
+  check("Invoice form: documents beside the essentials, labeled", await p.locator(".inv2-docs").isVisible() &&
+    (await p.locator(".inv2-docs").innerText()).match(/Invoice copy[\s\S]*Proof of payment[\s\S]*Lien waiver/i) !== null);
+  check("Invoice form: extra options start folded, payment details hidden", !(await p.locator("#i-more").getAttribute("open")) && await p.locator("#i-paydetail").isHidden());
+  await p.fill("#i-vendor", "Form Test Supply"); await p.fill("#i-no", "FT-77"); await p.fill("#i-amt", "250");
+  check("Payment line says Unpaid with the amount", /Unpaid · \$250\.00/.test(await p.locator("#i-paysum").innerText()), await p.locator("#i-paysum").innerText());
+  await p.locator("#i-more summary").click(); await p.fill("#i-paylink", "https://pay.example.com/ft-77"); await sleep(200);
+  check("More options shows what's set while folded", (await p.locator("#i-moresum").innerText()).includes("Pay link"));
+  await p.locator("#i-payfull").click(); await sleep(200);
+  check("Paid in full today fills the payment", (await p.locator("#i-paid").inputValue()) === "250" && /Paid \$250\.00/.test(await p.locator("#i-paysum").innerText()));
+  await p.locator("#i-save").click(); await sleep(2000);
+  const saved = sql(`select (data->>'payOnline') || '|' || (data->>'payLink') || '|' || (data->>'paidAmount') || '|' || (data->>'amount') from hub_docs where company_id='${C}' and parent='projects/${PID}/invoices' and data->>'vendor' = 'Form Test Supply'`);
+  check("Saved: pay link turns on Pay online by itself; payment and amount stored", saved === "true|https://pay.example.com/ft-77|250|250", saved);
+  sql(`delete from hub_docs where company_id='${C}' and parent='projects/${PID}/invoices' and data->>'vendor' = 'Form Test Supply'`);
+
   // ---- Add a Project: address / lot + type of construction ----
   const addVal = await sel.locator("option", { hasText: "Add a Project" }).getAttribute("value");
   await sel.selectOption(addVal); await sleep(600);

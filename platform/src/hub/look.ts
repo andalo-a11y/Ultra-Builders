@@ -24,4 +24,31 @@ body .clg.off{background:rgba(18,17,19,.9)!important}
 body .banner{background:linear-gradient(var(--warn-soft),var(--warn-soft)),rgba(18,18,20,.92)}
 /* note under the invoice list */
 #inv-note p.muted{background:rgba(18,18,20,.9);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:10px 14px;margin:6px 0 0!important}
+/* Invoice form, two panes (owner 2026-12-06 "too busy"): documents left, essentials right, payment on one line, the rest under More options */
+.modal:has(.inv2){max-width:1060px}
+.m-body.inv2{display:grid;grid-template-columns:300px minmax(0,1fr);gap:22px;align-items:start}
+.inv2-docs{display:flex;flex-direction:column;gap:12px;padding:14px;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:rgba(255,255,255,.03);position:sticky;top:0}
+.inv2-h{font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:var(--g-text-2,#ddd)}
+.inv2-slots{display:flex!important;flex-direction:column;gap:10px}
+.inv2-slots .slot{border:1.5px dashed rgba(255,255,255,.22);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;min-height:0}
+.inv2-slots .slot.has{border-style:solid;border-color:rgba(94,230,154,.55)}
+.inv2-main{display:flex;flex-direction:column;gap:16px;min-width:0}
+.inv2-amt{font-size:17px;font-weight:700}
+.inv2-line{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px}
+.inv2-pay{border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:12px}
+.inv2-payrow{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.inv2-paybtns{display:flex;gap:8px}
+.inv2-paysum{font-weight:600}
+.inv2-paysum[data-state=unpaid]{color:#ffcf70}.inv2-paysum[data-state=part]{color:#ffcf70}.inv2-paysum[data-state=paid]{color:#5ee69a}
+.inv2-more{border-top:1px solid rgba(255,255,255,.1);padding-top:10px}
+.inv2-more>summary{cursor:pointer;display:flex;gap:10px;align-items:baseline;font-weight:600;list-style:none;padding:4px 0}
+.inv2-more>summary::-webkit-details-marker{display:none}
+.inv2-more>summary::before{content:"▸";display:inline-block;transition:transform var(--dur-pop,.18s) var(--ease-out,ease-out)}
+.inv2-more[open]>summary::before{transform:rotate(90deg)}
+.inv2-more>.fgrid{margin-top:12px}
+.inv2-moresum{font-weight:400;font-size:12.5px;color:var(--g-text-3,#aaa)}
+.inv2-checks{flex-direction:row!important;flex-wrap:wrap;gap:18px;align-items:center}
+.inv2-checks label{display:flex;gap:6px;align-items:center}
+.qhelp{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;border:1px solid rgba(255,255,255,.35);font-size:10.5px;font-weight:700;cursor:help;margin-left:4px;vertical-align:1px}
+@media (max-width:860px){.m-body.inv2{grid-template-columns:1fr}.inv2-docs{position:static;order:2}.inv2-line{grid-template-columns:1fr}}
 </style>`;
