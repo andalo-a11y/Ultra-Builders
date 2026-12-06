@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { getCtx } from "@/lib/context";
 import { supabaseServer } from "@/lib/supabase/server";
 import { isClosed, isOverdue, today } from "@/lib/format";
@@ -9,6 +10,8 @@ export const metadata = { title: "My Work" };
 // "My Work": the first screen. Only what needs this person's attention, nothing else.
 export default async function MyWork() {
   const ctx = await getCtx();
+  // clients and subs see items only inside each project (0014), so their start page is the project list
+  if (!ctx.companies.length && ctx.guestOf.length) redirect("/projects");
   const sb = await supabaseServer();
   const show = { overdue: true, mine: true, waiting: true, recent: true, ...ctx.prefs.home };
 

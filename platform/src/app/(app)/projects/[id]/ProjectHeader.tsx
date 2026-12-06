@@ -20,7 +20,7 @@ export default function ProjectHeader({ project, tab, manager, guestRole }: { pr
           <Link href={base} aria-current={tab === "items" ? "page" : undefined}>Items</Link>
           <Link href={`${base}/notes`} aria-current={tab === "notes" ? "page" : undefined}>Schedule notes</Link>
           <Link href={`${base}/people`} aria-current={tab === "people" ? "page" : undefined}>People</Link>
-          {manager && <Link href={`${base}/client-view`} aria-current={tab === "client" ? "page" : undefined}>👁 View as client</Link>}
+          {manager && <Link href={`${base}/client-view`} aria-current={tab === "client" ? "page" : undefined}>👁 Client &amp; sub views</Link>}
         </div>
       )}
       {(guestRole === "client" || guestRole === "sub") && (

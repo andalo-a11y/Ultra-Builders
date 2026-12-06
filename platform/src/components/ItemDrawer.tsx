@@ -17,8 +17,10 @@ const VIS_HELP: Record<Visibility, string> = {
   everyone: "The client and the assigned subcontractor can both see it.",
 };
 
-export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClose, onSaved, onDeleted }: {
+export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClose, onSaved, onDeleted, guest }: {
   item: Item | null; staff: Person[]; subOrgs: string[]; role: CompanyRole | null; canEdit: boolean;
+  // clients/subs: only the fields shared with them; our crew shows as the company name (owner decision 2026-12-06)
+  guest?: { builder: string; fields: string[] };
   onClose: () => void; onSaved: (i: Item) => void; onDeleted: (id: string) => void;
 }) {
   const toast = useToast();
@@ -84,6 +86,7 @@ export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClos
     setIt(r.data); onSaved(r.data);
   }
   const ro = !canEdit;
+  const has = (k: string) => !guest || guest.fields.includes(k);
   const statuses = statusesFor(it.kind);
   const checklist = it.checklist ?? [];
   const setChecklist = (c: ChecklistStep[]) => save({ checklist: c });
@@ -139,6 +142,7 @@ export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClos
             onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== it.title) save({ title: v }); }} />
 
           <div className="props">
+            {has("status") && <>
             <div className="k">Status</div>
             <div className="v">
               <div className="seg" role="group" aria-label="Status">
@@ -149,9 +153,10 @@ export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClos
                 ))}
               </div>
             </div>
+            </>}
 
-            <div className="k">Assigned to</div>
-            <div className="v">
+            <div className="k">{guest ? "Handled by" : "Assigned to"}</div>
+            {guest ? <div className="v">{guest.builder}</div> : <div className="v">
               {staff.filter((p) => !ro || it.assignee_ids.includes(p.id)).map((p) => {
                 const on = it.assignee_ids.includes(p.id);
                 return (
@@ -162,16 +167,21 @@ export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClos
                 );
               })}
               {ro && !it.assignee_ids.length && <span className="faint">Nobody yet</span>}
-            </div>
+            </div>}
 
+            {has("location") && <>
             <div className="k">Location</div>
             <div className="v"><input className="input" defaultValue={it.location ?? ""} readOnly={ro} placeholder="e.g. Kitchen, Unit 2, Exterior" maxLength={120}
               onBlur={(e) => e.target.value.trim() !== (it.location ?? "") && save({ location: e.target.value.trim() || null })} /></div>
+            </>}
 
+            {has("due") && <>
             <div className="k">Due</div>
             <div className="v"><input type="date" className="input" defaultValue={it.due_date ?? ""} readOnly={ro}
               onChange={(e) => save({ due_date: e.target.value || null })} /></div>
+            </>}
 
+            {has("priority") && <>
             <div className="k">Priority</div>
             <div className="v">
               <div className="seg" role="group" aria-label="Priority">
@@ -180,6 +190,7 @@ export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClos
                 ))}
               </div>
             </div>
+            </>}
 
             {manager && (<>
               <div className="k">Who can see it</div>
@@ -192,8 +203,8 @@ export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClos
             </>)}
           </div>
 
-          <button className="btn ghost sm" style={{ alignSelf: "flex-start" }} onClick={() => setMore(!more)}>{more ? "− Fewer details" : "+ More details"}</button>
-          {more && (
+          {!guest && <button className="btn ghost sm" style={{ alignSelf: "flex-start" }} onClick={() => setMore(!more)}>{more ? "− Fewer details" : "+ More details"}</button>}
+          {more && !guest && (
             <div className="props">
               <div className="k">Subcontractor</div>
               <div className="v" style={{ flexDirection: "column", alignItems: "stretch" }}>
@@ -222,13 +233,13 @@ export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClos
             </div>
           )}
 
-          <section>
+          {has("description") && <section>
             <div className="sec-h">Notes</div>
             <textarea className="input" defaultValue={it.description ?? ""} readOnly={ro} placeholder={ro ? "" : "Details, measurements, what “done” looks like…"} maxLength={20000}
               onBlur={(e) => e.target.value !== (it.description ?? "") && save({ description: e.target.value || null })} />
-          </section>
+          </section>}
 
-          <section>
+          {has("checklist") && <section>
             <div className="sec-h">Checklist {checklist.length > 0 && `· ${checklist.filter((c) => c.done).length}/${checklist.length}`}</div>
             {checklist.map((c, n) => (
               <label key={n} className={`ck ${c.done ? "done" : ""}`}>
@@ -243,7 +254,7 @@ export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClos
                 <button className="btn sm">Add</button>
               </form>
             )}
-          </section>
+          </section>}
 
           <section>
             <div className="sec-h">Photos &amp; files</div>

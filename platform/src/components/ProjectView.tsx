@@ -8,7 +8,9 @@ import { fmtDate, isClosed, isOverdue } from "@/lib/format";
 import { createItem, updateItem } from "@/app/actions";
 import ItemDrawer from "./ItemDrawer";
 import ViewBar, { useViews } from "./ViewBar";
-import { applyView, isHidden, visibleFields, type Field } from "@/lib/views";
+import { applyView, blankView, cleanView, isHidden, visibleFields, type Field, type View as SavedView } from "@/lib/views";
+import { guestItems, type GuestPage, type GuestResult, type GuestShare } from "@/lib/guest";
+import { supabaseBrowser } from "@/lib/supabase/client";
 import { useToast } from "./Toast";
 
 type View = "board" | "list" | "location";
@@ -18,6 +20,8 @@ export default function ProjectView(props: {
   project: Project; initialItems: Item[]; staff: Person[]; subOrgs: string[]; me: string;
   role: CompanyRole | null; canEdit: boolean; openItem: string | null; defaultView: View; savedViews?: Record<string, unknown>;
   companyViews?: { page: string; id: string; name: string; settings: unknown }[];
+  // clients/subs (0014): the fields and views shared with them; staff: undefined
+  guest?: { builder: string; pages: Record<GuestPage, GuestResult | null>; shares: GuestShare[] };
 }) {
   const { project, staff, me, role, canEdit } = props;
   const [items, setItems] = useState(props.initialItems);
@@ -33,6 +37,12 @@ export default function ProjectView(props: {
   const openId = search.get("item");
   const toast = useToast();
   const manager = isManager(role);
+  const g = props.guest;
+  // guests: which published view is open on each page, and the fields it allows
+  const [gPages, setGPages] = useState(() => ({
+    items: { share: g?.pages.items?.share ?? null, fields: g?.pages.items?.fields ?? [] },
+    "change-orders": { share: g?.pages["change-orders"]?.share ?? null, fields: g?.pages["change-orders"]?.fields ?? [] },
+  }));
 
   useEffect(() => setItems(props.initialItems), [props.initialItems]);
   useEffect(() => {
@@ -60,8 +70,10 @@ export default function ProjectView(props: {
       { key: "updated", label: "Last changed", kind: "date", hiddenByDefault: true, value: (i) => i.updated_at.slice(0, 10) },
     ];
   };
-  const workFields = useMemo(() => fieldsFor("work"), [people, manager]); // eslint-disable-line react-hooks/exhaustive-deps
-  const coFields = useMemo(() => fieldsFor("change_order"), [people, manager]); // eslint-disable-line react-hooks/exhaustive-deps
+  // guests only get the fields shared with them (title and type always); never crew or sub company
+  const forGuest = (fs: Field<Item>[], allowed: string[]) => fs.filter((f) => f.key === "title" || f.key === "type" || allowed.includes(f.key));
+  const workFields = useMemo(() => g ? forGuest(fieldsFor("work"), gPages.items.fields) : fieldsFor("work"), [people, manager, gPages]); // eslint-disable-line react-hooks/exhaustive-deps
+  const coFields = useMemo(() => g ? forGuest(fieldsFor("change_order"), gPages["change-orders"].fields) : fieldsFor("change_order"), [people, manager, gPages]); // eslint-disable-line react-hooks/exhaustive-deps
   // company views: staff see them, owner/admin/office save them (0012); guests get none
   const cvRows = useMemo(() => {
     const by = (pg: string) => (props.companyViews ?? []).filter((r) => r.page === pg);
@@ -70,8 +82,25 @@ export default function ProjectView(props: {
   const company = (rows: typeof cvRows.items) => role ? { companyId: project.company_id, rows, canManage: manager } : undefined;
   const workViews = useViews("items", workFields, props.savedViews?.items, company(cvRows.items));
   const coViews = useViews("change-orders", coFields, props.savedViews?.["change-orders"], company(cvRows.co));
-  const vs = track === "change_order" ? coViews : workViews;
   const fields = track === "change_order" ? coFields : workFields;
+  const gPage: GuestPage = track === "change_order" ? "change-orders" : "items";
+  const gShares = (g?.shares ?? []).filter((s) => s.page === gPage);
+  const gOpen = gShares.find((s) => s.id === gPages[gPage].share);
+  const guestView: SavedView = gOpen ? cleanView(gOpen.settings, fields, "g-" + gOpen.id, gOpen.name) : blankView("Shared with you", "g");
+  const vs = g ? { ...(track === "change_order" ? coViews : workViews), view: guestView } : track === "change_order" ? coViews : workViews;
+  const gHasStatus = !g || gPages[gPage].fields.includes("status");
+  const [gBusy, setGBusy] = useState(false);
+  async function pickShare(id: string) {
+    if (!g || id === gPages[gPage].share) return;
+    setGBusy(true);
+    const { data, error } = await supabaseBrowser().rpc("guest_items", { p_project: project.id, p_page: gPage, p_share: id });
+    setGBusy(false);
+    if (error || !data) return toast.show("Couldn’t open that view. Try again.");
+    const r = data as GuestResult;
+    const keep = (i: Item) => (gPage === "change-orders" ? i.kind !== "change_order" : i.kind === "change_order");
+    setItems((xs) => [...xs.filter(keep), ...guestItems(r, project)]);
+    setGPages((p) => ({ ...p, [gPage]: { share: r.share, fields: r.fields } }));
+  }
   const off = (key: string) => { const f = fields.find((x) => x.key === key); return !!f && isHidden(f, vs.view); };
 
   const quick = items.filter((i) => {
@@ -246,17 +275,23 @@ export default function ProjectView(props: {
           <button aria-pressed={track === "change_order"} onClick={() => setTrack("change_order")}>Change orders</button>
         </div>
         <input className="input" style={{ maxWidth: 260 }} placeholder="Search items…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search items" />
-        <button className="btn sm" aria-pressed={onlyMine} onClick={() => setOnlyMine(!onlyMine)} style={onlyMine ? { borderColor: "var(--accent)", color: "var(--accent)" } : undefined}>Mine</button>
+        {!g && <button className="btn sm" aria-pressed={onlyMine} onClick={() => setOnlyMine(!onlyMine)} style={onlyMine ? { borderColor: "var(--accent)", color: "var(--accent)" } : undefined}>Mine</button>}
         <button className="btn sm" aria-pressed={hideDone} onClick={() => setHideDone(!hideDone)} style={hideDone ? { borderColor: "var(--accent)", color: "var(--accent)" } : undefined}>Hide done</button>
         <span className="spacer" />
         <div className="seg" role="group" aria-label="View">
-          <button aria-pressed={view === "board"} onClick={() => pickView("board")}>Board</button>
+          {gHasStatus && <button aria-pressed={view === "board"} onClick={() => pickView("board")}>Board</button>}
           <button aria-pressed={view === "location"} onClick={() => pickView("location")}>By location</button>
           <button aria-pressed={view === "list"} onClick={() => pickView("list")}>List</button>
         </div>
       </div>
 
-      <ViewBar fields={fields} {...vs} />
+      {g ? gShares.length > 0 && (
+        <div className="vb"><div className="vb-tabs" role="tablist" aria-label="Views shared with you">
+          {gShares.map((s) => (
+            <button key={s.id} type="button" role="tab" className="vb-tab" aria-selected={s.id === gPages[gPage].share} disabled={gBusy} onClick={() => pickShare(s.id)}>{s.name}</button>
+          ))}
+        </div></div>
+      ) : <ViewBar fields={fields} {...vs} />}
 
       {canEdit && (
         <form className="quick-add" onSubmit={quickAdd}>
@@ -273,13 +308,14 @@ export default function ProjectView(props: {
             ? track === "change_order" ? "Type a change above. It starts as a Draft — only your team can see it until you share it." : "Type one above and press Enter. Start with a room name and a colon to file it by location."
             : "Nothing has been shared with you on this project yet."}</p>
         </div>
-      ) : view === "board" ? board : view === "list" ? list : byLocation}
+      ) : view === "board" && gHasStatus ? board : view === "list" ? list : byLocation}
 
       {openId && (
         <ItemDrawer
           key={openId}
           item={items.find((i) => i.id === openId) ?? null}
           staff={staff} subOrgs={props.subOrgs} role={role} canEdit={canEdit}
+          guest={g ? { builder: g.builder, fields: gPages[(items.find((i) => i.id === openId)?.kind === "change_order" ? "change-orders" : "items") as GuestPage].fields } : undefined}
           onClose={() => open(null)}
           onSaved={(it) => patchLocal(it.id, it)}
           onDeleted={(id) => { setItems((xs) => xs.filter((x) => x.id !== id)); open(null); }}

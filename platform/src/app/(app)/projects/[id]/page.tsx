@@ -40,6 +40,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           defaultView={ctx.prefs.defaultView ?? "board"}
           savedViews={ctx.prefs.views as Record<string, unknown> | undefined}
           companyViews={companyViews ?? []}
+          guest={data.guestView ? { builder: guest?.company_name || "the builder", ...data.guestView } : undefined}
         />
       </div>
     </>

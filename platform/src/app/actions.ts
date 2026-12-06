@@ -373,3 +373,33 @@ export async function setCompanyDomain(companyId: string, domain: string | null,
   revalidatePath("/settings/company");
   return { ok: true, data: null };
 }
+
+// Views shared with clients and subs (0014 view_shares, DATA-MAP §8l). Owner/admin/office only; the database checks
+// who may publish, which fields and filters are allowed, and that chosen people are on the project.
+export interface ViewShareInput {
+  page: "items" | "change-orders"; name: string; audience: "clients" | "subs" | "people"; people: string[];
+  fields: string[]; filters: { key: string; op: string; value?: string }[];
+  settings: { sort?: { key: string; dir: "asc" | "desc" } | null; group?: string | null; order?: string[] };
+}
+export async function saveViewShare(projectId: string, id: string | null, v: ViewShareInput): Promise<Result<string>> {
+  const name = v.name.trim().slice(0, 40);
+  if (!name) return { ok: false, error: "Give the view a name." };
+  if (v.audience === "people" && !v.people.length) return { ok: false, error: "Choose at least one person." };
+  const filters = v.filters.filter((f) => f.key && f.op).slice(0, 10).map((f) => ({ key: f.key, op: f.op, value: (f.value ?? "").slice(0, 200) }));
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc("view_share_save", {
+    p_project: projectId, p_page: v.page, p_id: id, p_name: name, p_audience: v.audience,
+    p_people: v.audience === "people" ? v.people : [], p_fields: v.fields, p_filters: filters, p_settings: v.settings ?? {},
+  });
+  if (error) return fail(error);
+  revalidatePath(`/projects/${projectId}/client-view`);
+  return { ok: true, data: data as string };
+}
+
+export async function deleteViewShare(projectId: string, id: string): Promise<Result> {
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("view_share_delete", { p_id: id });
+  if (error) return fail(error);
+  revalidatePath(`/projects/${projectId}/client-view`);
+  return { ok: true, data: null };
+}

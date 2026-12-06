@@ -14,15 +14,19 @@ export default async function Projects({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   const ctx = await getCtx();
   const sb = await supabaseServer();
-  const [{ data: projects }, { data: items }] = await Promise.all([
+  const [{ data: projects }, { data: items }, { data: guestCounts }] = await Promise.all([
     sb.from("projects").select("*").order("name"),
-    sb.from("items").select("project_id, status"),
+    sb.from("items").select("project_id, status"),               // staff only (0014)
+    ctx.guestOf.length ? sb.rpc("guest_item_counts") : Promise.resolve({ data: [] }),   // clients/subs: their shared items
   ]);
   const counts = new Map<string, { open: number; total: number }>();
   for (const i of items ?? []) {
     const c = counts.get(i.project_id) ?? { open: 0, total: 0 };
     c.total++; if (!isClosed(i)) c.open++;
     counts.set(i.project_id, c);
+  }
+  for (const r of (guestCounts ?? []) as { project_id: string; open: number; total: number }[]) {
+    if (!counts.has(r.project_id)) counts.set(r.project_id, { open: r.open, total: r.total });
   }
   const all = (projects ?? []) as Project[];
   const mineCo = ctx.active ? all.filter((p) => p.company_id === ctx.active!.id) : [];

@@ -97,7 +97,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
              'description', case when 'description' = any (p_fields) then i.description end,
              'priority',    case when 'priority' = any (p_fields) then i.priority end,
              'checklist',   case when 'checklist' = any (p_fields)
-                              then (select coalesce(jsonb_agg(jsonb_build_object('text', c->>'text', 'done', coalesce((c->>'done')::boolean, false))), '[]'::jsonb)
+                              then (select coalesce(jsonb_agg(jsonb_build_object('t', c->>'t', 'done', coalesce((c->>'done')::boolean, false))), '[]'::jsonb)
                                     from jsonb_array_elements(i.checklist) c) end,
              'updated_at',  case when 'updated' = any (p_fields) then i.updated_at end,
              'closed_at',   case when 'status' = any (p_fields) then i.closed_at end))
