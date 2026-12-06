@@ -313,6 +313,7 @@ Owner OK 2026-12-06: "clients … and subs should be able to add to the schedule
 - **Server-side photo stripping:** stripping happens in the browser. Someone calling the API directly could skip it, but that only exposes their own photo's data. Enforcing it on the server needs an Edge Function.
 - **PDF content check:** the PDF signature is checked in the browser only; Storage trusts the declared file type.
 - **No rate limits or bot protection yet** on sign-ups, invites and uploads. Planned: Supabase Auth limits + Cloudflare Turnstile.
+- **Guests get whole item rows** (found 2026-12-06): a client or sub who may see an item also receives its description, priority, checklist, assigned crew ids, ball in court, creator and source link, even though the screen doesn't show them. Fix planned in `docs/adr/plan-client-views.md` (database-enforced field filtering).
 
 ## Needs input
 
