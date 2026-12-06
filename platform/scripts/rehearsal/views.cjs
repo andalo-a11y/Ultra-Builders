@@ -16,7 +16,7 @@ async function login(b, who, opts = {}) {
   await Promise.all([p.waitForURL(/home|my-work|hub/), p.click("form button.btn.primary")]);
   return p;
 }
-const heads = (p) => p.locator("table.t thead th").allInnerTexts();
+const heads = async (p) => (await p.locator("table.t thead th").allTextContents()).map((s) => s.trim());
 const rowsShown = (p) => p.locator("table.t tbody tr:not(.vb-grp)").count();
 const prefsOf = (who) => sql(`select coalesce(prefs->'views','null') from user_preferences up join auth.users u on u.id = up.user_id where u.email='${who}@rehearsal.test'`);
 async function pop(p, name) { await p.locator(".vb-tools > .vb-wrap > button", { hasText: name }).click(); await sleep(250); }
