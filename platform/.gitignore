@@ -5,3 +5,4 @@ node_modules
 *.tsbuildinfo
 next-env.d.ts
 scripts/rehearsal/shots/
+scripts/rehearsal/results.json
