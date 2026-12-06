@@ -26,6 +26,44 @@ export const PAGE_FIXES = [
     find: 'const uid = p => p + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2,7);',
     replace: 'const uid = p => p + "_" + Date.now().toString(36) + Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, "0")).join("");',
   },
+  {
+    // Add a Project (owner request 2026-12-06): the first box is the project's address / lot (it is the project's
+    // name, as the projects are named today), the second is the type of construction, picked from a list.
+    // Stored on the project record as `type` (DATA-MAP §8m).
+    name: "add-project-address-and-type",
+    find: `      <label class="field span3"><span>Project name <span class="req">*</span></span><input class="input" id="np-name" placeholder="e.g. 306 N Willow"></label>
+      <label class="field span3"><span>Address / lot</span><input class="input" id="np-addr"></label>`,
+    replace: `      <label class="field span3"><span>Project address / lot <span class="req">*</span></span><input class="input" id="np-name" placeholder="e.g. 306 N Willow, or Lot AR-54"></label>
+      <label class="field span3"><span>Type of construction</span><select class="input" id="np-type"><option value="">Choose…</option>\${PROJECT_TYPES.map(t => \`<option>\${esc(t)}</option>\`).join("")}</select></label>`,
+  },
+  {
+    name: "add-project-save-type",
+    find: `    if (!name){ const e = $("#np-err"); e.textContent = "Give the project a name."; e.hidden = false; return; }`,
+    replace: `    if (!name){ const e = $("#np-err"); e.textContent = "Enter the project's address or lot."; e.hidden = false; return; }`,
+  },
+  {
+    name: "add-project-save-fields",
+    find: `{name, address:$("#np-addr").value.trim(), lender:""`,
+    replace: `{name, address:name, type:$("#np-type").value, lender:""`,
+  },
+  {
+    name: "project-types-list",
+    find: `function openAddProject(){`,
+    replace: `const PROJECT_TYPES = ["Residential new build","Residential remodel","Kitchen remodel","Bathroom remodel","Addition","Basement finish","Deck / porch","Exterior (roof, siding, windows)","Interior finish / paint","Commercial new build","Commercial remodel / tenant finish","Repair / warranty","Other"];
+function openAddProject(){`,
+  },
+  {
+    // Project Settings: the type can be changed later (an older project without one shows "Choose…").
+    name: "project-settings-type",
+    find: `      <label class="field span2"><span>Property address</span><input class="input" id="s-addr" value="\${esc(project.address)}"></label>`,
+    replace: `      <label class="field span2"><span>Property address</span><input class="input" id="s-addr" value="\${esc(project.address)}"></label>
+      <label class="field span3"><span>Type of construction</span><select class="input" id="s-type"><option value="">Choose…</option>\${[...new Set([...PROJECT_TYPES, ...(project.type ? [project.type] : [])])].map(t => \`<option\${t === project.type ? " selected" : ""}>\${esc(t)}</option>\`).join("")}</select></label>`,
+  },
+  {
+    name: "project-settings-save-type",
+    find: `address:$("#s-addr").value.trim(), lender:$("#s-lender").value.trim(),`,
+    replace: `address:$("#s-addr").value.trim(), type:$("#s-type").value, lender:$("#s-lender").value.trim(),`,
+  },
 ];
 export function applyPageFixes(html) {
   for (const f of PAGE_FIXES) {

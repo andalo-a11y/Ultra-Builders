@@ -23,6 +23,22 @@ background:rgba(14,14,16,.88);border:1px solid rgba(255,255,255,.12);color:#fff;
 @media (max-width:760px){#ub-home{left:12px;bottom:calc(72px + env(safe-area-inset-bottom,0px));height:40px;width:40px;padding:0;justify-content:center}#ub-home span{display:none}}
 @media print{#ub-home{display:none}}
 </style><a id="ub-home" href="/home" title="Back to the website's Home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>Home</span></a>`;
+// The artifact page says "Ultra Builders" in four places; every company sees its own name instead (2026-12-06:
+// a new company's Hub still said Ultra Builders). Each text is checked to occur once; if the artifact changes it,
+// that spot is left as it is rather than guessing.
+const escHtml = (t: string) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const jsStr = (t: string) => JSON.stringify(t).replace(/</g, "\\u003c");
+const initials = (n: string) => n.split(/\s+/).filter((w) => /^[\p{L}\p{N}]/u.test(w)).slice(0, 2).map((w) => [...w][0].toUpperCase()).join("") || "?";
+function withCompanyName(html: string, name: string) {
+  const swaps: [string, string][] = [
+    ["<title>Ultra Builders Projects", `<title>${escHtml(name)} Projects`],
+    ['<span class="me" title="Ultra Builders, LLC" aria-hidden="true">UB</span>', `<span class="me" title="${escHtml(name)}" aria-hidden="true">${escHtml(initials(name))}</span>`],
+    ['<h1 id="tb-name">Ultra Builders Projects', `<h1 id="tb-name">${escHtml(name)} Projects`],
+    ['"Ultra Builders · All Projects"', jsStr(`${name} · All Projects`)],
+  ];
+  for (const [from, to] of swaps) if (html.split(from).length === 2) html = html.replace(from, () => to);
+  return html;
+}
 // Same home-screen icon and app settings as the rest of the site.
 const APP_HEAD = `<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1b1a1d">`;
 
@@ -54,7 +70,7 @@ export async function GET() {
   const money = ctx.active.role !== "field" || (await sb.rpc("my_money", { p_company: ctx.active.id })).data === true;
   const field = !money;
   const jobCost = !field && HUB_WITH_JOBCOST !== null;
-  const html = (jobCost ? HUB_WITH_JOBCOST! : HUB_PAGE)
+  const html = withCompanyName(jobCost ? HUB_WITH_JOBCOST! : HUB_PAGE, ctx.active.name)
     .replace("<script>", `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">${hubShim(ctx.name)}</script><script nonce="${nonce}">`)
     .replace("</body>", `${HOME_BUTTON}${jobCost ? `<script nonce="${nonce}">${JOBCOST_SCRIPT}</script>` : ""}<script nonce="${nonce}">${NAV_SCRIPT}</script></body>`)
     .replace("</head>", `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}</head>`);

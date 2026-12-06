@@ -1,0 +1,82 @@
+// Rehearsal, part 9: owner's review of 2026-12-06.
+// Switches on My settings aren't squashed; Sign out reads on the photo; the company can be renamed from My settings
+// (Save button) and the Project Hub shows each company's own name; Add a Project asks for the address / lot and the
+// type of construction, and stores the type on the project.
+const { chromium } = require("playwright");
+const { execSync } = require("child_process");
+const BASE = "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
+const DB = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const sql = (q) => execSync(`psql ${DB} -Atc "${q.replace(/"/g, '\\"')}"`).toString().trim();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const res = [];
+const check = (n, ok, d = "") => { res.push(ok); console.log((ok ? "PASS " : "FAIL ") + n + (d ? " — " + d : "")); };
+
+async function login(b, who) {
+  const p = await (await b.newContext({ viewport: { width: 1300, height: 900 } })).newPage(); p.errs = [];
+  p.on("pageerror", (e) => p.errs.push(e.message));
+  await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
+  await Promise.all([p.waitForURL(/home|my-work|hub|projects/), p.click("form button.btn.primary")]);
+  return p;
+}
+
+(async () => {
+  const C = sql(`select id from companies where name like 'Ultra Builders (rehearsal)%'`);
+  const orig = sql(`select name from companies where id='${C}'`);
+  sql(`delete from hub_docs where company_id='${C}' and path like 'projects/9-fix-lane%'`);
+  const b = await chromium.launch();
+  const p = await login(b, "owner");
+
+  // ---- My settings: switches and Sign out ----
+  await p.goto(BASE + "/settings/me"); await sleep(800);
+  const sw = await p.locator(".ck .ub-switch").first().boundingBox();
+  check("Switches keep their full size (text not covered)", !!sw && Math.round(sw.width) === 40 && Math.round(sw.height) === 24, JSON.stringify(sw));
+  const label = await p.locator(".ck", { has: p.locator(".ub-switch") }).first().evaluate((el) => {
+    const s = el.querySelector(".ub-switch").getBoundingClientRect(), t = el.querySelector("span").getBoundingClientRect(); return t.left - s.right;
+  });
+  check("Switch label starts after the switch", label >= 4, "gap " + label);
+  const so = await p.getByRole("button", { name: "Sign out" }).evaluate((e) => getComputedStyle(e).backgroundColor);
+  check("Sign out has a dark background on the photo", /rgba\(14, 14, 16, 0\.8/.test(so), so);
+  await p.screenshot({ path: SH + "fixes-1-settings.png", fullPage: true });
+
+  // ---- rename the company from My settings ----
+  await p.getByRole("link", { name: "Rename company" }).click(); await p.waitForURL(/settings\/company/); await sleep(600);
+  const box = p.getByLabel("Company name");
+  const save = p.getByRole("button", { name: "Save", exact: true });
+  check("Company page: Save stays off until the name changes", await save.isDisabled());
+  await box.fill("Fixlane Homes"); await save.click(); await sleep(1500);
+  check("Company renamed", sql(`select name from companies where id='${C}'`) === "Fixlane Homes");
+
+  // ---- the Hub uses the company's own name ----
+  const hub = await p.request.get(BASE + "/hub");
+  const html = await hub.text();
+  check("Hub page title and badge use the company's name", html.includes("<title>Fixlane Homes Projects") && html.includes('title="Fixlane Homes" aria-hidden="true">FH<') && !html.includes("Ultra Builders · All Projects"), hub.status());
+  await p.goto(BASE + "/hub"); await sleep(2500);
+  const sel = p.locator("#proj-sel");
+  const companyVal = await sel.locator("option", { hasText: "All Projects" }).getAttribute("value");
+  await sel.selectOption(companyVal); await sleep(1200);
+  const head = await p.locator("#tb-name").innerText();
+  check("Hub company view header shows the company's name", head.includes("Fixlane Homes") && !head.includes("Ultra Builders"), head);
+
+  // ---- Add a Project: address / lot + type of construction ----
+  const addVal = await sel.locator("option", { hasText: "Add a Project" }).getAttribute("value");
+  await sel.selectOption(addVal); await sleep(600);
+  const modal = p.locator(".modal, [role=dialog]").filter({ hasText: "Add a Project" }).first();
+  const mtext = await modal.innerText();
+  check("Add a Project asks for Project address / lot and Type of construction", mtext.includes("Project address / lot") && mtext.includes("Type of construction") && !mtext.includes("Project name"), mtext.replace(/\n/g, " / ").slice(0, 160));
+  const opts = await p.locator("#np-type option").allInnerTexts();
+  check("Type list includes residential, commercial, bathroom and deck work", ["Residential remodel", "Commercial new build", "Commercial remodel / tenant finish", "Bathroom remodel", "Deck / porch"].every((x) => opts.includes(x)), opts.join(", "));
+  await p.screenshot({ path: SH + "fixes-2-add-project.png" });
+  await p.locator("#np-save").click(); await sleep(400);
+  check("Address / lot is required", (await p.locator("#np-err").innerText()).includes("address or lot"));
+  await p.fill("#np-name", "9 Fix Lane"); await p.selectOption("#np-type", "Bathroom remodel");
+  await p.locator("#np-save").click(); await sleep(2500);
+  const rec = sql(`select data->>'name' || '|' || data->>'address' || '|' || coalesce(data->>'type','') from hub_docs where company_id='${C}' and path like 'projects/9-fix-lane%' and parent='projects'`);
+  check("New project saved with address and type", rec === "9 Fix Lane|9 Fix Lane|Bathroom remodel", rec);
+
+  check("No page errors", !p.errs.length, p.errs.join(" | ").slice(0, 300));
+  sql(`update companies set name = '${orig.replace(/'/g, "''")}' where id='${C}'`);
+  sql(`delete from hub_docs where company_id='${C}' and path like 'projects/9-fix-lane%'`);
+  await b.close();
+  const n = res.filter(Boolean).length;
+  console.log(n === res.length ? `ALL ${n} FIX CHECKS PASSED` : `${res.length - n} of ${res.length} FAILED`);
+  process.exit(n === res.length ? 0 : 1);
+})().catch((e) => { console.error(e); process.exit(1); });

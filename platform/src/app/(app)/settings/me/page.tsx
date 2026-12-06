@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getCtx } from "@/lib/context";
 import { GUEST_LABEL, ROLE_LABEL } from "@/lib/roles";
 import PrefsForm from "./PrefsForm";
@@ -19,13 +20,14 @@ export default async function Me() {
           <div className="section-title"><h2>Your access</h2></div>
           <div className="card">
             <table className="t"><tbody>
-              {ctx.companies.map((c) => <tr key={c.id}><td style={{ fontWeight: 600 }}>{c.name}</td><td className="muted">{ROLE_LABEL[c.role]}</td></tr>)}
-              {ctx.guestOf.map((g) => <tr key={g.project_id}><td style={{ fontWeight: 600 }}>{g.project_name}</td><td className="muted">{GUEST_LABEL[g.role]} · invited by {g.company_name}</td></tr>)}
+              {ctx.companies.map((c) => <tr key={c.id}><td style={{ fontWeight: 600 }}>{c.name}</td><td className="muted">{ROLE_LABEL[c.role]}</td>
+                <td style={{ textAlign: "right" }}>{(c.role === "owner" || c.role === "admin") && c.id === ctx.active?.id && <Link className="btn sm" href="/settings/company">Rename company</Link>}</td></tr>)}
+              {ctx.guestOf.map((g) => <tr key={g.project_id}><td style={{ fontWeight: 600 }}>{g.project_name}</td><td className="muted">{GUEST_LABEL[g.role]} · invited by {g.company_name}</td><td /></tr>)}
             </tbody></table>
           </div>
           <p className="faint" style={{ marginTop: 8 }}>Your name and email are visible only to people you share a company or project with.</p>
         </section>
-        <form action="/auth/signout" method="post"><button className="btn">Sign out</button></form>
+        <form action="/auth/signout" method="post"><button className="btn on-photo">Sign out</button></form>
       </div>
     </>
   );

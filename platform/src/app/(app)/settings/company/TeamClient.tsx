@@ -9,14 +9,25 @@ import { useToast } from "@/components/Toast";
 export function CompanyName({ id, name, canEdit }: { id: string; name: string; canEdit: boolean }) {
   const toast = useToast();
   const router = useRouter();
+  const [v, setV] = useState(name);
+  const [busy, setBusy] = useState(false);
+  const changed = v.trim() !== name && !!v.trim();
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!changed) return;
+    setBusy(true); const r = await renameCompany(id, v.trim()); setBusy(false);
+    toast.show(r.ok ? "Company name saved" : r.error); router.refresh();
+  };
   return (
-    <div className="card pad stack">
+    <form className="card pad stack" onSubmit={save}>
       <label className="field">Company name
-        <input className="input" maxLength={120} defaultValue={name} readOnly={!canEdit} style={{ maxWidth: 420 }}
-          onBlur={async (e) => { const v = e.target.value.trim(); if (!v || v === name) return; const r = await renameCompany(id, v); toast.show(r.ok ? "Saved" : r.error); router.refresh(); }} />
+        <div className="row wrap">
+          <input className="input" maxLength={120} value={v} readOnly={!canEdit} style={{ maxWidth: 420 }} onChange={(e) => setV(e.target.value)} />
+          {canEdit && <button className="btn primary" disabled={!changed || busy}>{busy ? "Saving…" : "Save"}</button>}
+        </div>
       </label>
-      <p className="faint">Only people you invite can see anything in this company.</p>
-    </div>
+      <p className="faint">{canEdit ? "Shown on the website, the Project Hub and to clients and subs (“Handled by …”). " : ""}Only people you invite can see anything in this company.</p>
+    </form>
   );
 }
 

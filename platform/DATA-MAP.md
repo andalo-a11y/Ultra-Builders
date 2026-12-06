@@ -284,6 +284,14 @@ Owner OK 2026-12-06: "yes to all four, include description for clients" (plan: `
 - Staff preview: `view_share_preview()` (owner/admin/office) returns exactly what a guest audience, or one guest, would get.
 - **Tested** in `supabase/tests/view_shares.sql` (signed out, other company, field crew assigned / not assigned, client, architect, two subs, forbidden fields and filters, another audience's view, a removed guest, limits), failing-then-passing checked; `walls.sql` updated to the new rule.
 
+### 8m. Type of construction on Hub projects (owner request 2026-12-06) — no schema change
+- **New field:** `type` on a Hub project record (`hub_docs.data` for `projects/<id>`), e.g. "Bathroom remodel",
+  "Commercial new build". Picked from a fixed list in **Add a Project** and **Project Settings**. Class **C1**
+  (business information, not personal). Same readers, writers, retention and deletion as the rest of the project
+  record (§8). Copied to the Projects artifact by the two-way sync like every other project field. No new third party.
+- The Add a Project box "Project name" is now "Project address / lot" (the address is the project's name, as today);
+  it also fills the project's address.
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |
