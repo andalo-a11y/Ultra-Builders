@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getCtx } from "@/lib/context";
 import { isAdmin } from "@/lib/roles";
+import { assistantOn } from "@/lib/menu";
 import { supabaseServer } from "@/lib/supabase/server";
 import Decide from "./Decide";
 export const metadata = { title: "Suggestions" };
@@ -12,7 +13,7 @@ type Row = { id: string; path: string; op: string; data: Record<string, unknown>
 // (assistant_decide writes it through the normal Hub write, with history and a version check).
 export default async function Inbox() {
   const ctx = await getCtx();
-  if (!ctx.active || !isAdmin(ctx.active.role)) redirect("/home");
+  if (!ctx.active || !isAdmin(ctx.active.role) || !assistantOn(ctx.active.role)) redirect("/home");
   const sb = await supabaseServer();
   const [{ data: pending }, { data: done }] = await Promise.all([
     sb.from("assistant_proposals").select("*").eq("company_id", ctx.active.id).eq("status", "pending").order("created_at").limit(200),

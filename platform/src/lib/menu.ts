@@ -4,8 +4,9 @@ import { isAdmin } from "@/lib/roles";
 import { MENU_LOCKED } from "@/lib/nav";
 
 // Every page this person may have in their menu, in the default order (before their own choices).
+// Off unless NEXT_PUBLIC_ASSISTANT_ROLES lists roles (set at build time; see docs/runbooks/assistant.md).
 export function assistantOn(role?: string | null) {
-  const roles = (process.env.NEXT_PUBLIC_ASSISTANT_ROLES ?? "owner,admin").split(",").map((s) => s.trim());
+  const roles = (process.env.NEXT_PUBLIC_ASSISTANT_ROLES ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   return !!role && roles.includes(role);
 }
 export function menuItems(ctx: Ctx): NavItem[] {

@@ -9,6 +9,8 @@ D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 export NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=${NODE_EXTRA_CA_CERTS:-/root/.ccr/ca-bundle.crt} NETLIFY_AUTH_TOKEN=${NETLIFY_AUTH_TOKEN:-proxy-injected}
 export NEXT_PUBLIC_SUPABASE_URL=https://owxqtppmlwajfxphromd.supabase.co NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_uUWfXtRNxeDFUn6MT5L96w_OZiNQZQC
 export NEXT_PUBLIC_SITE_URL=https://ultra-builders-app.netlify.app NEXT_PUBLIC_AUTH_PROVIDERS=google NEXT_PUBLIC_GOOGLE_WORKSPACE_DOMAIN=ultrabuildersllc.com
+# assistant: off unless turned on for this deploy, e.g. NEXT_PUBLIC_ASSISTANT_ROLES=owner,admin bash scripts/deploy.sh
+export NEXT_PUBLIC_ASSISTANT_ROLES=${NEXT_PUBLIC_ASSISTANT_ROLES:-}
 (cd "$REPO" && git ls-files -co --exclude-standard | grep -v '^netlify.toml$' | while read -r f; do mkdir -p "$D/$(dirname "$f")"; cp "$f" "$D/$f"; done)
 printf '[build]\n  command = "npm run build"\n  publish = ".next"\n' > "$D/netlify.toml"
 cd "$D" && npm ci --no-audit --no-fund >/dev/null

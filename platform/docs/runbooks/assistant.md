@@ -3,8 +3,8 @@
 Plan: `docs/adr/plan-assistant-phase1.md` · Data: `DATA-MAP.md` §8i · Code: `supabase/migrations/0011_assistant.sql`,
 `supabase/functions/assistant/`, `src/components/Assistant.tsx`, `/inbox`, `/settings/assistant`.
 
-**Status:** built and tested on the rehearsal copy only. Not live. Nobody on the crew sees it until you widen
-`NEXT_PUBLIC_ASSISTANT_ROLES` (step 5).
+**Status:** built and tested on the rehearsal copy only. Not live. **Off by default**: the ✦ button and Suggestions
+appear only for the roles listed in `NEXT_PUBLIC_ASSISTANT_ROLES` at deploy time (step 4).
 
 ## What it can and can't do
 - Reads the Project Hub **as the person asking** (same walls as the website: field staff without the money switch
@@ -26,11 +26,13 @@ Plan: `docs/adr/plan-assistant-phase1.md` · Data: `DATA-MAP.md` §8i · Code: `
    (keep the `_shared` folder name). Leave **Verify JWT ON**.
    (Or, from a computer with the Supabase CLI: `supabase functions deploy assistant`, which bundles `_shared` itself.
    If the dashboard won't take the `_shared` folder, ask Claude for a one-folder copy.)
-4. **Website.** Deploy as usual (`bash scripts/deploy.sh`). Only the owner and admins see the ✦ Assistant button.
+4. **Website.** Deploy with the assistant turned on for owner and admins:
+   `NEXT_PUBLIC_ASSISTANT_ROLES=owner,admin bash scripts/deploy.sh`. A plain `bash scripts/deploy.sh` leaves it off.
 5. **Settings.** `/settings/assistant`: set the cap and add standing instructions, e.g.
    "EAS Framing is on Ultra payroll: our crew, never a sub or a bill."
-6. **Later, to open it to more people:** in Netlify set `NEXT_PUBLIC_ASSISTANT_ROLES` to
-   `owner,admin,office` (then `,field`) and redeploy. Do this only after the test month.
+6. **Later, to open it to more people:** redeploy with `NEXT_PUBLIC_ASSISTANT_ROLES=owner,admin,office`
+   (then `,field`). Do this only after the test month. (The site is built by `scripts/deploy.sh`, so a Netlify
+   setting alone doesn't change it.)
 
 ## Check it works
 - Ask "Which bills on 306 are billed and not funded?" → it answers with sources.

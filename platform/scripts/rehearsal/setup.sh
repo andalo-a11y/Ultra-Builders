@@ -64,7 +64,7 @@ rm -rf app && mkdir app && (cd "$REPO" && git ls-files -co --exclude-standard | 
 ln -s "$REPO/node_modules" app/node_modules
 cat > env.sh <<ENV
 export NO_PROXY=127.0.0.1,localhost REHEARSAL_DIR=$WORK REHEARSAL_SYNC_TOKEN=$TOKEN REHEARSAL_SECRET=$SECRET
-export NEXT_PUBLIC_SUPABASE_URL=$API NEXT_PUBLIC_SUPABASE_ANON_KEY=$PUB NEXT_PUBLIC_SITE_URL=http://localhost:3000
+export NEXT_PUBLIC_SUPABASE_URL=$API NEXT_PUBLIC_SUPABASE_ANON_KEY=$PUB NEXT_PUBLIC_SITE_URL=http://localhost:3000 NEXT_PUBLIC_ASSISTANT_ROLES=owner,admin
 # the assistant function runs on this machine (assistant-host.mjs) and answers with the scripted fake model
 export NEXT_PUBLIC_ASSISTANT_URL=http://127.0.0.1:54399 AI_DEPS=$WORK/ai-deps/node_modules
 ENV
