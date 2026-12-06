@@ -4,10 +4,12 @@ Owner decisions 2026-12-06: every client and sub has their own login. They sign 
 them instead of a password. Staff keep passwords; anyone can also use a code if they forget theirs.
 Clients and subs can add dates and notes for us on each project ("Dates & notes for us"). Only our staff see them.
 
+Status 2026-12-06: steps 1–3 done (Resend domain verified, Supabase SMTP, templates, 6-digit codes, 10-minute expiry; test code delivered). Goes live for people with the next site deploy.
+
 Nothing below is live until the owner does these steps. Until then, the "Email me a code" button shows an error
 because Supabase has no email sender.
 
-## 1. Run the database changes (Supabase → SQL Editor)
+## 1. Run the database changes (Supabase → SQL Editor) — done by the owner 2026-12-06
 Run in this order, each once:
 1. `supabase/migrations/0012_saved_views.sql` (company views)
 2. `supabase/migrations/0013_guest_notes.sql` (schedule notes from clients and subs)

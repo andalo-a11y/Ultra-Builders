@@ -1,6 +1,6 @@
 # Plan: custom menus, saved views (Airtable-style), client views, and motion
 
-Status: owner OK on the order (2026-12-06, "i like the order"). **Steps 1–4 built** on the branch (not deployed); 0012 must be run in production by the owner before step 4 works there.
+Status: owner OK on the order (2026-12-06, "i like the order"). **Steps 1–4 built** on the branch (not deployed). 0012 and 0013 were run in production by the owner on 2026-12-06.
 
 Owner request (2026-12-06): people can hide what they want in the menu; every page can hide/show fields and be
 arranged the way they like; a view can be sent to a client so they see only what you chose; employees can strip a
