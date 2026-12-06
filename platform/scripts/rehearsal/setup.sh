@@ -13,6 +13,8 @@ WORK=${3:-${REHEARSAL_DIR:-$(mktemp -d)}}; REPO=$(cd "$(dirname "$0")/../.." && 
 CLI="npx -y supabase@2.65.3"
 export NO_PROXY=127.0.0.1,localhost
 docker info >/dev/null 2>&1 || { (dockerd >"$WORK/dockerd.log" 2>&1 &); for i in $(seq 1 30); do docker info >/dev/null 2>&1 && break; sleep 1; done; }
+# a rehearsal from an earlier run (other work dir) may still hold the ports: this machine is throwaway, clear them
+docker ps -aq --filter name=supabase_ | xargs -r docker rm -f >/dev/null 2>&1 || true
 mkdir -p "$WORK/shots" && cd "$WORK"
 [ -f supabase/config.toml ] || $CLI init --force >/dev/null
 rm -rf supabase/migrations && mkdir -p supabase/migrations && cp "$REPO"/supabase/migrations/*.sql supabase/migrations/
