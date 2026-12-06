@@ -17,6 +17,7 @@ This is every piece of data the platform stores or sends anywhere, as of migrati
 1. **Clients and subs each get their own login** (no open share links). They sign in with a **code emailed to them** instead of a password; staff keep passwords. This brings back an email sender (Resend, §7) — superseding decision 2 of 2026-12-03.
 2. **Sharing views with clients/subs:** owner, admin and office (Nicole).
 3. **Schedule notes from clients and subs:** our staff only (§8k).
+4. **Client/sub views (§8l):** the per-item "Shared with" switch stays the gate; a published view only narrows rows and picks fields. Default when nothing is published: title, status, location, due date, plus description for clients/architects (not subs). Clients never see which of our crew is assigned (the company name shows instead).
 
 ## Key
 
@@ -270,6 +271,19 @@ Owner OK 2026-12-06: "clients … and subs should be able to add to the schedule
 - Architects can't add notes (owner said clients and subs). Easy to add later.
 - **Tested** in `supabase/tests/guest_notes.sql` (signed out, other company, unassigned field crew, architect, client of another project, a sub reading the client's dates, a sub posing as the client, limits, retention), failing-then-passing checked.
 
+### 8l. Views shared with clients and subs — `0014_view_shares.sql`
+
+Owner OK 2026-12-06: "yes to all four, include description for clients" (plan: `docs/adr/plan-client-views.md`).
+
+| Data | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Published view: project, page (items / change orders), name, audience (all clients + architect, all subs, or chosen people on the project), fields shown, filters, display settings (order, sort, grouping), who published, when | "Kitchen only — status, location, due" for the clients of 225 N Willow | `view_shares` | **C1** (a filter value can name a place) | Our staff on the project (owner/admin/office, assigned field crew). Guests **only the views published to them**, through `guest_views()`; never another audience's views | Owner/admin/office (`view_share_save` / `view_share_delete`), max 20 per project page; fields limited to status, location, due, description, priority, checklist, last changed | Until unpublished; with the project or company |
+| No new personal data. Guests now receive **less**: items only through `guest_items()`, which returns id, title, type and only the fields allowed (published view, or the default above). Never: assigned crew, ball in court, creator, source link, position, sub company, sharing setting, checklist authors | — | `items` via `guest_items()` | — | — | — | — |
+
+- Guests can no longer select from `items` directly (policy "project staff see items"). The files rule now looks up an item's sub company through `private.item_org()` so subs keep their own files.
+- Staff preview: `view_share_preview()` (owner/admin/office) returns exactly what a guest audience, or one guest, would get.
+- **Tested** in `supabase/tests/view_shares.sql` (signed out, other company, field crew assigned / not assigned, client, architect, two subs, forbidden fields and filters, another audience's view, a removed guest, limits), failing-then-passing checked; `walls.sql` updated to the new rule.
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |
@@ -309,11 +323,13 @@ Owner OK 2026-12-06: "clients … and subs should be able to add to the schedule
 - **Browser:** Content-Security-Policy with a per-request nonce, plus HSTS.
 - (Correction: `items.closed_at` was never client-controllable; a trigger always sets it.)
 
+## Fixed in 0014_view_shares
+- **Guests got whole item rows** (found 2026-12-06): a client or sub who could see an item also received its crew ids, ball in court, creator, source link and every other column. Guests now read items only through `guest_items()` with the allowed fields (§8l).
+
 ## Still open
 - **Server-side photo stripping:** stripping happens in the browser. Someone calling the API directly could skip it, but that only exposes their own photo's data. Enforcing it on the server needs an Edge Function.
 - **PDF content check:** the PDF signature is checked in the browser only; Storage trusts the declared file type.
 - **No rate limits or bot protection yet** on sign-ups, invites and uploads. Planned: Supabase Auth limits + Cloudflare Turnstile.
-- **Guests get whole item rows** (found 2026-12-06): a client or sub who may see an item also receives its description, priority, checklist, assigned crew ids, ball in court, creator and source link, even though the screen doesn't show them. Fix planned in `docs/adr/plan-client-views.md` (database-enforced field filtering).
 
 ## Needs input
 

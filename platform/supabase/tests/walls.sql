@@ -164,12 +164,16 @@ select pg_temp.expect_error($q$select public.export_company('$q$ || :'company_a'
 reset role;
 
 -- ---------- Client on 225 N Willow ----------
+create temp table wall_hidden as select id from public.items where visibility in ('internal', 'subs');
+grant select on pg_temp.wall_hidden to authenticated;
 select pg_temp.login('a0000000-0000-0000-0000-000000000004') \g /dev/null
 set role authenticated;
 do $$ begin
   assert (select count(*) from public.projects) = 1, 'client sees only their project';
-  assert (select count(*) from public.items) = 2, 'client sees only client/everyone items';
-  assert (select count(*) from public.items where visibility in ('internal', 'subs')) = 0, 'client never sees internal or sub items';
+  assert (select count(*) from public.items) = 0, 'client reads the items table directly (0014: only through guest_items)';
+  assert (select jsonb_array_length(public.guest_items('a1000000-0000-0000-0000-000000000001', 'items')->'items')) = 2, 'client sees only client/everyone items';
+  assert not exists (select 1 from jsonb_array_elements(public.guest_items('a1000000-0000-0000-0000-000000000001', 'items')->'items') x
+                     where x->>'id' in (select id::text from pg_temp.wall_hidden)), 'client never sees internal or sub items';
   assert (select count(*) from public.item_costs) = 0, 'client never sees money';
   assert (select count(*) from public.comments) = 1, 'client sees only the shared comment';
   assert (select count(*) from public.company_members) = 0, 'client does not see staff list';
@@ -185,15 +189,17 @@ reset role;
 select pg_temp.login('a0000000-0000-0000-0000-000000000005') \g /dev/null
 set role authenticated;
 do $$ begin
-  assert (select count(*) from public.items) = 1, 'Aplin sees only its own assigned item';
-  assert (select title from public.items) = 'Aplin item', 'Aplin sees the Aplin item';
+  assert (select count(*) from public.items) = 0, 'sub reads the items table directly (0014)';
+  assert (select jsonb_array_length(public.guest_items('a1000000-0000-0000-0000-000000000001', 'items')->'items')) = 1, 'Aplin sees only its own assigned item';
+  assert (select public.guest_items('a1000000-0000-0000-0000-000000000001', 'items')->'items'->0->>'title') = 'Aplin item', 'Aplin sees the Aplin item';
   assert (select count(*) from public.item_costs) = 0, 'sub never sees money';
 end $$;
 reset role;
 select pg_temp.login('a0000000-0000-0000-0000-000000000006') \g /dev/null
 set role authenticated;
 do $$ begin
-  assert (select count(*) from public.items) = 1 and (select title from public.items) = 'Other Tile item', 'Other Tile sees only its own item';
+  assert (select jsonb_array_length(public.guest_items('a1000000-0000-0000-0000-000000000001', 'items')->'items')) = 1
+     and (select public.guest_items('a1000000-0000-0000-0000-000000000001', 'items')->'items'->0->>'title') = 'Other Tile item', 'Other Tile sees only its own item';
 end $$;
 reset role;
 

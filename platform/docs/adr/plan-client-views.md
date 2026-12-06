@@ -1,6 +1,6 @@
 # Plan: sharing a chosen view with clients and subs (views plan step 5)
 
-Status: **draft, waiting for owner OK** (2026-12-06). Nothing built.
+Status: **approved 2026-12-06** ("yes to all four, include description for clients"). Database done (0014); website in progress.
 Owner decisions already made (2026-12-06): every client/sub has their own login (emailed code); owner, admin and
 office (Nicole) can share; nothing is shared by open link.
 
