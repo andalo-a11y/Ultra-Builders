@@ -13,6 +13,11 @@ This is every piece of data the platform stores or sends anywhere, as of migrati
 6. **Job-site photos:** GPS location and all other hidden photo data are **stripped** on the device before upload (done in 0002 / `src/lib/upload.ts`).
 7. **No C3 data in the app:** no tax IDs, SSNs, bank/routing numbers, insurance policy numbers or signatures. These stay in QuickBooks or a payment processor; the app may store only a status.
 
+## Owner decisions (2026-12-06)
+1. **Clients and subs each get their own login** (no open share links). They sign in with a **code emailed to them** instead of a password; staff keep passwords. This brings back an email sender (Resend, §7) — superseding decision 2 of 2026-12-03.
+2. **Sharing views with clients/subs:** owner, admin and office (Nicole).
+3. **Schedule notes from clients and subs:** our staff only (§8k).
+
 ## Key
 
 - **Classes:**
@@ -253,6 +258,17 @@ Owner OK 2026-12-06 ("whatever is best", on the rows described: view settings on
 
 - **A view never widens access:** it only hides, orders, filters and groups rows the person's own RLS already returns. Showing a view to a client or sub (step 5) needs its own table and database-enforced field filtering, not this one.
 - **Tested** in `supabase/tests/saved_views.sql` (signed out, field crew, project guest, other company, office create/change/delete, name/page/size/count limits), failing-then-passing checked.
+
+### 8k. Schedule notes from clients and subs — `0013_guest_notes.sql`
+
+Owner OK 2026-12-06: "clients … and subs should be able to add to the schedule … if our client's coming into town … or if there's specific things they need us to know"; then "yes" to keeping them separate from our schedule and **visible to our staff only**.
+
+| Data | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Note: kind (in town / on site / something to know), title, details, start and end dates, who wrote it (person, guest role, sub company), status (new / seen / added to schedule / dismissed), who handled it and when | "In town Dec 18–20", "Electric on site Tue" | `guest_notes` | **C2** (a client's travel dates show when the house is empty) | The person who wrote it; **our staff on that project** (owner/admin/office, field crew assigned to it). **Never other guests** (not the client, other subs or the architect) | Clients and subs on that project add, change and delete **their own** notes (`guest_note_save` / `guest_note_delete`; 100 open each per project; title ≤ 120, details ≤ 1,000 chars, dates ≤ 1 year apart). A change sends the note back to "new". Staff on the project mark the status (`guest_note_mark`); they can't edit a guest's words | Deleted 1 year after its date (undated: after it was written), checked whenever a note is added; deleted with the project, the company, or the writer's account |
+
+- Architects can't add notes (owner said clients and subs). Easy to add later.
+- **Tested** in `supabase/tests/guest_notes.sql` (signed out, other company, unassigned field crew, architect, client of another project, a sub reading the client's dates, a sub posing as the client, limits, retention), failing-then-passing checked.
 
 ## 7. Services that receive data
 
