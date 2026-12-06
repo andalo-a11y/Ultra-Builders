@@ -51,4 +51,11 @@ body .banner{background:linear-gradient(var(--warn-soft),var(--warn-soft)),rgba(
 .inv2-checks label{display:flex;gap:6px;align-items:center}
 .qhelp{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;border:1px solid rgba(255,255,255,.35);font-size:10.5px;font-weight:700;cursor:help;margin-left:4px;vertical-align:1px}
 @media (max-width:860px){.m-body.inv2{grid-template-columns:1fr}.inv2-docs{position:static;order:2}.inv2-line{grid-template-columns:1fr}}
+/* Form fields (owner 2026-12-06): every word of a field label capitalized ("Invoice Date", "Check # / Confirmation"),
+   and boxes in the same row line up even when one label wraps to two lines (phones): each field shares the row's
+   label / box / hint tracks through subgrid. Fields laid out in a row (checkbox groups, inline styles) keep their own layout. */
+body .field>span:first-child,body .inv2-checks label,body .inv2-more>summary>span:first-child{text-transform:capitalize}
+body .field .hint,body .field input,body .field select,body .field textarea{text-transform:none}
+body .fgrid>.field:not(.inv2-checks):not([style]){display:grid;grid-row:span 3;grid-template-rows:subgrid;row-gap:4px;align-content:start}
+body .fgrid>.field:not(.inv2-checks):not([style])>span:first-child{align-self:end}
 </style>`;

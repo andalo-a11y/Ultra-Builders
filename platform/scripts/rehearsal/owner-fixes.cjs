@@ -105,13 +105,24 @@ async function login(b, who) {
   const saved = sql(`select (data->>'payOnline') || '|' || (data->>'payLink') || '|' || (data->>'paidAmount') || '|' || (data->>'amount') from hub_docs where company_id='${C}' and parent='projects/${PID}/invoices' and data->>'vendor' = 'Form Test Supply'`);
   check("Saved: pay link turns on Pay online by itself; payment and amount stored", saved === "true|https://pay.example.com/ft-77|250|250", saved);
   sql(`delete from hub_docs where company_id='${C}' and parent='projects/${PID}/invoices' and data->>'vendor' = 'Form Test Supply'`);
+  // ---- labels capitalized; boxes in the same row line up on a phone (owner 2026-12-06) ----
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.locator("#btn-add-inv").click(); await sleep(500); await p.locator("#i-payopen").click(); await sleep(300);
+  const lab = (id) => p.locator(`label:has(#${id}) > span`).first().innerText();
+  const labs = [await lab("i-date"), await lab("i-pdate"), await lab("i-ref"), await lab("i-source")];
+  check("Field labels have every word capitalized", labs.join("|").startsWith("Invoice Date") && labs.includes("Date Paid") && labs.includes("Check # / Confirmation") && labs.includes("Paid From"), labs.join(" | "));
+  const tops = await p.evaluate(() => ["#i-method", "#i-ref", "#i-paid", "#i-pdate"].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().top)));
+  check("Phone: boxes in the same row start at the same height (Method / Check #, Amount paid / Date paid)", tops[0] === tops[1] && tops[2] === tops[3], tops.join(","));
+  await p.screenshot({ path: SH + "fixes-4-phone-form.png" });
+  await p.locator("#i-cancel").click(); await sleep(300);
+  await p.setViewportSize({ width: 1300, height: 900 });
 
   // ---- Add a Project: address / lot + type of construction ----
   const addVal = await sel.locator("option", { hasText: "Add a Project" }).getAttribute("value");
   await sel.selectOption(addVal); await sleep(600);
   const modal = p.locator(".modal, [role=dialog]").filter({ hasText: "Add a Project" }).first();
   const mtext = await modal.innerText();
-  check("Add a Project asks for Project address / lot and Type of construction", mtext.includes("Project address / lot") && mtext.includes("Type of construction") && !mtext.includes("Project name"), mtext.replace(/\n/g, " / ").slice(0, 160));
+  check("Add a Project asks for Project address / lot and Type of construction", /Project address \/ lot/i.test(mtext) && /Type of construction/i.test(mtext) && !/Project name/i.test(mtext), mtext.replace(/\n/g, " / ").slice(0, 160));
   const opts = await p.locator("#np-type option").allInnerTexts();
   check("Type list includes residential, commercial, bathroom and deck work", ["Residential remodel", "Commercial new build", "Commercial remodel / tenant finish", "Bathroom remodel", "Deck / porch"].every((x) => opts.includes(x)), opts.join(", "));
   await p.screenshot({ path: SH + "fixes-2-add-project.png" });
