@@ -7,6 +7,8 @@ import { isManager, KIND_LABEL, PRIORITY, statusesFor, VIS_SHORT } from "@/lib/r
 import { fmtDate, isClosed, isOverdue } from "@/lib/format";
 import { createItem, updateItem } from "@/app/actions";
 import ItemDrawer from "./ItemDrawer";
+import ViewBar, { useViews } from "./ViewBar";
+import { applyView, isHidden, visibleFields, type Field } from "@/lib/views";
 import { useToast } from "./Toast";
 
 type View = "board" | "list" | "location";
@@ -14,7 +16,7 @@ type Track = "work" | "change_order";
 
 export default function ProjectView(props: {
   project: Project; initialItems: Item[]; staff: Person[]; subOrgs: string[]; me: string;
-  role: CompanyRole | null; canEdit: boolean; openItem: string | null; defaultView: View;
+  role: CompanyRole | null; canEdit: boolean; openItem: string | null; defaultView: View; savedViews?: Record<string, unknown>;
 }) {
   const { project, staff, me, role, canEdit } = props;
   const [items, setItems] = useState(props.initialItems);
@@ -38,7 +40,34 @@ export default function ProjectView(props: {
   const pickView = (v: View) => { setView(v); try { localStorage.setItem(`ub:view:${project.id}`, v); } catch {} };
 
   const people = useMemo(() => new Map(staff.map((p) => [p.id, p])), [staff]);
-  const shown = items.filter((i) => {
+
+  // ----- fields people can show, hide, filter, sort and group by (lib/views.ts) -----
+  const fieldsFor = (t: Track): Field<Item>[] => {
+    const sts = statusesFor(t === "change_order" ? "change_order" : "punch");
+    return [
+      { key: "title", label: "Item", kind: "text", locked: true, value: (i) => i.title },
+      { key: "status", label: "Status", kind: "choice", choices: sts, value: (i) => i.status },
+      { key: "location", label: "Location", kind: "text", value: (i) => i.location },
+      { key: "assigned", label: "Assigned to", kind: "people", value: (i) => i.assignee_ids.map((id) => people.get(id)?.name ?? "").filter(Boolean).join(", ") || null },
+      { key: "sub", label: "Subcontractor", kind: "text", value: (i) => i.assigned_org },
+      { key: "due", label: "Due", kind: "date", value: (i) => i.due_date },
+      { key: "priority", label: "Priority", kind: "choice", choices: (["high", "med", "low"] as const).map((k) => ({ id: k, label: PRIORITY[k].label })), value: (i) => i.priority },
+      { key: "checklist", label: "Checklist", kind: "number", value: (i) => i.checklist.length ? Math.round((i.checklist.filter((c) => c.done).length / i.checklist.length) * 100) : null },
+      { key: "type", label: "Type", kind: "choice", choices: Object.entries(KIND_LABEL).map(([id, label]) => ({ id, label })), value: (i) => i.kind },
+      ...(manager ? [{ key: "sharing", label: "Shared with", kind: "choice" as const,
+        choices: Object.entries(VIS_SHORT).map(([id, label]) => ({ id, label })), value: (i: Item) => i.visibility }] : []),
+      { key: "updated", label: "Last changed", kind: "date", hiddenByDefault: true, value: (i) => i.updated_at.slice(0, 10) },
+    ];
+  };
+  const workFields = useMemo(() => fieldsFor("work"), [people, manager]); // eslint-disable-line react-hooks/exhaustive-deps
+  const coFields = useMemo(() => fieldsFor("change_order"), [people, manager]); // eslint-disable-line react-hooks/exhaustive-deps
+  const workViews = useViews("items", workFields, props.savedViews?.items);
+  const coViews = useViews("change-orders", coFields, props.savedViews?.["change-orders"]);
+  const vs = track === "change_order" ? coViews : workViews;
+  const fields = track === "change_order" ? coFields : workFields;
+  const off = (key: string) => { const f = fields.find((x) => x.key === key); return !!f && isHidden(f, vs.view); };
+
+  const quick = items.filter((i) => {
     if (track === "change_order" ? i.kind !== "change_order" : i.kind === "change_order") return false;
     if (onlyMine && !i.assignee_ids.includes(me)) return false;
     if (hideDone && isClosed(i)) return false;
@@ -48,6 +77,8 @@ export default function ProjectView(props: {
     }
     return true;
   });
+  const viewGroups = applyView(quick, fields, vs.view.sort ? vs.view : { ...vs.view, sort: { key: "due", dir: "asc" } });      // the saved view's filters, sort and grouping
+  const shown = viewGroups.flatMap((g) => g.rows);
   const statuses = statusesFor(track === "change_order" ? "change_order" : "punch");
   const open = (id: string | null) => {
     const sp = new URLSearchParams(search.toString());
@@ -98,13 +129,13 @@ export default function ProjectView(props: {
   );
   const Meta = ({ i }: { i: Item }) => (
     <div className="meta">
-      {i.location && <span>📍 {i.location}</span>}
-      {i.due_date && <span className={isOverdue(i) ? "overdue" : ""}>📅 {fmtDate(i.due_date)}</span>}
-      {i.priority && <span><span className="dot" style={{ background: PRIORITY[i.priority].color }} /> {PRIORITY[i.priority].label}</span>}
-      {i.checklist.length > 0 && <span>☑ {i.checklist.filter((c) => c.done).length}/{i.checklist.length}</span>}
-      {manager && i.visibility !== "internal" && <span className="vis-pill">{VIS_SHORT[i.visibility]}</span>}
-      {i.kind !== "punch" && i.kind !== "change_order" && <span className="chip">{KIND_LABEL[i.kind]}</span>}
-      <span className="spacer" /><Assignees i={i} />
+      {!off("location") && i.location && <span>📍 {i.location}</span>}
+      {!off("due") && i.due_date && <span className={isOverdue(i) ? "overdue" : ""}>📅 {fmtDate(i.due_date)}</span>}
+      {!off("priority") && i.priority && <span><span className="dot" style={{ background: PRIORITY[i.priority].color }} /> {PRIORITY[i.priority].label}</span>}
+      {!off("checklist") && i.checklist.length > 0 && <span>☑ {i.checklist.filter((c) => c.done).length}/{i.checklist.length}</span>}
+      {manager && !off("sharing") && i.visibility !== "internal" && <span className="vis-pill">{VIS_SHORT[i.visibility]}</span>}
+      {!off("type") && i.kind !== "punch" && i.kind !== "change_order" && <span className="chip">{KIND_LABEL[i.kind]}</span>}
+      <span className="spacer" />{!off("assigned") && <Assignees i={i} />}
     </div>
   );
 
@@ -136,24 +167,35 @@ export default function ProjectView(props: {
     </div>
   );
 
-  // ----- list -----
+  // ----- list: the view's fields as columns, grouped if the view says so -----
+  const cols = visibleFields(fields, vs.view);
+  const cell = (i: Item, key: string) => {
+    const st = statusesFor(i.kind).find((x) => x.id === i.status);
+    switch (key) {
+      case "title": return <td key={key} style={{ fontWeight: 600 }}>{i.title}</td>;
+      case "status": return <td key={key}><span className="chip"><span className="dot" style={{ background: st?.color }} />{st?.label}</span></td>;
+      case "location": return <td key={key} className="muted">{i.location}</td>;
+      case "assigned": return <td key={key}><div className="row" style={{ gap: 4 }}>{i.assignee_ids.slice(0, 3).map((id) => <span key={id} className="av" title={people.get(id)?.name}>{initials(people.get(id)?.name ?? "?")}</span>)}</div></td>;
+      case "sub": return <td key={key} className="muted">{i.assigned_org}</td>;
+      case "due": return <td key={key} className={isOverdue(i) ? "overdue" : "muted"}>{fmtDate(i.due_date)}</td>;
+      case "priority": return <td key={key}>{i.priority && <><span className="dot" style={{ background: PRIORITY[i.priority].color }} /> {PRIORITY[i.priority].label}</>}</td>;
+      case "checklist": return <td key={key} className="muted">{i.checklist.length ? `${i.checklist.filter((c) => c.done).length}/${i.checklist.length}` : ""}</td>;
+      case "type": return <td key={key} className="muted">{KIND_LABEL[i.kind]}</td>;
+      case "sharing": return <td key={key}>{i.visibility !== "internal" && <span className="vis-pill">{VIS_SHORT[i.visibility]}</span>}</td>;
+      case "updated": return <td key={key} className="muted">{fmtDate(i.updated_at.slice(0, 10))}</td>;
+      default: return <td key={key} />;
+    }
+  };
+  const row = (i: Item) => <tr key={i.id} onClick={() => open(i.id)} style={{ cursor: "pointer" }}>{cols.map((c) => cell(i, c.key))}</tr>;
   const list = (
     <div className="card" style={{ overflowX: "auto" }}>
       <table className="t">
-        <thead><tr><th>Status</th><th>Item</th><th className="hide-sm">Location</th><th className="hide-sm">Assigned</th><th>Due</th></tr></thead>
+        <thead><tr>{cols.map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
         <tbody>
-          {[...shown].sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999")).map((i) => {
-            const st = statusesFor(i.kind).find((s) => s.id === i.status);
-            return (
-              <tr key={i.id} onClick={() => open(i.id)} style={{ cursor: "pointer" }}>
-                <td><span className="chip"><span className="dot" style={{ background: st?.color }} />{st?.label}</span></td>
-                <td style={{ fontWeight: 600 }}>{i.title}</td>
-                <td className="hide-sm muted">{i.location}</td>
-                <td className="hide-sm"><div className="row" style={{ gap: 4 }}><Assignees i={i} /></div></td>
-                <td className={isOverdue(i) ? "overdue" : "muted"}>{fmtDate(i.due_date)}</td>
-              </tr>
-            );
-          })}
+          {viewGroups.map((g) => (
+            g.label ? [<tr key={"g" + g.key} className="vb-grp"><td colSpan={cols.length}>{g.label} <span className="faint">{g.rows.length}</span></td></tr>, ...g.rows.map(row)]
+                    : g.rows.map(row)
+          ))}
         </tbody>
       </table>
       {!shown.length && <div className="empty">No items match.</div>}
@@ -206,6 +248,8 @@ export default function ProjectView(props: {
           <button aria-pressed={view === "list"} onClick={() => pickView("list")}>List</button>
         </div>
       </div>
+
+      <ViewBar fields={fields} {...vs} />
 
       {canEdit && (
         <form className="quick-add" onSubmit={quickAdd}>

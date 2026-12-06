@@ -31,4 +31,6 @@ export interface Prefs {
   theme?: "system" | "light" | "dark";
   // the person's own menu: pages hidden and their order (by page address). Display only; access is unchanged.
   menu?: { hidden?: string[]; order?: string[] };
+  // saved views per page (lib/views.ts), e.g. views.items. Display only.
+  views?: Record<string, unknown>;
 }

@@ -32,6 +32,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           canEdit={isStaff}
           openItem={sp.item ?? null}
           defaultView={ctx.prefs.defaultView ?? "board"}
+          savedViews={ctx.prefs.views as Record<string, unknown> | undefined}
         />
       </div>
     </>

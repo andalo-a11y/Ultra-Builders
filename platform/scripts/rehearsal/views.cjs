@@ -1,0 +1,124 @@
+// Rehearsal, part 6: personal saved views on a project's items (views plan step 3, lib/views.ts).
+// Hide/reorder fields, filter, sort, group, save named views; saved per person; bad stored data can't break the page.
+const { chromium } = require("playwright");
+const { execSync } = require("child_process");
+const BASE = "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
+const DB = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const sql = (q) => execSync(`psql ${DB} -Atc "${q.replace(/"/g, '\\"')}"`).toString().trim();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const res = [];
+const check = (n, ok, d = "") => { res.push(ok); console.log((ok ? "PASS " : "FAIL ") + n + (d ? " — " + d : "")); };
+
+async function login(b, who, opts = {}) {
+  const ctx = await b.newContext({ viewport: { width: 1300, height: 900 }, ...opts });
+  const p = await ctx.newPage(); p.errs = [];
+  p.on("pageerror", (e) => p.errs.push(e.message));
+  await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
+  await Promise.all([p.waitForURL(/home|my-work|hub/), p.click("form button.btn.primary")]);
+  return p;
+}
+const heads = (p) => p.locator("table.t thead th").allInnerTexts();
+const rowsShown = (p) => p.locator("table.t tbody tr:not(.vb-grp)").count();
+const prefsOf = (who) => sql(`select coalesce(prefs->'views','null') from user_preferences up join auth.users u on u.id = up.user_id where u.email='${who}@rehearsal.test'`);
+async function pop(p, name) { await p.locator(".vb-tools > .vb-wrap > button", { hasText: name }).click(); await sleep(250); }
+async function closePop(p) { await p.keyboard.press("Escape"); await sleep(200); }
+
+(async () => {
+  const P = sql(`select id from projects where name = 'Rehearsal website project'`), C = sql(`select company_id from projects where id = '${P}'`);
+  const owner = sql(`select id from auth.users where email='owner@rehearsal.test'`);
+  sql(`delete from items where project_id = '${P}' and title like 'VW %'`);
+  sql(`update user_preferences set prefs = prefs - 'views' - 'defaultView'`);
+  for (const [t, st, loc, due] of [["VW Outlet cover", "todo", "Kitchen", "2026-12-20"], ["VW Paint touch-up", "doing", "Hall", "2026-12-10"],
+    ["VW Door stop", "done", "Kitchen", "2026-12-05"], ["VW Grout seal", "todo", null, null], ["VW Light trim", "doing", "Bath", "2026-12-15"]]) {
+    sql(`insert into items (company_id, project_id, title, status, location, due_date, created_by) values ('${C}', '${P}', '${t}', '${st}', ${loc ? `'${loc}'` : "null"}, ${due ? `'${due}'` : "null"}, '${owner}')`);
+  }
+  const total = Number(sql(`select count(*) from items where project_id='${P}' and kind <> 'change_order'`));
+  const b = await chromium.launch();
+  const p = await login(b, "owner");
+  await p.goto(`${BASE}/projects/${P}`); await sleep(800);
+  await p.getByRole("button", { name: "List", exact: true }).click(); await sleep(500);
+  const h0 = await heads(p);
+  check("List shows the default fields", ["Item", "Status", "Location", "Due"].every((x) => h0.includes(x)) && !h0.includes("Last changed"), h0.join(", "));
+
+  // fields: hide Location, show Last changed, move Due first
+  await pop(p, "Fields");
+  await p.getByRole("switch", { name: "Show Location" }).click(); await sleep(200);
+  await p.getByRole("switch", { name: "Show Last changed" }).click(); await sleep(200);
+  check("Item can't be hidden", await p.getByRole("switch", { name: "Show Item" }).isDisabled());
+  for (let i = 0; i < 5; i++) { const up = p.getByRole("button", { name: "Move Due up" }); if (await up.isDisabled()) break; await up.click(); await sleep(250); }
+  await closePop(p);
+  const h1 = await heads(p);
+  check("Hidden field leaves the table", !h1.includes("Location") && h1.includes("Last changed"), h1.join(", "));
+  check("Moved field is first", h1[0] === "Due", h1.join(", "));
+  check("Fields button shows how many are hidden", (await p.locator(".vb-tools").innerText()).includes("1 hidden"));
+
+  // filter: status is not Done
+  await pop(p, "Filter");
+  await p.getByRole("button", { name: "＋ Add filter" }).click(); await sleep(200);
+  const f = p.locator(".vb-filter").first();
+  await f.getByLabel("Field").selectOption("status"); await f.getByLabel("Condition").selectOption("is_not"); await f.getByLabel("Value").selectOption("done"); await sleep(300);
+  await closePop(p);
+  const notDone = Number(sql(`select count(*) from items where project_id='${P}' and kind <> 'change_order' and status <> 'done'`));
+  check("Filter keeps only matching rows", (await rowsShown(p)) === notDone, `${await rowsShown(p)} vs ${notDone}`);
+
+  // sort and group
+  await pop(p, "Sort"); await p.getByLabel("Sort by").selectOption("title"); await p.getByRole("button", { name: "Z → A" }).click(); await closePop(p);
+  const titles = await p.locator("table.t tbody tr:not(.vb-grp) td:nth-child(2)").allInnerTexts();
+  check("Sort Z → A", titles.length > 1 && titles.every((t, i) => i === 0 || t.localeCompare(titles[i - 1], undefined, { numeric: true, sensitivity: "base" }) <= 0), titles.slice(0, 4).join(" | "));
+  await pop(p, "Group"); await p.getByLabel("Group by").selectOption("status"); await closePop(p);
+  const groups = await p.locator("tr.vb-grp").allInnerTexts();
+  check("Group by status, in status order", groups.length >= 2 && groups[0].startsWith("To Do"), groups.join(" | "));
+  await p.screenshot({ path: SH + "views-1-list.png" });
+
+  // saved to my own preferences, kept after reload
+  await sleep(1200);
+  check("View saved to my preferences", prefsOf("owner").includes('"group": "status"'));
+  await p.reload(); await sleep(900);
+  await p.getByRole("button", { name: "List", exact: true }).click(); await sleep(400);
+  check("View kept after reload", (await heads(p))[0] === "Due" && (await p.locator("tr.vb-grp").count()) >= 2);
+
+  // a second named view; switching back keeps the first unchanged
+  await p.locator(".vb-tabs .vb-wrap > button").click(); await sleep(200);
+  await p.getByRole("button", { name: "New view" }).click(); await sleep(300);
+  await p.getByLabel("View name").fill("Kitchen walk"); await p.keyboard.press("Enter"); await sleep(300);
+  await pop(p, "Filter"); await p.getByRole("button", { name: "＋ Add filter" }).click();
+  const f2 = p.locator(".vb-filter").first();
+  await f2.getByLabel("Field").selectOption("location"); await f2.getByLabel("Condition").selectOption("is"); await f2.getByLabel("Value").fill("kitchen"); await sleep(300); await closePop(p);
+  const kitchen = Number(sql(`select count(*) from items where project_id='${P}' and kind <> 'change_order' and lower(location)='kitchen'`));
+  check("New view starts fresh and filters", (await rowsShown(p)) === kitchen && (await heads(p)).includes("Location"), `${await rowsShown(p)} vs ${kitchen}`);
+  await p.getByRole("tab", { name: "My view" }).click(); await sleep(400);
+  check("Switching back: first view unchanged", (await heads(p))[0] === "Due" && (await rowsShown(p)) === notDone);
+
+  // board cards respect hidden fields and filters
+  await p.getByRole("button", { name: "Board", exact: true }).click(); await sleep(400);
+  const board = await p.locator(".board").innerText();
+  check("Board: filtered-out items gone", !board.includes("VW Door stop") && board.includes("VW Outlet cover"));
+  check("Board: hidden Location not on cards", !board.includes("📍"));
+
+  // other people aren't affected
+  const office = await login(b, "office");
+  await office.goto(`${BASE}/projects/${P}`); await sleep(700);
+  await office.getByRole("button", { name: "List", exact: true }).click(); await sleep(400);
+  check("Another person's list is unchanged", (await heads(office)).includes("Location") && (await rowsShown(office)) === total);
+
+  // bad stored data can't break the page
+  sql(`update user_preferences set prefs = jsonb_set(prefs, '{views,items}', '{"active":"x","views":[{"id":"<b>","name":7,"hidden":"all","filters":[{"key":"__proto__","op":"eval"}],"sort":{"key":"title","dir":"sideways"},"group":"constructor"}]}'::jsonb) where user_id = '${owner}'`);
+  await p.goto(`${BASE}/projects/${P}`); await sleep(800);
+  await p.getByRole("button", { name: "List", exact: true }).click(); await sleep(400);
+  check("Garbage in saved views: page still works", (await rowsShown(p)) === total && !p.errs.length, p.errs.join(" | ").slice(0, 200));
+
+  // phone: panels open as a bottom sheet
+  const phone = await login(b, "owner", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await phone.goto(`${BASE}/projects/${P}`); await sleep(700);
+  await phone.locator(".vb-tools > .vb-wrap > button", { hasText: "Fields" }).tap(); await sleep(300);
+  const bx = await phone.locator(".vb-pop").boundingBox();
+  check("Phone: Fields panel fits the screen", !!bx && bx.x >= 0 && bx.x + bx.width <= 390, JSON.stringify(bx));
+  await phone.screenshot({ path: SH + "views-2-phone.png" });
+
+  check("No page errors", !p.errs.length && !office.errs.length && !phone.errs.length, [...p.errs, ...office.errs, ...phone.errs].join(" | ").slice(0, 300));
+  sql(`delete from items where project_id = '${P}' and title like 'VW %'`);
+  sql(`update user_preferences set prefs = prefs - 'views'`);
+  await b.close();
+  const n = res.filter(Boolean).length;
+  console.log(n === res.length ? `ALL ${n} VIEW CHECKS PASSED` : `${res.length - n} of ${res.length} FAILED`);
+  process.exit(n === res.length ? 0 : 1);
+})().catch((e) => { console.error(e); process.exit(1); });

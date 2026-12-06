@@ -261,9 +261,32 @@ export async function recordFile(f: { id: string; project_id: string; item_id: s
 export async function savePrefs(prefs: Prefs): Promise<Result> {
   const ctx = await getCtx();
   const sb = await supabaseServer();
+  // saved views are written only by saveViews: keep the stored ones (a settings page open in another tab
+  // must not wipe views saved since)
+  const { data: cur } = await sb.from("user_preferences").select("prefs").eq("user_id", ctx.userId).maybeSingle();
+  prefs = { ...prefs, views: (cur?.prefs as Prefs | undefined)?.views };
+  if (JSON.stringify(prefs).length > 64_000) return { ok: false, error: "Couldn’t save your settings." };
   const { error } = await sb.from("user_preferences").upsert({ user_id: ctx.userId, prefs, updated_at: new Date().toISOString() });
   if (error) return fail(error);
   revalidatePath("/", "layout");
+  return { ok: true, data: null };
+}
+
+// Saved views (lib/views.ts): stores one page's views in the person's own preferences, leaving the rest alone.
+// Size-capped so preferences stay small; the page re-checks every stored value against its fields when it reads them.
+export async function saveViews(page: string, views: unknown): Promise<Result> {
+  if (!/^[a-z0-9:_-]{1,60}$/.test(page)) return { ok: false, error: "Couldn’t save that view." };
+  const json = JSON.stringify(views ?? null);
+  if (json.length > 32_000) return { ok: false, error: "Too many views on this page. Delete one and try again." };
+  const ctx = await getCtx();
+  const sb = await supabaseServer();
+  const { data } = await sb.from("user_preferences").select("prefs").eq("user_id", ctx.userId).maybeSingle();
+  const prefs = { ...((data?.prefs as Prefs) ?? {}) };
+  const all = { ...((prefs.views as Record<string, unknown>) ?? {}), [page]: JSON.parse(json) };
+  if (Object.keys(all).length > 40) return { ok: false, error: "Too many saved views. Reset a page’s views and try again." };
+  prefs.views = all;
+  const { error } = await sb.from("user_preferences").upsert({ user_id: ctx.userId, prefs, updated_at: new Date().toISOString() });
+  if (error) return fail(error);
   return { ok: true, data: null };
 }
 
