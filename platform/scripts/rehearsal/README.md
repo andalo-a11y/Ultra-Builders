@@ -55,3 +55,7 @@ report. It clears the local time tables first.
 in `<work dir>/nightly-report.json`, logs in `<work dir>/logs/`, exit 0 only if everything passed.
 Scheduled task "Nightly test run" runs it every night; "Weekly AI testers" adds 5 exploratory testers once a week.
 The time test backdates shifts without crossing 6 pm Denver, so the run works at any hour.
+
+## Bot check on sign-in (not part of the nightly run)
+`REHEARSAL_CAPTCHA=1 bash scripts/rehearsal/setup.sh …`, start the site, then `node scripts/rehearsal/captcha.cjs`.
+Uses Cloudflare's public Turnstile test keys (every check passes). See `docs/runbooks/bot-protection.md`.

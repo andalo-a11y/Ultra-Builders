@@ -8,12 +8,16 @@ export function buildCsp(nonce: string) {
   const ai = process.env.NEXT_PUBLIC_ASSISTANT_URL ? new URL(process.env.NEXT_PUBLIC_ASSISTANT_URL).origin : "";
   const dev = process.env.NODE_ENV !== "production";
   const https = (process.env.NEXT_PUBLIC_SITE_URL ?? "").startsWith("https://");
+  // Cloudflare Turnstile on the sign-in page, only when its key is set (docs/runbooks/bot-protection.md).
+  // Its script is added by our own (nonce'd) code, so 'strict-dynamic' already allows it; it runs in a frame.
+  const cf = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ? " https://challenges.cloudflare.com" : "";
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     `img-src 'self' blob: data: ${supa}`,
-    `connect-src 'self' ${supa} ${ws}${ai ? " " + ai : ""}`,
+    `connect-src 'self' ${supa} ${ws}${ai ? " " + ai : ""}${cf}`,
+    `frame-src 'self'${cf}`,
     "font-src 'self' https://fonts.gstatic.com",
     `media-src 'self' blob: ${supa}`,
     "worker-src 'self'",   // the service worker that shows clock-out reminders (public/sw.js)

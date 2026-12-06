@@ -297,6 +297,7 @@ Owner OK 2026-12-06: "yes to all four, include description for clients" (plan: `
 | Browser push services: Google (FCM, Chrome/Android), Apple (iPhone/Mac Safari), Mozilla (Firefox), Microsoft (Edge) | Only for people who turn reminders on: an encrypted message they can't read, the device address, and our public key. They learn that a message was sent to that device at that time (and its size) | Clock-out reminder at 5:30 pm (8h) | Built (0010); live once the owner runs the migration, sets the keys and deploys the function |
 | Supabase Edge Functions | Same data as the database (it runs inside Supabase) | Sends the reminders | Same as Supabase |
 | Anthropic API (api.anthropic.com), the AI provider | When someone uses the assistant: their question, the company's instructions, their name and role, and the Hub records/file text the assistant reads for that answer, **with C3 numbers masked**. How long the provider keeps it and whether it trains on it follow its commercial API terms: **owner to confirm before go-live** (see Needs input) | The assistant (8i) | Built (0011); live once the owner runs the migration, sets `ANTHROPIC_API_KEY` and deploys the function. Swappable: only `supabase/functions/_shared/ai.ts` is provider-specific |
+| Cloudflare Turnstile (challenges.cloudflare.com), bot check on the sign-in page | Only on the sign-in page, from people signing in: IP address, user agent and browser signals Cloudflare uses to tell people from bots. **No email, name, password or code** goes to Cloudflare; the email goes only to Supabase with a one-time pass token that Supabase checks with Cloudflare | Stops bots creating accounts, guessing passwords and spamming sign-in codes (security audit 2026-12-06, owner to-do 3) | **Built, off.** Turns on only when the owner sets a site key at deploy and turns on CAPTCHA protection in Supabase (`docs/runbooks/bot-protection.md`). Privacy policy must name Cloudflare once on |
 | *Not used:* analytics, error tracking (Sentry), maps, payments | — | — | If any is added, it needs a row here first, consent before analytics, and C2 scrubbed from error reports |
 
 ## Deletion gaps (to fix in the deletion step; nothing deletes users or companies yet)
@@ -329,7 +330,7 @@ Owner OK 2026-12-06: "yes to all four, include description for clients" (plan: `
 ## Still open
 - **Server-side photo stripping:** stripping happens in the browser. Someone calling the API directly could skip it, but that only exposes their own photo's data. Enforcing it on the server needs an Edge Function.
 - **PDF content check:** the PDF signature is checked in the browser only; Storage trusts the declared file type.
-- **No rate limits or bot protection yet** on sign-ups, invites and uploads. Planned: Supabase Auth limits + Cloudflare Turnstile.
+- **Bot protection on sign-in is built but off** (Cloudflare Turnstile, §7; `docs/runbooks/bot-protection.md`). Supabase Auth's own rate limits apply to sign-in. Still no rate limit of our own on invites and uploads.
 
 ## Needs input
 

@@ -37,7 +37,8 @@ no SAML, no Microsoft login, no XML parsing, no own WebSocket server, no own pro
 
 ## Owner to-do (dashboard, 5 minutes)
 1. Supabase → Database → Extensions → turn **pg_graphql** off (the app doesn't use it).
-2. Supabase → SQL Editor → paste the first block of `supabase/tests/security.sql` → Run. "Success, no rows" = fine.
+   Step-by-step for 1–3: `docs/runbooks/bot-protection.md` (3 is now built: Cloudflare Turnstile, off until keys are set).
+2. Supabase → SQL Editor → paste all of `supabase/tests/security.sql` → Run (read-only). `ALL SECURITY AUDIT CHECKS PASSED` = fine.
 3. Supabase → Authentication → Rate Limits: leave on; before selling, turn on CAPTCHA protection.
 
 Re-run this audit before launch to other companies and after each big feature (assistant, phone app).

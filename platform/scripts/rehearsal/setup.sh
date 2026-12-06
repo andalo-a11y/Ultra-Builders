@@ -32,10 +32,22 @@ s=re.sub(r'^(\s*)otp_expiry = \d+', r'\1otp_expiry = 600', s, flags=re.M)  # sam
 if '[auth.email.template.magic_link]' not in s:
     s += '\n[auth.email.template.magic_link]\nsubject = "Your sign-in code"\ncontent_path = "./supabase/templates/sign-in-code.html"\n'
     s += '\n[auth.email.template.confirmation]\nsubject = "Your sign-in code"\ncontent_path = "./supabase/templates/sign-in-code.html"\n'
+import os
+# REHEARSAL_CAPTCHA=1: sign-in needs a Cloudflare Turnstile pass, as in production once it's on
+# (docs/runbooks/bot-protection.md). Cloudflare's public TEST keys: every check passes, nothing real involved.
+if os.environ.get('REHEARSAL_CAPTCHA') == '1' and '\n[auth.captcha]' not in s:
+    s += '\n[auth.captcha]\nenabled = true\nprovider = "turnstile"\nsecret = "1x0000000000000000000000000000000AA"\n'
 open(p,'w').write(s)
 PY
 $CLI stop --no-backup >/dev/null 2>&1 || true
 $CLI start -x imgproxy,vector,supavisor,postgres-meta >/dev/null
+# captcha rehearsal on a machine whose outbound HTTPS goes through an inspecting proxy: the local sign-in server must
+# trust that proxy to reach Cloudflare's check (throwaway container only; nothing else changes)
+if [ "${REHEARSAL_CAPTCHA:-}" = 1 ] && [ -f /root/.ccr/ca-bundle.crt ]; then
+  AUTHC=$(docker ps --format '{{.Names}}' | grep '^supabase_auth_' | head -1)
+  docker exec -i -u 0 "$AUTHC" sh -c 'cat >> /etc/ssl/certs/ca-certificates.crt' < /root/.ccr/ca-bundle.crt && docker restart "$AUTHC" >/dev/null
+  for i in $(seq 1 30); do [ "$(docker inspect -f '{{.State.Health.Status}}' "$AUTHC")" = healthy ] && break; sleep 1; done
+fi
 API=http://127.0.0.1:54321; DB=postgresql://postgres:postgres@127.0.0.1:54322/postgres
 eval "$($CLI status -o env 2>/dev/null | grep -E '^(ANON_KEY|SERVICE_ROLE_KEY|PUBLISHABLE_KEY|SECRET_KEY)=')"
 PUB=${PUBLISHABLE_KEY:-$ANON_KEY}; SECRET=${SECRET_KEY:-$SERVICE_ROLE_KEY}   # local throwaway keys only
@@ -68,6 +80,7 @@ export NEXT_PUBLIC_SUPABASE_URL=$API NEXT_PUBLIC_SUPABASE_ANON_KEY=$PUB NEXT_PUB
 # the assistant function runs on this machine (assistant-host.mjs) and answers with the scripted fake model
 export NEXT_PUBLIC_ASSISTANT_URL=http://127.0.0.1:54399 AI_DEPS=$WORK/ai-deps/node_modules
 ENV
+[ "${REHEARSAL_CAPTCHA:-}" = 1 ] && echo "export NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA REHEARSAL_CAPTCHA=1  # Cloudflare test key" >> env.sh
 . ./env.sh && (cd app && npx next build >/dev/null)
 echo "READY. Start the site:  cd $WORK/app && . ../env.sh && npx next start -p 3000 -H 127.0.0.1"
 echo "Then run:               . $WORK/env.sh && node $REPO/scripts/rehearsal/roles.cjs && node $REPO/scripts/rehearsal/clicks.cjs"

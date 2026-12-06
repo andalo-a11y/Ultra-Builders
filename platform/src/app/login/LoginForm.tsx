@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import Turnstile, { TURNSTILE_SITE_KEY } from "./Turnstile";
 
 export const MIN_PASSWORD = 10;
 
@@ -33,6 +34,19 @@ export default function LoginForm({ next, error, invited }: { next: string; erro
   const [msg, setMsg] = useState<{ bad: boolean; text: string } | null>(error ? { bad: true, text: errorText(error) } : null);
   const router = useRouter();
   const sb = supabaseBrowser();
+  // bot check (only when a Turnstile key is set): each token works once, so a new widget after every attempt
+  const [captcha, setCaptcha] = useState<string | null>(null);
+  const [captchaRun, setCaptchaRun] = useState(0);
+  const [captchaFailed, setCaptchaFailed] = useState(false);
+  const needCheck = !!TURNSTILE_SITE_KEY && !captcha;
+  const captchaToken = captcha ?? undefined;
+  const nextCheck = () => { if (TURNSTILE_SITE_KEY) { setCaptcha(null); setCaptchaRun((n) => n + 1); } };
+  const checkWidget = (
+    <>
+      <Turnstile key={captchaRun} onToken={(t) => { setCaptcha(t); setCaptchaFailed(false); }} onError={() => setCaptchaFailed(true)} />
+      {captchaFailed && <div className="notice bad" role="alert">The security check didn’t load. Turn off ad or script blockers for this site, or try another browser. <button type="button" className="btn ghost sm" onClick={() => { setCaptchaFailed(false); nextCheck(); }}>Try again</button></div>}
+    </>
+  );
 
   function done() { router.replace(next); router.refresh(); }
 
@@ -42,9 +56,9 @@ export default function LoginForm({ next, error, invited }: { next: string; erro
     setMsg(null); setBusy(true);
     const { error } = await sb.auth.signInWithOtp({
       email: email.trim(),
-      options: { shouldCreateUser: invited, data: invited && name.trim() ? { full_name: name.trim().slice(0, 120) } : undefined },
+      options: { shouldCreateUser: invited, data: invited && name.trim() ? { full_name: name.trim().slice(0, 120) } : undefined, captchaToken },
     });
-    setBusy(false);
+    setBusy(false); nextCheck();
     if (error) {
       if (/signups not allowed|not found|user not found/i.test(error.message)) return setMsg({ bad: true, text: "There’s no account with that email. Use the invite link you were sent, or check the spelling." });
       return setMsg({ bad: true, text: friendly(error.message) });
@@ -71,16 +85,16 @@ export default function LoginForm({ next, error, invited }: { next: string; erro
     }
     setBusy(true);
     if (mode === "signin") {
-      const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
-      setBusy(false);
+      const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password, options: { captchaToken } });
+      setBusy(false); nextCheck();
       if (error) return setMsg({ bad: true, text: /invalid login/i.test(error.message) ? "Email or password is incorrect." : friendly(error.message) });
       return done();
     }
     const { data, error } = await sb.auth.signUp({
       email: email.trim(), password,
-      options: { data: { full_name: name.trim().slice(0, 120) || undefined } },
+      options: { data: { full_name: name.trim().slice(0, 120) || undefined }, captchaToken },
     });
-    setBusy(false);
+    setBusy(false); nextCheck();
     if (error) {
       if (/already registered|already exists/i.test(error.message)) { setMode("signin"); return setMsg({ bad: true, text: "You already have an account with this email. Sign in instead." }); }
       return setMsg({ bad: true, text: friendly(error.message) });
@@ -113,8 +127,9 @@ export default function LoginForm({ next, error, invited }: { next: string; erro
         </label>
       )}
       {msg && <div className={`notice ${msg.bad ? "bad" : "ok"}`} role={msg.bad ? "alert" : "status"}>{msg.text}</div>}
-      <button className="btn primary" disabled={busy}>{busy ? "One moment…" : sent ? "Sign in" : "Email me a code"}</button>
-      {sent && <p className="faint">Didn’t get it? <button type="button" className="btn ghost sm" disabled={busy} onClick={() => sendCode()}>Send a new code</button>
+      {checkWidget}
+      <button className="btn primary" disabled={busy || (!sent && needCheck)}>{busy ? "One moment…" : sent ? "Sign in" : needCheck ? "Checking you’re not a robot…" : "Email me a code"}</button>
+      {sent && <p className="faint">Didn’t get it? <button type="button" className="btn ghost sm" disabled={busy || needCheck} onClick={() => sendCode()}>Send a new code</button>
         <button type="button" className="btn ghost sm" onClick={() => { setSent(false); setMsg(null); }}>Use a different email</button></p>}
       <p className="faint">{invited ? "Rather use a password?" : "Have a password?"} <button type="button" className="btn ghost sm" onClick={() => switchTo(invited ? "signup" : "signin")}>{invited ? "Create an account with a password" : "Sign in with password"}</button></p>
     </form>
@@ -140,7 +155,8 @@ export default function LoginForm({ next, error, invited }: { next: string; erro
         {signup && <span className="faint" style={{ fontWeight: 400 }}>At least {MIN_PASSWORD} characters.</span>}
       </label>
       {msg && <div className={`notice ${msg.bad ? "bad" : "ok"}`}>{msg.text}</div>}
-      <button className="btn primary" disabled={busy}>{busy ? "One moment…" : signup ? "Create account" : "Sign in"}</button>
+      {checkWidget}
+      <button className="btn primary" disabled={busy || needCheck}>{busy ? "One moment…" : needCheck ? "Checking you’re not a robot…" : signup ? "Create account" : "Sign in"}</button>
       {signup
         ? <>
             <p className="faint">Already have an account? <button type="button" className="btn ghost sm" onClick={() => { setMode("signin"); setMsg(null); }}>Sign in</button></p>
@@ -157,6 +173,7 @@ export default function LoginForm({ next, error, invited }: { next: string; erro
 
 function friendly(m: string) {
   if (/rate limit|too many/i.test(m)) return "Too many tries. Wait a few minutes and try again.";
+  if (/captcha/i.test(m)) return "The security check didn’t go through. Wait a moment and try again.";
   if (/password/i.test(m)) return m; // Supabase's password-rule messages are already plain English
   if (/fetch|network/i.test(m)) return "Can’t reach the server. Check your connection and try again.";
   return "Something went wrong. Please try again.";
