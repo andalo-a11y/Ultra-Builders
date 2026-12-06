@@ -2,7 +2,7 @@
 
 Do these in order. Each step is a dashboard setting; none of them changes data.
 
-## 1. Turn off GraphQL (2 minutes)
+## 1. Turn off GraphQL (2 minutes) — done 2026-12-06 (owner found it already off)
 The site never uses Supabase's GraphQL endpoint. Turning it off removes one more way in.
 - Supabase → **Database → Extensions** → search `pg_graphql` → switch **off** → confirm.
 - Check: open the live site, sign in, open a project. Everything works as before.

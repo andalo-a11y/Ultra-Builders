@@ -36,7 +36,7 @@ no SAML, no Microsoft login, no XML parsing, no own WebSocket server, no own pro
   schedule will send a secret header checked with a constant-time compare.
 
 ## Owner to-do (dashboard, 5 minutes)
-1. Supabase → Database → Extensions → turn **pg_graphql** off (the app doesn't use it).
+1. Supabase → Database → Extensions → turn **pg_graphql** off (the app doesn't use it). **Done 2026-12-06 (owner: already off).**
    Step-by-step for 1–3: `docs/runbooks/bot-protection.md` (3 is now built: Cloudflare Turnstile, off until keys are set).
 2. Supabase → SQL Editor → paste all of `supabase/tests/security.sql` → Run (read-only). `ALL SECURITY AUDIT CHECKS PASSED` = fine.
 3. Supabase → Authentication → Rate Limits: leave on; before selling, turn on CAPTCHA protection.
