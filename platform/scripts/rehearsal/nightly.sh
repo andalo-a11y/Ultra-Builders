@@ -38,6 +38,7 @@ suite time node scripts/rehearsal/time.cjs
 suite assistant node scripts/rehearsal/assistant.cjs
 suite ui node scripts/rehearsal/ui.cjs
 suite views node scripts/rehearsal/views.cjs
+suite guests node scripts/rehearsal/guests.cjs
 pkill -f fake-claude.mjs 2>/dev/null; pkill -f assistant-host.mjs 2>/dev/null
 stop_site
 python3 - "$WORK" <<PY

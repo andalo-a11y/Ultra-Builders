@@ -5,8 +5,9 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 
 export const MIN_PASSWORD = 10;
 
-// Email + password sign-in (owner decision 2026-12-03). An account on its own sees nothing:
-// people only see a company or project after accepting an invite link.
+// Email + password sign-in (owner decision 2026-12-03), or a code emailed to you (owner decision 2026-12-06:
+// clients and subs sign in without a password). An account on its own sees nothing: people only see a company
+// or project after accepting an invite link.
 // Fixed messages per error code from /auth/callback (never echo text from the URL).
 const ERRORS: Record<string, string> = {
   provider_setup: "Google sign-in isn’t set up correctly yet (the Client ID or Client secret in Supabase doesn’t match Google). Use email and password for now. (code: provider_setup)",
@@ -21,7 +22,9 @@ const ERRORS: Record<string, string> = {
 const errorText = (code: string) => ERRORS[code] ?? `Sign-in didn’t finish. Try again, or use email and password. (code: ${/^[a-z_]{1,20}$/.test(code) ? code : "other"})`;
 
 export default function LoginForm({ next, error, invited }: { next: string; error?: string; invited: boolean }) {
-  const [mode, setMode] = useState<"signin" | "signup">(invited ? "signup" : "signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "code">(invited ? "code" : "signin");
+  const [sent, setSent] = useState(false);   // code mode: the code has been emailed
+  const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -33,8 +36,35 @@ export default function LoginForm({ next, error, invited }: { next: string; erro
 
   function done() { router.replace(next); router.refresh(); }
 
+  // code mode, step 1: email a 6-digit code (new accounts only when following an invite)
+  async function sendCode(e?: React.FormEvent) {
+    e?.preventDefault();
+    setMsg(null); setBusy(true);
+    const { error } = await sb.auth.signInWithOtp({
+      email: email.trim(),
+      options: { shouldCreateUser: invited, data: invited && name.trim() ? { full_name: name.trim().slice(0, 120) } : undefined },
+    });
+    setBusy(false);
+    if (error) {
+      if (/signups not allowed|not found|user not found/i.test(error.message)) return setMsg({ bad: true, text: "There’s no account with that email. Use the invite link you were sent, or check the spelling." });
+      return setMsg({ bad: true, text: friendly(error.message) });
+    }
+    setSent(true); setCode("");
+    setMsg({ bad: false, text: `We emailed a 6-digit code to ${email.trim()}. It can take a minute. Check spam if you don’t see it.` });
+  }
+  // code mode, step 2: check the code
+  async function checkCode(e: React.FormEvent) {
+    e.preventDefault();
+    setMsg(null); setBusy(true);
+    const { error } = await sb.auth.verifyOtp({ email: email.trim(), token: code.replace(/\D/g, ""), type: "email" });
+    setBusy(false);
+    if (error) return setMsg({ bad: true, text: /expired|invalid/i.test(error.message) ? "That code is wrong or has expired. Check it, or send a new one." : friendly(error.message) });
+    done();
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (mode === "code") return sent ? checkCode(e) : sendCode(e);
     setMsg(null);
     if (mode === "signup" && password.length < MIN_PASSWORD) {
       return setMsg({ bad: true, text: `Use at least ${MIN_PASSWORD} characters. A short phrase is easiest to remember.` });
@@ -61,6 +91,34 @@ export default function LoginForm({ next, error, invited }: { next: string; erro
   }
 
   const signup = mode === "signup";
+  const switchTo = (m: "signin" | "signup" | "code") => { setMode(m); setMsg(null); setSent(false); };
+  if (mode === "code") return (
+    <form className="stack" onSubmit={submit}>
+      <h1>{invited ? "Join with your email" : "Sign in with a code"}</h1>
+      {invited && <div className="notice">You’ve been invited. Use <b>the same email the invite was sent to</b>. No password needed: we’ll email you a code.</div>}
+      {invited && !sent && (
+        <label className="field">Your name
+          <input className="input" autoComplete="name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder="First and last name" />
+        </label>
+      )}
+      <label className="field">Email
+        <input className="input" type="email" autoComplete="email" required maxLength={254} value={email} readOnly={sent}
+          onChange={(e) => setEmail(e.target.value)} autoFocus={!invited} />
+      </label>
+      {sent && (
+        <label className="field">6-digit code
+          <input className="input otp" inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9 ]{6,8}" maxLength={8}
+            value={code} onChange={(e) => setCode(e.target.value)} autoFocus aria-describedby="code-help" />
+          <span id="code-help" className="faint" style={{ fontWeight: 400 }}>From the email we just sent. It works once.</span>
+        </label>
+      )}
+      {msg && <div className={`notice ${msg.bad ? "bad" : "ok"}`} role={msg.bad ? "alert" : "status"}>{msg.text}</div>}
+      <button className="btn primary" disabled={busy}>{busy ? "One moment…" : sent ? "Sign in" : "Email me a code"}</button>
+      {sent && <p className="faint">Didn’t get it? <button type="button" className="btn ghost sm" disabled={busy} onClick={() => sendCode()}>Send a new code</button>
+        <button type="button" className="btn ghost sm" onClick={() => { setSent(false); setMsg(null); }}>Use a different email</button></p>}
+      <p className="faint">{invited ? "Rather use a password?" : "Have a password?"} <button type="button" className="btn ghost sm" onClick={() => switchTo(invited ? "signup" : "signin")}>{invited ? "Create an account with a password" : "Sign in with password"}</button></p>
+    </form>
+  );
   return (
     <form className="stack" onSubmit={submit}>
       <h1>{signup ? "Create your account" : "Sign in"}</h1>
@@ -84,10 +142,14 @@ export default function LoginForm({ next, error, invited }: { next: string; erro
       {msg && <div className={`notice ${msg.bad ? "bad" : "ok"}`}>{msg.text}</div>}
       <button className="btn primary" disabled={busy}>{busy ? "One moment…" : signup ? "Create account" : "Sign in"}</button>
       {signup
-        ? <p className="faint">Already have an account? <button type="button" className="btn ghost sm" onClick={() => { setMode("signin"); setMsg(null); }}>Sign in</button></p>
+        ? <>
+            <p className="faint">Already have an account? <button type="button" className="btn ghost sm" onClick={() => { setMode("signin"); setMsg(null); }}>Sign in</button></p>
+            {invited && <p className="faint">No password needed: <button type="button" className="btn ghost sm" onClick={() => switchTo("code")}>Email me a code instead</button></p>}
+          </>
         : <>
+            <p className="faint">No password? <button type="button" className="btn ghost sm" onClick={() => switchTo("code")}>Email me a sign-in code</button></p>
             <p className="faint">New here? <button type="button" className="btn ghost sm" onClick={() => { setMode("signup"); setMsg(null); }}>Create an account</button></p>
-            <p className="faint">Forgot your password? Ask your company’s owner or admin to reset it.</p>
+            <p className="faint">Forgot your password? Use “Email me a sign-in code” above.</p>
           </>}
     </form>
   );

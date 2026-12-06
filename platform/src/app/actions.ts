@@ -310,6 +310,43 @@ export async function deleteCompanyView(id: string): Promise<Result> {
   return { ok: true, data: null };
 }
 
+// Schedule notes from clients and subs (0013 guest_notes). The database checks who may write (guests on the
+// project, own notes only) and who may mark them (our staff on the project).
+export type GuestNoteKind = "visit" | "on_site" | "note";
+export async function saveGuestNote(projectId: string, id: string | null, n: { kind: GuestNoteKind; title: string; details: string; starts: string | null; ends: string | null }): Promise<Result<string>> {
+  const title = n.title.trim();
+  if (!title) return { ok: false, error: "Add a short title." };
+  if (title.length > 120 || n.details.length > 1000) return { ok: false, error: "That’s too long." };
+  if (n.kind !== "note" && !n.starts) return { ok: false, error: "Pick a date." };
+  const date = (d: string | null) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null);
+  const starts = date(n.starts), ends = date(n.ends) && date(n.ends) !== starts ? date(n.ends) : null;
+  if (starts && ends && ends < starts) return { ok: false, error: "The end date is before the start date." };
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc("guest_note_save", { p_project: projectId, p_id: id, p_kind: n.kind, p_title: title,
+    p_details: n.details.trim(), p_starts: starts, p_ends: ends });
+  if (error) return fail(error);
+  revalidatePath(`/projects/${projectId}/notes`);
+  return { ok: true, data: data as string };
+}
+
+export async function deleteGuestNote(projectId: string, id: string): Promise<Result> {
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("guest_note_delete", { p_id: id });
+  if (error) return fail(error);
+  revalidatePath(`/projects/${projectId}/notes`);
+  return { ok: true, data: null };
+}
+
+export async function markGuestNote(projectId: string, id: string, status: "new" | "seen" | "scheduled" | "dismissed"): Promise<Result> {
+  if (!["new", "seen", "scheduled", "dismissed"].includes(status)) return { ok: false, error: "Couldn’t update that note." };
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("guest_note_mark", { p_id: id, p_status: status });
+  if (error) return fail(error);
+  revalidatePath(`/projects/${projectId}/notes`);
+  revalidatePath("/home");
+  return { ok: true, data: null };
+}
+
 export async function saveProfile(fullName: string): Promise<Result> {
   const ctx = await getCtx();
   const sb = await supabaseServer();

@@ -75,6 +75,8 @@ export default async function Home() {
 
       <OnClock sb={sb} companyId={ctx.active.id} userId={ctx.userId} manager={isManager(ctx.active.role)} />
 
+      <GuestNotesCard sb={sb} companyId={ctx.active.id} today={today} />
+
       <div className="h-kpis">
         <HubLink tab="calendar" className="h-panel h-kpi"><span className="h-ic t-red"><Svg k="alert" /></span><div><div className="lb">Due today</div><div className="big">{s.today.length}</div><div className="sub">{breakdown(s.today)}</div></div></HubLink>
         <HubLink tab="calendar" className="h-panel h-kpi"><span className="h-ic t-amber"><Svg k="cal" /></span><div><div className="lb">Next 14 days</div><div className="big">{s.next14.length}</div><div className="sub">{breakdown(s.next14)}</div></div></HubLink>
@@ -131,5 +133,29 @@ export default async function Home() {
         </div>
       </section>
     </>
+  );
+}
+
+// Open dates and notes from clients and subs (0013 guest_notes). The database only returns projects you work on.
+async function GuestNotesCard({ sb, companyId, today }: { sb: Awaited<ReturnType<typeof supabaseServer>>; companyId: string; today: string }) {
+  const { data } = await sb.from("guest_notes").select("id, project_id, kind, title, starts_on, ends_on, status, projects(name)")
+    .eq("company_id", companyId).in("status", ["new", "seen"])
+    .order("starts_on", { ascending: true, nullsFirst: false }).order("created_at").limit(30);
+  const rows = (data ?? []) as unknown as { id: string; project_id: string; kind: string; title: string; starts_on: string | null; ends_on: string | null; status: string; projects: { name: string } | null }[];
+  if (!rows.length) return null;
+  const fresh = rows.filter((r) => r.status === "new").length;
+  const label: Record<string, string> = { visit: "In town", on_site: "On site", note: "Note" };
+  return (
+    <section className="h-panel">
+      <div className="h-head"><h2>From clients and subs</h2><span className="h-count">{fresh ? `${fresh} new` : `${rows.length} open`}</span></div>
+      {rows.slice(0, 6).map((r) => (
+        <a key={r.id} href={`/projects/${r.project_id}/notes`} className="h-row">
+          <span className="h-av">{r.starts_on ? Number(r.starts_on.slice(8, 10)) : "✎"}</span>
+          <span className="h-rt"><b>{r.title}</b><span>{[r.projects?.name, label[r.kind], r.starts_on ? dayLabel(r.starts_on, today) + (r.ends_on ? ` – ${dayLabel(r.ends_on, today)}` : "") : ""].filter(Boolean).join(" · ")}</span></span>
+          {r.status === "new" && <span className="h-pill">New</span>}
+        </a>
+      ))}
+      {rows.length > 6 && <p className="faint" style={{ marginTop: 4 }}>+ {rows.length - 6} more on the projects’ Schedule notes tabs</p>}
+    </section>
   );
 }

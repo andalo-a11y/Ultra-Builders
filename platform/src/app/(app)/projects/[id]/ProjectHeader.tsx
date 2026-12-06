@@ -3,7 +3,7 @@ import type { GuestRole, Project } from "@/lib/types";
 import { GUEST_LABEL } from "@/lib/roles";
 
 // Title bar + tabs shared by every project screen.
-export default function ProjectHeader({ project, tab, manager, guestRole }: { project: Project; tab: "items" | "people" | "client"; manager: boolean; guestRole: GuestRole | null }) {
+export default function ProjectHeader({ project, tab, manager, guestRole }: { project: Project; tab: "items" | "people" | "client" | "notes"; manager: boolean; guestRole: GuestRole | null }) {
   const base = `/projects/${project.id}`;
   return (
     <>
@@ -18,8 +18,15 @@ export default function ProjectHeader({ project, tab, manager, guestRole }: { pr
       {!guestRole && (
         <div className="tabs" style={{ marginBottom: 16 }}>
           <Link href={base} aria-current={tab === "items" ? "page" : undefined}>Items</Link>
+          <Link href={`${base}/notes`} aria-current={tab === "notes" ? "page" : undefined}>Schedule notes</Link>
           <Link href={`${base}/people`} aria-current={tab === "people" ? "page" : undefined}>People</Link>
           {manager && <Link href={`${base}/client-view`} aria-current={tab === "client" ? "page" : undefined}>👁 View as client</Link>}
+        </div>
+      )}
+      {(guestRole === "client" || guestRole === "sub") && (
+        <div className="tabs" style={{ marginBottom: 16 }}>
+          <Link href={base} aria-current={tab === "items" ? "page" : undefined}>Items</Link>
+          <Link href={`${base}/notes`} aria-current={tab === "notes" ? "page" : undefined}>Dates &amp; notes for us</Link>
         </div>
       )}
     </>

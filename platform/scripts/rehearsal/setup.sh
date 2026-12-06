@@ -17,13 +17,21 @@ docker info >/dev/null 2>&1 || { (dockerd >"$WORK/dockerd.log" 2>&1 &); for i in
 docker ps -aq --filter name=supabase_ | xargs -r docker rm -f >/dev/null 2>&1 || true
 mkdir -p "$WORK/shots" && cd "$WORK"
 [ -f supabase/config.toml ] || $CLI init --force >/dev/null
-rm -rf supabase/migrations && mkdir -p supabase/migrations && cp "$REPO"/supabase/migrations/*.sql supabase/migrations/
+rm -rf supabase/migrations supabase/templates && mkdir -p supabase/migrations supabase/templates && cp "$REPO"/supabase/migrations/*.sql supabase/migrations/
+cp "$REPO"/supabase/templates/*.html supabase/templates/
 python3 - <<'PY'
 import re
 p='supabase/config.toml'; s=open(p).read()
 s=re.sub(r'^site_url = .*$', 'site_url = "http://localhost:3000"', s, flags=re.M)
-for sec in ['realtime','studio','analytics','edge_runtime','inbucket']:   # not needed; realtime fails without IPv6
+for sec in ['realtime','studio','analytics','edge_runtime']:   # not needed; realtime fails without IPv6
     s=re.sub(r'(\['+sec+r'\]\n(?:#.*\n)*)enabled = true', r'\1enabled = false', s, count=1)
+# the test inbox (port 54324) catches sign-in code emails; nothing leaves this machine
+s=re.sub(r'(\[inbucket\]\n(?:#.*\n)*)enabled = false', r'\1enabled = true', s, count=1)
+s=re.sub(r'^email_sent = \d+', 'email_sent = 500', s, flags=re.M)        # many fake users sign in by code
+s=re.sub(r'^(\s*)otp_expiry = \d+', r'\1otp_expiry = 600', s, flags=re.M)  # same as production: 10 minutes
+if '[auth.email.template.magic_link]' not in s:
+    s += '\n[auth.email.template.magic_link]\nsubject = "Your sign-in code"\ncontent_path = "./supabase/templates/sign-in-code.html"\n'
+    s += '\n[auth.email.template.confirmation]\nsubject = "Your sign-in code"\ncontent_path = "./supabase/templates/sign-in-code.html"\n'
 open(p,'w').write(s)
 PY
 $CLI stop --no-backup >/dev/null 2>&1 || true
