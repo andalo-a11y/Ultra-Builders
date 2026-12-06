@@ -43,7 +43,7 @@ async function openHub(p, tab) {
   if (await dayWithDots.count()) { await dayWithDots.hover(); await sleep(400); const li = await owner.locator(".hc-pop li").count(); check("Calendar hover box lists the day's items", li > 0, li + " bullets"); await owner.screenshot({ path: SHOTS + "home-owner.png", fullPage: true }); }
   else check("Calendar has items this month", false, "no dots in the current month");
   await field.goto(BASE + "/home"); check("Field worker sees Home", (await field.locator(".h-kpi").count()) === 4);
-  await sub.goto(BASE + "/home"); await sub.waitForFunction(() => /My Work|Good (morning|afternoon|evening)/.test((document.querySelector("main") || {}).innerText || ""), null, { timeout: 10000 }).catch(() => {}); await sleep(500); check("Sub gets My Work, not the company dashboard", (await sub.locator(".h-kpi").count()) === 0 && /My Work/.test(await sub.locator("main").innerText()), sub.url());
+  await sub.goto(BASE + "/home"); await sub.waitForURL(/\/projects/, { timeout: 10000 }).catch(() => {}); await sleep(500); check("Sub gets its project list, not the company dashboard", (await sub.locator(".h-kpi").count()) === 0 && /\/projects$/.test(sub.url()) && /Rehearsal website project/.test(await sub.locator("main").innerText()), sub.url());
 
   // phone layout
   const phone = await login(b, "field", { ...devices["iPhone 14"] });
