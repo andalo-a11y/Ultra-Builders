@@ -69,6 +69,26 @@ async function login(b, who) {
 
   check("Hub menu says Phases / Schedule", (await p.locator('[data-tab="schedule"]').first().innerText()).includes("Phases / Schedule"));
 
+  // ---- Invoices: "Pay online (n)" shows only bills with a pay link, each with its Pay Online button ----
+  const PID = "103-granite-ridge", INV = `projects/${PID}/invoices/zz_payonline_test`;
+  sql(`insert into hub_docs (company_id, path, parent, doc_id, data, money) values ('${C}', '${INV}', 'projects/${PID}/invoices', 'zz_payonline_test',
+    '{"vendor":"Payable Test Supply","invoiceNo":"PT-1","invoiceDate":"2026-12-01","dueDate":"2026-12-31","amount":125,"paidAmount":0,"payOnline":true,"payLink":"https://pay.example.com/inv/PT-1","category":"","description":"pay online test"}'::jsonb, true)
+    on conflict (company_id, path) do update set data = excluded.data`);
+  await p.goto(BASE + "/hub"); await sleep(2500);
+  await p.locator("#proj-sel").selectOption(PID); await sleep(1200);
+  await p.locator('[data-tab="invoices"]').first().click(); await sleep(1000);
+  const pb = p.locator("#f-payon");
+  await p.waitForFunction(() => /\(\d+\)/.test(document.querySelector("#f-payon-n")?.textContent || ""), null, { timeout: 8000 }).catch(() => {});
+  check("Invoices: Pay online button shows with a count", await pb.isVisible() && /Pay online\s*\(\d+\)/.test(await pb.innerText()), await pb.innerText().catch(() => "missing"));
+  await pb.click(); await sleep(600);
+  const shown = await p.locator("#v-invoices").innerText();
+  check("Pay online shows only payable bills, with a Pay button to the vendor's link",
+    shown.includes("Payable Test Supply") && await p.locator('#v-invoices a.paychip[href="https://pay.example.com/inv/PT-1"]').count() > 0 && (await pb.getAttribute("aria-pressed")) === "true");
+  await p.screenshot({ path: SH + "fixes-3-pay-online.png" });
+  await pb.click(); await sleep(400);
+  check("Pressing it again shows all invoices", (await pb.getAttribute("aria-pressed")) === "false");
+  sql(`delete from hub_docs where company_id='${C}' and path='${INV}'`);
+
   // ---- Add a Project: address / lot + type of construction ----
   const addVal = await sel.locator("option", { hasText: "Add a Project" }).getAttribute("value");
   await sel.selectOption(addVal); await sleep(600);

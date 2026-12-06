@@ -4,6 +4,10 @@
 export const LOOK_STYLE = `<style>
 /* calendar day numbers in full white (owner 2026-12-06: the grey was hard to read); other-month days stay dimmed by their box */
 body .cnum{color:#fff;font-weight:700}
+/* all secondary text brighter (owner 2026-12-06: "whatever you think is too faint, brighten it up") */
+html body{--g-text-2:rgba(255,255,255,.86);--g-text-3:rgba(255,255,255,.68)}
+/* Invoices: the "Pay online" button (page fix pay-online-button) */
+#f-payon{white-space:nowrap;flex-wrap:nowrap}#f-payon[aria-pressed="true"]{background:#5ee69a!important;border-color:#5ee69a!important;color:#062b16!important}
 body .panel,body .kpi,body .table-wrap,body .draw{background:rgba(22,21,23,.9)}
 body .titleblock{background:rgba(20,19,21,.9)}
 body .toolbar,body .chips,body #banner{background:rgba(18,18,20,.9)}

@@ -255,9 +255,9 @@ table.t td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align
 html:root[data-skin="glass"] {
   --wallpaper: url(/glass-wallpaper.jpg);
   --bg: #1b1a1d; --panel: rgba(22, 21, 23, .9); --panel-2: rgba(255, 255, 255, .06); --line: rgba(255, 255, 255, .1);
-  --ink: #ffffff; --ink-2: rgba(255, 255, 255, .72); --ink-3: rgba(255, 255, 255, .5);
+  --ink: #ffffff; --ink-2: rgba(255, 255, 255, .86); --ink-3: rgba(255, 255, 255, .68);   /* brighter (owner 2026-12-06) */
   --accent: #6aa8ff; --accent-ink: #08172e; --accent-soft: rgba(106, 168, 255, .16);
-  --ok: #5ee69a; --warn: #ffc95c; --bad: #ff7d7d; --todo: rgba(255, 255, 255, .55); --doing: #6aa8ff; --done: #5ee69a;
+  --ok: #5ee69a; --warn: #ffc95c; --bad: #ff7d7d; --todo: rgba(255, 255, 255, .7); --doing: #6aa8ff; --done: #5ee69a;
   --blue: #6aa8ff; --green: #5ee69a; --amber: #ffc95c; --red: #ff7d7d; --violet: #9b8cff;
   --shadow: 0 10px 28px -14px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .08);
   --radius: 22px; --radius-sm: 14px;
@@ -334,7 +334,7 @@ html:root[data-skin="glass"] {
   .gsheet-top b { flex: 1; font-size: 16px; font-weight: 600; color: #fff; }
   .gsheet-x { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; border: 0; background: rgba(255, 255, 255, .1); color: #fff; cursor: pointer; }
   .gsheet-x svg { width: 18px; height: 18px; }
-  .gsheet-h { padding: 14px 12px 6px; font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: rgba(255, 255, 255, .45); }
+  .gsheet-h { padding: 14px 12px 6px; font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: rgba(255, 255, 255, .62); }
   .gsheet-grp a { display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 0 12px; border-radius: 14px; color: rgba(255, 255, 255, .85); font-size: 15px; font-weight: 500; }
   .gsheet-grp a svg { width: 20px; height: 20px; flex: none; }
   .gsheet-grp a[aria-current="page"] { background: #f4f1ec; color: #141316; }
@@ -366,7 +366,7 @@ html:root[data-skin="glass"] {
   html:not(.ub-big) .gs-grp + .gs-grp { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, .1); }
   html.ub-big .gs-grp { align-items: stretch; }
   .gs-h { display: none; }
-  html.ub-big .gs-h { display: block; padding: 14px 12px 6px; font-size: 10.5px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: rgba(255, 255, 255, .45); }
+  html.ub-big .gs-h { display: block; padding: 14px 12px 6px; font-size: 10.5px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: rgba(255, 255, 255, .62); }
   .gs-a { position: relative; display: flex; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 14px; color: rgba(255, 255, 255, .72); }
   .gs-a svg { width: 20px; height: 20px; flex: none; }
   .gs-a:hover { background: rgba(255, 255, 255, .08); color: #fff; }
@@ -387,7 +387,7 @@ html:root[data-skin="glass"] {
   .gs-mi { display: block; width: 100%; padding: 9px 12px; border: 0; border-radius: 9px; background: none; color: #fff; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
   .gs-mi:hover, .gs-mi:focus-visible { background: rgba(255, 255, 255, .1); outline: none; }
   .gs-me .gs-l b { display: block; font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
-  .gs-me .gs-l small { display: block; font-size: 12px; color: rgba(255, 255, 255, .55); }
+  .gs-me .gs-l small { display: block; font-size: 12px; color: rgba(255, 255, 255, .7); }
   /* icons-only menu: the name appears next to the icon on hover */
   html:not(.ub-big) .gs-a:hover::after, html:not(.ub-big) .gs-me:hover::after { content: attr(data-tip); position: absolute; left: calc(100% + 14px); top: 50%; transform: translateY(-50%); z-index: 5;
     padding: 7px 13px; border-radius: 999px; background: rgba(16, 15, 17, .96); border: 1px solid rgba(255, 255, 255, .16); color: #fff; font-size: 13px; font-weight: 600; white-space: nowrap; pointer-events: none; box-shadow: 0 12px 30px -12px rgba(0, 0, 0, .6); }
@@ -517,7 +517,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .hc-pop li { position: relative; padding-left: 14px; font-size: 12px; line-height: 1.4; color: rgba(255, 255, 255, .9); }
 .hc-pop li::before { content: ""; position: absolute; left: 0; top: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
 .hc-pop .k { color: var(--c); font-weight: 600; }
-.hc-pop .p { color: rgba(255, 255, 255, .5); }
+.hc-pop .p { color: rgba(255, 255, 255, .68); }
 .hc-pop .st { margin-left: 6px; font-size: 10.5px; padding: 1px 7px; border-radius: 999px; background: rgba(255, 255, 255, .1); color: var(--ink-2); }
 .hc-pop .st.done { color: var(--green); } .hc-pop .st.failed { color: var(--red); } .hc-pop .st.tentative { color: var(--amber); }
 .hc-open { margin-top: 10px; height: 30px; font-size: 12.5px; }

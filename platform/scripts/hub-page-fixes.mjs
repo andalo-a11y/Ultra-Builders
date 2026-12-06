@@ -85,6 +85,32 @@ function openAddProject(){`,
     find: `<div class="toolbar"><div class="grow"><h2>Schedule</h2>`,
     replace: `<div class="toolbar"><div class="grow"><h2>Phases / Schedule</h2>`,
   },
+  {
+    // Invoices: a visible "Pay online (n)" button next to the filters that shows only the bills with a pay link
+    // (owner request 2026-12-06). Same as the existing "Pay Online Available" status filter; each bill keeps its
+    // "Pay Online ↗" button that opens the vendor's pay page.
+    name: "pay-online-button",
+    find: `</select>
+        <select class="input" id="f-bill"`,
+    replace: `</select>
+        <button class="btn" id="f-payon" type="button" aria-pressed="false" hidden>Pay online <span id="f-payon-n"></span></button>
+        <select class="input" id="f-bill"`,
+  },
+  {
+    name: "pay-online-button-wire",
+    find: `["#f-q","#f-status","#f-cat","#f-draw","#f-bill"].forEach(s => $(s).addEventListener("input", renderInvoices));`,
+    replace: `["#f-q","#f-status","#f-cat","#f-draw","#f-bill"].forEach(s => $(s).addEventListener("input", renderInvoices));
+$("#f-payon").onclick = () => { const s = $("#f-status"); s.value = s.value === "payonline" ? "" : "payonline"; renderInvoices(); };`,
+  },
+  {
+    name: "pay-online-button-count",
+    find: `function filteredInvoices(){
+  const q = `,
+    replace: `function filteredInvoices(){
+  { const b = $("#f-payon"), on = $("#f-status").value === "payonline", n = invoices.filter(payable).length;
+    if (b) { b.hidden = !n && !on; $("#f-payon-n").textContent = n ? "(" + n + ")" : ""; b.setAttribute("aria-pressed", on ? "true" : "false"); } }
+  const q = `,
+  },
 ];
 export function applyPageFixes(html) {
   for (const f of PAGE_FIXES) {
