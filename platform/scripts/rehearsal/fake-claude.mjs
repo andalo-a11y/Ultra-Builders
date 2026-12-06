@@ -1,0 +1,65 @@
+// Rehearsal only: a scripted stand-in for the AI provider's Messages API, so the assistant can be tested end to end
+// with no API key, no cost and no company data leaving the machine. It speaks the same streaming format as the real API.
+// Every request body is appended to $REHEARSAL_DIR/fake-claude.jsonl so tests can check exactly what reached the "model".
+//   node scripts/rehearsal/fake-claude.mjs [port]
+// Scripts (the person's question decides what the fake does):
+//   "READ <path>"       → get_records on <path>, then answers "RESULT: <what the tool returned>"
+//   "SEARCH <words>"    → search, then answers "RESULT: <what the tool returned>"
+//   "SUGGEST <path> <field>=<value>" → reads <path>, suggests the change, then answers "Suggested."
+//   anything else       → "Hello from the rehearsal model."
+import http from "node:http";
+import fs from "node:fs";
+const PORT = Number(process.argv[2] || 54398);
+const LOG = (process.env.REHEARSAL_DIR || "/tmp") + "/fake-claude.jsonl";
+
+function plan(messages) {
+  // the latest question (a user turn with plain text) and the tool results since then
+  let qi = messages.length - 1;
+  while (qi >= 0 && !(messages[qi].role === "user" && (typeof messages[qi].content === "string" || messages[qi].content.some?.((b) => b.type === "text")))) qi--;
+  const q = typeof messages[qi].content === "string" ? messages[qi].content : messages[qi].content.find((b) => b.type === "text").text;
+  const results = messages.slice(qi + 1).filter((m) => m.role === "user").flatMap((m) => m.content).filter((b) => b.type === "tool_result");
+  const last = results.at(-1);
+  const lastText = last ? (typeof last.content === "string" ? last.content : JSON.stringify(last.content)) : "";
+  let m;
+  if ((m = q.match(/^READ (\S+)/))) {
+    return results.length ? [{ type: "text", text: "RESULT: " + lastText }] : [{ type: "tool_use", name: "get_records", input: { paths: [m[1]] } }];
+  }
+  if ((m = q.match(/^SEARCH (.+)/))) {
+    return results.length ? [{ type: "text", text: "RESULT: " + lastText }] : [{ type: "tool_use", name: "search", input: { query: m[1] } }];
+  }
+  if ((m = q.match(/^SUGGEST (\S+) (\w+)=(\S+)/))) {
+    if (results.length === 0) return [{ type: "text", text: "Let me check that record." }, { type: "tool_use", name: "get_records", input: { paths: [m[1]] } }];
+    if (results.length === 1) return [{ type: "tool_use", name: "suggest_change", input: { path: m[1], op: "merge", data: { [m[2]]: m[3] },
+      summary: `Set ${m[2]} to ${m[3]}`, reason: "Rehearsal test suggestion", source: "rehearsal" } }];
+    return [{ type: "text", text: last.is_error ? "FAILED: " + lastText : "Suggested." }];
+  }
+  return [{ type: "text", text: "Hello from the rehearsal model." }];
+}
+
+http.createServer((req, res) => {
+  let body = "";
+  req.on("data", (c) => (body += c));
+  req.on("end", () => {
+    if (req.method !== "POST" || !req.url.startsWith("/v1/messages")) { res.writeHead(404); return res.end(); }
+    const j = JSON.parse(body);
+    fs.appendFileSync(LOG, JSON.stringify(j) + "\n");
+    const blocks = plan(j.messages);
+    res.writeHead(200, { "Content-Type": "text/event-stream", "request-id": "req_fake" });
+    const ev = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
+    ev("message_start", { message: { id: "msg_fake", type: "message", role: "assistant", model: j.model, content: [], stop_reason: null, stop_sequence: null,
+      usage: { input_tokens: 1000, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } });
+    blocks.forEach((b, index) => {
+      if (b.type === "text") {
+        ev("content_block_start", { index, content_block: { type: "text", text: "" } });
+        for (const part of b.text.match(/[\s\S]{1,40}/g) ?? [""]) ev("content_block_delta", { index, delta: { type: "text_delta", text: part } });
+      } else {
+        ev("content_block_start", { index, content_block: { type: "tool_use", id: "toolu_" + Math.random().toString(36).slice(2), name: b.name, input: {} } });
+        ev("content_block_delta", { index, delta: { type: "input_json_delta", partial_json: JSON.stringify(b.input) } });
+      }
+      ev("content_block_stop", { index });
+    });
+    ev("message_delta", { delta: { stop_reason: blocks.some((b) => b.type === "tool_use") ? "tool_use" : "end_turn", stop_sequence: null }, usage: { output_tokens: 50 } });
+    ev("message_stop", {});
+    res.end();
+  });
+}).listen(PORT, "127.0.0.1", () => console.log("fake model on " + PORT));

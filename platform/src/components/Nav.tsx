@@ -6,12 +6,13 @@ import { switchCompany } from "@/app/actions";
 import { NAV_KEY } from "@/lib/nav";
 
 // plain: a full page load (for pages that aren't part of this React app, like the Project Hub)
-export type NavIcon = "home" | "hub" | "work" | "projects" | "team" | "time";
+export type NavIcon = "home" | "hub" | "work" | "projects" | "team" | "time" | "inbox";
 export interface NavItem { href: string; label: string; icon: NavIcon; plain?: boolean }
 
 const ICONS: Record<NavIcon, React.ReactNode> = {
   home: <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
   hub: <><rect x="3" y="3" width="7" height="7" rx="2" /><rect x="14" y="3" width="7" height="7" rx="2" /><rect x="3" y="14" width="7" height="7" rx="2" /><rect x="14" y="14" width="7" height="7" rx="2" /></>,
+  inbox: <><path d="M22 12h-6l-2 3h-4l-2-3H2" /><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" /></>,
   work: <><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" /></>,
   projects: <><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></>,
   time: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
@@ -108,7 +109,7 @@ export function CompanySwitcher({ companies, active }: { companies: { id: string
 // Groups the pages, shrinks to icons with the arrow button, and shares the "big/small" choice with the
 // Hub (same key on this device). iPad upright: starts as icons; opening it slides over the page.
 // Phones (760 px or less) keep the bottom bar (MobileNav).
-const GROUPS: [string, NavIcon[]][] = [["Main", ["home", "work", "time"]], ["Projects", ["hub", "projects"]], ["Company", ["team"]]];
+const GROUPS: [string, NavIcon[]][] = [["Main", ["home", "work", "time"]], ["Projects", ["hub", "projects"]], ["Company", ["inbox", "team"]]];
 const pad = () => window.innerWidth > 760 && window.innerWidth < 1000;
 const ARROW = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
 

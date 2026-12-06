@@ -4,6 +4,8 @@
 export function buildCsp(nonce: string) {
   const supa = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).origin : "";
   const ws = supa.replace(/^http/, "ws");
+  // Rehearsal only: the assistant function served from this machine (NEXT_PUBLIC_ASSISTANT_URL); unset in production.
+  const ai = process.env.NEXT_PUBLIC_ASSISTANT_URL ? new URL(process.env.NEXT_PUBLIC_ASSISTANT_URL).origin : "";
   const dev = process.env.NODE_ENV !== "production";
   const https = (process.env.NEXT_PUBLIC_SITE_URL ?? "").startsWith("https://");
   return [
@@ -11,7 +13,7 @@ export function buildCsp(nonce: string) {
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     `img-src 'self' blob: data: ${supa}`,
-    `connect-src 'self' ${supa} ${ws}`,
+    `connect-src 'self' ${supa} ${ws}${ai ? " " + ai : ""}`,
     "font-src 'self' https://fonts.gstatic.com",
     `media-src 'self' blob: ${supa}`,
     "worker-src 'self'",   // the service worker that shows clock-out reminders (public/sw.js)

@@ -8,6 +8,7 @@ import { CompanySwitcher, MobileNav, SideNav, TopNav, type NavItem } from "@/com
 import { NAV_KEY } from "@/lib/nav";
 import QuickSearch from "@/components/QuickSearch";
 import { supabaseServer } from "@/lib/supabase/server";
+import Assistant from "@/components/Assistant";
 
 // The app shell. Computers and iPads: a labeled side menu like the Project Hub's (big or icons-only,
 // remembered per device), with search and company switch across the top. Phones: brand and avatar on
@@ -30,7 +31,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         { href: "/projects", label: "Projects", icon: "projects" },
       ];
   const brand = ctx.active?.name ?? "Guest access";
-  const { data: siteProjects } = await (await supabaseServer()).from("projects").select("id, name").neq("status", "closed").order("name").limit(500);
+  const sb = await supabaseServer();
+  const { data: siteProjects } = await sb.from("projects").select("id, name").neq("status", "closed").order("name").limit(500);
+  // The assistant is in testing: only the roles listed in NEXT_PUBLIC_ASSISTANT_ROLES see it (default owner and admin).
+  const aiRoles = (process.env.NEXT_PUBLIC_ASSISTANT_ROLES ?? "owner,admin").split(",").map((s) => s.trim());
+  const showAi = !!role && aiRoles.includes(role);
+  const { data: prof } = showAi ? await sb.from("profiles").select("lang").eq("id", ctx.userId).maybeSingle() : { data: null };
+  if (showAi && isAdmin(role)) items.push({ href: "/inbox", label: "Suggestions", icon: "inbox" });
 
   const nonce = (await headers()).get("x-nonce") ?? "";
   // Set big/small before the page paints so the menu doesn't jump (same choice as the Hub's).
@@ -51,6 +58,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </header>
       <main className="gmain"><ToastProvider>{children}</ToastProvider></main>
       <MobileNav items={items} />
+      {showAi && ctx.active && <Assistant companyId={ctx.active.id} lang={(prof as { lang?: string } | null)?.lang === "es" ? "es" : "en"} canApprove={isAdmin(role)} />}
     </div>
   );
 }

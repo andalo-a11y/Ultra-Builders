@@ -22,11 +22,20 @@ bash scripts/rehearsal/setup.sh "$WORK/export" "$REPO/scripts/rehearsal/fake-fil
 (cd "$WORK/app" && npx next start -p 3000 -H 127.0.0.1 >"$LOG/site.log" 2>&1 &)
 for i in $(seq 1 60); do curl -sf --noproxy '*' -o /dev/null http://localhost:3000/login && break; sleep 1; done
 grep -q EADDRINUSE "$LOG/site.log" && { echo "FAIL site — port 3000 already in use"; exit 2; }
+# the assistant: real function code under Node + the scripted fake model (no AI key, no cost)
+[ -d "$WORK/ai-deps/node_modules/@anthropic-ai/sdk" ] || npm i --prefix "$WORK/ai-deps" --no-audit --no-fund @anthropic-ai/sdk@1.17.0 unpdf@2.2.3 >"$LOG/ai-deps.log" 2>&1
+pkill -f fake-claude.mjs 2>/dev/null; pkill -f assistant-host.mjs 2>/dev/null
+(node scripts/rehearsal/fake-claude.mjs 54398 >"$LOG/fake-claude.log" 2>&1 &)
+(SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL SUPABASE_ANON_KEY=$NEXT_PUBLIC_SUPABASE_ANON_KEY ANTHROPIC_API_KEY=rehearsal-fake ANTHROPIC_BASE_URL=http://127.0.0.1:54398 \
+  ASSISTANT_ORIGINS=http://localhost:3000 node --no-warnings --experimental-strip-types scripts/rehearsal/assistant-host.mjs 54399 >"$LOG/assistant-host.log" 2>&1 &)
+for i in $(seq 1 30); do curl -s --noproxy '*' -o /dev/null -X OPTIONS http://127.0.0.1:54399/ && break; sleep 1; done
 suite crowd node scripts/rehearsal/crowd.mjs "$ROUNDS" "$WORK/crowd-report.json"
 suite sync node scripts/rehearsal/sync-e2e.mjs
 suite roles node scripts/rehearsal/roles.cjs
 suite clicks node scripts/rehearsal/clicks.cjs
 suite time node scripts/rehearsal/time.cjs
+suite assistant node scripts/rehearsal/assistant.cjs
+pkill -f fake-claude.mjs 2>/dev/null; pkill -f assistant-host.mjs 2>/dev/null
 stop_site
 python3 - "$WORK" <<PY
 import json,sys

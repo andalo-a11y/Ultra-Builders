@@ -1,0 +1,141 @@
+// Rehearsal, part 4: the assistant (0011) end to end, with the scripted fake model (fake-claude.mjs) and the real
+// function code (assistant-host.mjs). Checks: who sees it; answers stream into the panel; it reads only what the
+// person may see; bank numbers never reach the model; suggestions wait for approval and are applied with history;
+// other companies are refused; the monthly cap stops it; chats are private and can be reopened and deleted.
+const { chromium } = require("playwright");
+const { execSync } = require("child_process");
+const fs = require("fs");
+const BASE = "http://localhost:3000", API = process.env.NEXT_PUBLIC_SUPABASE_URL, PUB = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const FN = process.env.NEXT_PUBLIC_ASSISTANT_URL || "http://127.0.0.1:54399";
+const DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/", LOG = DIR + "/fake-claude.jsonl";
+const DB = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const sql = (q) => execSync(`psql ${DB} -Atc "${q.replace(/"/g, '\\"')}"`).toString().trim();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const res = [];
+const check = (n, ok, d = "") => { res.push(ok); console.log((ok ? "PASS " : "FAIL ") + n + (d ? " — " + d : "")); };
+const C1 = sql("select id from companies where name = 'Ultra Builders (rehearsal)'");
+const INV = sql(`select path from hub_docs where company_id = '${C1}' and path like 'projects/%/invoices/%' and data->>'vendor' = 'Example Lumber' limit 1`);
+
+async function login(b, who, vp = { width: 1300, height: 900 }) {
+  const ctx = await b.newContext({ viewport: vp });
+  const p = await ctx.newPage(); p.errs = [];
+  p.on("pageerror", (e) => p.errs.push(e.message)); p.on("console", (m) => m.type() === "error" && p.errs.push(m.text()));
+  await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
+  await Promise.all([p.waitForURL(/home|my-work|hub/), p.click("form button.btn.primary")]);
+  return p;
+}
+async function token(who) {
+  const r = await fetch(`${API}/auth/v1/token?grant_type=password`, { method: "POST", headers: { apikey: PUB, "Content-Type": "application/json" },
+    body: JSON.stringify({ email: who + "@rehearsal.test", password: "Rehearsal-Pass-2026" }) });
+  return (await r.json()).access_token;
+}
+// call the function directly (as a script would, skipping the website) and collect the streamed answer
+async function ask(tok, message, company = C1) {
+  const r = await fetch(FN, { method: "POST", headers: { Authorization: `Bearer ${tok}`, apikey: PUB, "Content-Type": "application/json", Origin: BASE },
+    body: JSON.stringify({ company_id: company, message }) });
+  const body = await r.text();
+  const text = body.split("\n\n").filter((l) => l.startsWith("data: ")).map((l) => JSON.parse(l.slice(6))).filter((e) => e.type === "text").map((e) => e.delta).join("");
+  return { status: r.status, text, body };
+}
+async function askInPanel(p, q) {
+  const n = await p.locator(".ai-msg.assistant").count();
+  await p.fill(".ai-form textarea", q); await p.keyboard.press("Enter");
+  await p.locator(".ai-msg.assistant").nth(n).waitFor();
+  await p.waitForSelector(".ai-form button.primary", { timeout: 30000 });   // Send is back = the answer finished
+  return p.locator(".ai-msg.assistant").nth(n).innerText();
+}
+
+(async () => {
+  sql(`delete from assistant_chats; delete from assistant_proposals; delete from assistant_usage; delete from assistant_settings;`);
+  // a record with bank details in its notes (made up) to prove they never reach the model
+  sql(`update hub_docs set data = (data - 'billStatus') || '{"notes":"Remit by wire. Routing 102000021, Account # 99887766554."}'::jsonb where company_id = '${C1}' and path = '${INV}'`);
+  try { fs.unlinkSync(LOG); } catch {}
+  const b = await chromium.launch();
+
+  // ---- who sees it ----
+  const field = await login(b, "field");
+  check("Field staff don't see the assistant while it is in testing", (await field.locator(".ai-fab").count()) === 0);
+  const owner = await login(b, "owner");
+  check("Owner sees the assistant button", (await owner.locator(".ai-fab").count()) === 1);
+  check("Owner has the Suggestions page in the menu", (await owner.locator('a[href="/inbox"]').count()) > 0);
+
+  // ---- chat in the panel ----
+  await owner.click(".ai-fab");
+  const hello = await askInPanel(owner, "hello");
+  check("Answer streams into the panel", hello.includes("Hello from the rehearsal model."), hello.slice(0, 80));
+  const read = await askInPanel(owner, "READ " + INV);
+  check("Assistant reads a Hub record the owner may see", read.includes("Example Lumber"), read.slice(0, 120));
+  check("Bank numbers are masked in what it read", !read.includes("102000021") && !read.includes("99887766554") && read.includes("0021"));
+  const sent = fs.readFileSync(LOG, "utf8");
+  check("Bank numbers never reached the model", !sent.includes("102000021") && !sent.includes("99887766554"));
+  check("Company instructions and person reach the model (system prompt)", sent.includes("Olivia") || sent.includes("owner"));
+  await owner.screenshot({ path: SH + "ai-1-panel.png" });
+
+  // ---- suggestion → inbox → approve ----
+  const before = sql(`select version from hub_docs where company_id='${C1}' and path='${INV}'`);
+  const sug = await askInPanel(owner, `SUGGEST ${INV} billStatus=open`);
+  check("Suggestion shown in the chat as waiting", (await owner.locator(".ai-sugg").count()) >= 1 && sug.includes("Suggested."), sug.slice(0, 160));
+  check("Nothing changed in the Hub yet", sql(`select version from hub_docs where company_id='${C1}' and path='${INV}'`) === before && sql(`select coalesce(data->>'billStatus','') from hub_docs where company_id='${C1}' and path='${INV}'`) !== "open");
+  check("Suggestion stored as pending (money)", sql(`select status || ',' || money from assistant_proposals`) === "pending,true");
+  await owner.goto(BASE + "/inbox"); await sleep(500);
+  check("Inbox lists it", (await owner.locator("body").innerText()).includes("Set billStatus to open"));
+  await owner.screenshot({ path: SH + "ai-2-inbox.png" });
+  await owner.getByRole("button", { name: "Approve", exact: true }).first().click(); await sleep(2000);
+  check("Approved → applied to the Hub", sql(`select data->>'billStatus' from hub_docs where company_id='${C1}' and path='${INV}'`) === "open" && sql(`select status from assistant_proposals`) === "applied");
+  check("History names who approved, source assistant", sql(`select actor_name || '|' || source from hub_changes where company_id='${C1}' and path='${INV}' order by seq desc limit 1`).includes("(approved assistant suggestion)|assistant"));
+  check("Notes were kept (merge, not overwrite)", sql(`select data->>'notes' from hub_docs where company_id='${C1}' and path='${INV}'`).includes("Remit by wire"));
+
+  // a suggestion made on an old version becomes stale instead of overwriting newer work
+  await owner.click(".ai-fab");
+  await askInPanel(owner, `SUGGEST ${INV} billStatus=paid`);
+  sql(`select private.hub_apply('${C1}', '${INV}', 'merge', '{"amount":"${4300 + Date.now() % 1000}.00"}'::jsonb, null, null, 'Office edit', 'web')`);
+  await owner.goto(BASE + "/inbox"); await sleep(500);
+  await owner.getByRole("button", { name: "Approve", exact: true }).first().click(); await sleep(2000);
+  check("Record changed since the suggestion → marked stale, not applied", sql(`select status from assistant_proposals order by created_at desc limit 1`) === "stale" && sql(`select data->>'billStatus' from hub_docs where company_id='${C1}' and path='${INV}'`) === "open");
+
+  // ---- what others can do ----
+  const tField = await token("field"), tOffice = await token("office"), tOut = await token("outsider"), tOwner = await token("owner");
+  const fr = await ask(tField, "READ " + INV);
+  check("Field (no money switch) can't read the bill through the assistant", fr.status === 200 && !fr.text.includes("Example Lumber"), fr.text.slice(0, 120));
+  const fs2 = await ask(tField, `SUGGEST ${INV} billStatus=paid`);
+  check("Field can't suggest a money change", !fs2.text.includes("Suggested.") && sql(`select count(*) from assistant_proposals where status='pending'`) === "0", fs2.text.slice(0, 120));
+  const out = await ask(tOut, "hello");
+  check("Another company's owner is refused", out.status === 403, String(out.status));
+  const bad = await ask("not-a-token", "hello");
+  check("No login → refused", bad.status === 401 || bad.status === 400, String(bad.status));
+  const r = await fetch(`${API}/rest/v1/assistant_chats?select=id`, { headers: { apikey: PUB, Authorization: `Bearer ${tOffice}` } });
+  check("Office can't see the owner's chats", (await r.json()).length === 0);
+  const mine = await fetch(`${API}/rest/v1/assistant_chats?select=id`, { headers: { apikey: PUB, Authorization: `Bearer ${tOwner}` } });
+  check("Owner sees their own chats", (await mine.json()).length >= 1);
+  check("Usage recorded", Number(sql(`select count(*) from assistant_usage`)) >= 4);
+
+  // ---- reopen and delete a chat ----
+  await owner.goto(BASE + "/home"); await owner.click(".ai-fab"); await sleep(800);
+  const past = owner.locator(".ai-chat-row .ai-link");
+  check("Past chats listed", (await past.count()) >= 1);
+  await past.last().click(); await sleep(800);
+  check("Reopened chat shows its messages", (await owner.locator(".ai-msg").count()) >= 2);
+  const nChats = Number(sql(`select count(*) from assistant_chats`));
+  await owner.getByRole("button", { name: "New chat" }).click(); await sleep(300);
+  await owner.locator(".ai-chat-row .ai-x").first().click(); await sleep(800);
+  check("Chat deleted", Number(sql(`select count(*) from assistant_chats`)) === nChats - 1);
+
+  // ---- monthly cap ----
+  sql(`insert into assistant_settings (company_id, monthly_cap_usd) values ('${C1}', 0) on conflict (company_id) do update set monthly_cap_usd = 0`);
+  const capped = await ask(tOwner, "hello");
+  check("Monthly cap reached → refused with a message", capped.status === 429 && capped.body.includes("budget"), String(capped.status));
+  sql(`update assistant_settings set monthly_cap_usd = 50 where company_id = '${C1}'`);
+
+  // ---- settings page ----
+  await owner.goto(BASE + "/settings/assistant"); await sleep(500);
+  await owner.fill("textarea", "EAS Framing is our crew."); await owner.getByRole("button", { name: "Save" }).click(); await sleep(1200);
+  check("Owner saves standing instructions", sql(`select instructions from assistant_settings where company_id='${C1}'`) === "EAS Framing is our crew.");
+  fs.unlinkSync(LOG);
+  await ask(tOwner, "hello");
+  check("Instructions reach the model", fs.readFileSync(LOG, "utf8").includes("EAS Framing is our crew."));
+
+  check("No page errors", !owner.errs.length && !field.errs.length, [...owner.errs, ...field.errs].join(" | ").slice(0, 300));
+  await b.close();
+  const n = res.filter(Boolean).length;
+  console.log(n === res.length ? `ALL ${n} ASSISTANT CHECKS PASSED` : `${res.length - n} of ${res.length} FAILED`);
+  process.exit(n === res.length ? 0 : 1);
+})().catch((e) => { console.error(e); process.exit(1); });
