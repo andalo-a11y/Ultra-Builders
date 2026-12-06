@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import assert from "node:assert/strict";
+import { askId } from "../hub-twoway.mjs";
 
 const DB = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const W = join(process.env.REHEARSAL_DIR, "sync-e2e");
@@ -37,7 +38,7 @@ function applyToArt() {   // like db_write: every op on an existing doc needs th
     const a = art();
     const bad = batch.find((o) => (a[o.path] ? o.ifVersion !== a[o.path].version : o.ifVersion !== undefined));
     if (bad) { failed.push(...batch.map((o) => o.path)); continue; }
-    for (const o of batch) a[o.path] = { data: o.data, version: (a[o.path]?.version ?? 0) + 1 };
+    for (const o of batch) { if (o.op === "delete") delete a[o.path]; else a[o.path] = { data: o.data, version: (a[o.path]?.version ?? 0) + 1 }; }
     saveArt(a);
   }
   writeFileSync(join(W, "failed.json"), JSON.stringify(failed));
@@ -58,7 +59,7 @@ function cycle(full) {
 
 // ---- start: artifact = website, then init ----
 rmSync(W, { recursive: true, force: true }); mkdirSync(W, { recursive: true });
-sql(`delete from public.hub_docs where company_id='${C1}' and path='ops/hubsync'`);
+sql(`delete from public.hub_docs where company_id='${C1}' and (path = 'ops/hubsync' or path like '%/e2e%' or path like 'review/sync-%')`);
 const rows = sql(`select json_agg(json_build_object('p', path, 'd', data)) from public.hub_docs where company_id='${C1}'`);
 const start = {}; for (const r of JSON.parse(rows)) start[r.p] = { data: r.d, version: 1 }; saveArt(start);
 exportColls([...new Set(Object.keys(start).map(coll))]);
@@ -91,14 +92,29 @@ assert.ok(r.needs.some((n) => n.path === `${proj}/punch/e2e1` && /both/.test(n.w
 assert.equal(webData(`${proj}/punch/e2e1`).status, "done"); assert.equal(art()[`${proj}/punch/e2e1`].data.title, "Touch up trim + caulk");
 // the conflict stays on the list next hourly run (pending), still not overwritten
 r = cycle(false); assert.ok(r.needs.some((n) => n.path === `${proj}/punch/e2e1`), "open conflict dropped");
-// owner decides (website version wins): copy it into the artifact by hand → in step again
-artEdit(`${proj}/punch/e2e1`, webData(`${proj}/punch/e2e1`));
-r = cycle(false); assert.equal(r.needs.length, 0, "resolved conflict still asked");
+// a question was posted on both sides, once
+const q1 = askId(`${proj}/punch/e2e1`);
+assert.equal(art()[q1]?.data.status, "open", "question not posted in the Projects app");
+assert.equal(webData(q1)?.status, "open", "question not posted on the website");
+assert.match(art()[q1].data.detail, /status: website done/, "question does not show what differs");
+// Nick answers on the website: "Keep the Website Version" → the Projects app gets the website's record
+webWrite("owner@rehearsal.test", q1, "merge", { status: "accepted", answeredAt: new Date().toISOString() });
+r = cycle(false);
+assert.equal(art()[`${proj}/punch/e2e1`].data.status, "done", "answer not applied to the Projects app");
+assert.equal(art()[`${proj}/punch/e2e1`].data.title, "Touch up trim, master bath");
+assert.equal(art()[q1].data.status, "applied"); assert.equal(webData(q1).status, "applied");
+r = cycle(true); assert.equal(r.needs.length, 0, `resolved conflict still asked: ${JSON.stringify(r.needs.map((n) => n.path + " " + n.why))}`);
 // 6. delete on the website → asked, artifact keeps it
 webWrite("owner@rehearsal.test", `${proj}/phases/e2eph`, "delete", null);
 r = cycle(false);
 assert.ok(r.needs.some((n) => n.path === `${proj}/phases/e2eph` && /Deleted on the website/.test(n.why)), "website delete not asked");
 assert.ok(art()[`${proj}/phases/e2eph`], "artifact record deleted automatically");
+// Nick answers in the Projects app: "Delete It" → deleted there too, with his Yes
+const q2 = askId(`${proj}/phases/e2eph`);
+artEdit(q2, { ...art()[q2].data, status: "accepted", answeredAt: new Date().toISOString() });
+r = cycle(false);
+assert.equal(art()[`${proj}/phases/e2eph`], undefined, "Yes to delete not applied");
+r = cycle(true); assert.ok(!r.needs.some((n) => n.path === `${proj}/phases/e2eph`), "deleted record still asked");
 // 7. the Projects app changes while the sync is running → its write is refused, retried next run
 webWrite("office@rehearsal.test", `${proj}/punch/e2e2`, "set", { title: "Replace cracked tile" });
 run("feed", W); exportColls(JSON.parse(readFileSync(join(W, "collections.json"), "utf8")).hourly);

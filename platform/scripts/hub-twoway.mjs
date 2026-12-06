@@ -53,6 +53,37 @@ export function decide(path, art, web, known) {
   return { path, act: "ask", why: "Changed in both the Projects app and on the website since the last sync", a, w };
 }
 
+
+// ---- "Needs your call" items (same shape as the Projects app's review items) ----
+export const askId = (path) => `review/sync-${fp(path)}`;
+const LABEL = { invoices: "Invoices", estimates: "Estimates", draws: "Draws", changeOrders: "Change Orders", review: "Needs Your Call", jobcost: "Job Cost",
+  punch: "Punch List", events: "Calendar", photos: "Site Photos", documents: "Plans & Documents", phases: "Schedule", closeout: "Closeout" };
+const short = (v) => { const t = typeof v === "string" ? v : JSON.stringify(v); return t === undefined ? "(empty)" : t.length > 70 ? t.slice(0, 67) + "…" : t; };
+export function describe(path, art, web, projName) {
+  const parts = path.split("/"), d = (web || art || {});
+  const name = d.title || d.name || [d.vendor, d.invoiceNo || d.number].filter(Boolean).join(" ") || parts[parts.length - 1];
+  const where = parts[0] === "projects" ? [projName || parts[1], LABEL[parts[2]] || parts[2]].filter(Boolean).join(" · ") : parts[0];
+  const keys = [...new Set(Object.keys(art || {}).concat(Object.keys(web || {})))].filter((k) => canon((art || {})[k]) !== canon((web || {})[k]));
+  const lines = keys.slice(0, 8).map((k) => `• ${k}: website ${short((web || {})[k])} / Projects app ${short((art || {})[k])}`);
+  if (keys.length > 8) lines.push(`• …and ${keys.length - 8} more fields`);
+  return { where, name, lines };
+}
+export function askDoc(n, projName, now) {
+  const { where, name, lines } = describe(n.path, n.artifact, n.website, projName);
+  const del = /^Deleted on the website/.test(n.why) ? "web" : /^Deleted in the Projects app/.test(n.why) ? "art" : null;
+  return {
+    kind: "conflict", status: "open", rank: "2", runId: `sync-${now.slice(0, 10).replace(/-/g, "")}`, createdAt: now,
+    source: "https://ultra-builders-app.netlify.app/hub", syncPath: n.path, syncWhy: n.why,
+    title: del ? `${name} was deleted ${del === "web" ? "on the website" : "in the Projects app"}` : `${name}: changed in two places`,
+    question: del === "web" ? `${where}: delete it in the Projects app too? "Put It Back" restores it on the website.`
+      : del === "art" ? `${where}: delete it on the website too? "Put It Back" restores it in the Projects app.`
+      : `${where}: which version is right?`,
+    detail: `Facts (sync ${now.slice(0, 16).replace("T", " ")} UTC): ${n.why}. Nothing was overwritten.\n${lines.join("\n")}`,
+    yesLabel: del ? "Delete It" : "Keep the Website Version",
+    noLabel: del ? "Put It Back" : "Keep the Projects App Version",
+  };
+}
+
 // ---- website calls ----
 const URL_ = (process.env.SUPABASE_URL || "").replace(/\/$/, "");
 const KEY = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
@@ -146,7 +177,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const all = new Set(["projects", "review", "runs", "ops"]);
     for (const p of projects) for (const s of SUBS) all.add(`${p}/${s}`);
     for (const p of Object.keys(state.h)) all.add(collOf(p));
-    write("collections.json", { hourly: [...new Set(paths.map(collOf))].sort(), full: [...all].sort() });
+    write("collections.json", { hourly: [...new Set(paths.map(collOf).concat(["review"]))].sort(), full: [...all].sort() });
     console.log(`feed: ${paths.length} records changed on the website since change ${state.seq} (now ${seq})`);
     process.exit(0);
   }
@@ -164,9 +195,47 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     }
     scope.delete(STATE_PATH);
     for (const p of [...scope]) if (!listed.has(collOf(p))) throw new Error(`collection not exported: ${collOf(p)} (needed for ${p})`);
-    const web = await webGet([...scope]);
+    // sync questions in the Projects app (and their copies on the website)
+    const asks = new Map();   // syncPath → {id, art, web}
+    for (const [p, v] of art) if (p.startsWith("review/sync-") && v.data.syncPath) asks.set(v.data.syncPath, { id: p });
+    const web = await webGet([...new Set([...scope, ...[...asks.values()].map((x) => x.id), ...[...scope].map(askId)])]);
+    for (const [p, v] of web) if (v && p.startsWith("review/sync-") && v.data.syncPath && !asks.has(v.data.syncPath)) asks.set(v.data.syncPath, { id: p });
+    const toArt = [], needs = [], agreed = {}, log = { toWeb: [], toArt: [], same: 0, ask: [], answered: [] };
+    const now = new Date().toISOString();
+    const projName = (p) => { const k = p.split("/").slice(0, 2).join("/"); return (art.get(k)?.data || web.get(k)?.data || {}).name; };
+    // write the same record on both sides (used for sync questions themselves, so they never conflict)
+    async function both(path, data) {
+      const a = art.get(path), w = web.get(path);
+      await rpc("hub_sync_write", { p_path: path, p_op: "set", p_data: data, p_base: w ? w.version : -1 });
+      toArt.push({ op: "set", path, data, ...(a ? { ifVersion: a.version } : {}) });
+      agreed[path] = fp(data);
+    }
+    // 1. apply answers (Yes = "accepted", No = "ignored"), from whichever side was answered
+    const handled = new Set();
+    for (const [path, x] of asks) {
+      const qa = art.get(x.id)?.data, qw = web.get(x.id)?.data;
+      const q = [qa, qw].filter((d) => d && (d.status === "accepted" || d.status === "ignored")).sort((m, n) => String(n.answeredAt).localeCompare(String(m.answeredAt)))[0];
+      handled.add(x.id);
+      if (!q) { if (qa && qw && fp(qa) === fp(qw)) agreed[x.id] = fp(qa); continue; }
+      if (!listed.has(collOf(path))) { scope.delete(path); continue; }   // hourly run without that collection: next full run
+      const a = art.get(path) ?? null, w = (web.has(path) ? web.get(path) : (await webGet([path])).get(path)) ?? null;
+      const yes = q.status === "accepted", why = q.syncWhy || "";
+      try {
+        if (/^Deleted on the website/.test(why)) {
+          if (yes) { if (a) toArt.push({ op: "delete", path, ifVersion: a.version }); agreed[path] = null; }
+          else if (a) { await rpc("hub_sync_write", { p_path: path, p_op: "set", p_data: a.data, p_base: w ? w.version : -1 }); agreed[path] = fp(a.data); }
+        } else if (/^Deleted in the Projects app/.test(why)) {
+          if (yes) { if (w) await rpc("hub_sync_write", { p_path: path, p_op: "delete", p_data: null, p_base: w.version }); agreed[path] = null; }
+          else if (w) { toArt.push({ op: "set", path, data: w.data, ...(a ? { ifVersion: a.version } : {}) }); agreed[path] = fp(w.data); }
+        } else if (yes && w) { toArt.push({ op: "set", path, data: w.data, ...(a ? { ifVersion: a.version } : {}) }); agreed[path] = fp(w.data); }
+        else if (!yes && a) { await rpc("hub_sync_write", { p_path: path, p_op: "set", p_data: a.data, p_base: w ? w.version : -1 }); agreed[path] = fp(a.data); }
+        await both(x.id, { ...q, status: "applied", appliedAt: now });
+        log.answered.push(path);
+      } catch (e) { needs.push({ path, why: `Answer not applied yet (${e.code === "40001" ? "changed again meanwhile" : e.message.slice(0, 120)}); will retry`, transient: true }); }
+      scope.delete(path);
+    }
+    for (const id of handled) scope.delete(id);
     const decisions = [...scope].sort().map((p) => decide(p, art.get(p) || null, web.get(p) || null, state.h[p]));
-    const toArt = [], needs = [], agreed = {}, log = { toWeb: [], toArt: [], same: 0, ask: [] };
     for (const d of decisions) {
       if (d.act === "same") agreed[d.path] = d.fp;
       else if (d.act === "gone") agreed[d.path] = null;
@@ -180,18 +249,25 @@ if (import.meta.url === `file://${process.argv[1]}`) {
           await rpc("hub_sync_write", { p_path: d.path, p_op: "set", p_data: a.data, p_base: w ? w.version : -1 });
           agreed[d.path] = d.fp; log.toWeb.push(d.path);
         } catch (e) {
-          if (e.code === "40001") needs.push({ path: d.path, why: "Changed on the website while the sync ran; will retry next run" });
+          if (e.code === "40001") needs.push({ path: d.path, why: "Changed on the website while the sync ran; will retry next run", transient: true });
           else needs.push({ path: d.path, why: `Website refused the copy: ${e.message.slice(0, 160)}` });
         }
-      } else { needs.push({ path: d.path, why: d.why, artifact: art.get(d.path)?.data ?? null, website: web.get(d.path)?.data ?? null }); log.ask.push(d.path); }
+      } else { needs.push({ path: d.path, why: d.why, artifact: art.get(d.path)?.data ?? null, website: web.get(d.path)?.data ?? null }); }
     }
-    log.same = Object.keys(agreed).length - log.toArt.length - log.toWeb.length;
+    // 2. new questions: one per record, on both sides; an open one is left alone
+    for (const n of needs) {
+      if (n.transient || !n.why || !okPath(n.path) || /^Website refused/.test(n.why)) continue;
+      const id = askId(n.path), cur = art.get(id)?.data || web.get(id)?.data;
+      if (cur && cur.status !== "applied") continue;
+      try { await both(id, askDoc(n, projName(n.path), now)); log.ask.push(n.path); if (process.env.SYNC_DEBUG) console.log("asked", n.path, n.why); } catch (e) { n.why += ` (question not posted: ${e.message.slice(0, 80)})`; }
+    }
+    log.same = Object.keys(agreed).length - log.toArt.length - log.toWeb.length - log.ask.length - log.answered.length;
     for (const p of tooLarge) needs.push({ path: p, why: "Too large to read from the Projects app; not synced" });
     const batches = []; for (let i = 0; i < toArt.length; i += 25) batches.push(toArt.slice(i, i + 25));
     write("to-artifact.json", batches);
     write("needs.json", needs);
     write("agreed.json", { from: state.seq, to: feed.to, agreed, pending: needs.map((n) => n.path).filter(okPath) });
-    console.log(`plan${full ? " (full)" : ""}: ${log.toWeb.length} copied to the website, ${log.toArt.length} to copy to the Projects app (${batches.length} db_write calls), ${needs.length} need a call, ${log.same} already in step`);
+    console.log(`plan${full ? " (full)" : ""}: ${log.toWeb.length} copied to the website, ${log.toArt.length} to copy to the Projects app (${batches.length} db_write calls), ${log.answered.length} answers applied, ${log.ask.length} new questions, ${needs.length} need a call, ${Math.max(0, log.same)} already in step`);
     process.exit(0);
   }
 
