@@ -41,8 +41,53 @@ export function TopNav({ items }: { items: NavItem[] }) {
   return <nav className="gtabs" aria-label="Main"><NavLinks items={items} /></nav>;
 }
 
+// Phone bottom bar (owner 2026-12-06: "fix the phone bottom bar"): at most 4 sections with words, plus
+// "More", which opens every page as a list (same idea as the Project Hub's phone bar).
+const PHONE_MAIN: NavIcon[] = ["home", "hub", "time", "work"];
+const MORE_ICON = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="6" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="18" cy="12" r="1.4" /></svg>;
 export function MobileNav({ items }: { items: NavItem[] }) {
-  return <nav className="gnav" aria-label="Main"><NavLinks items={items} short /></nav>;
+  const path = usePathname();
+  const [open, setOpen] = useState(false);
+  useEffect(() => { setOpen(false); }, [path]);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    addEventListener("keydown", esc); return () => removeEventListener("keydown", esc);
+  }, [open]);
+  const main = items.length > 5 ? items.filter((i) => PHONE_MAIN.includes(i.icon)) : items;
+  const rest = items.filter((i) => !main.includes(i));
+  const moreOn = rest.some((i) => isOn(path, i.href)) || path.startsWith("/settings/me");
+  const link = (i: NavItem, label: string) => i.plain
+    ? <a key={i.href} href={i.href}><Icon name={i.icon} /><span>{label}</span></a>
+    : <Link key={i.href} href={i.href} aria-current={isOn(path, i.href) ? "page" : undefined}><Icon name={i.icon} /><span>{label}</span></Link>;
+  return (
+    <>
+      <nav className="gnav" aria-label="Main">
+        {main.map((i) => link(i, i.icon === "hub" ? "Hub" : i.label))}
+        {rest.length > 0 && (
+          <button type="button" className={`gnav-more${moreOn ? " on" : ""}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(true)}>{MORE_ICON}<span>More</span></button>
+        )}
+      </nav>
+      {open && (
+        <>
+          <div className="gsheet-scrim" onClick={() => setOpen(false)} />
+          <div className="gsheet" role="dialog" aria-modal="true" aria-label="All pages">
+            <div className="gsheet-top"><b>All pages</b>
+              <button type="button" className="gsheet-x" aria-label="Close" onClick={() => setOpen(false)}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>
+              </button>
+            </div>
+            {GROUPS.map(([name, icons]) => {
+              const list = items.filter((i) => icons.includes(i.icon));
+              return list.length ? <div key={name} className="gsheet-grp"><div className="gsheet-h">{name}</div>{list.map((i) => link(i, i.label))}</div> : null;
+            })}
+            <div className="gsheet-grp"><Link href="/settings/me" aria-current={path.startsWith("/settings/me") ? "page" : undefined}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4-6 8-6s7 2 8 6" /></svg><span>My settings</span></Link></div>
+          </div>
+        </>
+      )}
+    </>
+  );
 }
 
 export function CompanySwitcher({ companies, active }: { companies: { id: string; name: string }[]; active: string | null }) {

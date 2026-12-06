@@ -3,8 +3,8 @@
 //  - Computers: a sidebar with words, grouped (Project / Field / Money), and a button to shrink it to icons.
 //    The choice is remembered on that device.
 //  - iPad (761–999 px wide): starts as icons; opening it slides the menu over the page.
-//  - Phones: unchanged for now (owner 2026-12-05: "ship desktop only"). The script does nothing on
-//    screens 760 px wide or less, so phones keep the Hub's own bottom bar.
+//  - Phones (owner 2026-12-06: "fix the phone bottom bar"): 4 main sections with words under the icons,
+//    plus "More", which opens every section as a list.
 // Only rearranges the existing buttons; the Hub's own code still switches tabs.
 
 import { NAV_KEY } from "@/lib/nav";
@@ -61,12 +61,46 @@ body .side.ub-nav .side-btn[aria-selected="true"]{background:#f4f1ec;color:#1413
   body.ub-big .side.ub-nav{z-index:60;box-shadow:0 30px 80px -20px rgba(0,0,0,.7);background:rgba(20,19,21,.96)}
   body.ub-big .ub-scrim{display:block;position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.35)}
 }
+/* ---------- phones: 4 main sections with words + More ---------- */
+@media (max-width:760px){
+  #ub-home{display:none!important}
+  body .side.ub-nav{gap:0;padding:6px;border-radius:22px;bottom:calc(10px + env(safe-area-inset-bottom,0px));width:calc(100vw - 20px);max-width:420px;justify-content:space-around}
+  body .side.ub-nav:not(.ub-open) .side-btn:not(.ub-main){display:none!important}
+  body .side.ub-nav .side-btn.ub-main,body .side.ub-nav .ub-more{width:auto;flex:1;height:52px;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0 2px}
+  body .side.ub-nav .side-btn svg,.ub-more svg{width:21px;height:21px}
+  body .side.ub-nav:not(.ub-open) .side-lbl{position:static;opacity:1;transform:none;background:none;border:0;box-shadow:none;padding:0;
+    font:500 10.5px "IBM Plex Sans",system-ui,sans-serif;color:inherit;white-space:nowrap;pointer-events:none}
+  body .side.ub-nav:not(.ub-open) .side-lbl::before,body .side.ub-nav:not(.ub-open) .side-n{display:none}
+  body .side.ub-nav .side-btn[data-n]:not([data-n="0"])::after{top:4px;right:calc(50% - 20px)}
+  .ub-more{display:flex;border:0;background:transparent;color:rgba(255,255,255,.7);font:500 10.5px "IBM Plex Sans",system-ui,sans-serif;cursor:pointer}
+  .side.ub-nav:has(.side-btn:not(.ub-main)[aria-selected="true"]) .ub-more{background:#f4f1ec;color:#141316}
+  /* the "More" list */
+  body .side.ub-nav.ub-open{left:0;right:0;bottom:0;top:auto;transform:none;width:100%;max-width:none;max-height:82vh;overflow-y:auto;flex-direction:column;align-items:stretch;
+    border-radius:24px 24px 0 0;padding:8px 14px calc(18px + env(safe-area-inset-bottom,0px));gap:2px;z-index:60;background:rgba(20,19,21,.97)}
+  .ub-nav.ub-open .ub-top{display:flex;align-items:center;padding:10px 4px 6px 10px}
+  .ub-nav.ub-open .ub-top b{flex:1;font:600 16px "IBM Plex Sans",system-ui,sans-serif;color:#fff}
+  .ub-nav.ub-open .ub-tog{display:grid;place-items:center;width:36px;height:36px;border-radius:999px;border:0;background:rgba(255,255,255,.1);color:#fff}
+  .ub-nav.ub-open .ub-tog svg{width:18px;height:18px}
+  .ub-nav.ub-open .ub-tog.ub-small{display:none}
+  .ub-nav.ub-open .ub-grp{display:block;padding:14px 12px 6px;font:600 11px "IBM Plex Sans",system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:rgba(255,255,255,.45)}
+  .ub-nav.ub-open .ub-grp.ub-empty{display:none}
+  body .side.ub-nav.ub-open .side-btn{display:flex;width:100%;height:48px;flex:none;flex-direction:row;justify-content:flex-start;gap:14px;padding:0 12px;border-radius:14px}
+  body .side.ub-nav.ub-open .side-lbl{position:static;opacity:1;transform:none;background:none;border:0;box-shadow:none;padding:0;font:500 15px "IBM Plex Sans",system-ui,sans-serif;color:inherit;flex:1;display:flex;gap:8px;align-items:center}
+  body .side.ub-nav.ub-open .side-lbl::before{display:none}
+  body .side.ub-nav.ub-open .side-n{margin-left:auto}
+  body .side.ub-nav.ub-open .side-btn[data-n]:not([data-n="0"])::after{position:static;margin-left:auto}
+  body .side.ub-nav.ub-open .ub-more{display:none!important}
+  .ub-nav.ub-open .ub-site{display:flex;align-items:center;gap:14px;min-height:48px;padding:0 12px;margin-top:8px;border-top:1px solid rgba(255,255,255,.1);color:rgba(255,255,255,.75);font:500 15px "IBM Plex Sans",system-ui,sans-serif;text-decoration:none}
+  .ub-nav.ub-open .ub-site svg{width:20px;height:20px}
+  body.ub-sheet .ub-scrim{display:block;position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.45)}
+  .wrap{padding-bottom:96px!important}
+}
 @media print{.ub-scrim{display:none!important}}
 </style>`;
 
 export const NAV_SCRIPT = `(function(){
 var ORDER=${JSON.stringify(ORDER)},MAIN=${JSON.stringify(PHONE_MAIN)};
-var nav=document.querySelector("nav.side");if(!nav||innerWidth<=760)return;
+var nav=document.querySelector("nav.side");if(!nav)return;
 var ic=function(d){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';};
 var LEFT='<path d="M15 18l-6-6 6-6"/>',RIGHT='<path d="M9 18l6-6-6-6"/>',CLOSE='<path d="M6 6l12 12M18 6 6 18"/>',PANEL='<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/>',GRID='<circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/>';
 nav.classList.add("ub-nav");
