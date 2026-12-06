@@ -2,18 +2,18 @@ import { getCtx } from "@/lib/context";
 import { GUEST_LABEL, ROLE_LABEL } from "@/lib/roles";
 import PrefsForm from "./PrefsForm";
 import PasswordForm from "./PasswordForm";
-import { menuItems } from "@/lib/menu";
-import { MENU_LOCKED } from "@/lib/nav";
+import { lockedFor, menuItems } from "@/lib/menu";
 export const metadata = { title: "My settings" };
 
 export default async function Me() {
   const ctx = await getCtx();
+  const locked = lockedFor(ctx.active?.role);
   return (
     <>
       <div className="top"><h1 style={{ fontSize: 18 }}>My settings</h1></div>
       <div className="page stack" style={{ gap: 22, maxWidth: 760 }}>
         <PrefsForm name={ctx.name} email={ctx.email} prefs={ctx.prefs}
-          menu={menuItems(ctx).map(({ href, label }) => ({ href, label, locked: MENU_LOCKED.includes(href) }))} />
+          menu={menuItems(ctx).map(({ href, label }) => ({ href, label, locked: locked.includes(href) }))} />
         <PasswordForm />
         <section>
           <div className="section-title"><h2>Your access</h2></div>

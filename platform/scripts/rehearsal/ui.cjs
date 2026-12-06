@@ -65,6 +65,16 @@ const menuLabels = (p) => p.locator(".gside .gs-a .gs-l").allInnerTexts();
   await office.evaluate(() => { localStorage.setItem("ub-hub-menu", "big"); }); await office.reload(); await sleep(600);
   check("Someone else's menu is unchanged", (await menuLabels(office)).includes("Time"));
 
+  // field crew: Time always shows (owner decision 2026-12-06), even if their saved settings say hidden
+  sql(`insert into user_preferences (user_id, prefs) select id, '{"menu":{"hidden":["/time"]}}'::jsonb from auth.users where email='field@rehearsal.test'
+       on conflict (user_id) do update set prefs = user_preferences.prefs || '{"menu":{"hidden":["/time"]}}'::jsonb`);
+  const field = await login(b, "field");
+  await field.evaluate(() => { localStorage.setItem("ub-hub-menu", "big"); }); await field.reload(); await sleep(600);
+  check("Field crew always see Time in the menu", (await menuLabels(field)).includes("Time"));
+  await field.goto(BASE + "/settings/me"); await sleep(800);
+  check("Field crew can't switch Time off", await field.getByRole("switch", { name: "Show Time in my menu" }).isDisabled());
+  sql(`update user_preferences set prefs = prefs - 'menu' where user_id = (select id from auth.users where email='field@rehearsal.test')`);
+
   // phone bar follows my order
   const phone = await login(b, "owner", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const bar = await phone.locator(".gnav a span").allInnerTexts();
@@ -83,7 +93,7 @@ const menuLabels = (p) => p.locator(".gside .gs-a .gs-l").allInnerTexts();
   const d = await calm.locator(".ai-panel").evaluate((e) => getComputedStyle(e).animationDuration);
   check("Reduce Motion: panel appears without sliding", d === "0.001s", d);
 
-  check("No page errors", !p.errs.length && !office.errs.length && !phone.errs.length, [...p.errs, ...office.errs, ...phone.errs].join(" | ").slice(0, 300));
+  check("No page errors", !p.errs.length && !office.errs.length && !phone.errs.length && !field.errs.length, [...p.errs, ...office.errs, ...phone.errs, ...field.errs].join(" | ").slice(0, 300));
   const video = await p.video().path();
   await p.context().close();
   fs.copyFileSync(video, SH + "ui-menu-and-motion.webm");

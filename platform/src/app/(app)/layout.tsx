@@ -6,7 +6,7 @@ import { isAdmin } from "@/lib/roles";
 import { ToastProvider } from "@/components/Toast";
 import { CompanySwitcher, MobileNav, SideNav, TopNav, type NavItem } from "@/components/Nav";
 import { NAV_KEY, applyMenu } from "@/lib/nav";
-import { assistantOn, menuItems } from "@/lib/menu";
+import { assistantOn, lockedFor, menuItems } from "@/lib/menu";
 import QuickSearch from "@/components/QuickSearch";
 import { supabaseServer } from "@/lib/supabase/server";
 import Assistant from "@/components/Assistant";
@@ -18,7 +18,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const ctx = await getCtx();
   if (!ctx.companies.length && !ctx.guestOf.length) redirect("/onboarding");
   const role = ctx.active?.role;
-  const items: NavItem[] = applyMenu(menuItems(ctx), ctx.prefs.menu);
+  const items: NavItem[] = applyMenu(menuItems(ctx), ctx.prefs.menu, lockedFor(role));
   const brand = ctx.active?.name ?? "Guest access";
   const sb = await supabaseServer();
   const { data: siteProjects } = await sb.from("projects").select("id, name").neq("status", "closed").order("name").limit(500);

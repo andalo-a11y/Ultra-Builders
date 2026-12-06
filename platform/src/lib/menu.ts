@@ -1,6 +1,7 @@
 import type { NavItem } from "@/components/Nav";
 import type { Ctx } from "@/lib/context";
 import { isAdmin } from "@/lib/roles";
+import { MENU_LOCKED } from "@/lib/nav";
 
 // Every page this person may have in their menu, in the default order (before their own choices).
 export function assistantOn(role?: string | null) {
@@ -22,4 +23,9 @@ export function menuItems(ctx: Ctx): NavItem[] {
     { href: "/settings/company", label: isAdmin(role) ? "Team" : "Company", icon: "team" },
     ...(assistantOn(role) && isAdmin(role) ? [{ href: "/inbox", label: "Suggestions", icon: "inbox" as const }] : []),
   ];
+}
+
+// Pages that can't be hidden: Home for everyone; Time for field crew (owner decision 2026-12-06).
+export function lockedFor(role?: string | null) {
+  return role === "field" ? [...MENU_LOCKED, "/time"] : MENU_LOCKED;
 }

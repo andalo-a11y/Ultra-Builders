@@ -83,6 +83,6 @@ copy for you to approve.
 
 ## Owner decisions needed
 1. OK the order above?
-2. Can field crew hide Time from their menu, or must Time always show for them?
+2. ~~Can field crew hide Time?~~ **Decided 2026-12-06: Time always shows for field crew** (locked in their menu).
 3. Client views: logins only at first (recommended), or links without a login too?
 4. Who can share a view with a client: owner/admin/office (recommended), or the person's own project manager too?
