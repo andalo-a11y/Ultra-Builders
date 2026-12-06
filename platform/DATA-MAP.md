@@ -224,6 +224,24 @@ Owner OK 2026-12-06 ("yes build it, opt-in at 5:30"); plan in `docs/adr/plan-clo
 - **Sent:** one reminder per person per day, at or after 5:30 pm Denver and before the 6:00 pm auto-close, only while clocked in. pg_cron job `clock-out-reminders` asks the sender every 5 minutes from 5 to 7 pm Denver; the sender is safe to call repeatedly.
 - **Tested** in `supabase/tests/push.sql`: signed out, coworker, office, owner and another company can't read or remove a person's devices; nobody (the person included) reads the endpoint or secret; no direct insert/update/delete; no non-push or look-alike addresses; only the service role runs the sender; rehearsal at 5:29 / 5:31 / 5:36 / after switching jobs / after clock-out / 6:01 pm; retention (60 days, left the company, sign-out). 18 attack cases checked failing-then-passing. The push encryption and signature are checked against two independent libraries (`supabase/functions/clock-out-reminders/crypto.test.mjs`).
 
+### 8i. Assistant (chat + suggestions the owner approves) — `0011_assistant.sql`
+
+Owner OK 2026-12-06 ("you're okay to build it … I'll approve the suggestions"); plan in `docs/adr/plan-assistant-phase1.md` §2a. **Not turned on for the crew yet**: tested with the 50 fake users first.
+
+| Data | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Assistant settings: model, monthly spending cap, chat retention days, company instructions | `claude-opus-5-5`, $50, 90 days, "EAS Framing is our crew" | `assistant_settings` | C1 | Company staff | Owner/admin via `assistant_set` only | Company lifetime |
+| Chats: title (first words of the question), dates | "Is Stone Ridge #7 billed?" | `assistant_chats` | C2 (can mention people, money) | **The person only** (RLS: own chats; the owner does not read others' chats) | The person via `assistant_chat_new` / the function | Deleted after `chat_days` (default 90) without activity, or when the person deletes it |
+| Chat messages: question, answer text, sources (Hub paths) | "Stone Ridge #7 is in Draw 25 …" | `assistant_messages` | C2 | The person only (through their own chat) | The function, as the person (`assistant_chat_add`) | With the chat |
+| Suggestions: Hub path, change, why, source, status, who decided, when, note | `projects/306/invoices/…` → billStatus "open" | `assistant_proposals` | C1/C2 (money ones need the money switch) | Owner/admin; the person who asked (money ones only with the money switch) | Created by the assistant as the person (`assistant_propose`, max 100 waiting each); approved/rejected by owner/admin only (`assistant_decide`). Approved ones are written through the normal Hub write, with history "<name> (approved assistant suggestion)", source `assistant` | Waiting ones until decided; decided ones 1 year (erased when anyone in the company starts a chat) |
+| Usage: model, tokens in/out, cost | 12,400 / 900 tokens, $0.07 | `assistant_usage` | C1 | Owner/admin | The function (`assistant_usage_add`) | 2 years (same clean-up) |
+
+- **No C3 goes to the AI:** routing/account/card/SSN/tax-ID numbers are masked in every tool result and file text before the model sees them (`supabase/functions/assistant/mask.ts`, checked in `agent.test.mjs`).
+- **The assistant only sees what the person may see**: every database call uses the person's own login (RLS). It cannot write: changes go into the suggestion inbox for the owner/admin.
+- **Logs:** counts only (tokens, number of sources and suggestions), never questions, answers or names.
+- **New third party:** the AI provider (Anthropic API, §7). Web search/fetch are run by the provider on public pages the model chooses.
+- **Tested** in `supabase/tests/assistant.sql` (signed out, coworker, other company, field without money, money suggestions, deciding without admin, settings without admin, retention), failing-then-passing checked; plus `supabase/tests/security.sql`.
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |
@@ -236,7 +254,8 @@ Owner OK 2026-12-06 ("yes build it, opt-in at 5:30"); plan in `docs/adr/plan-clo
 | Google Fonts (fonts.googleapis.com, fonts.gstatic.com) | Visitors' IP address and user agent when the Project Hub page loads its fonts | The hub page is the artifact's page unchanged, and it uses Google Fonts | Live with the hub. Could be self-hosted later to remove this |
 | Browser push services: Google (FCM, Chrome/Android), Apple (iPhone/Mac Safari), Mozilla (Firefox), Microsoft (Edge) | Only for people who turn reminders on: an encrypted message they can't read, the device address, and our public key. They learn that a message was sent to that device at that time (and its size) | Clock-out reminder at 5:30 pm (8h) | Built (0010); live once the owner runs the migration, sets the keys and deploys the function |
 | Supabase Edge Functions | Same data as the database (it runs inside Supabase) | Sends the reminders | Same as Supabase |
-| *Not used:* analytics, error tracking (Sentry), maps, payments, AI | — | — | If any is added, it needs a row here first, consent before analytics, and C2 scrubbed from error reports |
+| Anthropic API (api.anthropic.com), the AI provider | When someone uses the assistant: their question, the company's instructions, their name and role, and the Hub records/file text the assistant reads for that answer, **with C3 numbers masked**. How long the provider keeps it and whether it trains on it follow its commercial API terms: **owner to confirm before go-live** (see Needs input) | The assistant (8i) | Built (0011); live once the owner runs the migration, sets `ANTHROPIC_API_KEY` and deploys the function. Swappable: only `supabase/functions/_shared/ai.ts` is provider-specific |
+| *Not used:* analytics, error tracking (Sentry), maps, payments | — | — | If any is added, it needs a row here first, consent before analytics, and C2 scrubbed from error reports |
 
 ## Deletion gaps (to fix in the deletion step; nothing deletes users or companies yet)
 
@@ -271,3 +290,4 @@ Owner OK 2026-12-06 ("yes build it, opt-in at 5:30"); plan in `docs/adr/plan-clo
 
 1. Accountant or lawyer: confirm the 7-year retention (decision 3) and whether lien waivers or pay records need longer.
 2. Supabase plan: confirm how long Supabase keeps sign-in logs (IP addresses) on the plan you choose.
+3. AI provider (assistant, 8i): confirm in the Anthropic commercial API terms how long API inputs/outputs are kept and that they are not used for training, before the assistant goes live for the crew.

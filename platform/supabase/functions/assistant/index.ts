@@ -1,0 +1,113 @@
+// Supabase Edge Function: assistant (migration 0011, plan docs/adr/plan-assistant-phase1.md §2a).
+//
+// POST {company_id, chat_id?, message} with the person's login token → a stream of server-sent events:
+//   {type:"chat", id}  {type:"status", text}  {type:"text", delta}  {type:"proposal", id, summary}  {type:"done"}  {type:"error", message}
+// Deploy with "Verify JWT" ON (only signed-in people). Every database call is made with the person's own token, so
+// the assistant sees what they may see. Secrets (function settings, never code): ANTHROPIC_API_KEY.
+// Optional: ASSISTANT_ORIGINS (comma-separated websites allowed to call it; default the live site).
+import { providerFor, costUsd } from "../_shared/ai.ts";
+import { runAgent, systemPrompt, type Db } from "./agent.ts";
+import { extractText, getDocumentProxy } from "npm:unpdf@2.2.3";
+
+declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (r: Request) => Response | Promise<Response>): void };
+const env = (k: string) => Deno.env.get(k) ?? "";
+const ORIGINS = (env("ASSISTANT_ORIGINS") || "https://ultra-builders-app.netlify.app").split(",").map((s) => s.trim());
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+Deno.serve(async (req) => {
+  const origin = req.headers.get("origin") ?? "";
+  const cors: Record<string, string> = ORIGINS.includes(origin)
+    ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "authorization, apikey, content-type", "Access-Control-Allow-Methods": "POST", Vary: "Origin" }
+    : {};
+  if (req.method === "OPTIONS") return new Response(null, { headers: cors });
+  if (req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: cors });
+  const json = (status: number, body: unknown) => Response.json(body, { status, headers: cors });
+
+  const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const body = await req.json().catch(() => null) as { company_id?: unknown; chat_id?: unknown; message?: unknown } | null;
+  const company = typeof body?.company_id === "string" && UUID.test(body.company_id) ? body.company_id : null;
+  const chatIn = typeof body?.chat_id === "string" && UUID.test(body.chat_id) ? body.chat_id : null;
+  const message = typeof body?.message === "string" ? body.message.trim().slice(0, 20000) : "";
+  if (!token || !company || !message) return json(400, { error: "Bad request." });
+
+  const url = env("SUPABASE_URL"), anon = env("SUPABASE_ANON_KEY");
+  const h = { apikey: anon, Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  const rest = async (path: string, init?: RequestInit) => {
+    const r = await fetch(`${url}${path}`, { ...init, headers: { ...h, ...(init?.headers ?? {}) } });
+    const t = await r.text();
+    if (!r.ok) { const e = new Error(`${r.status}`); (e as Error & { body: string }).body = t; throw e; }
+    return t ? JSON.parse(t) : null;
+  };
+  const db: Db = { rpc: (fn, args) => rest(`/rest/v1/rpc/${fn}`, { method: "POST", body: JSON.stringify(args) }) };
+
+  // who is asking, in which company, with what access
+  let me: { id: string }, member: { role: string; money: boolean }[], co: { name: string }[], prof: { full_name: string | null; lang: string | null }[];
+  try {
+    me = await rest("/auth/v1/user");
+    [member, co, prof] = await Promise.all([
+      rest(`/rest/v1/company_members?select=role,money&company_id=eq.${company}&user_id=eq.${me.id}`),
+      rest(`/rest/v1/companies?select=name&id=eq.${company}`),
+      rest(`/rest/v1/profiles?select=full_name,lang&id=eq.${me.id}`),
+    ]);
+  } catch { return json(401, { error: "Please sign in again." }); }
+  if (!member?.length) return json(403, { error: "Not allowed." });
+  const money = await db.rpc("my_money", { p_company: company }).catch(() => false) as boolean;
+
+  const ai = providerFor(env);
+  if (!ai) return json(503, { error: "The assistant isn't set up yet (the AI key is missing in Supabase)." });
+  const [budget] = await db.rpc("assistant_budget", { p_company: company }) as { spent_usd: number; cap_usd: number; model: string; instructions: string }[];
+  if (Number(budget.spent_usd) >= Number(budget.cap_usd)) {
+    return json(429, { error: `This month's assistant budget ($${budget.cap_usd}) is used up. The owner can raise it in Settings.` });
+  }
+
+  // the chat: continue the person's own chat (RLS: only theirs) or start one
+  let chat = chatIn;
+  let history: { role: "user" | "assistant"; text: string }[] = [];
+  if (chat) {
+    const rows = await rest(`/rest/v1/assistant_messages?select=role,text&chat_id=eq.${chat}&order=id.desc&limit=30`) as { role: "user" | "assistant"; text: string }[];
+    const own = await rest(`/rest/v1/assistant_chats?select=id&id=eq.${chat}&company_id=eq.${company}`) as unknown[];
+    if (!own.length) return json(404, { error: "Chat not found." });
+    history = rows.reverse().filter((r) => r.text);
+  } else {
+    chat = await db.rpc("assistant_chat_new", { p_company: company, p_title: message.slice(0, 80) }) as string;
+  }
+  await db.rpc("assistant_chat_add", { p_chat: chat, p_role: "user", p_text: message, p_blocks: null, p_sources: [] });
+
+  const files = {
+    async text(id: string) {
+      const r = await fetch(`${url}/storage/v1/object/authenticated/hub-files/${company}/${id}`, { headers: h });
+      if (!r.ok) throw new Error("couldn't open the file");
+      const bytes = new Uint8Array(await r.arrayBuffer());
+      if (bytes.length > 50 * 1024 * 1024) throw new Error("file too large to read");
+      const pdf = await getDocumentProxy(bytes);
+      const { totalPages, text } = await extractText(pdf, { mergePages: true });
+      return { name: id, pages: totalPages, text: String(text) };
+    },
+  };
+
+  const enc = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(ctl) {
+      const emit = (e: Record<string, unknown>) => { try { ctl.enqueue(enc.encode(`data: ${JSON.stringify(e)}\n\n`)); } catch { /* client left */ } };
+      emit({ type: "chat", id: chat });
+      try {
+        const today = new Date().toLocaleDateString("en-US", { timeZone: "America/Denver", weekday: "long", year: "numeric", month: "long", day: "numeric" });
+        const system = systemPrompt({ company: co[0]?.name ?? "your company", person: prof[0]?.full_name || "a team member",
+          role: member[0].role, money, today, lang: prof[0]?.lang ?? "en", instructions: budget.instructions ?? "" });
+        const out = await runAgent({ ai, db, files, model: budget.model, system, company, chat, history, question: message,
+          emit, deadline: Date.now() + 330_000 });
+        for (const p of out.proposals) emit({ type: "proposal", ...(p as object) });
+        await db.rpc("assistant_chat_add", { p_chat: chat, p_role: "assistant", p_text: out.text || "(no answer)", p_blocks: null, p_sources: out.sources });
+        await db.rpc("assistant_usage_add", { p_company: company, p_model: budget.model, p_in: out.usage.input + out.usage.cacheRead + out.usage.cacheWrite,
+          p_out: out.usage.output, p_cost: Number(costUsd(budget.model, out.usage).toFixed(6)) });
+        // counts only in the logs: no questions, answers or names
+        console.log(JSON.stringify({ ok: true, in: out.usage.input, cached: out.usage.cacheRead, out: out.usage.output, sources: out.sources.length, proposals: out.proposals.length }));
+        emit({ type: "done" });
+      } catch (e) {
+        console.log(JSON.stringify({ ok: false, error: String((e as Error).message ?? e).slice(0, 200) }));
+        emit({ type: "error", message: "Something went wrong. Please try again." });
+      } finally { ctl.close(); }
+    },
+  });
+  return new Response(stream, { headers: { ...cors, "Content-Type": "text/event-stream", "Cache-Control": "no-store" } });
+});

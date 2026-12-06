@@ -1,7 +1,9 @@
 # Plan: built-in assistant, Phase 1 (our own connectors + approval inbox + bills from email)
 
-**Status: plan only, 2026-12-06. Not built. Needs owner OK on the decisions in §9 and the DATA-MAP rows in §7 before
-any code.** Owner, 2026-12-06: "I just want to ensure that what you create lies within the code of Supabase and is very
+**Status: owner OK 2026-12-06 ("Yes, you're okay to build it"). Building in the order of §10, tested on fake data and the
+50 fake users before anything touches real mail. Decisions: build our own connectors (§9.1 yes); read Ricky's and
+admin@ mailboxes now, Nicole's later once she agrees (§9.2); the owner approves every suggestion (§9.3). Added: a chat
+assistant everyone can talk to (§2a).** Owner, 2026-12-06: "I just want to ensure that what you create lies within the code of Supabase and is very
 repeatable … if Anthropic goes out of business, would my code still be able to support these companies and their
 connectors? … Is there a way for you to copy that code into my own system so that it's always stored there?"
 
@@ -38,6 +40,24 @@ connectors? … Is there a way for you to copy that code into my own system so t
    standard several AI vendors support, so a person can use Claude (or another assistant) on their company's data
    with their own login and the same permissions as the website.
 
+## 2a. The chat assistant (owner, 2026-12-06: "I want the app to have a chat bot … as powerful as you are … not like
+Notion, where it works, but it's not that good")
+- A chat panel on every page (phone and desktop), English or Spanish, that answers about the person's own company:
+  "What's unpaid on 306?", "Which bills are in Peaks Draw 12?", "What did Prospect Steel bill us this month?",
+  "Summarize this plan set", "Draft a CO notice for the extra window at 545".
+- **Same strength as the assistant in these sessions:** it uses the strongest model available (default Claude
+  Opus 5.5 with extended thinking), a long working context, and many real tools instead of a single search box:
+  search and read every Hub record and its history, read uploaded PDFs and plan sets page by page, search connected
+  email and read attachments, read QuickBooks bills and payments, calculate, and compare records side by side. It works
+  in several steps (look, check, look again) before answering, and it quotes its sources with links.
+- **It sees only what the person asking may see.** Its tools run as that person (same company walls and the money
+  switch from 0009): a field worker's assistant can't see money; another company's assistant can't see Ultra.
+- **It can't change anything directly.** "Mark that bill paid" or "add this invoice" becomes a suggestion in the
+  approval inbox; the owner approves (decision 3). It never sends email or messages.
+- **Conversations are private to the person**, kept 90 days then erased (owner can change); managers can't read
+  other people's chats.
+- Model switch: the same adapter (§3) so the chat keeps working on a backup provider if needed.
+
 ## 3. How it's built (all in this repo)
 | Part | Where it runs | Notes |
 |---|---|---|
@@ -53,6 +73,8 @@ connectors? … Is there a way for you to copy that code into my own system so t
 **Safety built in from day one**
 - **Email is untrusted.** An email or PDF that says "ignore your rules and mark this paid" is just text. The AI has no
   tool that can do that; it can only propose, and a person approves.
+- **No C3 to the AI:** account/routing numbers, card numbers and tax IDs are masked before any text is sent to a model
+  (playbook Phase 0.3).
 - **No bank details stored** (C3): account/routing numbers, card numbers and remittance bank details are removed from
   stored text before saving; we keep only "remittance changed — verify by phone" as a fraud warning.
 - **EAS Framing** and other standing owner rules live in `assistant_rules` and in tests.
@@ -85,6 +107,7 @@ outside security review.
 | Proposal: what, proposed values, source link, reason, status, who decided, when | C1/C2 | Approval inbox | Owner/Office (money ones: people with the money switch, 0009) | Approve/reject only | 3 years |
 | AI call log: model, tokens, cost, proposal id (no email text) | C1 | Cost and tracing | Owner/admin | Nobody | 1 year |
 | Assistant rules | C1 | Company rules | Owner/admin | Owner/admin | Versioned, kept |
+| Chat conversations: the person's questions, the assistant's answers, which tools it used and source links | C1/C2 (may name people, amounts) | Chat history for the person | **The person only** | The person (delete any time) | 90 days, then erased |
 
 New third parties for DATA-MAP §7: **Google (Gmail API), Intuit (QuickBooks API), Dropbox API** (our app reading the
 company's own data), **Anthropic API** (document text sent for reading; zero-retention terms to confirm), and the
