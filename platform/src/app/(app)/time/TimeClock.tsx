@@ -5,6 +5,7 @@ import { useToast } from "@/components/Toast";
 import { FLAG_LABEL, NOTICE, NOTICE_ES, WORK, WORK_LABEL, addDays, dayOf, dur, fmtDay, fmtTime, fromLocal, mondayOf, today, toLocal, workedMin, type TimeEntry } from "@/lib/time";
 import { addStop, agree, clockIn, dispute, finish, lunch, reportOut, setLang, setWork, switchTo } from "./actions";
 import Crew, { type CrewRow } from "./Crew";
+import Reminders from "./Reminders";
 
 type Proj = { id: string; name: string; pinned: boolean };
 type Loc = { lat: number; lng: number; acc: number } | null;
@@ -359,6 +360,7 @@ export default function TimeClock(props: {
         <>
           <div className="h-panel tz-card">{body}</div>
           <MyWeeks entries={entries} now={now} t={t} lang={lang} />
+          {agreed && <Reminders lang={lang} />}
         </>
       )}
     </div>

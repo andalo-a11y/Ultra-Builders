@@ -3,6 +3,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 
 export async function POST(request: NextRequest) {
   const sb = await supabaseServer();
+  await sb.rpc("push_unsubscribe", { p_endpoint: null });   // sign-out stops this person's clock-out reminders on every device
   await sb.auth.signOut();
   return NextResponse.redirect(new URL("/login", request.url), { status: 303 });
 }

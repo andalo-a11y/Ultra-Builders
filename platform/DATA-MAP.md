@@ -181,7 +181,7 @@ Owner request 2026-12-04 ("ship"): several jobs a day with what was done at each
 | Foreman flag | `company_members.foreman` | C1 | Company staff (via `time_crew` board: names and current job only — no history, pay or locations) | Owner/admin/office via `time_set_foreman` | Membership lifetime |
 | Language choice (en / es); the Spanish notice text is stored on consent | `profiles.lang`, `time_consents` | C1 | The person; managers | The person via `set_my_lang` / `time_agree` | Profile lifetime |
 
-- No new third party. pg_cron runs inside Supabase (job `time-auto-close`). Push reminders are **not** built (would need a row in §7 first).
+- No new third party. pg_cron runs inside Supabase (job `time-auto-close`). Push reminders: see 8h.
 - Tested in `supabase/tests/time2.sql` (lunch rule, switch/add stop, lunch question, auto-close + report, foreman limits incl. other company and office staff, dispute, accept, anon blocked). Mutation-checked (crew limit, 30-min lunch rule).
 
 ### 8e. Job Cost tab — `0007_jobcost.sql`
@@ -208,6 +208,22 @@ Owner decisions 2026-12-06: employees get access to everything except money; sel
 - Also fixes the time-clock auto-close: a shift started after 6 pm Denver was closed at once with a stop time 12 hours later.
 - Tested in `supabase/tests/money.sql` (switch off: no bills read or changed; field adds/changes phases but not the project record; nobody turns on their own switch, directly or by function; another company's owner can't; switch on: reads and changes bills; switch does not manage switches or reach another company; switch off again: blocked). Failing-then-passing checked.
 
+### 8h. Clock-out push reminders — `0010_push_reminders.sql`
+
+Owner OK 2026-12-06 ("yes build it, opt-in at 5:30"); plan in `docs/adr/plan-clock-out-reminders.md`. Each person turns reminders on per device. Nothing is on by default.
+
+| Data | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Push subscription: push-service address (endpoint URL), the browser's public encryption key (p256dh) and auth secret | `https://web.push.apple.com/…`; 87 + 22 characters | `push_subscriptions.endpoint`, `.p256dh`, `.auth` | C2 (device identifier; lets us send to that browser) | **Nobody through the app, not even the person**: there is no read grant on these columns. Only the sender (Edge Function, service role) | The person, via `push_subscribe` only. The endpoint must be a real push service (Google FCM, Mozilla, Apple, Microsoft WNS); anything else is refused | Until the person turns it off, signs out (sign-out removes **all** their devices), the push service says it's gone (404/410), 60 days without opening the Time page, or they leave every company. Max 10 devices per person |
+| Device label, added / last used | "iPhone Safari", 2026-12-06 | `push_subscriptions.device`, `.created_at`, `.last_used_at` | C1 | The person only (RLS: own rows; managers and other companies get nothing) | Same as above | Same as above |
+| When the reminder was sent | 2026-12-06 17:30 | `time_entries.reminded_at` | C1 | Same as the time entry | The sender only (`push_claim_due`; no direct write grant) | Same as the time entry |
+| VAPID key pair (signs our pushes) | (secret) | Supabase Edge Function secrets `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`; made in the owner's browser on `/settings/push-keys` (never sent or saved by the app) | Secret | The function only. The public half is served to the Time page | The owner, in the Supabase dashboard | Until replaced |
+
+- **No message content is stored.** The text ("Still clocked in at <job>. Tap to clock out." / Spanish) is built at send time and sent end-to-end encrypted (RFC 8291); the push service can't read it.
+- **New third parties:** the browser's push service (see §7). The sender logs counts only (due, sent, failed, gone): no names, jobs or endpoints.
+- **Sent:** one reminder per person per day, at or after 5:30 pm Denver and before the 6:00 pm auto-close, only while clocked in. pg_cron job `clock-out-reminders` asks the sender every 5 minutes from 5 to 7 pm Denver; the sender is safe to call repeatedly.
+- **Tested** in `supabase/tests/push.sql`: signed out, coworker, office, owner and another company can't read or remove a person's devices; nobody (the person included) reads the endpoint or secret; no direct insert/update/delete; no non-push or look-alike addresses; only the service role runs the sender; rehearsal at 5:29 / 5:31 / 5:36 / after switching jobs / after clock-out / 6:01 pm; retention (60 days, left the company, sign-out). 18 attack cases checked failing-then-passing. The push encryption and signature are checked against two independent libraries (`supabase/functions/clock-out-reminders/crypto.test.mjs`).
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |
@@ -218,7 +234,9 @@ Owner decisions 2026-12-06: employees get access to everything except money; sel
 | Email sender (Resend, later) | Recipient email address | Password-reset emails, if turned on later | **Not used now.** Sign-in needs no email |
 | Browser APIs (camera, clipboard, **location**) | Nothing leaves the device except uploaded files, and the clock-in/out location (to our database only, see 8d/8f) | Photo capture; copy link; clock-in location | Live |
 | Google Fonts (fonts.googleapis.com, fonts.gstatic.com) | Visitors' IP address and user agent when the Project Hub page loads its fonts | The hub page is the artifact's page unchanged, and it uses Google Fonts | Live with the hub. Could be self-hosted later to remove this |
-| *Not used:* analytics, error tracking (Sentry), push notifications, maps, payments, AI | — | — | If any is added, it needs a row here first, consent before analytics, and C2 scrubbed from error reports |
+| Browser push services: Google (FCM, Chrome/Android), Apple (iPhone/Mac Safari), Mozilla (Firefox), Microsoft (Edge) | Only for people who turn reminders on: an encrypted message they can't read, the device address, and our public key. They learn that a message was sent to that device at that time (and its size) | Clock-out reminder at 5:30 pm (8h) | Built (0010); live once the owner runs the migration, sets the keys and deploys the function |
+| Supabase Edge Functions | Same data as the database (it runs inside Supabase) | Sends the reminders | Same as Supabase |
+| *Not used:* analytics, error tracking (Sentry), maps, payments, AI | — | — | If any is added, it needs a row here first, consent before analytics, and C2 scrubbed from error reports |
 
 ## Deletion gaps (to fix in the deletion step; nothing deletes users or companies yet)
 

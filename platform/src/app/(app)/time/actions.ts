@@ -80,3 +80,9 @@ export async function approveWeek(user: string, weekStart: string, on: boolean, 
 export async function setSite(project: string, lat: number, lng: number, radius: number, source: "here" | "manual") {
   return call("time_set_site", { p_company: await company(), p_project: project, p_lat: lat, p_lng: lng, p_radius: radius, p_source: source }, ["/time/sites"]);
 }
+
+// ---- 0010: clock-out reminders (opt-in, this device) ----
+export async function pushOn(sub: { endpoint: string; p256dh: string; auth: string }, device: string) {
+  return call("push_subscribe", { p_endpoint: sub.endpoint, p_p256dh: sub.p256dh, p_auth: sub.auth, p_device: device.slice(0, 60) }, []);
+}
+export async function pushOff(endpoint: string) { return call("push_unsubscribe", { p_endpoint: endpoint }, []); }

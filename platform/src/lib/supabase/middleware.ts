@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC = ["/login", "/auth", "/invite", "/setup", "/manifest.webmanifest"];
+const PUBLIC = ["/login", "/auth", "/invite", "/setup", "/manifest.webmanifest", "/sw.js"];
 
 export async function updateSession(request: NextRequest, extraHeaders: Record<string, string> = {}) {
   // Forward the request (including any refreshed session cookies) plus extra headers such as the CSP nonce.

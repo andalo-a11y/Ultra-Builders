@@ -1,4 +1,9 @@
-# Plan: clock-out push reminders (waiting for owner OK — nothing built yet)
+# Plan: clock-out push reminders
+
+**Status: owner OK 2026-12-06 ("yes build it, opt-in at 5:30"). Built:** migration 0010, `supabase/tests/push.sql`,
+Edge Function `supabase/functions/clock-out-reminders`, Time page button, `/settings/push-keys`, DATA-MAP 8h.
+Decisions: opt-in per person/device; one reminder at 5:30 pm, no 5:55 second reminder, no 12-hour nudge (not asked for).
+Turn-on steps: `docs/runbooks/push-reminders.md`.
 
 ## Why
 Shifts still open at 6:00 pm (Denver) are closed automatically (`private.time_sweep`, migration 0008) and flagged

@@ -14,6 +14,7 @@ export function buildCsp(nonce: string) {
     `connect-src 'self' ${supa} ${ws}`,
     "font-src 'self' https://fonts.gstatic.com",
     `media-src 'self' blob: ${supa}`,
+    "worker-src 'self'",   // the service worker that shows clock-out reminders (public/sw.js)
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
