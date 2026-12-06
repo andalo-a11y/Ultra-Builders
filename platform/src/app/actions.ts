@@ -106,6 +106,16 @@ export async function changeRole(userId: string, role: CompanyRole): Promise<Res
   return { ok: true, data: null };
 }
 
+// "Can handle money" switch for a team member (0009): sees and changes bills, invoices, draws, budget, job cost.
+export async function setMoney(userId: string, on: boolean): Promise<Result> {
+  const ctx = await getCtx();
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("member_set_money", { p_company: ctx.active!.id, p_user: userId, p_on: on });
+  if (error) return fail(error);
+  revalidatePath("/settings/company");
+  return { ok: true, data: null };
+}
+
 export async function removeMember(userId: string): Promise<Result> {
   const ctx = await getCtx();
   const sb = await supabaseServer();

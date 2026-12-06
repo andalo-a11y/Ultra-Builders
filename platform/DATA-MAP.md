@@ -194,6 +194,19 @@ Owner decision 2026-12-04: every project gets a Job Cost tab that tracks what th
 - No new personal data, table or third party: the same kind of vendor/amount data already in invoices and change orders.
 - Tested in `supabase/tests/hub.sql` (office reads it; field staff get nothing). Failing-then-passing checked.
 
+### 8g. Money switch and staff Schedule editing — `0009_money_switch.sql`
+
+Owner decisions 2026-12-06: employees get access to everything except money; selected people get a "Can handle money" switch; all staff can edit the Schedule.
+
+| Data | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|
+| "Can handle money" switch (yes/no) per team member. With it, a field team member reads and changes the Hub's money records and files (bills/invoices, estimates, draws, change orders, budget, job cost) like the office. It does not open other people's timesheets or team settings | `company_members.money` | C1 | Company staff (the team list); the person via `my_money` | Owner/admin/office via `member_set_money` only (no direct update grant) | Membership lifetime |
+| Schedule phases written by field staff | `hub_docs` (path `projects/<id>/phases/<doc>`), history in `hub_changes` | C1 | Company staff (not money) | All staff via `hub_write` (was managers only) | Same as other Hub records (history 1 year) |
+
+- No new personal data, table or third party.
+- Also fixes the time-clock auto-close: a shift started after 6 pm Denver was closed at once with a stop time 12 hours later.
+- Tested in `supabase/tests/money.sql` (switch off: no bills read or changed; field adds/changes phases but not the project record; nobody turns on their own switch, directly or by function; another company's owner can't; switch on: reads and changes bills; switch does not manage switches or reach another company; switch off again: blocked). Failing-then-passing checked.
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CompanyRole } from "@/lib/types";
 import { ROLE_HELP, ROLE_LABEL } from "@/lib/roles";
-import { changeRole, inviteStaff, newHubSyncKey, removeMember, renameCompany, revokeInvite, setCompanyDomain } from "@/app/actions";
+import { changeRole, setMoney, inviteStaff, newHubSyncKey, removeMember, renameCompany, revokeInvite, setCompanyDomain } from "@/app/actions";
 import { useToast } from "@/components/Toast";
 
 export function CompanyName({ id, name, canEdit }: { id: string; name: string; canEdit: boolean }) {
@@ -20,7 +20,7 @@ export function CompanyName({ id, name, canEdit }: { id: string; name: string; c
   );
 }
 
-export function MemberRow({ member, me, canEdit, viewerIsOwner }: { member: { id: string; role: CompanyRole; name: string; email: string | null }; me: string; canEdit: boolean; viewerIsOwner: boolean }) {
+export function MemberRow({ member, me, canEdit, viewerIsOwner }: { member: { id: string; role: CompanyRole; money: boolean; name: string; email: string | null }; me: string; canEdit: boolean; viewerIsOwner: boolean }) {
   const toast = useToast();
   const router = useRouter();
   const [confirm, setConfirm] = useState(false);
@@ -36,6 +36,14 @@ export function MemberRow({ member, me, canEdit, viewerIsOwner }: { member: { id
             {roles.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
           </select>
         ) : ROLE_LABEL[member.role]}
+      </td>
+      <td>
+        {member.role !== "field" ? <span className="faint">Always</span>
+          : canEdit ? (
+            <label className="t-check" title="Can see and change bills, invoices, draws, budget and job cost">
+              <input type="checkbox" checked={member.money} onChange={async (e) => { const r = await setMoney(member.id, e.target.checked); toast.show(r.ok ? (e.target.checked ? "Can handle money now" : "Money turned off") : r.error); router.refresh(); }} /> Can handle money
+            </label>
+          ) : member.money ? "Yes" : <span className="faint">No</span>}
       </td>
       <td style={{ textAlign: "right" }}>
         {(canEdit || self) && (
@@ -58,6 +66,7 @@ export function PendingInvite({ invite }: { invite: { id: string; email: string;
     <tr>
       <td><div style={{ fontWeight: 600 }}>{invite.email}</div><div className="faint">Invite pending · expires {new Date(invite.expires_at).toLocaleDateString()}</div></td>
       <td>{ROLE_LABEL[invite.role]}</td>
+      <td />
       <td style={{ textAlign: "right" }}><button className="btn ghost sm" onClick={async () => { const r = await revokeInvite(invite.id); toast.show(r.ok ? "Invite cancelled" : r.error); router.refresh(); }}>Cancel invite</button></td>
     </tr>
   );

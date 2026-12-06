@@ -50,7 +50,9 @@ export async function GET() {
   const { error } = await sb.rpc("hub_last_sync", { p_company: ctx.active.id });
   if (error) return new NextResponse("The Project Hub isn't set up yet.", { status: 503 });
   const nonce = (await headers()).get("x-nonce") ?? "";
-  const field = ctx.active.role === "field";
+  // Field staff see no money tabs unless the office turned on their "Can handle money" switch (0009).
+  const money = ctx.active.role !== "field" || (await sb.rpc("my_money", { p_company: ctx.active.id })).data === true;
+  const field = !money;
   const jobCost = !field && HUB_WITH_JOBCOST !== null;
   const html = (jobCost ? HUB_WITH_JOBCOST! : HUB_PAGE)
     .replace("<script>", `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">${hubShim(ctx.name)}</script><script nonce="${nonce}">`)

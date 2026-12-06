@@ -6,7 +6,7 @@ export const ROLE_HELP: Record<CompanyRole, string> = {
   owner: "Everything, including billing and ownership.",
   admin: "Everything except transferring ownership. Manages people and exports.",
   office: "All projects and money. Shares items with clients and subs.",
-  field: "Only assigned projects. No money. Can add and update items.",
+  field: "Only assigned projects. Can add and update items and the schedule. No money unless you tick \"Can handle money\" for them.",
 };
 export const GUEST_LABEL: Record<GuestRole, string> = { client: "Client", architect: "Architect / Designer", sub: "Subcontractor" };
 export const GUEST_HELP: Record<GuestRole, string> = {
