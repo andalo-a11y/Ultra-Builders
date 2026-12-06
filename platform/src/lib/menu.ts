@@ -15,10 +15,11 @@ export function menuItems(ctx: Ctx): NavItem[] {
     { href: "/projects", label: "Projects", icon: "projects" },
   ];
   return [
+    // same order the side menu shows by default (Main, Projects, Company), so the editor matches the menu
     { href: "/home", label: "Home", icon: "home" },
-    { href: "/hub", label: "Project Hub", icon: "hub", plain: true },
     { href: "/time", label: "Time", icon: "time" },
     { href: "/my-work", label: "My Work", icon: "work" },
+    { href: "/hub", label: "Project Hub", icon: "hub", plain: true },
     { href: "/projects", label: "Projects", icon: "projects" },
     { href: "/settings/company", label: isAdmin(role) ? "Team" : "Company", icon: "team" },
     ...(assistantOn(role) && isAdmin(role) ? [{ href: "/inbox", label: "Suggestions", icon: "inbox" as const }] : []),

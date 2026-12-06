@@ -113,7 +113,7 @@ const GROUPS: [string, NavIcon[]][] = [["Main", ["home", "work", "time"]], ["Pro
 const pad = () => window.innerWidth > 760 && window.innerWidth < 1000;
 const ARROW = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
 
-export function SideNav({ items, brand, brandMark, homeHref, me, meName }: { items: NavItem[]; brand: string; brandMark: string; homeHref: string; me: string; meName: string }) {
+export function SideNav({ items, brand, brandMark, homeHref, me, meName, ordered = false }: { items: NavItem[]; brand: string; brandMark: string; homeHref: string; me: string; meName: string; ordered?: boolean }) {
   const path = usePathname();
   const [, force] = useState(0);
   const setBig = (v: boolean, save: boolean) => {
@@ -127,7 +127,9 @@ export function SideNav({ items, brand, brandMark, homeHref, me, meName }: { ite
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && pad()) setBig(false, false); };
     addEventListener("keydown", esc); return () => removeEventListener("keydown", esc);
   }, []);
-  const groups = GROUPS.map(([name, icons]) => [name, items.filter((i) => icons.includes(i.icon))] as const).filter(([, list]) => list.length);
+  // the person set their own order (My settings → Menu): one list in exactly that order, no group headings
+  const groups = ordered ? [["", items] as const]
+    : GROUPS.map(([name, icons]) => [name, items.filter((i) => icons.includes(i.icon))] as const).filter(([, list]) => list.length);
   return (
     <>
       <aside className="gside" aria-label="Main menu">
@@ -139,7 +141,7 @@ export function SideNav({ items, brand, brandMark, homeHref, me, meName }: { ite
         <nav className="gs-list" aria-label="Main">
           {groups.map(([name, list]) => (
             <div key={name} className="gs-grp">
-              <div className="gs-h">{name}</div>
+              {name && <div className="gs-h">{name}</div>}
               {list.map((i) => {
                 const inner = <><Icon name={i.icon} /><span className="gs-l">{i.label}</span></>;
                 return i.plain

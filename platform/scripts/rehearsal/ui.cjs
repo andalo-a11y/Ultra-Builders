@@ -35,8 +35,7 @@ const menuLabels = (p) => p.locator(".gside .gs-a .gs-l").allInnerTexts();
   await p.mouse.up();
   check("Buttons squeeze while pressed", pressed.startsWith("matrix(0.9"), pressed);
   check("Motion tokens are defined once", await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--ease-out").includes("cubic-bezier")));
-  await sleep(300);
-  await btn.click(); await sleep(500);
+  await p.locator(".ai-panel").waitFor(); await sleep(400);   // the press above was a click: the panel opened
   check("Assistant panel slides in on the drawer curve", (await p.locator(".ai-panel").evaluate((e) => getComputedStyle(e).animationTimingFunction)).includes("0.32, 0.72"));
   await p.locator(".ai-top button[aria-label=Close]").click(); await sleep(300);
 

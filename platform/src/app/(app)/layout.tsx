@@ -33,7 +33,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className={`gshell ${ctx.prefs.density === "compact" ? "shell compact" : ""}`}>
       <script nonce={nonce} dangerouslySetInnerHTML={{ __html: navBoot }} />
-      <SideNav items={items} brand={brand} brandMark={initials(ctx.active?.name ?? "UB")} homeHref={homeHref} me={initials(ctx.name)} meName={ctx.name} />
+      <SideNav items={items} brand={brand} brandMark={initials(ctx.active?.name ?? "UB")} homeHref={homeHref} me={initials(ctx.name)} meName={ctx.name} ordered={!!ctx.prefs.menu?.order?.length} />
       <header className="gbar">
         <Link href={homeHref} className="gbrand" title={brand}>
           <span className="gmark">{initials(ctx.active?.name ?? "UB")}</span><span>{brand}</span>
