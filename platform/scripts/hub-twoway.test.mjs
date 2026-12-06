@@ -1,0 +1,17 @@
+// node scripts/hub-twoway.test.mjs — decision rules of the two-way sync
+import assert from "node:assert/strict";
+import { decide, fp } from "./hub-twoway.mjs";
+const A = { data: { t: "a", n: 1 }, version: 3 }, B = { data: { n: 2, t: "b" }, version: 9 }, A2 = { data: { n: 1, t: "a" }, version: 7 };
+assert.equal(fp({ x: 1, y: [1, { b: 2, a: 1 }] }), fp({ y: [1, { a: 1, b: 2 }], x: 1 }), "key order must not matter");
+assert.equal(decide("p/1", A, A2, fp(A.data)).act, "same");
+assert.equal(decide("p/1", A, B, fp(A.data)).act, "toArt", "website changed → artifact");
+assert.equal(decide("p/1", B, A, fp(A.data)).act, "toWeb", "artifact changed → website");
+assert.equal(decide("p/1", B, A2, fp({ other: 1 })).act, "ask", "both changed → ask");
+assert.equal(decide("p/1", A, null, fp(A.data)).act, "ask", "website delete → ask, never auto-delete");
+assert.equal(decide("p/1", null, A, fp(A.data)).act, "ask", "artifact delete → ask");
+assert.equal(decide("p/1", null, B, undefined).act, "toArt", "new on website → artifact");
+assert.equal(decide("p/1", B, null, undefined).act, "toWeb", "new in artifact → website");
+assert.equal(decide("p/1", A, B, undefined).act, "ask", "never synced and different → ask");
+assert.equal(decide("p/1", null, null, fp(A.data)).act, "gone", "deleted on both → forget");
+assert.equal(decide("p/1", B, null, fp(A.data)).act, "ask", "artifact changed, website deleted → ask");
+console.log("hub-twoway decision tests passed");
