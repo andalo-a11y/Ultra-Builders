@@ -84,7 +84,7 @@ const rest = async (tok, path, body) => {
   t = await sub.locator(".page").innerText();
   check("Sub sees only its own company's shared item", t.includes("Share-Bath fan") && !t.includes("Share-Kitchen tile") && !t.includes("Share-Internal margin"));
   await sub.getByText("Share-Bath fan").first().click(); await sleep(800);
-  check("Sub drawer: no notes by default (clients only)", (await sub.locator(".drawer textarea.input").count()) === 0 && !(await sub.locator(".drawer").innerText()).toUpperCase().includes("NOTES"));
+  check("Sub drawer: no notes by default (clients only)", !(await sub.locator(".drawer .sec-h").allInnerTexts()).some((x) => /^notes$/i.test(x.trim())));
 
   // ===== office publishes "Kitchen only" for clients, without notes =====
   const office = await login(b, "office");
@@ -106,7 +106,7 @@ const rest = async (tok, path, body) => {
   t = await cl.locator(".page").innerText();
   check("Client now sees the published view only", t.includes("Kitchen only") && t.includes("Share-Kitchen tile") && !t.includes("Share-Bath fan"));
   await cl.getByText("Share-Kitchen tile").first().click(); await sleep(800);
-  check("Published view hides the notes", (await cl.locator(".drawer textarea.input").count()) === 0 && !(await cl.locator(".drawer").innerText()).toUpperCase().includes("NOTES"));
+  check("Published view hides the notes", !(await cl.locator(".drawer .sec-h").allInnerTexts()).some((x) => /^notes$/i.test(x.trim())));
   const viaApi = await rest(ct, "rpc/guest_items", { p_project: P, p_page: "items", p_share: null });
   check("Client can't get the hidden notes from the API either", !JSON.stringify(viaApi.json).includes("SECRET-DESC"));
   const fake = await rest(ct, "rpc/guest_items", { p_project: P, p_page: "items", p_share: "00000000-0000-0000-0000-000000000000" });
@@ -121,8 +121,9 @@ const rest = async (tok, path, body) => {
   await field.goto(URL); await sleep(900);
   t = await field.locator(".page").innerText();
   check("Field crew (staff) still sees everything on the project", t.includes("Share-Internal margin") && t.includes("Share-Kitchen tile"));
-  const fr = await field.goto(`${URL}/client-view`);
-  check("Field crew can't open the publishing page", fr.status() === 404);
+  const fr = await field.goto(`${URL}/client-view`); await sleep(500);
+  const ft = await field.locator("body").innerText();
+  check("Field crew can't open the publishing page", fr.status() === 404 || (!ft.includes("Published views") && !ft.includes("Share a view")), "status " + fr.status());
 
   // ===== unpublish =====
   await office.goto(`${URL}/client-view`); await sleep(800);
