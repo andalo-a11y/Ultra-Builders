@@ -86,5 +86,6 @@ copy for you to approve.
 ## Owner decisions needed
 1. OK the order above?
 2. ~~Can field crew hide Time?~~ **Decided 2026-12-06: Time always shows for field crew** (locked in their menu).
-3. Client views: logins only at first (recommended), or links without a login too?
-4. Who can share a view with a client: owner/admin/office (recommended), or the person's own project manager too?
+3. ~~Client views: logins or links?~~ **Decided 2026-12-06: each client/sub gets their own login** (no open share links). Recommended follow-up: sign in by emailed code instead of a password for outsiders (needs an email sender; owner to confirm).
+4. ~~Who can share a view with a client?~~ **Decided 2026-12-06: owner and admin** share views and add pages for clients/subs.
+5. **Proposed (owner to OK):** clients and subs can add their own notes/dates to a project schedule ("in town Dec 18–20", "on site Tuesday"). Kept separate from our schedule, staff-only by default, office can turn one into a real schedule item. Needs a new table + DATA-MAP row.
