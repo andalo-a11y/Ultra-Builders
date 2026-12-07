@@ -11,7 +11,7 @@ import { NAV_KEY } from "@/lib/nav";
 
 const ORDER: [string, string[]][] = [
   ["Project", ["overview", "calendar", "schedule"]],
-  ["Field", ["documents", "photos", "punch", "closeout"]],
+  ["Field", ["documents", "rfis", "photos", "punch", "closeout"]],
   ["Money", ["invoices", "estimates", "changes", "draws", "budget", "jobcost"]],
 ];
 const PHONE_MAIN = ["overview", "calendar", "photos", "punch"];

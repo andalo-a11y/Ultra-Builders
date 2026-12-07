@@ -4,6 +4,8 @@
 export const LOOK_STYLE = `<style>
 /* calendar day numbers in full white (owner 2026-12-06: the grey was hard to read); other-month days stay dimmed by their box */
 body .cnum{color:#fff;font-weight:700}
+/* the top bar's hover labels ("Needs Your Call", …) showed behind the project title box (owner 2026-12-07): keep the top bar above it */
+header.topbar{position:relative;z-index:40}
 /* all secondary text brighter (owner 2026-12-06: "whatever you think is too faint, brighten it up") */
 html body{--g-text-2:rgba(255,255,255,.86);--g-text-3:rgba(255,255,255,.68)}
 /* Invoices: the "Pay online" button (page fix pay-online-button) */

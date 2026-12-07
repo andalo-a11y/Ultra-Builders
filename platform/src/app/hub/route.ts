@@ -10,12 +10,16 @@ import { LAYOUT_SCRIPT, LAYOUT_STYLE } from "@/hub/layout";
 import { SORTABLE_JS } from "@/hub/sortable";
 import { BOARD_SCRIPT, BOARD_STYLE } from "@/hub/board";
 import { ADD_PROJECT_FLAG, ADD_PROJECT_SCRIPT } from "@/hub/addproject";
+import { RFI_STYLE, rfiScript, withRfis } from "@/hub/rfis";
 import { effectiveBackground, isPhoto, logoUrl } from "@/lib/branding";
 import { JOBCOST_SCRIPT, JOBCOST_STYLE, withJobCost } from "@/hub/jobcost";
 
 // The Hub page with the Job Cost tab added (office roles only). null if the artifact changed the
 // text the tab hooks into; the Hub then loads without the tab.
-const HUB_WITH_JOBCOST = withJobCost(HUB_PAGE);
+// The RFIs tab (all staff) goes in first; null if the artifact changed the text it hooks into (then no RFIs tab).
+const HUB_WITH_RFIS = withRfis(HUB_PAGE);
+const HUB_BASE = HUB_WITH_RFIS ?? HUB_PAGE;
+const HUB_WITH_JOBCOST = withJobCost(HUB_BASE);
 
 export const dynamic = "force-dynamic";
 
@@ -80,10 +84,10 @@ export async function GET() {
   const branding = ctx.active.branding ?? {};
   const wall = effectiveBackground(branding, ctx.prefs.background).replace(/[<>]/g, "");
   const look = `<style>.glass-bg{background:${isPhoto(wall) ? "linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3))," : ""}${wall}!important}a.me.has-logo{background:#fff!important;overflow:hidden;padding:0}a.me.has-logo img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}</style>`;
-  const html = withCompanyName(jobCost ? HUB_WITH_JOBCOST! : HUB_PAGE, ctx.active.name, logoUrl(branding))
+  const html = withCompanyName(jobCost ? HUB_WITH_JOBCOST! : HUB_BASE, ctx.active.name, logoUrl(branding))
     .replace("<script>", () => `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">${ADD_PROJECT_FLAG}${hubShim(ctx.name)}</script><script nonce="${nonce}">`)
-    .replace("</body>", () => `${HOME_BUTTON}${jobCost ? `<script nonce="${nonce}">${JOBCOST_SCRIPT}</script>` : ""}<script nonce="${nonce}">${NAV_SCRIPT}</script><script nonce="${nonce}">${SORTABLE_JS}</script><script nonce="${nonce}">${LAYOUT_SCRIPT}</script><script nonce="${nonce}">${BOARD_SCRIPT}</script><script nonce="${nonce}">${ADD_PROJECT_SCRIPT}</script></body>`)
-    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}</head>`);
+    .replace("</body>", () => `${HOME_BUTTON}${jobCost ? `<script nonce="${nonce}">${JOBCOST_SCRIPT}</script>` : ""}<script nonce="${nonce}">${NAV_SCRIPT}</script><script nonce="${nonce}">${SORTABLE_JS}</script><script nonce="${nonce}">${LAYOUT_SCRIPT}</script><script nonce="${nonce}">${BOARD_SCRIPT}</script><script nonce="${nonce}">${ADD_PROJECT_SCRIPT}</script>${HUB_WITH_RFIS ? `<script nonce="${nonce}">${rfiScript(ctx.name ?? "")}</script>` : ""}</body>`)
+    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}</head>`);
   return new NextResponse(html, {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" },
   });

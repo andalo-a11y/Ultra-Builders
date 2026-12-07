@@ -58,7 +58,7 @@ export function decide(path, art, web, known) {
 // ---- "Needs your call" items (same shape as the Projects app's review items) ----
 export const askId = (path) => `review/sync-${fp(path)}`;
 const LABEL = { invoices: "Invoices", estimates: "Estimates", draws: "Draws", changeOrders: "Change Orders", review: "Needs Your Call", jobcost: "Job Cost",
-  punch: "Punch List", events: "Calendar", photos: "Site Photos", documents: "Plans & Documents", phases: "Schedule", closeout: "Closeout" };
+  punch: "Punch List", events: "Calendar", photos: "Site Photos", documents: "Plans & Documents", phases: "Schedule", closeout: "Closeout", rfis: "RFIs" };
 const short = (v) => { const t = typeof v === "string" ? v : JSON.stringify(v); return t === undefined ? "(empty)" : t.length > 70 ? t.slice(0, 67) + "…" : t; };
 export function describe(path, art, web, projName) {
   const parts = path.split("/"), d = (web || art || {});
@@ -140,7 +140,7 @@ function readArt(W) {
   return { art, listed, tooLarge };
 }
 const collOf = (p) => p.split("/").slice(0, -1).join("/");
-const SUBS = ["invoices", "estimates", "draws", "changeOrders", "review", "jobcost", "punch", "events", "photos", "documents", "phases", "closeout"];
+const SUBS = ["invoices", "estimates", "draws", "changeOrders", "review", "jobcost", "punch", "events", "photos", "documents", "phases", "closeout", "rfis"];
 
 // ---- commands ----
 const [cmd, W, flag] = process.argv.slice(2);

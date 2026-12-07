@@ -59,6 +59,10 @@ Contracts often require questions to go through RFIs, so the record matters in d
 - **Subs and clients can submit an RFI or a question** from their shared view (if the share includes RFIs).
   It arrives as "Submitted" for the office to review, number and send on.
 - Export: RFI log as CSV/PDF for meetings.
+- **Status (2026-12-07): built for staff, migration 0017.** RFIs tab (Field group): numbered RFI-001…, Draft / Sent /
+  Answered / Closed, overdue in red, ball in court, cost/schedule impact (Yes / No / Not yet known), history, CSV log
+  and Print. All staff, field included, can write RFIs; only drafts can be deleted. Still to do: attachments/photos
+  and links to plan pages, and client/sub submissions (step 4).
 
 ## 4. Messages and notifications
 - **Conversations live on things**: each RFI, punch item, phase and photo has a thread. A client or sub can write
