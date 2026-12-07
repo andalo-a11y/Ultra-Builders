@@ -41,7 +41,8 @@ const Svg = ({ k }: { k: keyof typeof I }) => <svg viewBox="0 0 24 24" fill="non
 export default async function Home() {
   const ctx = await getCtx();
   // clients and subs see items only inside each project (0014): their start page is the project list
-  if (!ctx.active) redirect(!ctx.companies.length && ctx.guestOf.length ? "/projects" : "/my-work");
+  // portal guests (0024) open the Project Hub itself
+  if (!ctx.active) redirect(!ctx.companies.length && ctx.guestOf.length ? (ctx.guestOf.some((g) => g.portal_id) ? "/hub" : "/projects") : "/my-work");
   const sb = await supabaseServer();
   const t = await getT();
   const [s, { data: synced }] = await Promise.all([hubSummary(sb, ctx.active.id), sb.rpc("hub_last_sync", { p_company: ctx.active.id })]);

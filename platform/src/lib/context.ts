@@ -48,7 +48,7 @@ export const getCtx = cache(async (): Promise<Ctx> => {
     .sort((a, b) => a.name.localeCompare(b.name));
   type GuestRow = Guest & { companies: { name: string; branding?: Branding } | null; projects: { name: string } | null };
   const guestOf = ((guests ?? []) as unknown as GuestRow[]).map((g) => ({
-    project_id: g.project_id, user_id: g.user_id, company_id: g.company_id, role: g.role, org_name: g.org_name,
+    project_id: g.project_id, user_id: g.user_id, company_id: g.company_id, role: g.role, org_name: g.org_name, portal_id: g.portal_id ?? null,
     company_name: g.companies?.name ?? "", project_name: g.projects?.name ?? "", company_branding: g.companies?.branding ?? BEFORE_0015,
   }));
   const wanted = (await cookies()).get(ACTIVE_COMPANY_COOKIE)?.value;

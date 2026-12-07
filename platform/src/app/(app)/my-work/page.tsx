@@ -12,7 +12,7 @@ export async function generateMetadata() { return { title: (await getT())("work.
 export default async function MyWork() {
   const ctx = await getCtx();
   // clients and subs see items only inside each project (0014), so their start page is the project list
-  if (!ctx.companies.length && ctx.guestOf.length) redirect("/projects");
+  if (!ctx.companies.length && ctx.guestOf.length) redirect(ctx.guestOf.some((g) => g.portal_id) ? "/hub" : "/projects");
   const sb = await supabaseServer();
   const t = await getT();
   const show = { overdue: true, mine: true, waiting: true, recent: true, ...ctx.prefs.home };

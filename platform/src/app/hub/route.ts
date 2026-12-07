@@ -1,5 +1,5 @@
 import { headers } from "next/headers";
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { ACTIVE_COMPANY_COOKIE, getCtx } from "@/lib/context";
 import { HUB_PAGE } from "@/hub/page";
@@ -21,6 +21,7 @@ import { JOBCOST_SCRIPT, JOBCOST_STYLE, withJobCost } from "@/hub/jobcost";
 import { HUB_I18N_SCRIPT, hubI18nHead } from "@/hub/i18n";
 import { getLang } from "@/lib/i18n/server";
 import { t, type Lang } from "@/lib/i18n";
+import { PORTAL_STYLE, portalHead, portalScript, type PortalCfg } from "@/hub/portal";
 
 // The Hub page with the Job Cost tab added (office roles only). null if the artifact changed the
 // text the tab hooks into; the Hub then loads without the tab.
@@ -69,9 +70,11 @@ const FIELD_VIEW = `<style>${MONEY_TABS.map((t) => `.tab[data-tab="${t}"]`).join
 const fieldHashGuard = (nonce: string) => `<script nonce="${nonce}">(function(){var m=${JSON.stringify(MONEY_TABS)};function g(){if(m.indexOf(location.hash.slice(1))>=0)history.replaceState(null,"","#overview");}g();addEventListener("hashchange",function(){if(m.indexOf(location.hash.slice(1))>=0){location.hash="overview";}});})();</script>`;
 
 // The Project Hub: the Projects artifact's own page, unchanged, on top of this site's database.
-export async function GET() {
+export async function GET(req: NextRequest) {
   const ctx = await getCtx();
   const site = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  const portal = await portalHub(req, ctx);   // Portals (0024): clients, subs, architects, and "Open as them"
+  if (portal) return portal;
   if (!ctx.active) {
     // Signed in with the company's Google Workspace account but not on the team yet: let them in.
     const { data: joined } = await (await supabaseServer()).rpc("join_company_by_domain");
@@ -104,4 +107,48 @@ export async function GET() {
   return new NextResponse(html, {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" },
   });
+}
+
+// ---------- Portals (0024; owner decisions 2026-12-07) ----------
+// A client, sub or architect with a portal opens this same page (no active company of their own, or ?guest=<company>
+// when they also work somewhere else). Owner / admin / office open it "as them" with ?as=<portal>. The data comes from
+// /api/portal/read, which the database fills with only what their portal allows; src/hub/portal.ts shows only their
+// screens and keeps the page read-only. Staff tools (board drag, layout, add project, share, staff inbox) are left out.
+const HUB_GUEST = withAttachments(HUB_WITH_RFIS ?? HUB_PAGE);
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+type Ctx = Awaited<ReturnType<typeof getCtx>>;
+async function portalHub(req: NextRequest, ctx: Ctx): Promise<NextResponse | null> {
+  const sp = req.nextUrl.searchParams;
+  const as = sp.get("as"), guestCo = sp.get("guest"), wantRef = sp.get("project");
+  const portalCos = [...new Set(ctx.guestOf.filter((g) => g.portal_id).map((g) => g.company_id))];
+  let company: string | null = null, asPortal: string | null = null;
+  if (as && UUID_RE.test(as) && ctx.active) asPortal = as;
+  else if (guestCo && UUID_RE.test(guestCo) && portalCos.includes(guestCo)) company = guestCo;
+  else if (!ctx.active && portalCos.length) company = portalCos[0];
+  if (!company && !asPortal) return null;
+  const sb = await supabaseServer();
+  const { data, error } = asPortal
+    ? await sb.rpc("portal_context_as", { p_portal: asPortal })
+    : await sb.rpc("portal_context", { p_company: company! });
+  if (error || !data) return new NextResponse("This portal isn't available to you.", { status: 404, headers: { "cache-control": "private, no-store" } });
+  const c = data as { kind: PortalCfg["me"]["kind"]; name: string; org: string | null; company: PortalCfg["company"]; projects: PortalCfg["projects"] };
+  const cfg: PortalCfg = {
+    company: c.company, me: { name: c.name, org: c.org, kind: c.kind }, projects: c.projects ?? [],
+    viewAs: asPortal ? { portal: asPortal, back: `/portals?portal=${asPortal}` } : null,
+  };
+  const nonce = (await headers()).get("x-nonce") ?? "";
+  const lang = await getLang();
+  const guest = c.company.id ? ctx.guestOf.find((g) => g.company_id === c.company.id) : undefined;
+  const branding = asPortal ? ctx.active?.branding ?? {} : guest?.company_branding ?? {};
+  const wall = effectiveBackground(branding, ctx.prefs.background).replace(/[<>]/g, "");
+  const look = `<style>.glass-bg{background:${isPhoto(wall) ? "linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3))," : ""}${wall}!important}</style>`;
+  const read = asPortal ? `/api/portal/read?as=${asPortal}&` : `/api/portal/read?c=${c.company.id}&`;
+  const act = !asPortal && c.kind === "sub" ? `/api/portal/act?c=${c.company.id}` : null;
+  const shim = hubShim(c.org || c.name, { read, act, words: { viewOnly: t(lang, "hub.portal.viewOnly"), cantSave: t(lang, "hub.portal.cantSave") } });
+  const want = wantRef && cfg.projects.some((p) => p.ref === wantRef) ? wantRef : null;
+  const html = withCompanyName(HUB_GUEST, c.company.name, null, lang)
+    .replace("<script>", () => `<script nonce="${nonce}">${portalHead(cfg, want)}${hubI18nHead(lang)}${shim}</script><script nonce="${nonce}">`)
+    .replace("</body>", () => `<script nonce="${nonce}">${HUB_I18N_SCRIPT}</script><script nonce="${nonce}">${NAV_SCRIPT}</script><script nonce="${nonce}">${PICKER_SCRIPT}</script><script nonce="${nonce}">${ATTACH_SCRIPT}</script>${HUB_WITH_RFIS ? `<script nonce="${nonce}">${rfiScript(c.org || c.name)}</script>` : ""}<script nonce="${nonce}">${portalScript(cfg)}</script></body>`)
+    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${PICKER_STYLE}${ATTACH_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${PORTAL_STYLE}${look}</head>`);
+  return new NextResponse(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" } });
 }

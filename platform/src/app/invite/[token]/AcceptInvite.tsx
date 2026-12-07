@@ -14,7 +14,7 @@ export default function AcceptInvite({ token }: { token: string }) {
     const r = await acceptInvite(token);
     setBusy(false);
     if (!r.ok) return setErr(r.error);
-    router.replace(r.data.project_id ? `/projects/${r.data.project_id}` : "/home");
+    router.replace(r.data.portal ? "/hub" : r.data.project_id ? `/projects/${r.data.project_id}` : "/home");
     router.refresh();
   }
   return (

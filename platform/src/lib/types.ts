@@ -21,7 +21,7 @@ export interface Item {
   created_by: string | null; created_at: string; updated_at: string; closed_at: string | null;
 }
 export interface Profile { id: string; full_name: string | null; email: string | null }
-export interface Guest { project_id: string; user_id: string; company_id: string; role: GuestRole; org_name: string | null }
+export interface Guest { project_id: string; user_id: string; company_id: string; role: GuestRole; org_name: string | null; portal_id?: string | null }
 export interface Comment { id: string; item_id: string; author_id: string; body: string; shared: boolean; created_at: string }
 export interface Activity { id: number; entity: string; entity_id: string | null; action: string; actor_id: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; at: string }
 

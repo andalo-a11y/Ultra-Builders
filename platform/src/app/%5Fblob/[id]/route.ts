@@ -27,6 +27,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const { data: c } = await sb.rpc("guest_hub_file", { p_project: p, p_file: id });
     if (typeof c === "string") company = c;
   }
+  // Portal guests (0024) open the Hub itself, whose pages link files as plain /_blob/<id>: try each of their projects
+  // (the database answers only for a file on a record their portal shows them right now).
+  if (!company && !p) {
+    for (const pid of [...new Set(ctx.guestOf.filter((g) => g.portal_id).map((g) => g.project_id))].slice(0, 50)) {
+      const { data: c } = await sb.rpc("guest_hub_file", { p_project: pid, p_file: id });
+      if (typeof c === "string") { company = c; break; }
+    }
+  }
   if (!company) return new NextResponse("This file isn't available to you, or hasn't been copied yet.", { status: 404, headers: { "cache-control": "private, no-store" } });
   const { data, error } = await sb.storage.from("hub-files").createSignedUrl(`${company}/${id}`, 3600, download ? { download } : undefined);
   if (error || !data) return new NextResponse("This file isn't available to you.", { status: 404, headers: { "cache-control": "private, no-store" } });

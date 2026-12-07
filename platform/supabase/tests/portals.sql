@@ -87,6 +87,8 @@ insert into public.hub_docs (company_id, path, parent, doc_id, data, money) valu
  ('e2000000-0000-0000-0000-000000000001','projects/j1/invoices/i1','projects/j1/invoices','i1','{"vendor":"Peak Plumbing","invoiceNo":"P-100","invoiceDate":"2026-10-20","amount":"4200.00","paidAmount":4200,"paidDate":"2026-11-02","method":"Check","reference":"CHK-7788","notes":"bank acct 123","attachments":[{"id":"f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1","kind":"invoice","name":"inv.pdf"},{"id":"f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2","kind":"payment","name":"proof.png"}]}', true),
  ('e2000000-0000-0000-0000-000000000001','projects/j1/invoices/i2','projects/j1/invoices','i2','{"vendor":"Volt Electric","invoiceNo":"V-7","invoiceDate":"2026-10-25","amount":3100}', true),
  ('e2000000-0000-0000-0000-000000000001','projects/j1/invoices/i3','projects/j1/invoices','i3','{"vendor":"Ultra fee","invoiceNo":"FEE-1","amount":2500,"category":"gc"}', true),
+ ('e2000000-0000-0000-0000-000000000001','projects/j1/estimates/e1','projects/j1/estimates','e1','{"vendor":"Peak Plumbing","amount":18000,"category":"plumb","status":"open","notes":"our cost 15000"}', true),
+ ('e2000000-0000-0000-0000-000000000001','projects/j1/estimates/e3','projects/j1/estimates','e3','{"vendor":"Us","amount":7777,"category":"gc","status":"open"}', true),
  ('e2000000-0000-0000-0000-000000000001','projects/k1/punch/q1','projects/k1/punch','q1','{"title":"K item","status":"todo"}', false),
  ('e2000000-0000-0000-0000-000000000002','projects/j1/punch/p1','projects/j1/punch','p1','{"title":"Other company item","status":"todo"}', false);
 insert into public.hub_files (company_id, id, name, content_type, size_bytes, money, stored) values
@@ -258,7 +260,7 @@ select pg_temp.check(pg_temp.ids('projects/j1/changeOrders') = 'co1', 'client ch
 select pg_temp.check(pg_temp.coll('projects/j1/changeOrders') not like '%markup%' and pg_temp.coll('projects/j1/changeOrders') not like '%Only noted%', 'change orders leaked markup / unsent');
 select pg_temp.check(pg_temp.ids('projects/j1/draws') = 'd1' and pg_temp.coll('projects/j1/draws') not like '%LN-555%', 'draws: unsent draw or loan number');
 select pg_temp.check(pg_temp.ids('projects/j1/invoices') = '', 'client sees invoices on a fixed-price job');
-select pg_temp.check(pg_temp.ids('projects/j1/estimates') = '' and pg_temp.ids('projects/j1/budget') = '', 'client sees estimates / budget (off)');
+select pg_temp.check(pg_temp.ids('projects/j1/summary-estimates') = '' and pg_temp.ids('projects/j1/summary-budget') = '', 'client sees estimates / budget (off)');
 select pg_temp.check(pg_temp.ids('projects/k1/punch') = '', 'client K punch (no items shared)');
 select pg_temp.check((select (public.portal_context('e2000000-0000-0000-0000-000000000001')->'company'->>'phone')) = '(555) 010-2000', 'office phone missing from context');
 select pg_temp.blocked($q$select public.portal_context('e2000000-0000-0000-0000-000000000002')$q$, 'client reads another company''s portal context');
@@ -291,17 +293,32 @@ reset role;
 -- cost-plus on: invoices appear for the client (no fee invoice, no check number, no payment proof)
 set role authenticated; select pg_temp.login('e1000000-0000-0000-0000-0000000000a1');
 select public.project_set_cost_plus('e3000000-0000-0000-0000-000000000001', true);
+select public.portal_save_screens((select id from ids where k = 'pc'), '[
+  {"screen":"overview","fields":["address","progress","comingup","contact"]},
+  {"screen":"calendar","fields":["time","location"]},
+  {"screen":"schedule","fields":["status","dates"]},
+  {"screen":"punch","mode":"mine","fields":["status","location","photos"]},
+  {"screen":"photos","fields":["photos","building"]},
+  {"screen":"changes","fields":["description","amount","status"]},
+  {"screen":"draws","fields":["amount","sent","paid"]},
+  {"screen":"invoices","fields":["vendor","amount","paid","file"]},
+  {"screen":"estimates","fields":["total","sections"]},
+  {"screen":"budget","fields":["budget","spent","left"]}]');
 reset role;
 set role authenticated; select pg_temp.login('e1000000-0000-0000-0000-0000000000a4');
 select pg_temp.check(pg_temp.ids('projects/j1/invoices') = 'i1,i2', 'cost-plus invoices wrong (fee invoice?)');
 select pg_temp.check(pg_temp.coll('projects/j1/invoices') not like '%CHK-7788%' and pg_temp.coll('projects/j1/invoices') not like '%Check%' and pg_temp.coll('projects/j1/invoices') not like '%bank acct%' and pg_temp.coll('projects/j1/invoices') not like '%f2f2%', 'invoices leaked payment details / proof');
 select pg_temp.check(public.guest_hub_file('e3000000-0000-0000-0000-000000000001','f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1') is not null, 'client cannot open the invoice PDF on cost-plus');
+select pg_temp.check(pg_temp.ids('projects/j1/estimates') = '', 'raw estimates list sent to a guest');
+select pg_temp.check(pg_temp.coll('projects/j1/summary-estimates') like '%Plumbing%' and pg_temp.coll('projects/j1/summary-estimates') like '%18000%' and pg_temp.coll('projects/j1/summary-estimates') not like '%7777%' and pg_temp.coll('projects/j1/summary-estimates') not like '%Fee%' and pg_temp.coll('projects/j1/summary-estimates') not like '%our cost%', 'estimate summary wrong (fee or notes leaked)');
+select pg_temp.check(pg_temp.coll('projects/j1/summary-budget') like '%20000%' and pg_temp.coll('projects/j1/summary-budget') not like '%9000%', 'budget summary wrong (fee category leaked)');
 reset role;
 set role authenticated; select pg_temp.login('e1000000-0000-0000-0000-0000000000a1');
 select public.project_set_cost_plus('e3000000-0000-0000-0000-000000000001', false);
 reset role;
 set role authenticated; select pg_temp.login('e1000000-0000-0000-0000-0000000000a4');
 select pg_temp.check(pg_temp.ids('projects/j1/invoices') = '', 'invoices stayed after cost-plus went off');
+select pg_temp.check(pg_temp.ids('projects/j1/summary-estimates') = '' and pg_temp.ids('projects/j1/summary-budget') = '', 'estimates / budget stayed after cost-plus went off');
 reset role;
 
 -- ---------- subs: only their own items; no draws, estimates, budget ----------
@@ -312,7 +329,7 @@ select pg_temp.check(pg_temp.coll('projects/j1/punch') not like '%Bob Crew%', 'P
 select pg_temp.check(pg_temp.ids('projects/j1/rfis') = 'r1', 'Peak RFIs wrong (draft or none)');
 select pg_temp.check(pg_temp.ids('projects/j1/changeOrders') = 'co3', 'Peak change orders: not only its own');
 select pg_temp.check(pg_temp.ids('projects/j1/invoices') = 'i1' and pg_temp.coll('projects/j1/invoices') not like '%Peak Plumbing%' and pg_temp.coll('projects/j1/invoices') not like '%f1f1%', 'Peak bills: not only its own / vendor or PDF leaked');
-select pg_temp.check(pg_temp.ids('projects/j1/draws') = '' and pg_temp.ids('projects/j1/estimates') = '' and pg_temp.ids('projects/j1/budget') = '', 'sub sees draws / estimates / budget');
+select pg_temp.check(pg_temp.ids('projects/j1/draws') = '' and pg_temp.ids('projects/j1/summary-estimates') = '' and pg_temp.ids('projects/j1/summary-budget') = '', 'sub sees draws / estimates / budget');
 select pg_temp.check(pg_temp.ids('projects/j1/photos') = '' and pg_temp.ids('projects/j1/events') = '', 'sub sees hidden screens');
 select pg_temp.check(pg_temp.ids('projects/k1/punch') = '', 'sub reads another project');
 select pg_temp.check(public.guest_hub_file('e3000000-0000-0000-0000-000000000001','bbbb0000bbbb0000bbbb0000bbbb0000') is null, 'Peak opens Volt''s photo');

@@ -87,13 +87,15 @@ returns text language sql immutable set search_path = '' as $$
                        when 'changes' then 'hub-changeorders' when 'draws' then 'hub-draws' when 'invoices' then 'hub-invoices'
                        when 'estimates' then 'hub-estimates' when 'budget' then 'hub-budget' end
 $$;
--- The Hub collection a screen reads.
+-- The Hub collection a screen reads (and the two summaries a guest page reads for estimates and the budget).
 create or replace function private.portal_coll_screen(p_coll text)
 returns text language sql immutable set search_path = '' as $$
   select case p_coll when 'phases' then 'schedule' when 'punch' then 'punch' when 'rfis' then 'rfis' when 'photos' then 'photos'
                      when 'documents' then 'documents' when 'closeout' then 'closeout' when 'changeOrders' then 'changes'
                      when 'draws' then 'draws' when 'invoices' then 'invoices' when 'events' then 'calendar'
-                     when 'estimates' then 'estimates' when 'budget' then 'budget' end
+                     -- estimates and the budget go out as category subtotals only, under their own names (the Hub's
+                     -- own estimates list is never sent to guests)
+                     when 'summary-estimates' then 'estimates' when 'summary-budget' then 'budget' end
 $$;
 -- Details a guest may be given per screen: 0022's lists, plus Overview and Calendar. Locked keys never.
 create or replace function private.portal_field_ok(p_screen text, k text)
@@ -681,7 +683,8 @@ begin
     raise exception 'That project isn''t on their portal' using errcode = '22023';
   end if;
   for sc in select screen from public.portal_screens where portal_id = p_portal and screen <> 'overview' loop
-    v_coll := case sc.screen when 'calendar' then 'events' when 'budget' then 'budget' else private.hub_section_coll(private.portal_page(sc.screen)) end;
+    v_coll := case sc.screen when 'calendar' then 'events' when 'budget' then 'summary-budget' when 'estimates' then 'summary-estimates'
+                             else private.hub_section_coll(private.portal_page(sc.screen)) end;
     out := out || jsonb_build_object(sc.screen, coalesce((select jsonb_agg(jsonb_build_object('id', r.doc_id) || r.data) from private.portal_rows(p_portal, p_project, null, v_coll) r), '[]'::jsonb));
   end loop;
   return jsonb_build_object('menu', private.portal_menu(p_portal, p_project), 'rows', out);

@@ -1,6 +1,6 @@
 import type { NavItem } from "@/components/Nav";
 import type { Ctx } from "@/lib/context";
-import { isAdmin } from "@/lib/roles";
+import { isAdmin, isManager } from "@/lib/roles";
 import { MENU_LOCKED } from "@/lib/nav";
 import { t, type Lang } from "@/lib/i18n";
 
@@ -24,6 +24,8 @@ export function menuItems(ctx: Ctx, lang: Lang = "en"): NavItem[] {
     { href: "/my-work", label: t(lang, "nav.myWork"), icon: "work" },
     { href: "/hub", label: t(lang, "nav.hub"), icon: "hub", plain: true },
     { href: "/projects", label: t(lang, "nav.projects"), icon: "projects" },
+    // Portals (0024): what each client, sub and architect sees in the Hub. Owner / admin / office only.
+    ...(isManager(role) ? [{ href: "/portals", label: t(lang, "nav.portals"), icon: "portals" as const }] : []),
     { href: "/settings/company", label: isAdmin(role) ? t(lang, "nav.team") : t(lang, "nav.company"), icon: "team" },
     ...(assistantOn(role) && isAdmin(role) ? [{ href: "/inbox", label: t(lang, "nav.suggestions"), icon: "inbox" as const }] : []),
   ];

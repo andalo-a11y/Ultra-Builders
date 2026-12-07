@@ -108,8 +108,14 @@ export async function revokeInvite(id: string): Promise<Result> {
   return { ok: true, data: null };
 }
 
-export async function acceptInvite(token: string): Promise<Result<{ company_id: string; project_id: string | null }>> {
+export async function acceptInvite(token: string): Promise<Result<{ company_id: string; project_id: string | null; portal?: boolean }>> {
   const sb = await supabaseServer();
+  // A portal sign-in link (0024, "Copy their sign-in link"): the signed-in email must be the contact's.
+  if (token.startsWith("pt_")) {
+    const { data, error } = await sb.rpc("portal_accept", { p_token: token });
+    if (error) return fail(error);
+    return { ok: true, data: { company_id: (data as { company_id: string }).company_id, project_id: null, portal: true } };
+  }
   const { data, error } = await sb.rpc("accept_invitation", { p_token: token });
   if (error) return fail(error);
   const res = data as { company_id: string; project_id: string | null };

@@ -13,7 +13,8 @@ export default async function OpenHubProject({ params, searchParams }: { params:
   if (!ctx.active) redirect("/projects");
   const sb = await supabaseServer();
   const { data, error } = await sb.rpc("project_for_hub", { p_company: ctx.active.id, p_ref: decodeURIComponent(ref) });
-  if (!error && typeof data === "string") redirect(`/projects/${data}${to}`);
+  // "Share with client & subs" opens Portals for this project (0024)
+  if (!error && typeof data === "string") redirect(to ? `/portals?project=${data}` : `/projects/${data}`);
   const msg = error && /not on this project|hasn.t been set up/.test(error.message) ? error.message : "We couldn’t find that project.";
   return (
     <>

@@ -5,10 +5,16 @@
 // screens that show it, so everyone sees the same thing.
 import { PREP_JS } from "@/lib/file-types";
 
-export function hubShim(me: string) {
+// Portals (0024): clients, subs and architects open the same page. Then reads come from /api/portal/read (only what
+// their portal allows, built by the database), nothing is saved except a sub marking its own punch item Done
+// (/api/portal/act), and live updates re-read the open lists every ~15 seconds (guests have no change feed).
+export interface GuestShim { read: string; act: string | null; words: { viewOnly: string; cantSave: string } }
+
+export function hubShim(me: string, guest: GuestShim | null = null) {
   return `(function(){
 ${PREP_JS}
   var ME = ${JSON.stringify(me).replace(/</g, "\\u003c")};
+  var GUEST = ${JSON.stringify(guest).replace(/</g, "\\u003c")};
   try { if (ME && !localStorage.getItem('ubp-me')) localStorage.setItem('ubp-me', ME); } catch (e) {}
   function clone(v){ return v === undefined || v === null ? v : JSON.parse(JSON.stringify(v)); }
   function same(a, b){ return JSON.stringify(a) === JSON.stringify(b); }
@@ -25,7 +31,7 @@ ${PREP_JS}
   function fetchMany(){
     var batch = queue; queue = []; queueT = null;
     var parents = batch.map(function(q){ return q.parent; });
-    fetch('/api/hub/read?parents=' + parents.map(encodeURIComponent).join('%7C'), {credentials:'same-origin', cache:'no-store'})
+    fetch((GUEST ? GUEST.read : '/api/hub/read?') + 'parents=' + parents.map(encodeURIComponent).join('%7C'), {credentials:'same-origin', cache:'no-store'})
       .then(function(r){ return r.ok ? r.json() : bad(r); })
       .then(function(all){ batch.forEach(function(q){ q.ok(all[q.parent] || []); }); }, function(e){ batch.forEach(function(q){ q.fail(e); }); });
   }
@@ -77,14 +83,30 @@ ${PREP_JS}
   }
   function reload(parent){
     return fetchCol(parent)
-      .then(function(rows){ var m = {}; rows.forEach(function(x){ m[x.id] = x.data; }); cols[parent] = m; notify(parent); })
+      .then(function(rows){ var m = {}; rows.forEach(function(x){ m[x.id] = x.data; }); var was = cols[parent]; cols[parent] = m; if (!GUEST || !same(was, m)) notify(parent); })
       .catch(function(){});
   }
   addEventListener('beforeunload', function(e){ if (Object.keys(busy).length) { e.preventDefault(); e.returnValue = ''; } });
 
   // ---- saving ----
+  var saidView = 0;
+  function guestSave(path, op, data, parent, id){
+    // the one write a guest has: a sub marks its own punch item Done (the database checks it is theirs)
+    var cur = cols[parent] ? cols[parent][id] : undefined, m = /^projects\/([^/]+)\/punch$/.exec(parent);
+    var next = op === 'merge' ? Object.assign({}, cur || {}, data || {}) : data;
+    if (GUEST.act && m && op !== 'delete' && cur && cur.status !== 'done' && next && next.status === 'done') {
+      applyLocal(parent, id, Object.assign({}, cur, {status: 'done'}));
+      return fetch(GUEST.act, {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({kind: 'done', ref: m[1], doc: id})})
+        .then(function(r){ return r.ok ? r.json() : bad(r); })
+        .then(function(){ return reload(parent); }, function(e){ say(GUEST.words.cantSave + ((e && e.message) ? ' ' + e.message : '')); return reload(parent); });
+    }
+    if (Date.now() - saidView > 4000) { saidView = Date.now(); say(GUEST.words.viewOnly); }
+    if (cols[parent]) notify(parent, id);   // put the screen back to what it was
+    return Promise.resolve();
+  }
   function save(path, op, data){
     var i = path.lastIndexOf('/'), parent = path.slice(0, i), id = path.slice(i + 1);
+    if (GUEST) return guestSave(path, op, clone(data), parent, id);
     var body = JSON.stringify({path: path, op: op, data: data === undefined ? null : clone(data)});
     var cur = cols[parent] ? cols[parent][id] : undefined;
     applyLocal(parent, id, op === 'delete' ? undefined : op === 'merge' ? Object.assign({}, cur || {}, clone(data)) : clone(data));
@@ -152,6 +174,10 @@ ${PREP_JS}
   }
   function startLive(){
     if (started) return; started = true;
+    if (GUEST) {   // no change feed for guests: re-read the lists this page has open
+      setInterval(function(){ if (!document.hidden) Object.keys(cols).forEach(function(p){ reload(p); }); }, 15000);
+      return;
+    }
     fetch('/api/hub/changes?after=-1', {credentials:'same-origin', cache:'no-store'})
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(j){ if (!j) return; cursor = j.head; timer = setInterval(function(){ if (!document.hidden) poll(); }, 10000); });
@@ -167,6 +193,7 @@ ${PREP_JS}
     // A file is a money file (office only) when it goes on an invoice, estimate, change order, draw or budget, or is
     // added on a money tab, or is a change-order or contract document; everything else (punch, RFIs, schedule, photos, documents) every staff member can open.
     upload: function(file, opts){
+      if (GUEST) return Promise.reject(new Error(GUEST.words.viewOnly));
       var money = opts && typeof opts.money === 'boolean' ? opts.money
         : !!document.querySelector('#modal #i-save, #modal #e-save, #modal #co-save, #modal #d-save, #modal #b-save')
           || /^(co|contract)$/.test((document.querySelector('#modal #x-type') || {}).value || '')   // change-order and contract documents
@@ -191,6 +218,7 @@ ${PREP_JS}
     },
     prepare: ubPrep,
     delete: function(id){
+      if (GUEST) return Promise.resolve();
       return fetch('/api/hub/forget', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({id: id})}).then(function(){});
     }
   };
