@@ -1,4 +1,4 @@
-# Plan: assistant v2 — readable, faster, does things, cards, connectors (waiting for owner OK)
+# Plan: assistant v2 — readable, faster, does things, cards, connectors (owner OK 2026-12-07)
 
 Owner, 2026-12-07, after the first real answers: "It works … but it seems very raw … really slow … not very nice to
 read. I want it to be able to interact with the website: add this into the schedule, upload these plans into this
@@ -56,7 +56,12 @@ The assistant checks on a schedule and posts cards to a **notifications inbox** 
 new plans or RFI answers by email, unpaid draws/bills past N days, inspections tomorrow, a morning brief. Each card has
 one-tap actions (Add to Documents, Open, Dismiss).
 
-## Owner decisions needed
+## Owner decisions (2026-12-07)
+- **Approvals:** every change is a card approved in the chat (Approve / Edit / Cancel).
+- **First connector:** Gmail.
+- **Phase A:** start now.
+
+### The questions as asked
 1. **Approve every change, or let some go straight in?** Recommended: every change is a card you approve in the chat
    (one tap). Later we can let low-risk adds (a punch item, a calendar note) go straight in, per role.
 2. **Which connector first?** Recommended: **Gmail** (plans and RFI answers arrive by email; drafts only).
