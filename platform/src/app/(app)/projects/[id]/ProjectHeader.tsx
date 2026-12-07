@@ -40,6 +40,7 @@ export default async function ProjectHeader({ project, tab, manager, guestRole }
         <div className="tabs" style={{ marginBottom: 16 }}>
           <Link href={base} aria-current={tab === "items" ? "page" : undefined}>Items</Link>
           {shared.map((s) => <Link key={s.page} href={`${base}/shared/${s.page}`} aria-current={tab === s.page ? "page" : undefined}>{s.label}</Link>)}
+          {(guestRole === "client" || guestRole === "sub") && project.hub_ref && <Link href={`${base}/send`} aria-current={tab === "send" ? "page" : undefined}>Send files to us</Link>}
           {(guestRole === "client" || guestRole === "sub") && <Link href={`${base}/notes`} aria-current={tab === "notes" ? "page" : undefined}>Dates &amp; notes for us</Link>}
         </div>
       )}

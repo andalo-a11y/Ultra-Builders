@@ -3,7 +3,8 @@ import { getCtx } from "@/lib/context";
 import { loadProject } from "@/lib/data";
 import { supabaseServer } from "@/lib/supabase/server";
 import { sectionOf, type GuestRow, type HubPage } from "@/lib/hub-share";
-import HubSharedList from "@/components/HubSharedList";
+import HubSharedList, { MyUploads, type MyUpload } from "@/components/HubSharedList";
+import GuestUpload from "@/components/GuestUpload";
 import ProjectHeader from "../../ProjectHeader";
 import AskRfi from "./AskRfi";
 export const metadata = { title: "Shared with you" };
@@ -24,7 +25,8 @@ export default async function Shared({ params, searchParams }: { params: Promise
     sb.rpc("guest_hub_sections", { p_project: id }),
   ]);
   if (error || !res) notFound();
-  const r = res as { share: string; name: string; rows: GuestRow[]; canSubmit: boolean };
+  const r = res as { share: string; name: string; rows: GuestRow[]; canSubmit: boolean; canUpload?: boolean; mine?: MyUpload[] };
+  const mine = Array.isArray(r.mine) ? r.mine : [];
   const shares = ((secs ?? []) as { page: string; shares: { id: string; name: string }[] }[]).find((x) => x.page === sec.page)?.shares ?? [];
   return (
     <>
@@ -32,7 +34,13 @@ export default async function Shared({ params, searchParams }: { params: Promise
       <div className="page stack" style={{ gap: 14, maxWidth: sec.page === "hub-photos" ? 1100 : 820 }}>
         {shares.length > 1 && <div className="tabs" aria-label="Shared views">{shares.map((s) => <a key={s.id} href={`?share=${s.id}`} aria-current={s.id === r.share ? "page" : undefined}>{s.name}</a>)}</div>}
         {r.canSubmit && <AskRfi projectId={id} company={guest.company_name} />}
-        <HubSharedList page={sec.page as HubPage} projectId={id} rows={r.rows} empty={sec.page === "hub-rfis" ? "No questions here yet" : `Nothing in ${sec.label} yet`} />
+        {r.canUpload && sec.page === "hub-photos" && (
+          <section className="card pad stack" style={{ gap: 10 }}>
+            <b>Add your site photos</b>
+            <GuestUpload projectId={id} page="hub-photos" label="Add photos" photosOnly />
+            <MyUploads list={mine.filter((m) => !m.item)} projectId={id} label="Photos you sent" />
+          </section>)}
+        <HubSharedList page={sec.page as HubPage} projectId={id} rows={r.rows} canUpload={!!r.canUpload} mine={mine} empty={sec.page === "hub-rfis" ? "No questions here yet" : `Nothing in ${sec.label} yet`} />
       </div>
     </>
   );

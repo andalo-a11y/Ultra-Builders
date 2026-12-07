@@ -78,3 +78,18 @@ files, videos, large plan sets, screenshots" — for staff, subs, the owner, who
   (HTML, SVG, programs) and >500 MB refused; storage only for your own registered file; another guest can't see an
   upload until the office adds it to a shared item; daily limit; staff new types and 500 MB.
 - Rehearsal: Photos tab shows all photos and opens the full copy; phone fits.
+- Rehearsal `attachments.cjs` (26 checks): Attachments box on phases, change orders and RFIs; GPS stripped; Office/CAD
+  download with their name; HTML refused; files on money records hidden from field staff; Cancel changes nothing.
+- Rehearsal `uploads.cjs` (36 checks): client adds a photo to a shared punch item, site photos (photos only) and a
+  Word file with a note via "Send files to us"; HTML refused; GPS stripped; the sub can't see the client's photo until
+  the office uses "Add to this punch item"; "Add to Site Photos" makes a `photos/web_<YYYYMMDD>` day the client's
+  share then shows; "Mark handled"; staff "+ Add photos" on Site Photos; field staff see the inbox; phone fits.
+
+### Built (2026-12-07, not deployed)
+- Guests: upload button on each shared punch item and RFI ("Your photos & files" lists theirs), "Add your site
+  photos" on a shared Site Photos page, and a **"Send files to us"** tab (`/projects/<id>/send`) with a note.
+- Hub: **"From clients & subs"** tab (`src/hub/guests.ts`): New / All, the note, who sent it, where; actions Add to
+  this punch item / RFI, Add to Site Photos, Open file, Mark handled / Mark new. **"+ Add photos"** on Site Photos
+  for staff (photos go into a `photos/web_<YYYYMMDD>` day, `source: "web"`).
+- Known limits: video location data is not stripped (only photos are redrawn); changing a document's type after
+  upload doesn't change its files' money flag.
