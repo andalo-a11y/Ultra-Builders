@@ -5,7 +5,7 @@
 // leave?"; the office checks the list, approves a week and pulls the client hours report.
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");
-const BASE = "http://localhost:3000", SH = (process.env.REHEARSAL_DIR || __dirname) + "/shots/";
+const BASE = process.env.REHEARSAL_BASE || "http://localhost:3000", SH = (process.env.REHEARSAL_DIR || __dirname) + "/shots/";
 const DB = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const sql = (q) => execSync(`psql ${DB} -Atc "${q.replace(/"/g, '\\"')}"`).toString().trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const res = [];
@@ -26,7 +26,9 @@ const uid = (who) => sql(`select id from auth.users where email='${who}@rehearsa
 const btn = (p, name) => p.getByRole("button", { name, exact: true });
 const tap = async (p, name, wait = 1500) => { await btn(p, name).first().click(); await sleep(wait); };
 (async () => {
-  sql("delete from public.time_entries; delete from public.time_entry_changes; delete from public.time_consents; delete from public.job_sites; update public.company_members set foreman = false; update public.profiles set lang = null;");
+  sql("delete from public.time_entries; delete from public.time_entry_changes; delete from public.time_consents; delete from public.job_sites; update public.company_members set foreman = false; update public.profiles set lang = 'en';");
+  // worker 1 picked Spanish (first-visit picker); the others English
+  sql("update public.profiles set lang = 'es' where id = (select id from auth.users where email = 'field@rehearsal.test')");
   const F = uid("field"), F2 = uid("field2");
   const b = await chromium.launch();
   const owner = await login(b, "owner", SITE);

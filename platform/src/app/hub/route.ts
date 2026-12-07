@@ -22,6 +22,9 @@ import { HUB_I18N_SCRIPT, hubI18nHead } from "@/hub/i18n";
 import { getLang } from "@/lib/i18n/server";
 import { t, type Lang } from "@/lib/i18n";
 import { PORTAL_STYLE, portalHead, portalScript, type PortalCfg } from "@/hub/portal";
+import { langPickerUrl, needsLangChoice } from "@/lib/i18n/server";
+import { assistantOn } from "@/lib/menu";
+import { ASSISTANT_SCRIPT, ASSISTANT_STYLE } from "@/hub/assistant";
 
 // The Hub page with the Job Cost tab added (office roles only). null if the artifact changed the
 // text the tab hooks into; the Hub then loads without the tab.
@@ -66,14 +69,17 @@ const APP_HEAD = `<link rel="manifest" href="/manifest.webmanifest"><link rel="a
 // Field staff can't see or change money (the database enforces that). Hide the money screens and
 // buttons so they don't land on empty pages or buttons that only say "no permission".
 const MONEY_TABS = ["invoices", "jobcost", "estimates", "budget", "draws", "changes"];
-const FIELD_VIEW = `<style>${MONEY_TABS.map((t) => `.tab[data-tab="${t}"]`).join(",")},#top-inv,.plink:has([data-p-link="invoices"]),.plink:has([data-p-link="estimates"]),.plink:has([data-p-link="changeOrders"]){display:none!important}</style>`;
+const FIELD_VIEW = `<style>${MONEY_TABS.map((t) => `.tab[data-tab="${t}"]`).join(",")},#top-inv,.plink:has([data-p-link="invoices"]),.plink:has([data-p-link="estimates"]),.plink:has([data-p-link="changeOrders"]),#doc-co,#x-co-amt-w{display:none!important}</style>`;
 const fieldHashGuard = (nonce: string) => `<script nonce="${nonce}">(function(){var m=${JSON.stringify(MONEY_TABS)};function g(){if(m.indexOf(location.hash.slice(1))>=0)history.replaceState(null,"","#overview");}g();addEventListener("hashchange",function(){if(m.indexOf(location.hash.slice(1))>=0){location.hash="overview";}});})();</script>`;
 
 // The Project Hub: the Projects artifact's own page, unchanged, on top of this site's database.
 export async function GET(req: NextRequest) {
   const ctx = await getCtx();
   const site = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
-  const portal = await portalHub(req, ctx);   // Portals (0024): clients, subs, architects, and "Open as them"
+  // Never picked a language: "Choose your language" first, then back to the Hub (the browser keeps the #tab;
+  // ?as= / ?project= / ?guest= ride along in next).
+  if (await needsLangChoice()) return NextResponse.redirect(new URL(langPickerUrl(req.nextUrl.pathname + req.nextUrl.search), site));
+  const portal = await portalHub(req, ctx);   // Portals (0024): clients, subs, architects, and "Open as them" (never the assistant)
   if (portal) return portal;
   if (!ctx.active) {
     // Signed in with the company's Google Workspace account but not on the team yet: let them in.
@@ -104,7 +110,11 @@ export async function GET(req: NextRequest) {
     .replace("<script>", () => `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">${hubI18nHead(lang)}${ADD_PROJECT_FLAG}${hubShim(ctx.name)}</script><script nonce="${nonce}">`)
     .replace("</body>", () => `${homeButton(lang)}<script nonce="${nonce}">${HUB_I18N_SCRIPT}</script>${jobCost ? `<script nonce="${nonce}">${JOBCOST_SCRIPT}</script>` : ""}<script nonce="${nonce}">${NAV_SCRIPT}</script><script nonce="${nonce}">${SORTABLE_JS}</script><script nonce="${nonce}">${LAYOUT_SCRIPT}</script><script nonce="${nonce}">${BOARD_SCRIPT}</script><script nonce="${nonce}">${ADD_PROJECT_SCRIPT}</script><script nonce="${nonce}">${PICKER_SCRIPT}</script><script nonce="${nonce}">${ATTACH_SCRIPT}</script>${HUB_WITH_RFIS ? `<script nonce="${nonce}">${rfiScript(ctx.name ?? "")}</script>` : ""}${HUB_WITH_GUESTS ? `<script nonce="${nonce}">${guestsScript(ctx.name ?? "")}</script>` : ""}${manager ? `<script nonce="${nonce}">${SHARE_BUTTON_SCRIPT}</script>` : ""}</body>`)
     .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${PICKER_STYLE}${ATTACH_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${HUB_WITH_GUESTS ? GUESTS_STYLE : ""}${manager ? SHARE_BUTTON_STYLE : ""}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}</head>`);
-  return new NextResponse(html, {
+  // The assistant's "✦ Ask" in the top bar (src/hub/assistant.ts), only for roles that have it (NEXT_PUBLIC_ASSISTANT_ROLES).
+  const page = assistantOn(ctx.active.role)
+    ? html.replace("</head>", () => `${ASSISTANT_STYLE}</head>`).replace("</body>", () => `<script nonce="${nonce}">${ASSISTANT_SCRIPT}</script></body>`)
+    : html;
+  return new NextResponse(page, {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" },
   });
 }

@@ -1,8 +1,8 @@
 // Rehearsal: the Project Hub's Closeout tab, every action (owner request 2026-12-07). Add a punch item or a closeout
 // document (item required), responsible sub, due date, overdue display (tab, Overview, Company View), edit, mark
-// done / reopen (the open count follows), attach a file, delete. Office can do the same. Field staff can read the list
-// but the database refuses their saves (refused and rolled back) — and the page still shows them the Add button (see
-// COVERAGE.md "Bugs found"). A sub and another company can't read or write it. Made-up data only.
+// done / reopen (the open count follows), attach a file, delete. Office can do the same. Field staff add and change
+// closeout items too (owner decision 2026-12-07, migration 0023) but still no money. A sub and another company can't
+// read or write it. Made-up data only.
 const H = require("./hub-helpers.cjs");
 const { PROJ, sql, sleep, days, row, waitFor, openTab, login, errText, del } = H;
 const { check, done } = H.suite("closeout");
@@ -70,13 +70,16 @@ const openCount = () => H.count("closeout", "not coalesce((data->>'done')::boole
   // ---- field staff ----
   const f = await login(b, "field"); await openTab(f, "closeout");
   check("Field sees the closeout list", (await f.locator(`#v-closeout tr[data-open-cl="${w}"]`).count()) === 1);
-  const rf = await H.refusedViaPage(f, CL("field_cl"), "set", { type: "punch", item: N + "field try", done: false });
-  check("Field: adding a closeout item is refused by the database, nothing saved, gone from their screen", rf.permission && rf.after === "" && rf.rolledBack, JSON.stringify(rf).slice(0, 200));
-  const rf2 = await H.refusedViaPage(f, CL(w), "merge", { done: true });
-  check("Field: marking an item done is refused, database unchanged", rf2.permission && rf2.unchanged, rf2.msg);
-  // what the page offers must match what the database allows (BUG: the Add button and Save are shown, every save fails)
-  const addShown = await f.locator("[data-add-cl]").first().isVisible().catch(() => false);
-  check("Field: no '+ Add item' button on a list they aren't allowed to change (BUG, see COVERAGE.md)", !addShown, addShown ? "button shown; every save is refused with 'no permission'" : "");
+  // owner decision 2026-12-07: field staff add and change closeout items (no money on them); migration 0023
+  await addCl(f, { type: "punch", item: N + "Field door closer", resp: "Example Doors", due: days(5) });
+  const fc = await waitFor(() => idOf(N + "Field door closer"));
+  check("Field: adds a closeout item with + Add item (saved in the database)", !!fc && (row(CL(fc)) || {}).done === false, fc ? JSON.stringify(row(CL(fc)) || {}).slice(0, 160) : (await H.toastText(f)));
+  await openCl(f, w); await f.locator("#cl-done").check(); await f.locator("#cl-save").click();
+  check("Field: marks an item done", await waitFor(() => (row(CL(w)) || {}).done === true), await H.toastText(f));
+  await openTab(of, "closeout");
+  check("Office sees the field worker's closeout item", !!fc && !!(await waitFor(async () => (await of.locator(`#v-closeout tr[data-open-cl="${fc}"]`).count()) === 1, 15000)));
+  const rfm = await H.refusedViaPage(f, `projects/${PROJ}/invoices/field_cl_inv`, "set", { vendor: N + "field try", amount: 1 });
+  check("Field: still can't add an invoice (money)", rfm.permission && rfm.after === "", JSON.stringify(rfm).slice(0, 200));
 
   // ---- sub and another company ----
   const s = await login(b, "sub");

@@ -17,13 +17,14 @@ trap cleanup EXIT
 $RUNAS "$PGBIN/initdb" -D "$TMP/data" -U postgres -A trust >/dev/null
 $RUNAS "$PGBIN/pg_ctl" -D "$TMP/data" -o "-p $PORT -k $TMP -c listen_addresses=''" -l "$TMP/log" -w start >/dev/null
 PSQL=(psql -h "$TMP" -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1 -q -X)
-# Phase 1 (its own database): the share-v2 suites (0018-0022) set up shares with staff functions that 0024 (Portals)
+# Phase 1 (its own database): the share-v2 suites (0018-0022) and documents_money (0023, its guest check uses a
+# share-v2 page; portals.sql repeats that check through Portals) set up shares with staff functions that 0024 (Portals)
 # retires, so they run against the migrations before 0024 and keep guarding the 0022 rules Portals reuses.
 "${PSQL[@]}" -c "create database legacy"
 LPSQL=(psql -h "$TMP" -p "$PORT" -U postgres -d legacy -v ON_ERROR_STOP=1 -q -X)
 "${LPSQL[@]}" -f supabase/tests/shim.sql
 for f in supabase/migrations/*.sql; do [[ "$(basename "$f")" < "0024" ]] && "${LPSQL[@]}" -f "$f"; done
-for t in supabase/tests/hub_shares.sql supabase/tests/hub_shares_files.sql supabase/tests/site_uploads.sql supabase/tests/share_v2.sql; do
+for t in supabase/tests/hub_shares.sql supabase/tests/hub_shares_files.sql supabase/tests/site_uploads.sql supabase/tests/share_v2.sql supabase/tests/documents_money.sql; do
   [ -f "$t" ] && "${LPSQL[@]}" -f "$t"
 done
 # Phase 2: every migration, then every other suite.

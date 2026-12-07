@@ -402,6 +402,26 @@ select pg_temp.check((public.portal_preview((select id from ids where k = 'pc'),
 -- changing the email removes whoever signed in with the old one
 select public.contact_save('e2000000-0000-0000-0000-000000000001', (select id from ids where k = 'sb'), 'Val Volt','Volt Electric','sub','Electrical','val@volt.test',null);
 select pg_temp.check(not exists (select 1 from public.project_guests where user_id = 'e1000000-0000-0000-0000-0000000000a7'), 'old email kept access');
+-- 0023: a change-order document carries its cost (coAmount, staff with money only). Plans & documents in a portal,
+-- every detail ticked, still never sends the cost, the CO number's money or a Dropbox link.
+reset role;
+insert into public.hub_docs (company_id, path, parent, doc_id, data, money) values
+ ('e2000000-0000-0000-0000-000000000001','projects/j1/documents/dco','projects/j1/documents','dco','{"title":"CO 3 signed","type":"co","coNumber":"3","coAmount":1300,"status":"approved","rev":"B","dropbox":"https://dropbox.example/x"}', false),
+ ('e2000000-0000-0000-0000-000000000001','projects/j1/documents/dpl','projects/j1/documents','dpl','{"title":"A-101 plan","type":"plan","discipline":"Architectural","coAmount":4321,"status":"current","rev":"C","dropbox":"https://dropbox.example/y"}', false);
+set role authenticated; select pg_temp.login('e1000000-0000-0000-0000-0000000000a2');
+select pg_temp.blocked(format($q$select public.portal_save_screens(%L, '[{"screen":"documents","fields":["coAmount"]}]')$q$, (select id from ids where k = 'pc')), 'CO cost shared on Plans & documents');
+select public.portal_save_screens((select id from ids where k = 'pc'), '[{"screen":"documents","fields":["date","discipline","rev","status","from","notes","files"]}]');
+reset role;
+set role authenticated; select pg_temp.login('e1000000-0000-0000-0000-0000000000a4');
+select pg_temp.check(pg_temp.coll('projects/j1/documents') like '%A-101 plan%', 'documents screen on but the plan is missing');
+select pg_temp.check(pg_temp.coll('projects/j1/documents') not like '%CO 3 signed%', 'a change-order document went to a guest');
+select pg_temp.check(pg_temp.coll('projects/j1/documents') not like '%coAmount%' and pg_temp.coll('projects/j1/documents') not like '%1300%' and pg_temp.coll('projects/j1/documents') not like '%4321%' and pg_temp.coll('projects/j1/documents') not like '%dropbox%', 'document leaked the CO cost or a Dropbox link');
+reset role;
+set role authenticated; select pg_temp.login('e1000000-0000-0000-0000-0000000000a1');
+select pg_temp.check((select string_agg(doc_id, ',') from public.portal_hub_read_as((select id from ids where k = 'pc'), 'projects/j1/documents')) = 'dpl'
+                 and (select jsonb_agg(data)::text from public.portal_hub_read_as((select id from ids where k = 'pc'), 'projects/j1/documents')) !~ '(1300|4321)', 'Open as them shows the CO cost');
+reset role;
+set role authenticated; select pg_temp.login('e1000000-0000-0000-0000-0000000000a2');
 -- removing a project from a portal removes the guest's access there
 select public.portal_set_projects((select id from ids where k = 'pc'), '{e3000000-0000-0000-0000-000000000002}');
 reset role;

@@ -1,7 +1,7 @@
 // Rehearsal, part 1: every role in its own browser against the local copy (see README.md).
 const { chromium, devices } = require("playwright");
 const { execSync } = require("child_process");
-const BASE = "http://localhost:3000", PW = "Rehearsal-Pass-2026", SHOTS = (process.env.REHEARSAL_DIR || __dirname) + "/shots/";
+const BASE = process.env.REHEARSAL_BASE || "http://localhost:3000", PW = "Rehearsal-Pass-2026", SHOTS = (process.env.REHEARSAL_DIR || __dirname) + "/shots/";
 const PROJ = "103-granite-ridge";
 const results = []; const errs = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok: !!ok, detail }); console.log((ok ? "PASS " : "FAIL ") + name + (detail ? " — " + detail : "")); };

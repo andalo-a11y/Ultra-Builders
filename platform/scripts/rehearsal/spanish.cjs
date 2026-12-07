@@ -210,9 +210,9 @@ async function hub(p, tab) {
     await shot(o, "english-again-desktop");
   } finally {
     sql(`delete from hub_docs where path like 'projects/${PROJ}/rfis/%' and data->>'subject' = '${RFI_SUBJ}'`);
-    sql(`update profiles set lang = null where id in (select id from auth.users where email in (${WHO.map((w) => `'${w}@rehearsal.test'`).join(",")}))`);
+    sql(`update profiles set lang = 'en' where id in (select id from auth.users where email in (${WHO.map((w) => `'${w}@rehearsal.test'`).join(",")}))`);
     await b.close();
   }
   const pass = res.filter(Boolean).length;
   console.log(`\n${pass}/${res.length} passed`); process.exit(pass === res.length ? 0 : 1);
-})().catch((e) => { console.error(e); try { sql(`update profiles set lang = null where id in (select id from auth.users where email in ('owner@rehearsal.test','office@rehearsal.test','field@rehearsal.test'))`); } catch (x) {} process.exit(1); });
+})().catch((e) => { console.error(e); try { sql(`update profiles set lang = 'en' where id in (select id from auth.users where email in ('owner@rehearsal.test','office@rehearsal.test','field@rehearsal.test'))`); } catch (x) {} process.exit(1); });

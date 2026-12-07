@@ -9,10 +9,10 @@ import { NAV_KEY, applyMenu } from "@/lib/nav";
 import { assistantOn, lockedFor, menuItems } from "@/lib/menu";
 import QuickSearch from "@/components/QuickSearch";
 import { supabaseServer } from "@/lib/supabase/server";
-import Assistant from "@/components/Assistant";
+import AssistantBar from "@/components/Assistant";
 import { BrandMark } from "@/components/Nav";
 import { effectiveBackground, logoUrl, type Branding } from "@/lib/branding";
-import { getLang } from "@/lib/i18n/server";
+import { getLang, langPickerUrl, needsLangChoice } from "@/lib/i18n/server";
 import { t } from "@/lib/i18n";
 
 // The app shell. Computers and iPads: a labeled side menu like the Project Hub's (big or icons-only,
@@ -20,6 +20,8 @@ import { t } from "@/lib/i18n";
 // top, the pages in a floating bar at the bottom.
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ctx = await getCtx();
+  // Never picked a language (staff, clients and subs alike): "Choose your language" comes first, then back here.
+  if (await needsLangChoice()) redirect(langPickerUrl((await headers()).get("x-path")));
   if (!ctx.companies.length && !ctx.guestOf.length) redirect("/onboarding");
   const role = ctx.active?.role;
   const lang = await getLang();
@@ -50,11 +52,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <CompanySwitcher companies={ctx.companies} active={ctx.active?.id ?? null} />
         <TopNav items={items} />
         <QuickSearch pages={menuItems(ctx, lang).map(({ href, label, plain }) => ({ href, label, plain }))} siteProjects={(siteProjects ?? []) as { id: string; name: string }[]} hasHub={!!ctx.active} />
+        {showAi && ctx.active && <AssistantBar companyId={ctx.active.id} canApprove={isAdmin(role)} />}
         <Link href="/settings/me" className="gme" title={`${ctx.name} · ${t(lang, "nav.mySettings")}`} aria-label={t(lang, "nav.mySettings")}>{initials(ctx.name)}</Link>
       </header>
       <main className="gmain"><ToastProvider>{children}</ToastProvider></main>
       <MobileNav items={items} />
-      {showAi && ctx.active && <Assistant companyId={ctx.active.id} lang={lang} canApprove={isAdmin(role)} />}
     </div>
   );
 }

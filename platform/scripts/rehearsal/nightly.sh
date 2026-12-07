@@ -37,6 +37,7 @@ suite roles node scripts/rehearsal/roles.cjs
 suite clicks node scripts/rehearsal/clicks.cjs
 suite time node scripts/rehearsal/time.cjs
 suite assistant node scripts/rehearsal/assistant.cjs
+suite assistant-bar node scripts/rehearsal/assistant-bar.cjs
 suite ui node scripts/rehearsal/ui.cjs
 suite views node scripts/rehearsal/views.cjs
 suite guests node scripts/rehearsal/guests.cjs
@@ -52,6 +53,7 @@ suite projects-hub node scripts/rehearsal/projects-hub.cjs
 suite rfis node scripts/rehearsal/rfis.cjs
 suite spanish node scripts/rehearsal/spanish.cjs
 suite portals node scripts/rehearsal/portals.cjs
+suite language-first node scripts/rehearsal/language-first.cjs
 suite picker node scripts/rehearsal/picker.cjs
 suite attachments node scripts/rehearsal/attachments.cjs
 suite uploads node scripts/rehearsal/uploads.cjs

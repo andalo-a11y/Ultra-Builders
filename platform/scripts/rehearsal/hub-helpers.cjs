@@ -5,7 +5,7 @@ const { chromium } = require("playwright");
 const { execFileSync } = require("child_process");
 const fs = require("fs");
 
-const BASE = "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
+const BASE = process.env.REHEARSAL_BASE || "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
 const DB = process.env.REHEARSAL_DB || "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const PROJ = "103-granite-ridge", CO_ID = "11111111-1111-1111-1111-111111111111", WEB_PROJ = "33333333-3333-3333-3333-333333333333";
 const PASS = "Rehearsal-Pass-2026";

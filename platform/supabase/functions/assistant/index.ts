@@ -1,12 +1,12 @@
 // Supabase Edge Function: assistant (migration 0011, plan docs/adr/plan-assistant-phase1.md §2a).
 //
-// POST {company_id, chat_id?, message} with the person's login token → a stream of server-sent events:
+// POST {company_id, chat_id?, message, context?: {project, tab}} with the person's login token → a stream of server-sent events:
 //   {type:"chat", id}  {type:"status", text}  {type:"text", delta}  {type:"proposal", id, summary}  {type:"done"}  {type:"error", message}
 // Deploy with "Verify JWT" ON (only signed-in people). Every database call is made with the person's own token, so
 // the assistant sees what they may see. Secrets (function settings, never code): ANTHROPIC_API_KEY.
 // Optional: ASSISTANT_ORIGINS (comma-separated websites allowed to call it; default the live site).
 import { providerFor, costUsd } from "../_shared/ai.ts";
-import { runAgent, systemPrompt, type Db } from "./agent.ts";
+import { parseContext, runAgent, systemPrompt, type Db } from "./agent.ts";
 import { extractText, getDocumentProxy } from "npm:unpdf@2.2.3";
 
 declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (r: Request) => Response | Promise<Response>): void };
@@ -24,11 +24,13 @@ Deno.serve(async (req) => {
   const json = (status: number, body: unknown) => Response.json(body, { status, headers: cors });
 
   const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
-  const body = await req.json().catch(() => null) as { company_id?: unknown; chat_id?: unknown; message?: unknown } | null;
+  const body = await req.json().catch(() => null) as { company_id?: unknown; chat_id?: unknown; message?: unknown; context?: unknown } | null;
   const company = typeof body?.company_id === "string" && UUID.test(body.company_id) ? body.company_id : null;
   const chatIn = typeof body?.chat_id === "string" && UUID.test(body.chat_id) ? body.chat_id : null;
   const message = typeof body?.message === "string" ? body.message.trim().slice(0, 20000) : "";
   if (!token || !company || !message) return json(400, { error: "Bad request." });
+  // optional: the Hub project and tab the person is looking at (an id + tab name only; adds no access)
+  const where = parseContext(body?.context);
 
   const url = env("SUPABASE_URL"), anon = env("SUPABASE_ANON_KEY");
   const h = { apikey: anon, Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
@@ -93,7 +95,7 @@ Deno.serve(async (req) => {
       try {
         const today = new Date().toLocaleDateString("en-US", { timeZone: "America/Denver", weekday: "long", year: "numeric", month: "long", day: "numeric" });
         const system = systemPrompt({ company: co[0]?.name ?? "your company", person: prof[0]?.full_name || "a team member",
-          role: member[0].role, money, today, lang: prof[0]?.lang ?? "en", instructions: budget.instructions ?? "" });
+          role: member[0].role, money, today, lang: prof[0]?.lang ?? "en", instructions: budget.instructions ?? "", where });
         const out = await runAgent({ ai, db, files, model: budget.model, system, company, chat, history, question: message,
           emit, deadline: Date.now() + 330_000 });
         for (const p of out.proposals) emit({ type: "proposal", ...(p as object) });

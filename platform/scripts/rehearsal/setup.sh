@@ -76,7 +76,10 @@ for who in owner office field field2 sub outsider sub2; do
 done
 C1=11111111-1111-1111-1111-111111111111; C2=22222222-2222-2222-2222-222222222222; P=33333333-3333-3333-3333-333333333333
 psql "$DB" -v ON_ERROR_STOP=1 -q <<SQL
-insert into public.profiles(id, full_name, email) select id, raw_user_meta_data->>'full_name', email from auth.users on conflict (id) do update set full_name = excluded.full_name;
+-- the fake people have already picked English, so suites don't stop at "Choose your language" (language-first.cjs
+-- resets it to empty to test that screen); rehearsal copy only: people that suites create later also start in English
+alter table public.profiles alter column lang set default 'en';
+insert into public.profiles(id, full_name, email, lang) select id, raw_user_meta_data->>'full_name', email, 'en' from auth.users on conflict (id) do update set full_name = excluded.full_name, lang = coalesce(public.profiles.lang, 'en');
 insert into public.companies(id, name, created_by) values ('$C1','Ultra Builders (rehearsal)','${ids[0]}'), ('$C2','Other Builders Co','${ids[5]}');
 insert into public.company_members(company_id,user_id,role) values ('$C1','${ids[0]}','owner'),('$C1','${ids[1]}','office'),('$C1','${ids[2]}','field'),('$C1','${ids[3]}','field'),('$C2','${ids[5]}','owner');
 insert into public.projects(id, company_id, name, address, created_by) values ('$P','$C1','Rehearsal website project','1 Test Rd, Telluride, CO 81435','${ids[0]}');

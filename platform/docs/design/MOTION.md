@@ -55,6 +55,9 @@ are reading never move for style (no counting-up numbers on totals).
   grow from their trigger; calendar day lift is mouse-only and lost its bounce; toasts rise from 96%;
   item drawer and assistant panel slide in on the drawer curve with contents following; Home cards stagger;
   search palette (⌘K) no longer animates; menu and field reordering: drag with a dashed outline and live reflow (SortableList); Reduce Motion honored.
+- 2026-12-07: assistant moved to the top bar (✦ Ask, ⌘J). Computer: side panel slides in with `--dur-panel` /
+  out with the new `--dur-panel-out` (200 ms) on the drawer curve; it pushes the page at ≥1600 px and overlays below
+  the top bar on narrower screens. Phone: bottom sheet, drag down or tap outside to close. Reduce Motion: fade only.
 
 ## Next ideas (ranked for us)
 1. **Hold to clock out** (phone): press and hold 1 s, a ring fills, a light haptic on Android; stops

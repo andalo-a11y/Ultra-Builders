@@ -95,9 +95,9 @@ Counts at the bottom.
 | Action | owner | office | field | sub | outsider |
 |---|---|---|---|---|---|
 | Open / list (types, overdue, open count, Overview, Company View) | closeout | closeout | closeout (reads it) | ✗ closeout | ✗ closeout |
-| Add item / document | closeout | — | ✗ closeout (refused, rolled back; **bug A**: Add button still shown) | — | — |
+| Add item / document | closeout | — | closeout (owner decision 2026-12-07, 0023; office sees it) | — | — |
 | Edit due date / notes | closeout | — | — | — | — |
-| Mark done / reopen | closeout | closeout | ✗ closeout | ✗ closeout | — |
+| Mark done / reopen | closeout | closeout | closeout | ✗ closeout | — |
 | Attach a file | closeout | — | — | — | — |
 | Delete | closeout | — | — | — | ✗ closeout |
 
@@ -118,7 +118,7 @@ Counts at the bottom.
 |---|---|---|---|---|---|
 | Open / list | documents | — | documents | ✗ documents (reads nothing directly) | ✗ documents |
 | Add with file (required fields) | documents | — | documents | — | — |
-| Change-order document: number, cost, linked estimate, CO totals panel | documents | — | ✗ documents (**bug B**: cost and totals reach field) | n/a | n/a |
+| Change-order document: number, cost, linked estimate, CO totals panel | documents | — | ✗ documents (cost cut out by the database, totals and cost input hidden, cost change refused; their save keeps the cost — bug B fixed, 0023) | n/a | n/a |
 | Filters (type, discipline, search), superseded / current only | documents | — | — | n/a | n/a |
 | Edit status (superseded, approved) | documents | — | ✗ documents (can't change the linked estimate) | ✗ documents | — |
 | Export register CSV | documents | — | n/a | n/a | n/a |
@@ -203,7 +203,11 @@ Counts at the bottom.
 
 ## Bugs found
 
-### Bug A: field staff are shown "+ Add item" on Closeout, but every save is refused
+### Bug A: field staff are shown "+ Add item" on Closeout, but every save is refused — FIXED (0023)
+**Fixed 2026-12-07:** owner decision "field staff should be able to add closeout items"; `closeout` added to the
+staff write rule in migration 0023. `closeout.cjs` now expects the field add (and mark done) to succeed and office to
+see it; field still can't add an invoice. The original report follows.
+
 `closeout.cjs` check "Field: no '+ Add item' button on a list they aren't allowed to change" FAILs on purpose.
 
 - **Why it happens:** the database only lets staff without money access write `punch`, `events`, `photos`, `documents`,
@@ -221,7 +225,13 @@ Counts at the bottom.
 - **Decision for the owner:** either let field staff write closeout (database rule) or hide the Add button and Save for
   them (page). The test passes once the page and the database agree.
 
-### Bug B: change-order money reaches field staff through Plans & Documents
+### Bug B: change-order money reaches field staff through Plans & Documents — FIXED (0023)
+**Fixed 2026-12-07:** migration 0023 makes `coAmount` on documents money: the database cuts it out for anyone without
+the money switch on every read path (Hub read, live feed, history, assistant tools; guest shares never carried it),
+refuses a cost change or the delete of a document carrying a cost, and keeps the stored cost when they save the
+document. The page hides the totals panel and the cost input for them. `documents.cjs` now passes and also checks the
+field save keeps the cost and a cost change is refused and rolled back. The original report follows.
+
 `documents.cjs` checks "Field: change-order document costs are hidden from field staff" and "Field: no change-order
 money totals on their Documents tab" FAIL on purpose.
 
@@ -258,7 +268,7 @@ The `—` cells above fall into these groups:
 - **Outsider `—` cells:** the other company's Hub is not live, so every write from it gets the same 403 ("still a
   read-only copy"). Each tab tests at least one refused outsider read and write.
 - **Field `—` on schedule Baseline, calendar statuses and delete, closeout edit / attach, punch board:** these are
-  allowed for field (except closeout, see bug A) through the same write rule the field add / move checks already
+  allowed for field (closeout too since 0023) through the same write rule the field add / move checks already
   exercise. **Not covered yet** as page flows.
 - **Job Cost tab:** read-only. It shows the nightly accounting sheet (`jobcost`, `ops/apsheet`), which the sync writes,
   not people. There is no user action besides reading. Field is refused (money) in `roles` ("every Hub tab opens").
