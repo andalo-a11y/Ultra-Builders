@@ -58,6 +58,7 @@ The app's own tables store **no** tax IDs, SSNs, bank or routing numbers, insura
 | Preferences (theme, density, default view, home sections) | `{"theme":"dark"}` | C1 | Personal customization | The user only | The user only | `user_preferences.prefs` | While the account exists | Yes (cascade) | No | Supabase |
 | Active-company cookie `ub_company` | (company uuid) | C1 | Remembers which company you are working in | Our server | Our server | Browser cookie (httpOnly, 1 year) | 1 year or until changed | No (harmless; points at nothing) | No (ignored if you are no longer a member) | none |
 | Last view per project | `board` | C1 | Reopens your preferred view | The browser only | The browser | `localStorage` key `ub:view:<project id>` | Until browser data is cleared | **No: not cleared on sign-out** (minor, no personal data) | n/a | none |
+| Project Hub box order and hidden boxes | box keys (e.g. `invoices-invoices`) | C1 | Your own arrangement of the Hub overview and company pages (drag, keyboard, Customize layout → Hide/Show, Reset) | The browser only | The browser | `localStorage` keys `ubp-order-<project id or __company>`, `ubp-hide-<…>` (plus `_lastproj` as the default for new projects) | Until browser data is cleared, or Reset to default | **No: not cleared on sign-out** (minor, no personal data) | n/a | none |
 
 ## 2. Companies, membership and invitations
 

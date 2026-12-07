@@ -64,8 +64,10 @@ are reading never move for style (no counting-up numbers on totals).
 3. **Optimistic saves everywhere** (show the change instantly, roll back with a message if refused): the biggest
    "feels fast" win, bigger than any animation. Most Hub writes already do this.
 4. **Toast stack** that collapses and expands on hover (Sonner-style), swipe down to dismiss on phones.
-5. **Drag to reorder** (menu, punch list order) with a near-critically damped spring: the one place we'd add a
-   small library (Motion), loaded only on those screens.
+5. **Drag to reorder**: started 2026-12-06 after research (`docs/research/reorder-libraries.md`). While dragging, a
+   dashed outline shows where it lands and the others slide out of the way (`--dur-move` / `--ease-in-out`); the
+   lifted item follows the finger; keyboard: Enter, arrows, Enter or Escape. Hub boxes use SortableJS (done, with
+   Customize layout → Hide/Show/Reset); website lists (Menu, Fields) and boards next, with dnd-kit (`@dnd-kit/react`).
 6. **Skeletons that match the real layout**, with a softer shimmer.
 7. **Success moments** for rare events (draw funded, job closed): a short check animation, nothing more.
 
