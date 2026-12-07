@@ -6,7 +6,7 @@ Answer by number, e.g. "1 yes, 2 today, 3 Andalo". "Rec." is my recommendation; 
 1. **Playbook data rows** (DATA-MAP §8o): OK to build the tables for connections, the copy of QuickBooks bills and
    payments, the cards and the run log, each walled off by company with attack tests? Nothing turns on until you say.
    *Rec.: yes.*
-2. **Photo copy job** (DATA-MAP §8n row, `docs/adr/plan-photos-copy.md`): OK to copy jobsite photos from Dropbox into
+2. **Photo copy job** (the proposed photo row in DATA-MAP, `docs/adr/plan-photos-copy.md`): OK to copy jobsite photos from Dropbox into
    the site (viewing size, location and camera data removed)? *Rec.: yes.*
 3. **Assistant chat formatting**: OK to add the Streamdown library so the assistant's answers show tables and lists
    cleanly? *Rec.: yes.*
@@ -36,8 +36,8 @@ Answer by number, e.g. "1 yes, 2 today, 3 Andalo". "Rec." is my recommendation; 
 ## D. Clean-up
 18. **Lead Finder**: it has failed with "access denied" since 12/04. Fix it or delete it?
 19. **Weekly audit task** (already turned off, replaced by the Sunday full check): OK to delete it?
-20. **Storage**: Supabase's free plan holds 500 MB. Photos will need more. OK to move to the Pro plan (about
-    $25/month) before the photo copy job? *Rec.: yes, when photos start.*
+20. **Storage**: Supabase's free plan holds 500 MB. Photos will need more. OK to move to a paid Supabase plan (I'll
+    check the current price first) before the photo copy job? *Rec.: yes, when photos start.*
 
 ## E. Selling it as SpecAbove (can wait)
 21. **Google and Intuit approvals**: OK to start the paperwork now (Google needs 2–4 months to approve reading other
