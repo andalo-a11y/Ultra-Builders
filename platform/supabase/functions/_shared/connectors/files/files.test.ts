@@ -52,3 +52,14 @@ test("plan: new/changed days get ≤6 thumbnails; unchanged, old and videos skip
   assert.equal(plan.skippedOld, 1);
   assert.deepEqual(plan.newJobs, ["Lot 9 Elk Run"]);
 });
+
+import { normalizeDriveFile, normalizeDriveItem } from "./drive.ts";
+test("Google Drive and OneDrive items normalize; a '/' in a name can't fake a folder level", () => {
+  const g = normalizeDriveFile({ id: "1", name: "IMG_1.jpg", mimeType: "image/jpeg", size: "2048", imageMediaMetadata: { time: "2026:12:01 09:15:00" } }, "/Jobsite Photos/225 N Willow/December 2026/12 - 01 - 26")!;
+  assert.equal(g.sizeBytes, 2048); assert.equal(g.takenAt, "2026-12-01T09:15:00");
+  assert.equal(normalizeDriveFile({ id: "2", name: "12 - 01 - 26/x.jpg" }, "/R/Job/December 2026")!.path, "/R/Job/December 2026/12 - 01 - 26∕x.jpg");
+  const o = normalizeDriveItem({ id: "A", name: "a.jpg", size: 10, file: { hashes: { sha256Hash: "AB" } }, parentReference: { path: "/drive/root:/Jobs/225%20N%20Willow" } })!;
+  assert.equal(o.path, "/Jobs/225 N Willow/a.jpg");
+  assert.equal(normalizeDriveItem({ id: "B", name: "x", parentReference: { path: "/drive/root:/Jobs/../secret" } }), null);
+  assert.equal(normalizeDriveItem({ id: "C", deleted: { state: "deleted" } })!.kind, "deleted");
+});
