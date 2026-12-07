@@ -46,6 +46,24 @@ The database enforces all of it, as with 0014: guests read only through a functi
 published sections, items and fields, and can't read the Hub tables directly. It reuses 0014's audiences, filters
 and preview, extended from website items to Hub sections.
 
+### 2b. Share builder part 2: Photos and Documents (plan 2026-12-07, waiting for owner OK)
+Today a Hub file (`/_blob/<id>`) opens only for company staff (money files only for owner/admin/office), and guests
+never read `hub_files` or the `hub-files` bucket. Part 2 adds two sections to the Share page and one file rule.
+- **Site Photos** (Hub Photos tab): shared by site visit (day). Which items: all days, days matching a condition
+  (date before/after, building), or hand-picked days. Guests see the day, building, and the thumbnails stored on
+  our site, with a lightbox. **Never the Dropbox links** (they open our own Dropbox folders).
+- **Plans & Documents** (Hub Documents tab): shared by document. Which items: all, matching a condition (type,
+  discipline, status), or hand-picked. Details to tick: date, discipline, rev/set, status, from, notes, files.
+  **Change orders (type "co") never go out** (amounts); `coAmount`, budget line and linked estimate are never fields.
+- **Photos on punch items**: a new "Photos" detail on punch list shares, so a sub sees the picture of the issue.
+- **File rule:** a new database check `guest_hub_file(project, file id)` answers yes only if the file is attached to
+  a record the guest can see right now through a published share (and the file is not a money file). The `hub-files`
+  storage read rule gets the same check for guests, so `/_blob/<id>` gives them the same 1-hour link staff get,
+  signed with their own session (no service key). Guests still can't list the bucket or read `hub_files`. Unpublishing stops new links at once; a link already handed out works
+  until its hour ends.
+- Attack tests: a guest can't open a file from an unshared record, a money file, another project's or another
+  company's file, a change-order file, or a file after unpublish; field-only details never leak.
+
 ## 3. RFIs (Requests for Information)
 An RFI is a formal written question, usually from us or a sub to the architect or engineer, when the drawings or
 specs are unclear, conflict, or are missing something ("Detail 4/A5.1 doesn't show the beam pocket; what size?").
