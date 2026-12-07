@@ -80,3 +80,12 @@ Answer by number, e.g. "1 yes, 2 today, 3 Andalo". "Rec." is my recommendation; 
 - SpecAbove: domain owned; no LLC and no trademark yet.
 - Still open: who gets the morning notice; retention periods (8 yr projects / 4 yr timesheets / 1 yr locations /
   60 days after a customer leaves) vs the earlier 7 years.
+
+## Answers, round 3 (owner, 2026-12-07)
+- Retention: **7 years** (approved; replaces the 8/4/1-year suggestion).
+- Customers may work in any state; Colorado first.
+- Ask Anthropic for **zero data retention**.
+- **Nick has nothing to do with the computer or bills: everything is Andalo** (decides new bills, pays, gets the
+  morning notice).
+- New: the whole app in **English and Spanish**.
+- Asked: what "60 days to download before deletion" means.

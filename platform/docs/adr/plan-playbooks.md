@@ -50,7 +50,7 @@ What it does, with no setup (each line is an existing Ultra rule, generalized):
 9. Produces the unpaid list (by subcontractor and by project) and an "every bill + check #" printout, refreshed daily.
 10. Notifies once, leading with what needs a person; says nothing on a quiet day.
 
-The cards (replacing Nick's markup form): **New bill → pick the project → Add / Ignore**; **Looks paid → Yes, paid /
+The cards (replacing the markup form): **New bill → pick the project → Add / Ignore**; **Looks paid → Yes, paid /
 Keep / Ignore**; **Problem → Open / Fixed / Ignore**. "Ignore" is remembered forever for that vendor + ref + amount.
 
 ### 2. Project update (needs Gmail; QuickBooks and Dropbox/Drive if connected) — every evening, full check Sunday
@@ -85,7 +85,7 @@ page in Settings, pre-filled, editable, each with "asked on <date> · answered b
 | "Which mailbox gets invoices?" | Ricky's mailbox |
 | "Do you forward bills to QuickBooks' intake email?" | Yes (and it's unreliable — hence rule 1.4) |
 | "Who builds and sends draws?" | Nicole — the app only records sent draws as "submitted" |
-| "Who pays the bills? Who approves new bills?" | Andalo pays; Nick decides |
+| "Who pays the bills? Who approves new bills?" | Andalo decides, pays and gets the notice (owner 2026-12-07) |
 | "Who gets the morning notice?" | Needs input |
 
 Anything a person answers on a card ("Ignore", "this vendor is a crew", "this project is 306 N Willow") is saved as a

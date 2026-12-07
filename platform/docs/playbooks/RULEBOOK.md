@@ -206,11 +206,8 @@ worker, the screens, and the Google/Microsoft/Intuit app approvals before other 
 - Still to test once tables exist: company walls (RLS) on every new table, with attack tests in `supabase/tests/`.
 
 ## Needs input (owner)
-- Bill aging: count from today, or from the date on the Projects app sheet (10/16)?
-- Who pays bills (not "Andalo" by assumption)?
-- Connect the admin mailbox.
-- The Ace statement line.
-- Which e-sign tools Ultra uses.
-- Which Notion pages to import.
-- Which calendar holds inspections.
-- Whether lien-waiver tracking should be on.
+Answered 2026-12-07: net 30 from the day a bill reaches us; Andalo decides new bills, pays them and gets the
+notice; connect Ricky's, admin and Nick's mailboxes; statement/material vendors (Builders First Source, Ace Hardware,
+Vikings Rental, England Fence …) go to project Materials, not the unpaid list; DocuSign + Acrobat Sign; Notion
+projects, punch lists and leads first; Google Calendar holds inspections; lien waivers tracked; records kept 7 years;
+ask Anthropic for zero data retention.

@@ -171,7 +171,7 @@ Each answer stores who answered and when. Defaults shown; Ultra's current answer
 10. Projects + aliases (imported from accounting customers/projects where available; aliases learned from answers)
     [research §2.3]
 11. New draw only after the previous one is paid? [yes — admin 12/02]
-12. Who decides new bills, who gets the notice, who pays? [Nick decides; **who pays: Needs input**]
+12. Who decides new bills, who gets the notice, who pays? [Andalo decides new bills, pays them (QuickBooks print checks, Ricky's bank account) and gets the notice — owner 2026-12-07]
 13. Start date for payment checks [2026-11-17]
 14. Backfill start date [2026-08-01 already done by hand]
 
