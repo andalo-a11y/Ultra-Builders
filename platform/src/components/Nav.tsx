@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { switchCompany } from "@/app/actions";
 import { NAV_KEY } from "@/lib/nav";
 
@@ -159,29 +160,43 @@ export function SideNav({ items, brand, brandMark, homeHref, me, meName, ordered
 }
 
 // The person's circle at the bottom of the side menu opens a small menu: My settings, Sign out
-// (owner 2026-12-06: sign out shouldn't be a big button you can hit by accident).
+// (owner 2026-12-06: sign out shouldn't be a big button you can hit by accident). The menu is drawn on the page
+// itself (portal), not inside the side menu: the side menu scrolls, which cut off anything sticking out of it, so
+// the menu was invisible (owner 2026-12-07). Full menu: it opens just above your name. Icons only: to the right.
 function MeMenu({ me, meName, current }: { me: string; meName: string; current: boolean }) {
   const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<CSSProperties>({});
+  const btn = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
   const path = usePathname();
   useEffect(() => setOpen(false), [path]);
+  const toggle = () => {
+    if (open) return setOpen(false);
+    const r = btn.current!.getBoundingClientRect(), big = document.documentElement.classList.contains("ub-big");
+    setPos(big
+      ? { position: "fixed", left: r.left, width: r.width, bottom: innerHeight - r.top + 8, transformOrigin: "bottom center" }
+      : { position: "fixed", left: r.right + 12, bottom: innerHeight - r.bottom, transformOrigin: "bottom left" });
+    setOpen(true);
+  };
   useEffect(() => {
     if (!open) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    const away = (e: MouseEvent) => { if (!(e.target as Element).closest?.(".gs-mewrap")) setOpen(false); };
-    addEventListener("keydown", esc); addEventListener("mousedown", away);
-    return () => { removeEventListener("keydown", esc); removeEventListener("mousedown", away); };
+    menu.current?.querySelector<HTMLElement>(".gs-mi")?.focus();
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); btn.current?.focus(); } };
+    const away = (e: MouseEvent) => { const t = e.target as Element; if (!t.closest?.(".gs-mewrap, .gs-memenu")) setOpen(false); };
+    const shut = () => setOpen(false);
+    addEventListener("keydown", esc); addEventListener("mousedown", away); addEventListener("resize", shut);
+    return () => { removeEventListener("keydown", esc); removeEventListener("mousedown", away); removeEventListener("resize", shut); };
   }, [open]);
   return (
     <div className="gs-mewrap">
-      <button type="button" className="gs-me" data-tip={meName} aria-haspopup="menu" aria-expanded={open} aria-current={current ? "page" : undefined} onClick={() => setOpen(!open)}>
+      <button ref={btn} type="button" className="gs-me" data-tip={meName} aria-haspopup="menu" aria-expanded={open} aria-current={current ? "page" : undefined} onClick={toggle}>
         <span className="gs-av">{me}</span><span className="gs-l"><b>{meName}</b><small>Settings · Sign out</small></span>
       </button>
-      {open && (
-        <div className="gs-memenu" role="menu" aria-label="Your account">
-          <Link role="menuitem" href="/settings/me" className="gs-mi">My settings</Link>
+      {open && createPortal(
+        <div ref={menu} className="gs-memenu" role="menu" aria-label="Your account" style={pos}>
+          <Link role="menuitem" href="/settings/me" className="gs-mi" onClick={() => setOpen(false)}>My settings</Link>
           <form action="/auth/signout" method="post"><button role="menuitem" className="gs-mi">Sign out</button></form>
-        </div>
-      )}
+        </div>, document.body)}
     </div>
   );
 }

@@ -35,7 +35,7 @@ const initials = (n: string) => n.split(/\s+/).filter((w) => /^[\p{L}\p{N}]/u.te
 function withCompanyName(html: string, name: string) {
   const swaps: [string, string][] = [
     ["<title>Ultra Builders Projects", `<title>${escHtml(name)} Projects`],
-    ['<span class="me" title="Ultra Builders, LLC" aria-hidden="true">UB</span>', `<span class="me" title="${escHtml(name)}" aria-hidden="true">${escHtml(initials(name))}</span>`],
+    ['<span class="me" title="Ultra Builders, LLC" aria-hidden="true">UB</span>', `<a class="me" href="/settings/me" title="${escHtml(name)} · My settings" aria-label="My settings">${escHtml(initials(name))}</a>`],
     ['<h1 id="tb-name">Ultra Builders Projects', `<h1 id="tb-name">${escHtml(name)} Projects`],
     ['"Ultra Builders · All Projects"', jsStr(`${name} · All Projects`)],
   ];

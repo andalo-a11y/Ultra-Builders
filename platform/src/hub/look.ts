@@ -14,6 +14,7 @@ body .toolbar,body .chips,body #banner{background:rgba(18,18,20,.9)}
 body .tab,body .chip,body .btn,body .btn-ghost{background:rgba(14,14,16,.92)}
 body .btn-primary{background:rgba(14,14,16,.92)}
 body .side,.ibtn,.me{background:rgba(20,19,21,.9)}
+a.me{cursor:pointer;text-decoration:none;transition:box-shadow 120ms cubic-bezier(0.23,1,0.32,1)}a.me:hover,a.me:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(255,255,255,.4)}
 .pillnav{background:rgba(20,19,21,.88)}
 body #proj-sel{background:rgba(14,14,16,.92)}
 body .kpi-go:hover,body .box:hover,body .box:focus-visible{background:rgba(32,31,34,.94)}

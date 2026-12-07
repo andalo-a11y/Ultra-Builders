@@ -390,7 +390,7 @@ html:root[data-skin="glass"] {
   .gs-me[aria-current="page"] .gs-av { box-shadow: 0 0 0 2px #f4f1ec; }
   .gs-mewrap { position: relative; margin-top: auto; width: 100%; }
   .gs-mewrap .gs-me { margin-top: 0; background: none; border-left: 0; border-right: 0; border-bottom: 0; font: inherit; cursor: pointer; text-align: left; }
-  .gs-memenu { position: absolute; left: calc(100% + 12px); bottom: 0; z-index: 30; min-width: 180px; padding: 6px; border-radius: 14px;
+  .gs-memenu { position: fixed; z-index: 60; box-sizing: border-box; min-width: 180px; padding: 6px; border-radius: 14px;
     background: rgba(14, 14, 16, .95); border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 16px 36px -12px rgba(0, 0, 0, .7);
     backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); transform-origin: bottom left; animation: popin var(--dur-pop) var(--ease-out); }
   .gs-memenu form { margin: 0; }
