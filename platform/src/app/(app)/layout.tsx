@@ -10,6 +10,8 @@ import { assistantOn, lockedFor, menuItems } from "@/lib/menu";
 import QuickSearch from "@/components/QuickSearch";
 import { supabaseServer } from "@/lib/supabase/server";
 import Assistant from "@/components/Assistant";
+import { BrandMark } from "@/components/Nav";
+import { effectiveBackground, logoUrl, type Branding } from "@/lib/branding";
 
 // The app shell. Computers and iPads: a labeled side menu like the Project Hub's (big or icons-only,
 // remembered per device), with search and company switch across the top. Phones: brand and avatar on
@@ -30,13 +32,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Set big/small before the page paints so the menu doesn't jump (same choice as the Hub's).
   const navBoot = `(function(){var s=null;try{s=localStorage.getItem(${JSON.stringify(NAV_KEY)})}catch(e){}var w=innerWidth;document.documentElement.classList.toggle("ub-big",w>760&&w<1000?false:s?s==="big":w>=1000);})();`;
   const homeHref = ctx.active ? "/home" : "/my-work";
+  // background and logo: the active company's (guests: the company that invited them); the person's own pick wins
+  const branding: Branding = ctx.active?.branding ?? ctx.guestOf[0]?.company_branding ?? {};
+  const wall = effectiveBackground(branding, ctx.prefs.background).replace(/[<>]/g, "");
+  const logo = logoUrl(branding);
   return (
     <div className={`gshell ${ctx.prefs.density === "compact" ? "shell compact" : ""}`}>
       <script nonce={nonce} dangerouslySetInnerHTML={{ __html: navBoot }} />
-      <SideNav items={items} brand={brand} brandMark={initials(ctx.active?.name ?? "UB")} homeHref={homeHref} me={initials(ctx.name)} meName={ctx.name} ordered={!!ctx.prefs.menu?.order?.length} />
+      <style dangerouslySetInnerHTML={{ __html: `html:root[data-skin="glass"]{--wall:${wall}}` }} />
+      <SideNav items={items} brand={brand} brandMark={initials(ctx.active?.name ?? "UB")} brandLogo={logo} homeHref={homeHref} me={initials(ctx.name)} meName={ctx.name} ordered={!!ctx.prefs.menu?.order?.length} />
       <header className="gbar">
         <Link href={homeHref} className="gbrand" title={brand}>
-          <span className="gmark">{initials(ctx.active?.name ?? "UB")}</span><span>{brand}</span>
+          <BrandMark letters={initials(ctx.active?.name ?? "UB")} logo={logo} /><span>{brand}</span>
         </Link>
         <CompanySwitcher companies={ctx.companies} active={ctx.active?.id ?? null} />
         <TopNav items={items} />

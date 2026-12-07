@@ -5,7 +5,8 @@ import { calType, hubSummary, localDate, localHour, TZ, type HubEvent } from "@/
 import HomeCalendar from "./HomeCalendar";
 import { HubCard, HubLink } from "./HubCard";
 import OnClock from "./OnClock";
-import { isManager } from "@/lib/roles";
+import { isAdmin, isManager } from "@/lib/roles";
+import { ChooseBackgroundPrompt } from "@/components/LookSettings";
 export const metadata = { title: "Home" };
 
 // Home: the company dashboard in the Project Hub's look. Today's due items, the next two weeks,
@@ -54,6 +55,7 @@ export default async function Home() {
     return (
       <>
         <div className="h-panel h-hello"><div style={{ flex: 1 }}><h1>{hello}, {first}</h1><p>{dateLine}</p></div></div>
+        {ctx.active.branding?.chosen !== true && isAdmin(ctx.active.role) && <ChooseBackgroundPrompt companyId={ctx.active.id} />}
         <div className="h-panel" style={{ textAlign: "center", padding: "40px 20px" }}>
           <h2 style={{ marginBottom: 6 }}>Your Project Hub is empty</h2>
           <p className="muted">Projects, schedules, punch lists and photos show up here once they’re in your Project Hub.</p>
@@ -73,6 +75,7 @@ export default async function Home() {
         </div>
         <a className="btn primary" href="/hub">Open Project Hub ›</a>
       </div>
+      {ctx.active.branding?.chosen !== true && isAdmin(ctx.active.role) && <ChooseBackgroundPrompt companyId={ctx.active.id} />}
 
       <OnClock sb={sb} companyId={ctx.active.id} userId={ctx.userId} manager={isManager(ctx.active.role)} />
 

@@ -3,6 +3,7 @@ import { getCtx } from "@/lib/context";
 import { GUEST_LABEL, ROLE_LABEL } from "@/lib/roles";
 import PrefsForm from "./PrefsForm";
 import PasswordForm from "./PasswordForm";
+import { MyBackground } from "@/components/LookSettings";
 import { lockedFor, menuItems } from "@/lib/menu";
 export const metadata = { title: "My settings" };
 
@@ -15,6 +16,16 @@ export default async function Me() {
       <div className="page stack" style={{ gap: 22, maxWidth: 760 }}>
         <PrefsForm name={ctx.name} email={ctx.email} prefs={ctx.prefs}
           menu={menuItems(ctx).map(({ href, label }) => ({ href, label, locked: locked.includes(href) }))} />
+        {(ctx.active || ctx.guestOf[0]) && (
+          <section id="background">
+            <div className="section-title"><h2>Background</h2></div>
+            <div className="card pad stack" style={{ gap: 10 }}>
+              <p className="faint" style={{ margin: 0 }}>Only you see this, on every page of the website and the Project Hub.</p>
+              <MyBackground current={ctx.prefs.background}
+                branding={ctx.active?.branding ?? ctx.guestOf[0]?.company_branding ?? {}} companyName={ctx.active?.name ?? ctx.guestOf[0]?.company_name ?? "Company"} />
+            </div>
+          </section>
+        )}
         <PasswordForm />
         <section>
           <div className="section-title"><h2>Your access</h2></div>

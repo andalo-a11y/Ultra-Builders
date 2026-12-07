@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase/server";
 import { ACTIVE_COMPANY_COOKIE, getCtx } from "@/lib/context";
 import type { CompanyRole, GuestRole, Item, Prefs, Visibility } from "@/lib/types";
+import { WALLPAPERS, type Branding } from "@/lib/branding";
 
 // Every action runs as the signed-in user. The database's company-wall rules decide
 // whether it is allowed; errors come back as plain messages for the screen.
@@ -265,7 +266,7 @@ export async function savePrefs(prefs: Prefs): Promise<Result> {
   // saved views are written only by saveViews: keep the stored ones (a settings page open in another tab
   // must not wipe views saved since)
   const { data: cur } = await sb.from("user_preferences").select("prefs").eq("user_id", ctx.userId).maybeSingle();
-  prefs = { ...prefs, views: (cur?.prefs as Prefs | undefined)?.views };
+  prefs = { ...prefs, views: (cur?.prefs as Prefs | undefined)?.views, background: (cur?.prefs as Prefs | undefined)?.background };   // background: saveMyBackground
   if (JSON.stringify(prefs).length > 64_000) return { ok: false, error: "Couldn’t save your settings." };
   const { error } = await sb.from("user_preferences").upsert({ user_id: ctx.userId, prefs, updated_at: new Date().toISOString() });
   if (error) return fail(error);
@@ -401,5 +402,36 @@ export async function deleteViewShare(projectId: string, id: string): Promise<Re
   const { error } = await sb.rpc("view_share_delete", { p_id: id });
   if (error) return fail(error);
   revalidatePath(`/projects/${projectId}/client-view`);
+  return { ok: true, data: null };
+}
+
+// ----- Company logo and background (0015, lib/branding.ts). The database checks who may change them (owner, admin)
+// and that file names point into the company's own folder; this only merges the change into what's stored.
+export async function saveBranding(companyId: string, patch: Partial<Branding>): Promise<Result<Branding>> {
+  const keys = ["logo", "bg", "bgFile", "chosen"] as const;
+  if (Object.keys(patch).some((k) => !(keys as readonly string[]).includes(k))) return { ok: false, error: "Couldn’t save that." };
+  const sb = await supabaseServer();
+  const { data: cur, error: e1 } = await sb.from("companies").select("branding").eq("id", companyId).maybeSingle();
+  if (e1 || !cur) return fail(e1, "Couldn’t find the company.");
+  const next: Branding = { ...((cur.branding as Branding) ?? {}), ...patch };
+  for (const k of keys) if (next[k] === null || next[k] === undefined) delete next[k];
+  const { data, error } = await sb.from("companies").update({ branding: next }).eq("id", companyId).select("branding").maybeSingle();
+  if (error) return fail(error, "Couldn’t save that.");
+  if (!data) return { ok: false, error: "Only owners and admins can change the company’s look." };
+  revalidatePath("/", "layout");
+  return { ok: true, data: data.branding as Branding };
+}
+
+// The person's own background (My settings), or "company" to use the company's.
+export async function saveMyBackground(choice: string): Promise<Result> {
+  if (choice !== "company" && !WALLPAPERS.some((w) => w.id === choice)) return { ok: false, error: "Unknown background." };
+  const ctx = await getCtx();
+  const sb = await supabaseServer();
+  const { data: cur } = await sb.from("user_preferences").select("prefs").eq("user_id", ctx.userId).maybeSingle();
+  const prefs: Prefs = { ...((cur?.prefs as Prefs) ?? {}) };
+  if (choice === "company") delete prefs.background; else prefs.background = choice;
+  const { error } = await sb.from("user_preferences").upsert({ user_id: ctx.userId, prefs, updated_at: new Date().toISOString() });
+  if (error) return fail(error);
+  revalidatePath("/", "layout");
   return { ok: true, data: null };
 }

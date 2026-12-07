@@ -9,6 +9,7 @@ import { NAV_SCRIPT, NAV_STYLE } from "@/hub/nav";
 import { LAYOUT_SCRIPT, LAYOUT_STYLE } from "@/hub/layout";
 import { SORTABLE_JS } from "@/hub/sortable";
 import { BOARD_SCRIPT, BOARD_STYLE } from "@/hub/board";
+import { effectiveBackground, isPhoto, logoUrl } from "@/lib/branding";
 import { JOBCOST_SCRIPT, JOBCOST_STYLE, withJobCost } from "@/hub/jobcost";
 
 // The Hub page with the Job Cost tab added (office roles only). null if the artifact changed the
@@ -32,10 +33,10 @@ background:rgba(14,14,16,.88);border:1px solid rgba(255,255,255,.12);color:#fff;
 const escHtml = (t: string) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const jsStr = (t: string) => JSON.stringify(t).replace(/</g, "\\u003c");
 const initials = (n: string) => n.split(/\s+/).filter((w) => /^[\p{L}\p{N}]/u.test(w)).slice(0, 2).map((w) => [...w][0].toUpperCase()).join("") || "?";
-function withCompanyName(html: string, name: string) {
+function withCompanyName(html: string, name: string, logo: string | null = null) {
   const swaps: [string, string][] = [
     ["<title>Ultra Builders Projects", `<title>${escHtml(name)} Projects`],
-    ['<span class="me" title="Ultra Builders, LLC" aria-hidden="true">UB</span>', `<a class="me" href="/settings/me" title="${escHtml(name)} · My settings" aria-label="My settings">${escHtml(initials(name))}</a>`],
+    ['<span class="me" title="Ultra Builders, LLC" aria-hidden="true">UB</span>', `<a class="me${logo ? " has-logo" : ""}" href="/settings/me" title="${escHtml(name)} · My settings" aria-label="My settings">${logo ? `<img src="${escHtml(logo)}" alt="">` : escHtml(initials(name))}</a>`],
     ['<h1 id="tb-name">Ultra Builders Projects', `<h1 id="tb-name">${escHtml(name)} Projects`],
     ['"Ultra Builders · All Projects"', jsStr(`${name} · All Projects`)],
   ];
@@ -74,10 +75,14 @@ export async function GET() {
   const field = !money;
   const jobCost = !field && HUB_WITH_JOBCOST !== null;
   // function replacements: the inserted scripts contain "$" patterns that a plain string replacement would expand
-  const html = withCompanyName(jobCost ? HUB_WITH_JOBCOST! : HUB_PAGE, ctx.active.name)
+  // the company's (or the person's own) background and the company logo (lib/branding.ts, Team → Look)
+  const branding = ctx.active.branding ?? {};
+  const wall = effectiveBackground(branding, ctx.prefs.background).replace(/[<>]/g, "");
+  const look = `<style>.glass-bg{background:${isPhoto(wall) ? "linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3))," : ""}${wall}!important}a.me.has-logo{background:#fff!important;overflow:hidden;padding:0}a.me.has-logo img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}</style>`;
+  const html = withCompanyName(jobCost ? HUB_WITH_JOBCOST! : HUB_PAGE, ctx.active.name, logoUrl(branding))
     .replace("<script>", () => `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">${hubShim(ctx.name)}</script><script nonce="${nonce}">`)
     .replace("</body>", () => `${HOME_BUTTON}${jobCost ? `<script nonce="${nonce}">${JOBCOST_SCRIPT}</script>` : ""}<script nonce="${nonce}">${NAV_SCRIPT}</script><script nonce="${nonce}">${SORTABLE_JS}</script><script nonce="${nonce}">${LAYOUT_SCRIPT}</script><script nonce="${nonce}">${BOARD_SCRIPT}</script></body>`)
-    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}</head>`);
+    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}</head>`);
   return new NextResponse(html, {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" },
   });

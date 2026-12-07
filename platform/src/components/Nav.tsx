@@ -114,7 +114,7 @@ const GROUPS: [string, NavIcon[]][] = [["Main", ["home", "work", "time"]], ["Pro
 const pad = () => window.innerWidth > 760 && window.innerWidth < 1000;
 const ARROW = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
 
-export function SideNav({ items, brand, brandMark, homeHref, me, meName, ordered = false }: { items: NavItem[]; brand: string; brandMark: string; homeHref: string; me: string; meName: string; ordered?: boolean }) {
+export function SideNav({ items, brand, brandMark, brandLogo = null, homeHref, me, meName, ordered = false }: { items: NavItem[]; brand: string; brandMark: string; brandLogo?: string | null; homeHref: string; me: string; meName: string; ordered?: boolean }) {
   const path = usePathname();
   const [, force] = useState(0);
   const setBig = (v: boolean, save: boolean) => {
@@ -135,7 +135,7 @@ export function SideNav({ items, brand, brandMark, homeHref, me, meName, ordered
     <>
       <aside className="gside" aria-label="Main menu">
         <div className="gs-top">
-          <a href={homeHref} className="gs-brand" title={brand}><span className="gmark">{brandMark}</span><b>{brand}</b></a>
+          <a href={homeHref} className="gs-brand" title={brand}><BrandMark letters={brandMark} logo={brandLogo} /><b>{brand}</b></a>
           <button type="button" className="gs-tog gs-shrink" aria-label="Make the menu smaller" title="Make the menu smaller" onClick={() => setBig(false, !pad())}>{ARROW("M15 18l-6-6 6-6")}</button>
         </div>
         <button type="button" className="gs-tog gs-grow" aria-label="Show the menu with words" title="Show the menu with words" onClick={() => setBig(true, !pad())}>{ARROW("M9 18l6-6-6-6")}</button>
@@ -199,4 +199,11 @@ function MeMenu({ me, meName, current }: { me: string; meName: string; current: 
         </div>, document.body)}
     </div>
   );
+}
+
+// The company's logo (Company settings → Logo), or its letters when there is none.
+export function BrandMark({ letters, logo }: { letters: string; logo: string | null }) {
+  return logo
+    ? <span className="gmark has-logo"><img src={logo} alt="" width={32} height={32} /></span>
+    : <span className="gmark">{letters}</span>;
 }

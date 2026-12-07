@@ -4,7 +4,7 @@ export type Visibility = "internal" | "client" | "subs" | "everyone";
 export type ItemKind = "punch" | "task" | "change_order" | "rfi";
 export type ProjectStatus = "lead" | "active" | "closeout" | "closed";
 
-export interface Company { id: string; name: string; }
+export interface Company { id: string; name: string; branding?: import("./branding").Branding; }
 export interface Membership { company_id: string; user_id: string; role: CompanyRole; title: string | null; }
 export interface Project {
   id: string; company_id: string; name: string; address: string | null; client_name: string | null;
@@ -33,4 +33,6 @@ export interface Prefs {
   menu?: { hidden?: string[]; order?: string[] };
   // saved views per page (lib/views.ts), e.g. views.items. Display only.
   views?: Record<string, unknown>;
+  // the person's own background (lib/branding.ts); missing or "company" = the company's choice. Display only.
+  background?: string;
 }

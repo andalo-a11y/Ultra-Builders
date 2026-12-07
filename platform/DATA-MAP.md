@@ -312,9 +312,16 @@ policies and attack tests in the same migration where a table is involved; this 
 | RFI records (question, answer, references, dates, impacts, asked by, sent to) | C1, names C2 | Project staff; shared clients/subs per share | `hub_docs` `projects/<id>/rfis/*` | With the project; copied to the Projects artifact by the two-way sync |
 | Messages (text, author, audience, time) | C2 (personal communications) | Author, project staff, and the audience it was written for | new `messages` table, RLS + attack tests | With the project; author can edit/delete own for 15 min |
 | Notification settings and inbox entries | C2 | The person only | `user_preferences`, new `notifications` table | 90 days for inbox entries |
-| Company logo file | C1 | Everyone who can see the company (incl. its guests) / owner, admin | Storage bucket `branding` | Until replaced; deleted with the company |
-| Company background choice / uploaded background file | C1 | Company members and guests / owner, admin | `companies.branding` jsonb + bucket `branding` | Same |
-| Personal background choice | C1 | The person | `user_preferences` | Same as preferences |
+| Company logo file | C1 | Everyone who can see the company (incl. its guests) / owner, admin | Storage bucket `branding` | Until replaced (the old file is removed when a new one is saved). **Built 0015.** Like `project-files`, files are not yet removed automatically when a company is deleted (same open item) |
+| Company background choice / uploaded background file | C1 | Company members and guests / owner, admin | `companies.branding` jsonb + bucket `branding` | Same. **Built 0015** |
+| Personal background choice | C1 | The person | `user_preferences` (`prefs.background`) | Same as preferences. **Built** |
+
+**Built 2026-12-07 (`0015_branding.sql`, `lib/branding.ts`, `components/LookSettings.tsx`, `app/api/branding`):**
+- `companies.branding` jsonb `{logo, bg, bgFile, chosen}`; a trigger refuses unknown keys, files outside the company's own folder, SVG or other types, and unknown backgrounds. Only owners and admins can change it (existing company update policy, column grant).
+- Private bucket `branding`, path `<company>/logo-<random>.webp|png` or `<company>/bg-<random>.jpg`, PNG/JPEG/WebP only, ≤ 5 MB, no overwrite or rename, folders can't be listed by others. Read: the company's staff and its clients/subs; add/remove: owner and admin. Served through `/api/branding/…` with the viewer's own login (404 for anyone else).
+- Pictures are re-saved in the browser before upload (logo: fitted into 512 px square; background: ≤ 2560 px JPEG), which drops hidden photo data such as GPS. Originals: logo ≤ 2 MB, background ≤ 15 MB (the stored file must be ≤ 5 MB).
+- Existing companies keep the mountain-house photo; new ones start plain and owners/admins see "Choose your background" on Home (Skip sets `chosen`).
+- Tests: `supabase/tests/branding.sql` (database), `scripts/rehearsal/look.cjs` (32 checks incl. storage attacks).
 
 No new outside service: free-license stock photos (Unsplash/Pexels) are copied once into `public/wallpapers/`, credits in `public/wallpapers/CREDITS.md`; no calls to those sites at runtime.
 

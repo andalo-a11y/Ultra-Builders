@@ -59,7 +59,7 @@ async function login(b, who) {
   // ---- the Hub uses the company's own name ----
   const hub = await p.request.get(BASE + "/hub");
   const html = await hub.text();
-  check("Hub page title and badge use the company's name", html.includes("<title>Fixlane Homes Projects") && html.includes('title="Fixlane Homes" aria-hidden="true">FH<') && !html.includes("Ultra Builders · All Projects"), hub.status());
+  check("Hub page title and badge use the company's name", html.includes("<title>Fixlane Homes Projects") && html.includes('title="Fixlane Homes · My settings" aria-label="My settings">FH<') && !html.includes("Ultra Builders · All Projects"), hub.status());
   await p.goto(BASE + "/hub"); await sleep(2500);
   const sel = p.locator("#proj-sel");
   const companyVal = await sel.locator("option", { hasText: "All Projects" }).getAttribute("value");

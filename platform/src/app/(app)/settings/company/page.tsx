@@ -4,6 +4,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { nameOf } from "@/lib/data";
 import { isAdmin, ROLE_HELP, ROLE_LABEL } from "@/lib/roles";
 import type { CompanyRole } from "@/lib/types";
+import { CompanyBackground, LogoPicker } from "@/components/LookSettings";
 import { CompanyName, DomainAccess, HubSyncKey, InviteStaff, MemberRow, PendingInvite } from "./TeamClient";
 export const metadata = { title: "Team" };
 
@@ -31,6 +32,15 @@ export default async function Team() {
       <div className="top"><h1 style={{ fontSize: 18 }}>{admin ? "Team" : "Company"}</h1></div>
       <div className="page stack" style={{ gap: 22, maxWidth: 900 }}>
         <CompanyName id={co.id} name={co.name} canEdit={admin} />
+
+        <section id="look">
+          <div className="section-title"><h2>Look</h2></div>
+          <div className="card pad stack" style={{ gap: 22 }}>
+            <LogoPicker companyId={co.id} name={co.name} branding={co.branding ?? {}} canEdit={admin} />
+            <CompanyBackground companyId={co.id} branding={co.branding ?? {}} canEdit={admin} />
+            {!admin && <p className="faint" style={{ margin: 0 }}>Only owners and admins can change these.</p>}
+          </div>
+        </section>
 
         <section>
           <div className="section-title"><h2>People</h2><span className="chip">{rows.length}</span></div>
