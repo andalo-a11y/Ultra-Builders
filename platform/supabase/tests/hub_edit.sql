@@ -160,7 +160,7 @@ select pg_temp.login(:'FIELD');
 set role authenticated;
 insert into pg_temp.v select 'f', null;
 select pg_temp.blocked($q$select public.hub_new_file('c1000000-0000-0000-0000-000000000000', 'x.exe', 'application/x-msdownload', 100)$q$, 'field registers an .exe');
-select pg_temp.blocked($q$select public.hub_new_file('c1000000-0000-0000-0000-000000000000', 'big.jpg', 'image/jpeg', 99999999)$q$, 'field registers a huge file');
+select pg_temp.blocked($q$select public.hub_new_file('c1000000-0000-0000-0000-000000000000', 'big.jpg', 'image/jpeg', 600000000)$q$, 'field registers a file over 500 MB');
 reset role;
 select pg_temp.login(:'FIELD');
 set role authenticated;

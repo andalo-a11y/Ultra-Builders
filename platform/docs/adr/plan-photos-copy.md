@@ -48,6 +48,23 @@ is seen by the uploader and our staff only, until the office includes it in a sh
    Dropbox. This changes today's "Dropbox is read-only" rule for this one job: its Dropbox key gets
    `files.content.write` for adding files; Claude's own Dropbox connector stays read-only.
 
+### Attachments on every section (owner request 2026-12-07, widened)
+"Every section where you can add something (invoice, RFI, schedule, anything) needs an area to upload attachments:
+files, videos, large plan sets, screenshots" — for staff, subs, the owner, whoever.
+**Owner decisions:**
+- **File types:** photos/screenshots (JPG, PNG, WebP, GIF, HEIC), PDFs, videos (MP4, MOV), Office files (Word, Excel,
+  PowerPoint), CSV/text, CAD drawings (DWG, DXF). Nothing else (no HTML, SVG or programs: they could run code).
+  Office, text and CAD files always download; they never open inside our site.
+- **Size:** up to **500 MB per file** (large plan sets, videos). Needs Supabase Pro and the project's storage upload
+  limit raised to 500 MB in the Supabase dashboard (owner to-do before deploy).
+- **"Send files to the office":** clients and subs can send any file to us without picking an item; it lands in the
+  Hub under **"From clients & subs"**, where the office adds it to an item, to Site Photos, or marks it handled.
+- Attachments area on: punch, RFIs, schedule phases, calendar events/inspections, change orders, draws, invoices,
+  estimates, documents, closeout and the Photos tab. Guests attach only on punch items, RFIs and Site Photos that a
+  published share gives them, plus "Send files to the office".
+- Limits for guests: 60 files a day per person and 20 waiting at once. Built in `0020_site_uploads.sql`,
+  tested in `supabase/tests/site_uploads.sql`.
+
 ## Needs input
 - **Total photo count and storage plan.** Rough guide: 10,000 photos ≈ 5 GB (viewing copy + preview). Supabase Pro
   includes 100 GB; the free plan includes 1 GB. The dry run gives the real number before copying.
@@ -57,4 +74,7 @@ is seen by the uploader and our staff only, until the office includes it in a sh
 - Copy job: GPS/EXIF gone from both copies; nothing copied twice; unmapped/inactive folders skipped; videos skipped;
   a removed Dropbox photo raises a review item and deletes nothing; resume after a stop.
 - Database: field staff see the photos; guests only through a published share (hub_shares_files tests extended).
+- Database (0020, `site_uploads.sql`): guests upload only to shared items / office / their project; blocked types
+  (HTML, SVG, programs) and >500 MB refused; storage only for your own registered file; another guest can't see an
+  upload until the office adds it to a shared item; daily limit; staff new types and 500 MB.
 - Rehearsal: Photos tab shows all photos and opens the full copy; phone fits.
