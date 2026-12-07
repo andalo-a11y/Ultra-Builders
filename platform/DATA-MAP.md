@@ -64,6 +64,7 @@ The app's own tables store **no** tax IDs, SSNs, bank or routing numbers, insura
 | Profile: email copy | pat@example.com | C2 | Team and People lists | Same as full name | Copied by the sign-up trigger only. Not writable through the API (0002). Still not re-synced if the login email changes | `profiles.email` | While the account exists | Yes (cascade) | No | Supabase |
 | Preferences (theme, density, default view, home sections) | `{"theme":"dark"}` | C1 | Personal customization | The user only | The user only | `user_preferences.prefs` | While the account exists | Yes (cascade) | No | Supabase |
 | Active-company cookie `ub_company` | (company uuid) | C1 | Remembers which company you are working in | Our server | Our server | Browser cookie (httpOnly, 1 year) | 1 year or until changed | No (harmless; points at nothing) | No (ignored if you are no longer a member) | none |
+| Language cookie `ub_lang` | `es` | C1 | Shows the site in your language, also before you sign in (sign-in page) | Our server | Our server (EN/ES switch in the account menu, sign-in page, Time clock) | Browser cookie (httpOnly, 1 year) | 1 year or until changed | No (harmless) | No (your profile's `profiles.lang` wins when signed in) | none |
 | Last view per project | `board` | C1 | Reopens your preferred view | The browser only | The browser | `localStorage` key `ub:view:<project id>` | Until browser data is cleared | **No: not cleared on sign-out** (minor, no personal data) | n/a | none |
 | Project Hub box order and hidden boxes | box keys (e.g. `invoices-invoices`) | C1 | Your own arrangement of the Hub overview and company pages (drag, keyboard, Customize layout → Hide/Show, Reset) | The browser only | The browser | `localStorage` keys `ubp-order-<project id or __company>`, `ubp-hide-<…>` (plus `_lastproj` as the default for new projects) | Until browser data is cleared, or Reset to default | **No: not cleared on sign-out** (minor, no personal data) | n/a | none |
 
@@ -397,7 +398,7 @@ numbers are refused by the database on every section.
 
 ### 8q. English and Spanish for the whole app (`docs/adr/plan-spanish.md`)
 
-**Status: APPROVED by owner 2026-12-07; not built yet.** Staff use the existing `profiles.lang` (§8f). One new field:
+**Status: APPROVED by owner 2026-12-07; step 1 built (staff screens, no schema change).** Staff use the existing `profiles.lang` (§8f), plus the `ub_lang` device cookie (§2 table). One new field (later step):
 
 | What | Field | Class | Who sees | Who changes | Kept |
 |---|---|---|---|---|---|

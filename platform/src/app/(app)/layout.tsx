@@ -12,6 +12,8 @@ import { supabaseServer } from "@/lib/supabase/server";
 import Assistant from "@/components/Assistant";
 import { BrandMark } from "@/components/Nav";
 import { effectiveBackground, logoUrl, type Branding } from "@/lib/branding";
+import { getLang } from "@/lib/i18n/server";
+import { t } from "@/lib/i18n";
 
 // The app shell. Computers and iPads: a labeled side menu like the Project Hub's (big or icons-only,
 // remembered per device), with search and company switch across the top. Phones: brand and avatar on
@@ -20,13 +22,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const ctx = await getCtx();
   if (!ctx.companies.length && !ctx.guestOf.length) redirect("/onboarding");
   const role = ctx.active?.role;
-  const items: NavItem[] = applyMenu(menuItems(ctx), ctx.prefs.menu, lockedFor(role));
-  const brand = ctx.active?.name ?? "Guest access";
+  const lang = await getLang();
+  const items: NavItem[] = applyMenu(menuItems(ctx, lang), ctx.prefs.menu, lockedFor(role));
+  const brand = ctx.active?.name ?? t(lang, "nav.guestAccess");
   const sb = await supabaseServer();
   const { data: siteProjects } = await sb.from("projects").select("id, name").neq("status", "closed").order("name").limit(500);
   // The assistant is in testing: only the roles listed in NEXT_PUBLIC_ASSISTANT_ROLES see it (default owner and admin).
   const showAi = assistantOn(role);
-  const { data: prof } = showAi ? await sb.from("profiles").select("lang").eq("id", ctx.userId).maybeSingle() : { data: null };
 
   const nonce = (await headers()).get("x-nonce") ?? "";
   // Set big/small before the page paints so the menu doesn't jump (same choice as the Hub's).
@@ -47,12 +49,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </Link>
         <CompanySwitcher companies={ctx.companies} active={ctx.active?.id ?? null} />
         <TopNav items={items} />
-        <QuickSearch pages={menuItems(ctx).map(({ href, label, plain }) => ({ href, label, plain }))} siteProjects={(siteProjects ?? []) as { id: string; name: string }[]} hasHub={!!ctx.active} />
-        <Link href="/settings/me" className="gme" title={`${ctx.name} · My settings`} aria-label="My settings">{initials(ctx.name)}</Link>
+        <QuickSearch pages={menuItems(ctx, lang).map(({ href, label, plain }) => ({ href, label, plain }))} siteProjects={(siteProjects ?? []) as { id: string; name: string }[]} hasHub={!!ctx.active} />
+        <Link href="/settings/me" className="gme" title={`${ctx.name} · ${t(lang, "nav.mySettings")}`} aria-label={t(lang, "nav.mySettings")}>{initials(ctx.name)}</Link>
       </header>
       <main className="gmain"><ToastProvider>{children}</ToastProvider></main>
       <MobileNav items={items} />
-      {showAi && ctx.active && <Assistant companyId={ctx.active.id} lang={(prof as { lang?: string } | null)?.lang === "es" ? "es" : "en"} canApprove={isAdmin(role)} />}
+      {showAi && ctx.active && <Assistant companyId={ctx.active.id} lang={lang} canApprove={isAdmin(role)} />}
     </div>
   );
 }

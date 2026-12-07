@@ -1,6 +1,7 @@
 // Small fixes applied to the artifact's page when it is copied into the website (scripts/hub-page.mjs).
 // Each one names the exact text it replaces; if the artifact changes that text, the copy stops with
 // an error instead of silently skipping the fix. Fixes should also be made in the artifact itself.
+import { HUB_I18N_FIXES } from "./hub-i18n-fixes.mjs";
 export const PAGE_FIXES = [
   {
     // Invoice editor (owner report 2026-12-07, second pass): saving an invoice that already exists (e.g. adding a proof
@@ -147,6 +148,9 @@ $("#f-payon").onclick = () => { const s = $("#f-status"); s.value = s.value === 
   // owner 2026-12-07: punch board drag -> src/hub/layout.ts engine
   {"name":"punch-board-native-dnd-removed","find":"/* drag cards between board columns */\nlet pDragId = null;\ndocument.addEventListener(\"dragstart\", e => { const c = e.target.closest && e.target.closest(\".pcard\"); if (!c) return; pDragId = c.dataset.pOpen; c.classList.add(\"dragging\"); e.dataTransfer.effectAllowed = \"move\"; try { e.dataTransfer.setData(\"text/plain\", pDragId); } catch(err){} });\ndocument.addEventListener(\"dragend\", e => { document.querySelectorAll(\".pcard.dragging,.pcol.over\").forEach(x => x.classList.remove(\"dragging\", \"over\")); pDragId = null; });\ndocument.addEventListener(\"dragover\", e => { const col = e.target.closest && e.target.closest(\"[data-p-col]\"); if (!col || !pDragId) return; e.preventDefault(); document.querySelectorAll(\".pcol.over\").forEach(x => x !== col && x.classList.remove(\"over\")); col.classList.add(\"over\"); });\ndocument.addEventListener(\"drop\", async e => { const col = e.target.closest && e.target.closest(\"[data-p-col]\"); if (!col || !pDragId) return; e.preventDefault(); const x = punch.find(p => p.id === pDragId), s = col.dataset.pCol; col.classList.remove(\"over\"); if (x && (x.status || \"todo\") !== s){ await pSet(x.id, {status:s, doneAt:s === \"done\" ? localISO() : \"\"}, `Moved to ${P_ST[s].l}`); renderPunch(); } });\n","replace":"/* dragging cards between board columns: src/hub/layout.ts (pointer + touch + keyboard, dashed outline where it lands) */\n"},
   {"name":"punch-card-not-native-draggable","find":"<article class=\"pcard\" draggable=\"true\" data-p-open=","replace":"<article class=\"pcard\" data-p-open="},
+  // plan-spanish step 1 (2026-12-07): the Hub's fixed words in the person's language (LB() / LOC, from src/hub/i18n.ts).
+  // Kept last and self-contained: they match the page text after every fix above.
+  ...HUB_I18N_FIXES,
 ];
 export function applyPageFixes(html) {
   for (const f of PAGE_FIXES) {

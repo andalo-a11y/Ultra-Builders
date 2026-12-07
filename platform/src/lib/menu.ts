@@ -2,6 +2,7 @@ import type { NavItem } from "@/components/Nav";
 import type { Ctx } from "@/lib/context";
 import { isAdmin } from "@/lib/roles";
 import { MENU_LOCKED } from "@/lib/nav";
+import { t, type Lang } from "@/lib/i18n";
 
 // Every page this person may have in their menu, in the default order (before their own choices).
 // Off unless NEXT_PUBLIC_ASSISTANT_ROLES lists roles (set at build time; see docs/runbooks/assistant.md).
@@ -9,21 +10,22 @@ export function assistantOn(role?: string | null) {
   const roles = (process.env.NEXT_PUBLIC_ASSISTANT_ROLES ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   return !!role && roles.includes(role);
 }
-export function menuItems(ctx: Ctx): NavItem[] {
+// Labels in the person's language (lang); English where no language is passed (e.g. the menu editor).
+export function menuItems(ctx: Ctx, lang: Lang = "en"): NavItem[] {
   const role = ctx.active?.role;
   if (!ctx.active) return [
-    { href: "/my-work", label: "My Work", icon: "work" },
-    { href: "/projects", label: "Projects", icon: "projects" },
+    { href: "/my-work", label: t(lang, "nav.myWork"), icon: "work" },
+    { href: "/projects", label: t(lang, "nav.projects"), icon: "projects" },
   ];
   return [
     // same order the side menu shows by default (Main, Projects, Company), so the editor matches the menu
-    { href: "/home", label: "Home", icon: "home" },
-    { href: "/time", label: "Time", icon: "time" },
-    { href: "/my-work", label: "My Work", icon: "work" },
-    { href: "/hub", label: "Project Hub", icon: "hub", plain: true },
-    { href: "/projects", label: "Projects", icon: "projects" },
-    { href: "/settings/company", label: isAdmin(role) ? "Team" : "Company", icon: "team" },
-    ...(assistantOn(role) && isAdmin(role) ? [{ href: "/inbox", label: "Suggestions", icon: "inbox" as const }] : []),
+    { href: "/home", label: t(lang, "nav.home"), icon: "home" },
+    { href: "/time", label: t(lang, "nav.time"), icon: "time" },
+    { href: "/my-work", label: t(lang, "nav.myWork"), icon: "work" },
+    { href: "/hub", label: t(lang, "nav.hub"), icon: "hub", plain: true },
+    { href: "/projects", label: t(lang, "nav.projects"), icon: "projects" },
+    { href: "/settings/company", label: isAdmin(role) ? t(lang, "nav.team") : t(lang, "nav.company"), icon: "team" },
+    ...(assistantOn(role) && isAdmin(role) ? [{ href: "/inbox", label: t(lang, "nav.suggestions"), icon: "inbox" as const }] : []),
   ];
 }
 

@@ -65,6 +65,9 @@ export const PICKER_SCRIPT = `(function(){
 var sel = document.getElementById("proj-sel"), wrap = document.getElementById("top-proj");
 if (!sel || !wrap) return;
 var esc = function(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); };
+// fixed words in the person's language (window.UBL from src/hub/i18n.ts, keys "hub.pk.…"); project names stay as typed
+var EN = {choose:"Choose a project", loading:"Loading projects…", searchPh:"Search projects or addresses", search:"Search projects", projects:"Projects", add:"+ Add a project", every:"Every project at once", recent:"Recent", allN:"All projects · {n}", none:"No project matches “{q}”"};
+var L = function(k, v){ var key = "hub.pk." + k, s = window.UBL ? window.UBL(key, v) : key; if (s !== key) return s; s = EN[k]; if (v) s = s.replace(/\{(\w+)\}/g, function(m, x){ return x in v ? String(v[x]) : m; }); return s; };
 var ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4"/></svg>';
 var GRID = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>';
 var CHECK = '<svg class="ubp-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -73,8 +76,8 @@ var RK = "ub-recent-projects";
 // our button, in the same place as the Hub's
 var btn = document.createElement("button");
 btn.type = "button"; btn.className = "ubp-btn"; btn.id = "ubp-btn";
-btn.setAttribute("aria-haspopup", "listbox"); btn.setAttribute("aria-expanded", "false"); btn.setAttribute("aria-label", "Choose a project");
-btn.innerHTML = ICON + '<span class="ubp-cur">Loading projects…</span><svg class="ubp-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+btn.setAttribute("aria-haspopup", "listbox"); btn.setAttribute("aria-expanded", "false"); btn.setAttribute("aria-label", L("choose"));
+btn.innerHTML = ICON + '<span class="ubp-cur">' + esc(L("loading")) + '</span><svg class="ubp-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 wrap.parentNode.insertBefore(btn, wrap.nextSibling);
 wrap.classList.add("ubp-has");
 var cs = getComputedStyle(wrap); if (cs && parseFloat(cs.height) > 20) btn.style.setProperty("--ubp-h", cs.height);
@@ -82,8 +85,8 @@ var cs = getComputedStyle(wrap); if (cs && parseFloat(cs.height) > 20) btn.style
 var pop = document.createElement("div");
 pop.className = "ubp-pop"; pop.hidden = true; pop.id = "ubp-pop";
 pop.innerHTML = '<label class="ubp-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>'
-  + '<input type="search" id="ubp-q" placeholder="Search projects or addresses" aria-label="Search projects" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="ubp-list" aria-autocomplete="list"></label>'
-  + '<div class="ubp-list" id="ubp-list" role="listbox" aria-label="Projects"></div><div class="ubp-foot"><button type="button" class="ubp-add" data-v="__add">+ Add a project</button></div>';
+  + '<input type="search" id="ubp-q" placeholder="' + esc(L("searchPh")) + '" aria-label="' + esc(L("search")) + '" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="ubp-list" aria-autocomplete="list"></label>'
+  + '<div class="ubp-list" id="ubp-list" role="listbox" aria-label="' + esc(L("projects")) + '"></div><div class="ubp-foot"><button type="button" class="ubp-add" data-v="__add">' + esc(L("add")) + '</button></div>';
 document.body.appendChild(pop);
 var scrim = document.createElement("div"); scrim.className = "ubp-scrim"; scrim.hidden = true; document.body.appendChild(scrim);
 var q = pop.querySelector("#ubp-q"), list = pop.querySelector("#ubp-list"), addBtn = pop.querySelector(".ubp-add");
@@ -112,7 +115,7 @@ function syncBtn(){
   var o = sel.options[sel.selectedIndex];
   var t = o ? o.textContent : "";
   if (/^\\+ ?Add/.test(t)) return;
-  btn.querySelector(".ubp-cur").textContent = t || "Choose a project";
+  btn.querySelector(".ubp-cur").textContent = t || L("choose");
 }
 function initials(t){ var m = String(t).match(/^\\s*([0-9]+)/); if (m) return m[1].slice(0, 3); var w = String(t).split(/[^A-Za-z0-9]+/).filter(Boolean); return ((w[0] || "?")[0] + ((w[1] || "")[0] || "")).toUpperCase(); }
 function hi(text, term){
@@ -126,7 +129,7 @@ function row(o, kind, term){
   var cur = sel.value === o.v;
   return '<button type="button" class="ubp-o" role="option" id="ubp-' + rows.length + '" data-v="' + esc(o.v) + '" aria-selected="' + cur + '" tabindex="-1">'
     + '<span class="ubp-ic">' + (kind === "company" ? GRID : esc(initials(o.t))) + '</span>'
-    + '<span class="ubp-t"><b>' + hi(o.t, term) + '</b>' + (kind === "company" ? '<small>Every project at once</small>' : addr && addr !== o.t ? '<small>' + hi(addr, term) + '</small>' : '') + '</span>' + CHECK + '</button>';
+    + '<span class="ubp-t"><b>' + hi(o.t, term) + '</b>' + (kind === "company" ? '<small>' + esc(L("every")) + '</small>' : addr && addr !== o.t ? '<small>' + hi(addr, term) + '</small>' : '') + '</span>' + CHECK + '</button>';
 }
 function paint(){
   var O = opts(), term = q.value.trim().toLowerCase(), h = "";
@@ -137,12 +140,12 @@ function paint(){
   var found = O.projects.filter(match);
   if (!term && O.projects.length > 6) {
     var rec = recent().map(function(v){ return O.projects.filter(function(o){ return o.v === v; })[0]; }).filter(Boolean);
-    if (rec.length) { h += '<div class="ubp-h" role="presentation">Recent</div>'; rec.forEach(function(o){ push(o); }); }
-    h += '<div class="ubp-h" role="presentation">All projects · ' + O.projects.length + '</div>';
-  } else if (!term) h += '<div class="ubp-h" role="presentation">Projects</div>';
+    if (rec.length) { h += '<div class="ubp-h" role="presentation">' + esc(L("recent")) + '</div>'; rec.forEach(function(o){ push(o); }); }
+    h += '<div class="ubp-h" role="presentation">' + esc(L("allN", {n:O.projects.length})) + '</div>';
+  } else if (!term) h += '<div class="ubp-h" role="presentation">' + esc(L("projects")) + '</div>';
   found.forEach(function(o){ push(o); });
   if (term && O.company && match(O.company)) push(O.company, "company");
-  if (!rows.length) h += '<div class="ubp-none">No project matches “' + esc(q.value.trim()) + '”</div>';
+  if (!rows.length) h += '<div class="ubp-none">' + esc(L("none", {q:q.value.trim()})) + '</div>';
   list.innerHTML = h;
   addBtn.hidden = !O.add;
   if (act >= rows.length + (O.add ? 1 : 0)) act = 0;

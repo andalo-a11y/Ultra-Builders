@@ -7,26 +7,27 @@ import { HubCard, HubLink } from "./HubCard";
 import OnClock from "./OnClock";
 import { isAdmin, isManager } from "@/lib/roles";
 import { ChooseBackgroundPrompt } from "@/components/LookSettings";
-export const metadata = { title: "Home" };
+import { getT } from "@/lib/i18n/server";
+import { fmtDate, labelOf, type T } from "@/lib/i18n";
+export async function generateMetadata() { return { title: (await getT())("nav.home") }; }
 
 // Home: the company dashboard in the Project Hub's look. Today's due items, the next two weeks,
 // punch lists by project, and every project as a photo card that opens it in the Hub.
 
-const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
-const dayLabel = (iso: string, today: string) => {
-  if (iso === today) return "Today";
-  return new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+const dayLabel = (t: T, iso: string, today: string) => {
+  if (iso === today) return t("home.today");
+  return fmtDate(t.lang, iso, { weekday: "short", month: "short", day: "numeric" });
 };
-function breakdown(list: HubEvent[]) {
-  const n = (t: string) => list.filter((e) => e.type === t).length;
+function breakdown(t: T, list: HubEvent[]) {
+  const n = (k: string) => list.filter((e) => e.type === k).length;
   const parts = [
-    n("deadline") && plural(n("deadline"), "due date"),
-    n("inspection") && plural(n("inspection"), "inspection"),
-    n("work") && plural(n("work"), "work day"),
+    n("deadline") && t.n("home.b.due", n("deadline")),
+    n("inspection") && t.n("home.b.insp", n("inspection")),
+    n("work") && t.n("home.b.work", n("work")),
   ].filter(Boolean) as string[];
   const rest = list.length - n("deadline") - n("inspection") - n("work");
-  if (rest > 0) parts.push(plural(rest, "other"));
-  return parts.join(" · ") || "Nothing scheduled";
+  if (rest > 0) parts.push(t.n("home.b.other", rest));
+  return parts.join(" · ") || t("home.nothingScheduled");
 }
 
 const I = {
@@ -42,13 +43,14 @@ export default async function Home() {
   // clients and subs see items only inside each project (0014): their start page is the project list
   if (!ctx.active) redirect(!ctx.companies.length && ctx.guestOf.length ? "/projects" : "/my-work");
   const sb = await supabaseServer();
+  const t = await getT();
   const [s, { data: synced }] = await Promise.all([hubSummary(sb, ctx.active.id), sb.rpc("hub_last_sync", { p_company: ctx.active.id })]);
-  const syncedLine = synced ? `Hub updated ${new Date(synced as string).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: TZ })}` : "";
+  const syncedLine = synced ? t("home.synced", { when: new Date(synced as string).toLocaleString(t.lang === "es" ? "es-US" : "en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: TZ }) }) : "";
   const today = localDate();
   const hour = localHour();
-  const hello = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const hello = t(hour < 12 ? "hello.morning" : hour < 17 ? "hello.afternoon" : "hello.evening");
   const first = ctx.name.split(" ")[0];
-  const dateLine = new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: TZ });
+  const dateLine = fmtDate(t.lang, new Date(), { weekday: "long", month: "short", day: "numeric", timeZone: TZ });
   const punchRows = s.projects.filter((p) => p.open > 0).sort((a, b) => b.open - a.open).slice(0, 8);
 
   if (!s.ready) {
@@ -57,9 +59,9 @@ export default async function Home() {
         <div className="h-panel h-hello"><div style={{ flex: 1 }}><h1>{hello}, {first}</h1><p>{dateLine}</p></div></div>
         {ctx.active.branding?.chosen !== true && isAdmin(ctx.active.role) && <ChooseBackgroundPrompt companyId={ctx.active.id} />}
         <div className="h-panel" style={{ textAlign: "center", padding: "40px 20px" }}>
-          <h2 style={{ marginBottom: 6 }}>Your Project Hub is empty</h2>
-          <p className="muted">Projects, schedules, punch lists and photos show up here once they’re in your Project Hub.</p>
-          <p style={{ marginTop: 16 }}><a className="btn primary" href="/hub">Open Project Hub</a></p>
+          <h2 style={{ marginBottom: 6 }}>{t("home.emptyH")}</h2>
+          <p className="muted">{t("home.emptyP")}</p>
+          <p style={{ marginTop: 16 }}><a className="btn primary" href="/hub">{t("home.openHubPlain")}</a></p>
         </div>
       </>
     );
@@ -70,10 +72,10 @@ export default async function Home() {
       <div className="h-panel h-hello">
         <div style={{ flex: 1, minWidth: 0 }}>
           <h1>{hello}, {first}</h1>
-          <p>{dateLine} · {plural(s.projects.length, "project")} · {s.today.length ? `${plural(s.today.length, "thing")} due today` : "nothing due today"}</p>
+          <p>{dateLine} · {t.n("home.projects", s.projects.length)} · {s.today.length ? t.n("home.dueToday", s.today.length) : t("home.nothingDue")}</p>
           {syncedLine && <p className="faint" style={{ marginTop: 2 }}>{syncedLine}</p>}
         </div>
-        <a className="btn primary" href="/hub">Open Project Hub ›</a>
+        <a className="btn primary" href="/hub">{t("home.openHub")}</a>
       </div>
       {ctx.active.branding?.chosen !== true && isAdmin(ctx.active.role) && <ChooseBackgroundPrompt companyId={ctx.active.id} />}
 
@@ -82,33 +84,33 @@ export default async function Home() {
       <GuestNotesCard sb={sb} companyId={ctx.active.id} today={today} />
 
       <div className="h-kpis">
-        <HubLink tab="calendar" className="h-panel h-kpi"><span className="h-ic t-red"><Svg k="alert" /></span><div><div className="lb">Due today</div><div className="big">{s.today.length}</div><div className="sub">{breakdown(s.today)}</div></div></HubLink>
-        <HubLink tab="calendar" className="h-panel h-kpi"><span className="h-ic t-amber"><Svg k="cal" /></span><div><div className="lb">Next 14 days</div><div className="big">{s.next14.length}</div><div className="sub">{breakdown(s.next14)}</div></div></HubLink>
-        <div className="h-panel h-kpi"><span className="h-ic t-blue"><Svg k="check" /></span><div><div className="lb">Open punch items</div><div className="big">{s.openPunch}</div><div className="sub">across {plural(s.punchProjects, "project")}</div></div></div>
-        <div className="h-panel h-kpi"><span className="h-ic t-green"><Svg k="house" /></span><div><div className="lb">Projects</div><div className="big">{s.projects.length}</div><div className="sub">{s.towns.join(" · ")}</div></div></div>
+        <HubLink tab="calendar" className="h-panel h-kpi"><span className="h-ic t-red"><Svg k="alert" /></span><div><div className="lb">{t("home.kDueToday")}</div><div className="big">{s.today.length}</div><div className="sub">{breakdown(t, s.today)}</div></div></HubLink>
+        <HubLink tab="calendar" className="h-panel h-kpi"><span className="h-ic t-amber"><Svg k="cal" /></span><div><div className="lb">{t("home.kNext14")}</div><div className="big">{s.next14.length}</div><div className="sub">{breakdown(t, s.next14)}</div></div></HubLink>
+        <div className="h-panel h-kpi"><span className="h-ic t-blue"><Svg k="check" /></span><div><div className="lb">{t("home.kOpenPunch")}</div><div className="big">{s.openPunch}</div><div className="sub">{t("home.across", { what: t.n("home.projects", s.punchProjects) })}</div></div></div>
+        <div className="h-panel h-kpi"><span className="h-ic t-green"><Svg k="house" /></span><div><div className="lb">{t("home.kProjects")}</div><div className="big">{s.projects.length}</div><div className="sub">{s.towns.join(" · ")}</div></div></div>
       </div>
 
       <div className="h-grid2">
         <HomeCalendar events={s.events} today={today} />
         <section className="h-panel">
-          <div className="h-head"><h2>Coming up · 14 days</h2><span className="h-count">{s.next14.length}</span><HubLink tab="calendar" className="btn">Calendar ›</HubLink></div>
+          <div className="h-head"><h2>{t("home.comingUp")}</h2><span className="h-count">{s.next14.length}</span><HubLink tab="calendar" className="btn">{t("home.calendarLink")}</HubLink></div>
           {s.next14.length ? s.next14.slice(0, 7).map((e, i) => {
-            const t = calType(e.type);
+            const ct = calType(e.type);
             return (
               <HubLink key={i} projectId={e.projectId} tab="calendar" className="h-row">
-                <span className="h-av tone" style={{ ["--c" as string]: t.c }}>{Number(e.date.slice(8, 10))}</span>
-                <span className="h-rt"><b>{e.title}</b><span>{e.projectName} · {dayLabel(e.date, today)}</span></span>
-                <span className="h-pill tone" style={{ ["--c" as string]: t.c }}>{t.l}</span>
+                <span className="h-av tone" style={{ ["--c" as string]: ct.c }}>{Number(e.date.slice(8, 10))}</span>
+                <span className="h-rt"><b>{e.title}</b><span>{e.projectName} · {dayLabel(t, e.date, today)}</span></span>
+                <span className="h-pill tone" style={{ ["--c" as string]: ct.c }}>{labelOf(t.lang, "cal.t." + e.type, ct.l)}</span>
               </HubLink>
             );
-          }) : <p className="muted">Nothing on the calendar for the next two weeks.</p>}
-          {s.next14.length > 7 && <p className="faint" style={{ marginTop: 4 }}>+ {s.next14.length - 7} more in the Calendar</p>}
+          }) : <p className="muted">{t("home.nothingNext")}</p>}
+          {s.next14.length > 7 && <p className="faint" style={{ marginTop: 4 }}>{t("home.moreInCal", { n: s.next14.length - 7 })}</p>}
         </section>
 
       </div>
 
         <section className="h-panel" style={{ marginBottom: 16 }}>
-          <div className="h-head"><h2>Punch lists</h2><span className="h-count">{s.openPunch} open</span></div>
+          <div className="h-head"><h2>{t("home.punchLists")}</h2><span className="h-count">{t("home.nOpen", { n: s.openPunch })}</span></div>
           {punchRows.length ? (
             <>
               <div className="h-bars2">{punchRows.map((p) => {
@@ -116,7 +118,7 @@ export default async function Home() {
                 return (
                   <HubLink key={p.id} projectId={p.id} tab="punch" className="h-bl">
                     <span className="nm" title={p.name}>{p.name}</span>
-                    <span className="h-track" aria-label={`${p.todo} to do, ${p.doing} in progress, ${p.done} done`}>
+                    <span className="h-track" aria-label={t("home.punchAria", { todo: p.todo, doing: p.doing, done: p.done })}>
                       <i style={{ width: `${(p.todo / tot) * 100}%`, background: "var(--red)" }} />
                       <i style={{ width: `${(p.doing / tot) * 100}%`, background: "var(--blue)" }} />
                       <i style={{ width: `${(p.done / tot) * 100}%`, background: "var(--green)" }} />
@@ -125,13 +127,13 @@ export default async function Home() {
                   </HubLink>
                 );
               })}</div>
-              <div className="h-legend"><span><i style={{ background: "var(--red)" }} />To do</span><span><i style={{ background: "var(--blue)" }} />In progress</span><span><i style={{ background: "var(--green)" }} />Done</span></div>
+              <div className="h-legend"><span><i style={{ background: "var(--red)" }} />{t("home.toDo")}</span><span><i style={{ background: "var(--blue)" }} />{t("home.inProgress")}</span><span><i style={{ background: "var(--green)" }} />{t("home.done")}</span></div>
             </>
-          ) : <p className="muted">No open punch items. Nice.</p>}
+          ) : <p className="muted">{t("home.noPunch")}</p>}
         </section>
 
       <section className="h-panel">
-        <div className="h-head"><h2>Projects</h2><span className="h-count">{s.projects.length}</span></div>
+        <div className="h-head"><h2>{t("home.projectsH")}</h2><span className="h-count">{s.projects.length}</span></div>
         <div className="h-cards">
           {s.projects.map((p) => <HubCard key={p.id} id={p.id} name={p.name} town={p.town} cover={p.cover} dropbox={p.dropbox} open={p.open} />)}
         </div>
@@ -147,19 +149,20 @@ async function GuestNotesCard({ sb, companyId, today }: { sb: Awaited<ReturnType
     .order("starts_on", { ascending: true, nullsFirst: false }).order("created_at").limit(30);
   const rows = (data ?? []) as unknown as { id: string; project_id: string; kind: string; title: string; starts_on: string | null; ends_on: string | null; status: string; projects: { name: string } | null }[];
   if (!rows.length) return null;
+  const t = await getT();
   const fresh = rows.filter((r) => r.status === "new").length;
-  const label: Record<string, string> = { visit: "In town", on_site: "On site", note: "Note" };
+  const label = (k: string) => labelOf(t.lang, "home.g." + k, k);
   return (
     <section className="h-panel">
-      <div className="h-head"><h2>From clients and subs</h2><span className="h-count">{fresh ? `${fresh} new` : `${rows.length} open`}</span></div>
+      <div className="h-head"><h2>{t("home.guestH")}</h2><span className="h-count">{fresh ? t("home.nNew", { n: fresh }) : t("home.nOpen", { n: rows.length })}</span></div>
       {rows.slice(0, 6).map((r) => (
         <a key={r.id} href={`/projects/${r.project_id}/notes`} className="h-row">
           <span className="h-av">{r.starts_on ? Number(r.starts_on.slice(8, 10)) : "✎"}</span>
-          <span className="h-rt"><b>{r.title}</b><span>{[r.projects?.name, label[r.kind], r.starts_on ? dayLabel(r.starts_on, today) + (r.ends_on ? ` – ${dayLabel(r.ends_on, today)}` : "") : ""].filter(Boolean).join(" · ")}</span></span>
-          {r.status === "new" && <span className="h-pill">New</span>}
+          <span className="h-rt"><b>{r.title}</b><span>{[r.projects?.name, label(r.kind), r.starts_on ? dayLabel(t, r.starts_on, today) + (r.ends_on ? ` – ${dayLabel(t, r.ends_on, today)}` : "") : ""].filter(Boolean).join(" · ")}</span></span>
+          {r.status === "new" && <span className="h-pill">{t("home.new")}</span>}
         </a>
       ))}
-      {rows.length > 6 && <p className="faint" style={{ marginTop: 4 }}>+ {rows.length - 6} more on the projects’ Schedule notes tabs</p>}
+      {rows.length > 6 && <p className="faint" style={{ marginTop: 4 }}>{t("home.guestMore", { n: rows.length - 6 })}</p>}
     </section>
   );
 }

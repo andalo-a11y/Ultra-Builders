@@ -9,11 +9,13 @@
 
 import { NAV_KEY } from "@/lib/nav";
 
+// group names are word keys (src/lib/i18n, "hub.nav.…"); the page shows them in the person's language
 const ORDER: [string, string[]][] = [
-  ["Project", ["overview", "calendar", "schedule"]],
-  ["Field", ["documents", "rfis", "photos", "punch", "closeout"]],
-  ["Money", ["invoices", "estimates", "changes", "draws", "budget", "jobcost"]],
+  ["project", ["overview", "calendar", "schedule"]],
+  ["field", ["documents", "rfis", "photos", "punch", "closeout"]],
+  ["money", ["invoices", "estimates", "changes", "draws", "budget", "jobcost"]],
 ];
+const EN_WORDS = { project: "Project", field: "Field", money: "Money", title: "Project Hub", shrink: "Make the menu smaller", grow: "Show the menu with words", back: "Back to website", more: "More", moreSections: "More sections" };
 const PHONE_MAIN = ["overview", "calendar", "photos", "punch"];
 
 export const NAV_STYLE = `<style>
@@ -101,20 +103,23 @@ body .side.ub-nav .side-btn[aria-selected="true"]{background:#f4f1ec;color:#1413
 export const NAV_SCRIPT = `(function(){
 var ORDER=${JSON.stringify(ORDER)},MAIN=${JSON.stringify(PHONE_MAIN)};
 var nav=document.querySelector("nav.side");if(!nav)return;
+var EN=${JSON.stringify(EN_WORDS)};
+function L(k){var key="hub.nav."+k,s=window.UBL?window.UBL(key):key;return s===key?EN[k]:s;}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return "&#"+c.charCodeAt(0)+";";});}
 var ic=function(d){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';};
 var LEFT='<path d="M15 18l-6-6 6-6"/>',RIGHT='<path d="M9 18l6-6-6-6"/>',CLOSE='<path d="M6 6l12 12M18 6 6 18"/>',PANEL='<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/>',GRID='<circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/>';
 nav.classList.add("ub-nav");
 var btn=function(t){return nav.querySelector('.side-btn[data-tab="'+t+'"]');};
 var top=document.createElement("div");top.className="ub-top";
-top.innerHTML='<b>Project Hub</b><button type="button" class="ub-tog ub-shrink" aria-label="Make the menu smaller" title="Make the menu smaller">'+ic(LEFT)+'</button>';
-var grow=document.createElement("button");grow.type="button";grow.className="ub-tog ub-small";grow.setAttribute("aria-label","Show the menu with words");grow.title="Show the menu with words";grow.innerHTML=ic(RIGHT);
+top.innerHTML='<b>'+esc(L("title"))+'</b><button type="button" class="ub-tog ub-shrink" aria-label="'+esc(L("shrink"))+'" title="'+esc(L("shrink"))+'">'+ic(LEFT)+'</button>';
+var grow=document.createElement("button");grow.type="button";grow.className="ub-tog ub-small";grow.setAttribute("aria-label",L("grow"));grow.title=L("grow");grow.innerHTML=ic(RIGHT);
 nav.insertBefore(top,nav.firstChild);nav.insertBefore(grow,top.nextSibling);
 var heads=[];
-ORDER.forEach(function(g){var h=document.createElement("div");h.className="ub-grp";h.setAttribute("role","presentation");h.textContent=g[0];nav.appendChild(h);
+ORDER.forEach(function(g){var h=document.createElement("div");h.className="ub-grp";h.setAttribute("role","presentation");h.textContent=L(g[0]);nav.appendChild(h);
   var list=[];g[1].forEach(function(t){var b=btn(t);if(b){nav.appendChild(b);list.push(b);}});heads.push([h,list]);});
 nav.querySelectorAll(".side-btn").forEach(function(b){if(MAIN.indexOf(b.dataset.tab)>=0)b.classList.add("ub-main");});
-var site=document.createElement("a");site.className="ub-site";site.href="/home";site.innerHTML=ic(LEFT)+'<span>Back to website</span>';nav.appendChild(site);
-var more=document.createElement("button");more.type="button";more.className="ub-more";more.setAttribute("aria-label","More sections");more.innerHTML=ic(GRID)+'<span>More</span>';
+var site=document.createElement("a");site.className="ub-site";site.href="/home";site.innerHTML=ic(LEFT)+'<span>'+esc(L("back"))+'</span>';nav.appendChild(site);
+var more=document.createElement("button");more.type="button";more.className="ub-more";more.setAttribute("aria-label",L("moreSections"));more.innerHTML=ic(GRID)+'<span>'+esc(L("more"))+'</span>';
 var punch=btn("punch");nav.insertBefore(more,punch?punch.nextSibling:null);
 var scrim=document.createElement("div");scrim.className="ub-scrim";document.body.appendChild(scrim);
 function sync(){heads.forEach(function(x){var vis=x[1].some(function(b){return getComputedStyle(b).display!=="none";});x[0].classList.toggle("ub-empty",!vis);});}

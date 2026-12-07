@@ -2,11 +2,13 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { acceptInvite } from "../../actions";
+import { useT } from "@/components/I18n";
 
 export default function AcceptInvite({ token }: { token: string }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const router = useRouter();
+  const t = useT();
   async function go() {
     setBusy(true); setErr(null);
     const r = await acceptInvite(token);
@@ -18,8 +20,8 @@ export default function AcceptInvite({ token }: { token: string }) {
   return (
     <div className="stack">
       {err && <div className="notice bad">{err}</div>}
-      <button className="btn primary" onClick={go} disabled={busy}>{busy ? "Joining…" : "Accept invitation"}</button>
-      <form action="/auth/signout" method="post"><button className="btn ghost sm">Wrong account? Sign out</button></form>
+      <button className="btn primary" onClick={go} disabled={busy}>{busy ? t("invite.joining") : t("invite.accept")}</button>
+      <form action="/auth/signout" method="post"><button className="btn ghost sm">{t("invite.wrong")}</button></form>
     </div>
   );
 }

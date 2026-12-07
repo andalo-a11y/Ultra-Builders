@@ -3,16 +3,15 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/Toast";
 import { dur, fmtTime } from "@/lib/time";
+import { section } from "@/lib/i18n";
 import { crewIn, crewOut } from "./actions";
 import { Ic, LunchQ, TX, getLocation, type Lang } from "./TimeClock";
 
 // Foreman screen: today's crew (from time_crew: names and what they're clocked into now; no history, pay or locations).
 export type CrewRow = { user_id: string; name: string; foreman: boolean; entry_id: string | null; project_ref: string | null; project_name: string | null;
   clock_in: string | null; on_lunch: boolean; source: string | null; today_min: number };
-const C = {
-  es: { crew: "Mi cuadrilla", all: "Todos", none: "Ninguno", inAll: "ENTRAR", outAll: "SALIR", notIn: "No ha entrado", lunch: "Almuerzo", at: "¿En qué obra?", already: "Ya lo marcaron", sel: "seleccionado(s)", done: "Listo", inN: "entraron", outN: "salieron" },
-  en: { crew: "My crew", all: "All", none: "None", inAll: "CLOCK IN", outAll: "CLOCK OUT", notIn: "Not in yet", lunch: "Lunch", at: "Which job?", already: "Already recorded", sel: "selected", done: "Done", inN: "clocked in", outN: "clocked out" },
-};
+// words: src/lib/i18n (keys "crew.…")
+const C = { es: section("es", "crew."), en: section("en", "crew.") };
 const ini = (n: string) => n.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
 export default function Crew({ rows, projects, lang }: { rows: CrewRow[]; projects: { id: string; name: string }[]; lang: Lang }) {
@@ -28,7 +27,7 @@ export default function Crew({ rows, projects, lang }: { rows: CrewRow[]; projec
   const toIn = chosen.filter((r) => !r.entry_id), toOut = chosen.filter((r) => r.entry_id);
   const go = (fn: () => Promise<{ ok: boolean; error?: string; data?: unknown }>, word: string) => start(async () => {
     const r = await fn();
-    if (!r.ok) { toast.show(r.error ?? "Error"); return; }
+    if (!r.ok) { toast.show(r.error ?? t.error); return; }
     toast.show(`${r.data ?? 0} ${word}`); setSel([]); setStep("list"); setLunchAns(null); router.refresh();
   });
   const runIn = () => start(async () => { const { loc } = await getLocation(); go(() => crewIn(job, toIn.map((r) => r.user_id), loc), c.inN); });
@@ -61,7 +60,7 @@ export default function Crew({ rows, projects, lang }: { rows: CrewRow[]; projec
               <input type="checkbox" checked={sel.includes(r.user_id)} onChange={() => setSel((x) => (x.includes(r.user_id) ? x.filter((y) => y !== r.user_id) : [...x, r.user_id]))} />
               <span className="h-av green">{ini(r.name)}</span>
               <span className="tz-cn"><b>{r.name}</b>{r.entry_id && <span className="faint">{r.project_name} · {dur(r.today_min)}</span>}</span>
-              <span className={`h-pill ${r.on_lunch ? "p-amber" : r.entry_id ? "p-green" : "p-grey"}`}>{r.on_lunch ? c.lunch : r.entry_id ? fmtTime(r.clock_in!) : c.notIn}</span>
+              <span className={`h-pill ${r.on_lunch ? "p-amber" : r.entry_id ? "p-green" : "p-grey"}`}>{r.on_lunch ? c.lunch : r.entry_id ? fmtTime(r.clock_in!, lang) : c.notIn}</span>
             </label>
           </li>
         ))}

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { useT } from "@/components/I18n";
 
 // Opens the Project Hub on a given project (the Hub remembers its last project in this browser).
 export function openInHub(projectId: string, tab?: string) {
@@ -16,6 +17,7 @@ export function HubLink({ projectId, tab, className, children }: { projectId?: s
 
 export function HubCard({ id, name, town, cover, dropbox, open }: { id: string; name: string; town: string; cover: string | null; dropbox: string | null; open: number }) {
   const [menu, setMenu] = useState(false);
+  const t = useT();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!menu) return;
@@ -26,21 +28,21 @@ export function HubCard({ id, name, town, cover, dropbox, open }: { id: string; 
   return (
     <div ref={box} style={{ position: "relative" }}>
       <a href="/hub" className="h-card" onClick={(e) => { e.preventDefault(); openInHub(id); }}>
-        <div className="h-ph" style={cover ? { backgroundImage: `url(${cover})` } : undefined}>{cover ? null : "No photo yet"}</div>
+        <div className="h-ph" style={cover ? { backgroundImage: `url(${cover})` } : undefined}>{cover ? null : t("home.noPhoto")}</div>
         <div className="h-bd">
           <b title={name}>{name}</b>
           <div className="h-town">{town}</div>
-          {open ? <span className="h-pill p-amber">{open} punch open</span> : <span className="h-pill p-green">No open punch</span>}
+          {open ? <span className="h-pill p-amber">{t("home.punchOpen", { n: open })}</span> : <span className="h-pill p-green">{t("home.noOpenPunch")}</span>}
         </div>
       </a>
-      <button type="button" className="h-kb" aria-label={`More for ${name}`} aria-expanded={menu} onClick={() => setMenu((m) => !m)}>⋯</button>
+      <button type="button" className="h-kb" aria-label={t("home.moreFor", { name })} aria-expanded={menu} onClick={() => setMenu((m) => !m)}>⋯</button>
       {menu && (
         <div className="h-menu" role="menu">
-          <button type="button" role="menuitem" onClick={() => openInHub(id)}>Open in Project Hub</button>
-          <button type="button" role="menuitem" onClick={() => openInHub(id, "punch")}>Punch list</button>
-          <button type="button" role="menuitem" onClick={() => openInHub(id, "photos")}>Photos</button>
-          <a role="menuitem" href={`/projects/hub/${encodeURIComponent(id)}`}>Items &amp; client sharing</a>
-          {dropbox && <a role="menuitem" href={dropbox} target="_blank" rel="noopener noreferrer">Photos in Dropbox ↗</a>}
+          <button type="button" role="menuitem" onClick={() => openInHub(id)}>{t("home.m.open")}</button>
+          <button type="button" role="menuitem" onClick={() => openInHub(id, "punch")}>{t("home.m.punch")}</button>
+          <button type="button" role="menuitem" onClick={() => openInHub(id, "photos")}>{t("home.m.photos")}</button>
+          <a role="menuitem" href={`/projects/hub/${encodeURIComponent(id)}`}>{t("home.m.items")}</a>
+          {dropbox && <a role="menuitem" href={dropbox} target="_blank" rel="noopener noreferrer">{t("home.m.dropbox")}</a>}
         </div>
       )}
     </div>

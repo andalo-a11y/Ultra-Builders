@@ -47,8 +47,10 @@ export function addDays(day: string, n: number) { const d = new Date(day + "T12:
 export function mondayOf(day: string) { const d = new Date(day + "T12:00:00Z"); return addDays(day, -((d.getUTCDay() + 6) % 7)); }
 export const today = () => dayOf(new Date().toISOString());
 
-export const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: TZ });
-export const fmtDay = (day: string) => new Date(day + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+// lang: the person's language for the words (Spanish dates read "lun, 7 de dic"); English when not given
+const loc = (lang?: "en" | "es") => (lang === "es" ? "es-US" : "en-US");
+export const fmtTime = (iso: string, lang?: "en" | "es") => new Date(iso).toLocaleTimeString(loc(lang), { hour: "numeric", minute: "2-digit", timeZone: TZ });
+export const fmtDay = (day: string, lang?: "en" | "es") => new Date(day + "T12:00:00Z").toLocaleDateString(loc(lang), { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 export const hrs = (min: number) => (min / 60).toFixed(2);
 export function dur(min: number) { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m`; }
 

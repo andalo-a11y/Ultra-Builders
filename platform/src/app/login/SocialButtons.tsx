@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { useT } from "@/components/I18n";
+import { Rich } from "@/lib/i18n/rich";
 
 type Provider = "google";
 
@@ -17,6 +19,7 @@ const STAFF_DOMAIN = process.env.NEXT_PUBLIC_GOOGLE_WORKSPACE_DOMAIN || "ultrabu
 export default function SocialButtons({ next }: { next: string }) {
   const providers = enabledProviders();
   const [err, setErr] = useState<string | null>(null);
+  const t = useT();
   if (!providers.includes("google")) return null;
   async function go() {
     setErr(null);
@@ -29,22 +32,22 @@ export default function SocialButtons({ next }: { next: string }) {
         queryParams: { hd: STAFF_DOMAIN, prompt: "select_account" },
       },
     });
-    if (error) setErr("Google sign-in isn’t available right now. Use email and password below.");
+    if (error) setErr(t("login.googleDown"));
   }
   return (
     <div className="stack" style={{ gap: 12 }}>
       <section className="signin-group staff" aria-labelledby="staff-h">
-        <h2 id="staff-h" className="signin-h">Ultra Builders employees only</h2>
-        <p className="signin-sub">Use your <b>@{STAFF_DOMAIN}</b> Google account. No password needed.</p>
+        <h2 id="staff-h" className="signin-h">{t("login.staffH", { company: "Ultra Builders" })}</h2>
+        <p className="signin-sub"><Rich text={t("login.staffSub", { domain: STAFF_DOMAIN })} /></p>
         <button type="button" className="btn primary block" onClick={go}>
-          <GoogleMark /> Employees: sign in with Google
+          <GoogleMark /> {t("login.google")}
         </button>
         {err && <div className="notice bad">{err}</div>}
       </section>
-      <div className="row faint" style={{ gap: 8 }}><hr className="grow" style={{ border: 0, borderTop: "1px solid var(--line)" }} />or<hr className="grow" style={{ border: 0, borderTop: "1px solid var(--line)" }} /></div>
+      <div className="row faint" style={{ gap: 8 }}><hr className="grow" style={{ border: 0, borderTop: "1px solid var(--line)" }} />{t("login.or")}<hr className="grow" style={{ border: 0, borderTop: "1px solid var(--line)" }} /></div>
       <div>
-        <h2 className="signin-h">Subcontractors, clients and everyone else</h2>
-        <p className="signin-sub">Sign in, or create an account, with your email and a password. The Google button above won’t work for you.</p>
+        <h2 className="signin-h">{t("login.othersH")}</h2>
+        <p className="signin-sub">{t("login.othersSub")}</p>
       </div>
     </div>
   );

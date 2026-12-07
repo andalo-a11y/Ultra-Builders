@@ -9,6 +9,7 @@ import { saveBranding, saveMyBackground } from "@/app/actions";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { backgroundCss, fileUrl, WALLPAPERS, type Branding } from "@/lib/branding";
 import { useToast } from "./Toast";
+import { useT } from "./I18n";
 
 const TYPES = ["image/png", "image/jpeg", "image/webp"];
 const rand = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => (b % 36).toString(36)).join("");
@@ -170,15 +171,15 @@ export function MyBackground({ current, branding, companyName }: { current: stri
 
 // Shown to owners and admins of a company that hasn't picked a background yet (new companies start plain).
 export function ChooseBackgroundPrompt({ companyId }: { companyId: string }) {
-  const router = useRouter(); const toast = useToast();
+  const router = useRouter(); const toast = useToast(); const t = useT();
   const [gone, setGone] = useState(false);
   if (gone) return null;
   const skip = async () => { setGone(true); const r = await saveBranding(companyId, { chosen: true }); if (!r.ok) { setGone(false); toast.show(r.error); } else router.refresh(); };
   return (
-    <div className="card pad row wrap look-prompt" role="region" aria-label="Choose your background">
-      <div style={{ flex: 1, minWidth: 220 }}><b>Choose your background</b><p className="faint" style={{ margin: "2px 0 0" }}>Pick a photo for behind every page, or upload your own. You can add your logo there too.</p></div>
-      <a className="btn sm primary" href="/settings/company#look">Choose</a>
-      <button type="button" className="btn sm ghost" onClick={skip}>Skip</button>
+    <div className="card pad row wrap look-prompt" role="region" aria-label={t("home.bgH")}>
+      <div style={{ flex: 1, minWidth: 220 }}><b>{t("home.bgH")}</b><p className="faint" style={{ margin: "2px 0 0" }}>{t("home.bgP")}</p></div>
+      <a className="btn sm primary" href="/settings/company#look">{t("home.bgChoose")}</a>
+      <button type="button" className="btn sm ghost" onClick={skip}>{t("home.bgSkip")}</button>
     </div>
   );
 }

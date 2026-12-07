@@ -5,6 +5,8 @@ import { useEffect, useRef, useState, useTransition, type CSSProperties } from "
 import { createPortal } from "react-dom";
 import { switchCompany } from "@/app/actions";
 import { NAV_KEY } from "@/lib/nav";
+import { LangSwitch, useT } from "@/components/I18n";
+import type { Key } from "@/lib/i18n";
 
 // plain: a full page load (for pages that aren't part of this React app, like the Project Hub)
 export type NavIcon = "home" | "hub" | "work" | "projects" | "team" | "time" | "inbox";
@@ -27,10 +29,11 @@ const isOn = (path: string, href: string) => (href === "/home" ? path === href :
 
 function NavLinks({ items, short }: { items: NavItem[]; short?: boolean }) {
   const path = usePathname();
+  const t = useT();
   return (
     <>
       {items.map((i) => {
-        const label = short && i.icon === "hub" ? "Hub" : i.label;
+        const label = short && i.icon === "hub" ? t("nav.hubShort") : i.label;
         return i.plain
           ? <a key={i.href} href={i.href}><Icon name={i.icon} /><span>{label}</span></a>
           : <Link key={i.href} href={i.href} aria-current={isOn(path, i.href) ? "page" : undefined}><Icon name={i.icon} /><span>{label}</span></Link>;
@@ -40,7 +43,8 @@ function NavLinks({ items, short }: { items: NavItem[]; short?: boolean }) {
 }
 
 export function TopNav({ items }: { items: NavItem[] }) {
-  return <nav className="gtabs" aria-label="Main"><NavLinks items={items} /></nav>;
+  const t = useT();
+  return <nav className="gtabs" aria-label={t("nav.main")}><NavLinks items={items} /></nav>;
 }
 
 // Phone bottom bar (owner 2026-12-06: "fix the phone bottom bar"): at most 4 sections with words, plus
@@ -48,6 +52,7 @@ export function TopNav({ items }: { items: NavItem[] }) {
 const MORE_ICON = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="6" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="18" cy="12" r="1.4" /></svg>;
 export function MobileNav({ items }: { items: NavItem[] }) {
   const path = usePathname();
+  const t = useT();
   const [open, setOpen] = useState(false);
   useEffect(() => { setOpen(false); }, [path]);
   useEffect(() => {
@@ -64,27 +69,28 @@ export function MobileNav({ items }: { items: NavItem[] }) {
     : <Link key={i.href} href={i.href} aria-current={isOn(path, i.href) ? "page" : undefined}><Icon name={i.icon} /><span>{label}</span></Link>;
   return (
     <>
-      <nav className="gnav" aria-label="Main">
-        {main.map((i) => link(i, i.icon === "hub" ? "Hub" : i.label))}
+      <nav className="gnav" aria-label={t("nav.main")}>
+        {main.map((i) => link(i, i.icon === "hub" ? t("nav.hubShort") : i.label))}
         {rest.length > 0 && (
-          <button type="button" className={`gnav-more${moreOn ? " on" : ""}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(true)}>{MORE_ICON}<span>More</span></button>
+          <button type="button" className={`gnav-more${moreOn ? " on" : ""}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(true)}>{MORE_ICON}<span>{t("nav.more")}</span></button>
         )}
       </nav>
       {open && (
         <>
           <div className="gsheet-scrim" onClick={() => setOpen(false)} />
-          <div className="gsheet" role="dialog" aria-modal="true" aria-label="All pages">
-            <div className="gsheet-top"><b>All pages</b>
-              <button type="button" className="gsheet-x" aria-label="Close" onClick={() => setOpen(false)}>
+          <div className="gsheet" role="dialog" aria-modal="true" aria-label={t("nav.allPages")}>
+            <div className="gsheet-top"><b>{t("nav.allPages")}</b>
+              <button type="button" className="gsheet-x" aria-label={t("nav.close")} onClick={() => setOpen(false)}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>
               </button>
             </div>
             {GROUPS.map(([name, icons]) => {
               const list = items.filter((i) => icons.includes(i.icon));
-              return list.length ? <div key={name} className="gsheet-grp"><div className="gsheet-h">{name}</div>{list.map((i) => link(i, i.label))}</div> : null;
+              return list.length ? <div key={name} className="gsheet-grp"><div className="gsheet-h">{t(name)}</div>{list.map((i) => link(i, i.label))}</div> : null;
             })}
             <div className="gsheet-grp"><Link href="/settings/me" aria-current={path.startsWith("/settings/me") ? "page" : undefined}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4-6 8-6s7 2 8 6" /></svg><span>My settings</span></Link></div>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4-6 8-6s7 2 8 6" /></svg><span>{t("nav.mySettings")}</span></Link>
+              <div className="gsheet-lang"><span>{t("lang.label")}</span><LangSwitch /></div></div>
           </div>
         </>
       )}
@@ -94,11 +100,12 @@ export function MobileNav({ items }: { items: NavItem[] }) {
 
 export function CompanySwitcher({ companies, active }: { companies: { id: string; name: string }[]; active: string | null }) {
   const router = useRouter();
+  const t = useT();
   const [pending, start] = useTransition();
   if (companies.length < 2) return null;
   return (
     <select
-      className="input" aria-label="Switch company" value={active ?? ""} disabled={pending}
+      className="input" aria-label={t("nav.switchCompany")} value={active ?? ""} disabled={pending}
       onChange={(e) => start(async () => { await switchCompany(e.target.value); router.push("/home"); router.refresh(); })}
     >
       {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -110,12 +117,13 @@ export function CompanySwitcher({ companies, active }: { companies: { id: string
 // Groups the pages, shrinks to icons with the arrow button, and shares the "big/small" choice with the
 // Hub (same key on this device). iPad upright: starts as icons; opening it slides over the page.
 // Phones (760 px or less) keep the bottom bar (MobileNav).
-const GROUPS: [string, NavIcon[]][] = [["Main", ["home", "work", "time"]], ["Projects", ["hub", "projects"]], ["Company", ["inbox", "team"]]];
+const GROUPS: [Key, NavIcon[]][] = [["nav.grpMain", ["home", "work", "time"]], ["nav.grpProjects", ["hub", "projects"]], ["nav.grpCompany", ["inbox", "team"]]];
 const pad = () => window.innerWidth > 760 && window.innerWidth < 1000;
 const ARROW = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
 
 export function SideNav({ items, brand, brandMark, brandLogo = null, homeHref, me, meName, ordered = false }: { items: NavItem[]; brand: string; brandMark: string; brandLogo?: string | null; homeHref: string; me: string; meName: string; ordered?: boolean }) {
   const path = usePathname();
+  const t = useT();
   const [, force] = useState(0);
   const setBig = (v: boolean, save: boolean) => {
     document.documentElement.classList.toggle("ub-big", v);
@@ -130,16 +138,16 @@ export function SideNav({ items, brand, brandMark, brandLogo = null, homeHref, m
   }, []);
   // the person set their own order (My settings → Menu): one list in exactly that order, no group headings
   const groups = ordered ? [["", items] as const]
-    : GROUPS.map(([name, icons]) => [name, items.filter((i) => icons.includes(i.icon))] as const).filter(([, list]) => list.length);
+    : GROUPS.map(([name, icons]) => [t(name), items.filter((i) => icons.includes(i.icon))] as const).filter(([, list]) => list.length);
   return (
     <>
-      <aside className="gside" aria-label="Main menu">
+      <aside className="gside" aria-label={t("nav.mainMenu")}>
         <div className="gs-top">
           <a href={homeHref} className="gs-brand" title={brand}><BrandMark letters={brandMark} logo={brandLogo} /><b>{brand}</b></a>
-          <button type="button" className="gs-tog gs-shrink" aria-label="Make the menu smaller" title="Make the menu smaller" onClick={() => setBig(false, !pad())}>{ARROW("M15 18l-6-6 6-6")}</button>
+          <button type="button" className="gs-tog gs-shrink" aria-label={t("nav.shrink")} title={t("nav.shrink")} onClick={() => setBig(false, !pad())}>{ARROW("M15 18l-6-6 6-6")}</button>
         </div>
-        <button type="button" className="gs-tog gs-grow" aria-label="Show the menu with words" title="Show the menu with words" onClick={() => setBig(true, !pad())}>{ARROW("M9 18l6-6-6-6")}</button>
-        <nav className="gs-list" aria-label="Main">
+        <button type="button" className="gs-tog gs-grow" aria-label={t("nav.grow")} title={t("nav.grow")} onClick={() => setBig(true, !pad())}>{ARROW("M9 18l6-6-6-6")}</button>
+        <nav className="gs-list" aria-label={t("nav.main")}>
           {groups.map(([name, list]) => (
             <div key={name} className="gs-grp">
               {name && <div className="gs-h">{name}</div>}
@@ -169,6 +177,7 @@ function MeMenu({ me, meName, current }: { me: string; meName: string; current: 
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const path = usePathname();
+  const t = useT();
   useEffect(() => setOpen(false), [path]);
   const toggle = () => {
     if (open) return setOpen(false);
@@ -190,12 +199,13 @@ function MeMenu({ me, meName, current }: { me: string; meName: string; current: 
   return (
     <div className="gs-mewrap">
       <button ref={btn} type="button" className="gs-me" data-tip={meName} aria-haspopup="menu" aria-expanded={open} aria-current={current ? "page" : undefined} onClick={toggle}>
-        <span className="gs-av">{me}</span><span className="gs-l"><b>{meName}</b><small>Settings · Sign out</small></span>
+        <span className="gs-av">{me}</span><span className="gs-l"><b>{meName}</b><small>{t("nav.settingsSignOut")}</small></span>
       </button>
       {open && createPortal(
-        <div ref={menu} className="gs-memenu" role="menu" aria-label="Your account" style={pos}>
-          <Link role="menuitem" href="/settings/me" className="gs-mi" onClick={() => setOpen(false)}>My settings</Link>
-          <form action="/auth/signout" method="post"><button role="menuitem" className="gs-mi">Sign out</button></form>
+        <div ref={menu} className="gs-memenu" role="menu" aria-label={t("nav.yourAccount")} style={pos}>
+          <Link role="menuitem" href="/settings/me" className="gs-mi" onClick={() => setOpen(false)}>{t("nav.mySettings")}</Link>
+          <div className="gs-lang"><span>{t("lang.label")}</span><LangSwitch /></div>
+          <form action="/auth/signout" method="post"><button role="menuitem" className="gs-mi">{t("nav.signOut")}</button></form>
         </div>, document.body)}
     </div>
   );

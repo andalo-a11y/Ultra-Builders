@@ -6,6 +6,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { ACTIVE_COMPANY_COOKIE, getCtx } from "@/lib/context";
 import type { CompanyRole, GuestRole, Item, Prefs, Visibility } from "@/lib/types";
 import { WALLPAPERS, type Branding } from "@/lib/branding";
+import { LANG_COOKIE, isLang, type Lang } from "@/lib/i18n";
 
 // Every action runs as the signed-in user. The database's company-wall rules decide
 // whether it is allowed; errors come back as plain messages for the screen.
@@ -50,6 +51,22 @@ export async function createCompany(_: unknown, form: FormData): Promise<Result>
 export async function switchCompany(id: string) {
   (await cookies()).set(ACTIVE_COMPANY_COOKIE, id, { path: "/", httpOnly: true, sameSite: "lax", secure: true, maxAge: 60 * 60 * 24 * 365 });
   revalidatePath("/", "layout");
+}
+
+// Language switch (account menu, phone menu, Time clock, sign-in page): remembered on this device (cookie ub_lang)
+// and, when signed in, saved to the person's profile with the existing set_my_lang (profiles.lang). The caller
+// refreshes the page so every screen swaps.
+export async function setMyLang(lang: Lang): Promise<Result> {
+  if (!isLang(lang)) return { ok: false, error: "Unknown language." };
+  (await cookies()).set(LANG_COOKIE, lang, { path: "/", httpOnly: true, sameSite: "lax", secure: true, maxAge: 60 * 60 * 24 * 365 });
+  const sb = await supabaseServer();
+  const { data: auth } = await sb.auth.getClaims();
+  if (auth?.claims?.sub) {
+    const { error } = await sb.rpc("set_my_lang", { p_lang: lang });
+    if (error) return fail(error);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, data: null };
 }
 
 export async function renameCompany(id: string, name: string): Promise<Result> {

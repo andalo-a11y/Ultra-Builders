@@ -2,8 +2,10 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/Toast";
-import { FLAG_LABEL, NOTICE, NOTICE_ES, WORK, WORK_LABEL, addDays, dayOf, dur, fmtDay, fmtTime, fromLocal, mondayOf, today, toLocal, workedMin, type TimeEntry } from "@/lib/time";
-import { addStop, agree, clockIn, dispute, finish, lunch, reportOut, setLang, setWork, switchTo } from "./actions";
+import { FLAG_LABEL, NOTICE, NOTICE_ES, WORK, WORK_LABEL, addDays, dayOf, dur, fmtDay as fmtDayIn, fmtTime as fmtTimeIn, fromLocal, mondayOf, today, toLocal, workedMin, type TimeEntry } from "@/lib/time";
+import { addStop, agree, clockIn, dispute, finish, lunch, reportOut, setWork, switchTo } from "./actions";
+import { section } from "@/lib/i18n";
+import { useSwitchLang } from "@/components/I18n";
 import Crew, { type CrewRow } from "./Crew";
 import Reminders from "./Reminders";
 
@@ -30,40 +32,8 @@ export function Flag({ f }: { f: string | null }) {
   return <span className={`h-pill ${cls}`}>{FLAG_LABEL[f] ?? f}</span>;
 }
 
-export const TX = {
-  es: {
-    notice: "Antes de empezar", understand: "ENTENDIDO", today: "Hoy trabajas en", pickJob: "Elige la obra", change: "Cambiar de obra",
-    in: "ENTRAR", out: "SALIR", inOk: "Entraste", outOk: "Saliste", working: "Trabajando", locating: "Buscando ubicación…",
-    noLoc: "No encontramos tu ubicación.", noLocGo: "SEGUIR SIN UBICACIÓN", tryAgain: "Intentar otra vez", noLocNote: "La oficina verá “Sin ubicación”.",
-    byForeman: "Tu capataz te marcó", notRight: "¿No es correcto?", disputeQ: "¿Qué no está bien?", send: "Enviar", sent: "Enviado a la oficina",
-    lunchBtn: "ALMUERZO", onLunch: "En almuerzo", back: "VOLVER AL TRABAJO", lunchTook: "Almuerzo",
-    lunchQ: "¿Tomaste almuerzo?", l30: "Sí, 30 min", l45: "Sí, 45 min", l60: "Sí, 1 hora", lno: "No",
-    why: "¿Por qué?", busy: "Mucho trabajo", ate: "Comí trabajando", other: "Otro", pick: "Contesta la pregunta del almuerzo",
-    what: "¿Qué hiciste?", eachJob: "¿Qué hiciste en cada obra?", opt: "opcional", note: "Escribir una nota", finish: "TERMINAR",
-    todayTot: "Hoy", week: "Semana", ok: "Listo", cancel: "Cancelar", now: "ahora",
-    whatAt: "¿Qué hiciste en", goingTo: "¿A dónde vas?", switchBtn: "CAMBIAR", switchJob: "Cambiar de obra",
-    forgot: "¿Fuiste a otra obra y no cambiaste?", addJob: "+ Agregar otra obra", from: "Desde", to: "Hasta", add: "AGREGAR",
-    missed: "No marcaste SALIDA", when: "¿A qué hora te fuiste?", otherTime: "Otra hora", save: "GUARDAR", review: "La oficina lo va a revisar.",
-    me: "Yo", crew: "Cuadrilla", thisWeek: "Esta semana", lastWeek: "Semana pasada", noTime: "Sin horas todavía.",
-    approved: "Aprobado", waiting: "En revisión", needsCheck: "Falta hora de salida", officeChecks: "La oficina confirma",
-  },
-  en: {
-    notice: "Before you start", understand: "I UNDERSTAND", today: "Today you’re at", pickJob: "Pick the job", change: "Change job",
-    in: "CLOCK IN", out: "CLOCK OUT", inOk: "Clocked in", outOk: "Clocked out", working: "Working", locating: "Finding location…",
-    noLoc: "Couldn’t find your location.", noLocGo: "CONTINUE WITHOUT LOCATION", tryAgain: "Try again", noLocNote: "The office will see “No location”.",
-    byForeman: "Your foreman clocked you in", notRight: "Not right?", disputeQ: "What’s wrong?", send: "Send", sent: "Sent to the office",
-    lunchBtn: "LUNCH", onLunch: "On lunch", back: "BACK TO WORK", lunchTook: "Lunch",
-    lunchQ: "Did you take lunch?", l30: "Yes, 30 min", l45: "Yes, 45 min", l60: "Yes, 1 hour", lno: "No",
-    why: "Why?", busy: "Too busy", ate: "Ate while working", other: "Other", pick: "Answer the lunch question",
-    what: "What did you do?", eachJob: "What did you do at each job?", opt: "optional", note: "Type a note", finish: "FINISH",
-    todayTot: "Today", week: "Week", ok: "OK", cancel: "Cancel", now: "now",
-    whatAt: "What did you do at", goingTo: "Where are you going?", switchBtn: "SWITCH", switchJob: "Switch job",
-    forgot: "Went to another job and didn’t switch?", addJob: "+ Add another job", from: "From", to: "To", add: "ADD",
-    missed: "You didn’t clock out", when: "What time did you leave?", otherTime: "Other time", save: "SAVE", review: "The office will review it.",
-    me: "Me", crew: "Crew", thisWeek: "This week", lastWeek: "Last week", noTime: "No time yet.",
-    approved: "Approved", waiting: "Being checked", needsCheck: "Needs leave time", officeChecks: "Office confirms",
-  },
-};
+// The words live in the app's word list (src/lib/i18n/en.ts / es.ts, keys "time.…").
+export const TX = { es: section("es", "time."), en: section("en", "time.") };
 type T = (typeof TX)["es"];
 const LUNCH: ["30" | "45" | "60" | "none", keyof T][] = [["30", "l30"], ["45", "l45"], ["60", "l60"], ["none", "lno"]];
 const WHY: ["busy" | "ate_working" | "other", keyof T][] = [["busy", "busy"], ["ate_working", "ate"], ["other", "other"]];
@@ -96,6 +66,7 @@ export function LunchQ({ t, value, why, onValue, onWhy }: { t: T; value: string 
     </>
   );
 }
+// Same switch as the account menu: saved to the person's profile (set_my_lang) and this device, and the whole app swaps.
 export function LangPill({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
   return (
     <div className="tz-lang" role="group" aria-label="Idioma / Language">
@@ -109,14 +80,17 @@ type Done = { big: string; sub: string; lines?: [string, string, string][] };
 type Mode = "main" | "switch" | "out" | "add";
 
 export default function TimeClock(props: {
-  agreed: boolean; entries: TimeEntry[]; projects: Proj[]; lang: Lang | null; names: Record<string, string>; crew: CrewRow[] | null;
+  agreed: boolean; entries: TimeEntry[]; projects: Proj[]; names: Record<string, string>; crew: CrewRow[] | null;
 }) {
   const { entries, projects, names, crew } = props;
   const router = useRouter();
   const toast = useToast();
   const [pending, start] = useTransition();
-  const [lang, setLangS] = useState<Lang>(props.lang ?? "es");
+  const sw = useSwitchLang();
+  const [picked, setPicked] = useState<Lang | null>(null);   // shows the new language at once, before the page refreshes
+  const lang: Lang = picked ?? sw.lang;
   const t = TX[lang];
+  const fmtTime = (iso: string) => fmtTimeIn(iso, lang), fmtDay = (d: string) => fmtDayIn(d, lang);
   const [tab, setTab] = useState<"me" | "crew">("me");
   const [now, setNow] = useState(() => Date.now());
   const [agreed, setAgreed] = useState(props.agreed);
@@ -149,18 +123,13 @@ export default function TimeClock(props: {
   const onLunch = !!open?.lunch_start && !open.lunch_end;
   const pname = (id: string) => projects.find((p) => p.id === id)?.name ?? id;
 
-  useEffect(() => {
-    if (props.lang) return;
-    try { const l = localStorage.getItem("ub:lang"); if (l === "es" || l === "en") { setLangS(l); return; } } catch { /* ok */ }
-    if (typeof navigator !== "undefined" && !navigator.language.toLowerCase().startsWith("es")) setLangS("en");
-  }, [props.lang]);
   useEffect(() => { try { const p = localStorage.getItem("ub:time-project"); if (p && projects.some((x) => x.id === p)) setProject(p); } catch { /* ok */ } }, [projects]);
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(i); }, []);
 
-  const chooseLang = (l: Lang) => { setLangS(l); try { localStorage.setItem("ub:lang", l); } catch { /* ok */ } void setLang(l); };
+  const chooseLang = (l: Lang) => { setPicked(l); sw.choose(l); };
   const pick = (v: string) => { setProject(v); setPicking(false); try { localStorage.setItem("ub:time-project", v); } catch { /* ok */ } };
   const reset = () => { setMode("main"); setNext(null); setWorkS({}); setNote(""); setShowNote(false); setLunchAns(null); setWhy(null); setWarn(false); setAddJob(null); setAddFrom(""); setAddTo(""); setNoLoc(null); };
-  const after = (r: Res, d?: Done) => { if (!r.ok) { toast.show(r.error ?? "Error"); return false; } reset(); if (d) setDone(d); router.refresh(); return true; };
+  const after = (r: Res, d?: Done) => { if (!r.ok) { toast.show(r.error ?? t.error); return false; } reset(); if (d) setDone(d); router.refresh(); return true; };
   // run with one location reading; if there's none, offer to continue without it
   const withLoc = (fn: (loc: Loc) => Promise<Res>, d: () => Done) => {
     setBusy(true);
@@ -204,7 +173,7 @@ export default function TimeClock(props: {
     const span = (fromLocal(`${d}T${left}`).getTime() - new Date(missed.clock_in).getTime()) / 60000;   // Denver time, not the phone's
     const needs = !missed.lunch_start && span > 300;
     if (needs && !lunchAns) { setWarn(true); return; }
-    plain(reportOut(missed.id, `${d}T${left}`, needs ? lunchAns : null, lunchAns === "none" ? why : null), { big: `${t.outOk} ${fmtHM(left)}`, sub: t.review });
+    plain(reportOut(missed.id, `${d}T${left}`, needs ? lunchAns : null, lunchAns === "none" ? why : null), { big: `${t.outOk} ${fmtHM(left, lang)}`, sub: t.review });
   };
 
   const header = (
@@ -255,7 +224,7 @@ export default function TimeClock(props: {
       <>
         <div className="t-warn tz-mw"><b>{t.missed}</b> · {fmtDay(d)} · {missed.project_name}</div>
         <div className="tz-q">{t.when}</div>
-        <div className="tz-grid">{opts.map((h) => <button key={h} className={`tz-opt ${left === h ? "on" : ""}`} onClick={() => setLeft(h)}>{fmtHM(h)}</button>)}</div>
+        <div className="tz-grid">{opts.map((h) => <button key={h} className={`tz-opt ${left === h ? "on" : ""}`} onClick={() => setLeft(h)}>{fmtHM(h, lang)}</button>)}</div>
         <label className="tz-times"><span>{t.otherTime}</span><input className="input" type="time" min={toLocal(missed.clock_in).slice(11)} max="18:00" value={left} onChange={(e) => setLeft(e.target.value)} /></label>
         {!missed.lunch_start && <LunchQ t={t} value={lunchAns} why={why} onValue={(v) => { setLunchAns(v); setWarn(false); }} onWhy={setWhy} />}
         {warn && <div className="t-warn">{t.pick}</div>}
@@ -367,9 +336,10 @@ export default function TimeClock(props: {
   );
 }
 
-const fmtHM = (hm: string) => { const [h, m] = hm.split(":").map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
+const fmtHM = (hm: string, lang: Lang) => { const [h, m] = hm.split(":").map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${lang === "es" ? (h < 12 ? "a.m." : "p.m.") : h < 12 ? "AM" : "PM"}`; };
 
 function MyWeeks({ entries, now, t, lang }: { entries: TimeEntry[]; now: number; t: T; lang: Lang }) {
+  const fmtTime = (iso: string) => fmtTimeIn(iso, lang), fmtDay = (d: string) => fmtDayIn(d, lang);
   const thisWeek = mondayOf(today());
   const weeks = useMemo(() => [thisWeek, addDays(thisWeek, -7)].map((w) => {
     const list = entries.filter((e) => { const d = dayOf(e.clock_in); return d >= w && d < addDays(w, 7); }).sort((a, b) => a.clock_in.localeCompare(b.clock_in));

@@ -1,6 +1,6 @@
 # Plan: the whole app in English and Spanish (owner request 2026-12-07, task #39)
 
-Status: **APPROVED by owner 2026-12-07** (incl. the guest language row). Building step 1.
+Status: **APPROVED by owner 2026-12-07** (incl. the guest language row). Step 1 built 2026-12-07 (rehearsal `scripts/rehearsal/spanish.cjs`); words for crew review in `docs/i18n/GLOSSARY.md`.
 
 ## Today
 - Each person already has a saved language (`profiles.lang`, `en`/`es`; DATA-MAP §8f, approved). It is set from the

@@ -2,15 +2,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { calType, type HubEvent } from "@/lib/hub-summary";
 import { openInHub } from "./HubCard";
+import { useT } from "@/components/I18n";
+import { fmtDate, labelOf } from "@/lib/i18n";
 
 // Month calendar like the Project Hub's home page. Each day shows coloured dots for its items;
 // hovering a day (or tapping it on a phone) opens a floating box listing that day's items as
 // colour-coded bullets.
-const DOW = ["S", "M", "T", "W", "T", "F", "S"];
 const iso = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-const STATUS: Record<string, string> = { tentative: "Tentative", done: "Done", failed: "Failed" };
+const STATUS = ["tentative", "done", "failed"];
 
 export default function HomeCalendar({ events, today }: { events: HubEvent[]; today: string }) {
+  const t = useT();
+  const DOW = t("cal.dow").split(",");
+  const typeLabel = (k: string) => labelOf(t.lang, "cal.t." + k, calType(k).l);
   const [month, setMonth] = useState(today.slice(0, 7));
   const [pop, setPop] = useState<{ day: string; x: number; y: number; left: number; pinned: boolean } | null>(null);
   const popRef = useRef<HTMLDivElement>(null);
@@ -33,7 +37,7 @@ export default function HomeCalendar({ events, today }: { events: HubEvent[]; to
     const d = iso(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
     cells.push({ d, other: d.slice(0, 7) !== month });
   }
-  const monthName = new Date(Date.UTC(Y, M - 1, 1)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+  const monthName = fmtDate(t.lang, new Date(Date.UTC(Y, M - 1, 1)), { month: "long", year: "numeric", timeZone: "UTC" });
   const shift = (k: number) => { const dt = new Date(Date.UTC(Y, M - 1 + k, 1)); setMonth(iso(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 1).slice(0, 7)); setPop(null); };
 
   const place = (el: HTMLElement, day: string, pinned: boolean) => {
@@ -68,23 +72,23 @@ export default function HomeCalendar({ events, today }: { events: HubEvent[]; to
   return (
     <section className="h-panel">
       <div className="h-head">
-        <h2>Calendar</h2><span className="h-count">{monthName}</span>
+        <h2>{t("cal.title")}</h2><span className="h-count">{monthName}</span>
         <span style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
-          <button type="button" className="btn hc-nav" aria-label="Previous month" onClick={() => shift(-1)}>‹</button>
-          <button type="button" className="btn hc-nav" aria-label="Next month" onClick={() => shift(1)}>›</button>
-          {month !== today.slice(0, 7) && <button type="button" className="btn" style={{ height: 32, fontSize: 13 }} onClick={() => setMonth(today.slice(0, 7))}>Today</button>}
-          <a className="btn" style={{ height: 32, fontSize: 13 }} href="/hub#calendar">Open ›</a>
+          <button type="button" className="btn hc-nav" aria-label={t("cal.prev")} onClick={() => shift(-1)}>‹</button>
+          <button type="button" className="btn hc-nav" aria-label={t("cal.next")} onClick={() => shift(1)}>›</button>
+          {month !== today.slice(0, 7) && <button type="button" className="btn" style={{ height: 32, fontSize: 13 }} onClick={() => setMonth(today.slice(0, 7))}>{t("cal.today")}</button>}
+          <a className="btn" style={{ height: 32, fontSize: 13 }} href="/hub#calendar">{t("cal.open")}</a>
         </span>
       </div>
       <div className="hc-grid">
         {DOW.map((d, i) => <div key={i} className="hc-dow">{d}</div>)}
         {cells.map(({ d, other }) => {
           const l = byDay.get(d) ?? [];
-          const label = new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
+          const label = fmtDate(t.lang, d, { weekday: "long", month: "long", day: "numeric" });
           return (
             <button type="button" key={d}
               className={`hc-day${other ? " other" : ""}${d === today ? " today" : ""}${l.some((x) => x.type === "inspection") ? " insp" : ""}${pop?.day === d ? " sel" : ""}`}
-              aria-label={`${label}: ${l.length ? l.length + " item" + (l.length === 1 ? "" : "s") : "nothing scheduled"}`}
+              aria-label={`${label}: ${l.length ? t.n("cal.items", l.length) : t("cal.nothing")}`}
               onMouseEnter={(e) => { if (!pop?.pinned) place(e.currentTarget, d, false); }}
               onMouseLeave={() => { if (!pop?.pinned) { clearTimeout(hideT.current); hideT.current = setTimeout(() => setPop(null), 120); } }}
               onFocus={(e) => place(e.currentTarget, d, false)}
@@ -96,24 +100,24 @@ export default function HomeCalendar({ events, today }: { events: HubEvent[]; to
         })}
       </div>
       <div className="hc-legend">
-        {["inspection", "deadline", "work", "meeting", "delivery", "milestone"].map((t) => <span key={t}><i style={{ background: calType(t).c }} />{calType(t).l}</span>)}
+        {["inspection", "deadline", "work", "meeting", "delivery", "milestone"].map((k) => <span key={k}><i style={{ background: calType(k).c }} />{typeLabel(k)}</span>)}
       </div>
       {pop && list.length > 0 && (
-        <div ref={popRef} className={`hc-pop${pop.pinned ? " pinned" : ""}`} style={{ visibility: "hidden" }} role="dialog" aria-label="Day details"
+        <div ref={popRef} className={`hc-pop${pop.pinned ? " pinned" : ""}`} style={{ visibility: "hidden" }} role="dialog" aria-label={t("cal.dayDetails")}
           onMouseEnter={() => clearTimeout(hideT.current)} onMouseLeave={() => { if (!pop.pinned) setPop(null); }}>
-          <div className="hc-pop-h">{new Date(pop.day + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" })}</div>
+          <div className="hc-pop-h">{fmtDate(t.lang, pop.day, { weekday: "long", month: "long", day: "numeric" })}</div>
           <ul>
             {list.map((x, i) => {
-              const t = calType(x.type);
+              const ct = calType(x.type);
               return (
-                <li key={i} style={{ ["--c" as string]: t.c }}>
-                  <span className="k">{t.l}</span> {x.title}{x.time ? ` · ${t12(x.time)}` : ""} <span className="p">{x.projectName}</span>
-                  {STATUS[x.status] && <span className={`st ${x.status}`}>{STATUS[x.status]}</span>}
+                <li key={i} style={{ ["--c" as string]: ct.c }}>
+                  <span className="k">{typeLabel(x.type)}</span> {x.title}{x.time ? ` · ${t12(x.time)}` : ""} <span className="p">{x.projectName}</span>
+                  {STATUS.includes(x.status) && <span className={`st ${x.status}`}>{labelOf(t.lang, "cal.s." + x.status, x.status)}</span>}
                 </li>
               );
             })}
           </ul>
-          {pop.pinned && <button type="button" className="btn hc-open" onClick={() => openInHub(list[0].projectId, "calendar")}>Open in Calendar ›</button>}
+          {pop.pinned && <button type="button" className="btn hc-open" onClick={() => openInHub(list[0].projectId, "calendar")}>{t("cal.openIn")}</button>}
         </div>
       )}
     </section>
