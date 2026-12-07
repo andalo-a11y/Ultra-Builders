@@ -75,5 +75,11 @@ one-tap actions (Add to Documents, Open, Dismiss).
 - Before selling to other companies: Anthropic commercial terms (retention / no training), Google/Intuit app reviews
   (Gmail "restricted scope" review takes weeks — start early).
 
+## Built-in playbooks (owner, 2026-12-07)
+The daily jobs Claude runs for Ultra today (unpaid bills, evening project update, plan sets, draw checks) become
+built-in playbooks that start when a company connects its tools; company differences are asked as question cards.
+See `plan-playbooks.md`.
+
 ## Build order (after OK)
-A (about a day) → B schedule + punch + files-to-Documents → C cards → D Gmail → E notices → more connectors.
+A (about a day) → B schedule + punch + files-to-Documents → C cards → D Gmail + QuickBooks → playbooks (Unpaid bills
+first, side by side with today's routine) → E notices → more connectors.
