@@ -9,8 +9,9 @@ D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 export NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=${NODE_EXTRA_CA_CERTS:-/root/.ccr/ca-bundle.crt} NETLIFY_AUTH_TOKEN=${NETLIFY_AUTH_TOKEN:-proxy-injected}
 export NEXT_PUBLIC_SUPABASE_URL=https://owxqtppmlwajfxphromd.supabase.co NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_uUWfXtRNxeDFUn6MT5L96w_OZiNQZQC
 export NEXT_PUBLIC_SITE_URL=https://ultra-builders-app.netlify.app NEXT_PUBLIC_AUTH_PROVIDERS=google NEXT_PUBLIC_GOOGLE_WORKSPACE_DOMAIN=ultrabuildersllc.com
-# assistant: off unless turned on for this deploy, e.g. NEXT_PUBLIC_ASSISTANT_ROLES=owner,admin bash scripts/deploy.sh
-export NEXT_PUBLIC_ASSISTANT_ROLES=${NEXT_PUBLIC_ASSISTANT_ROLES:-}
+# assistant: on for owner/admin (owner OK 2026-12-07). Kept as the default so a plain deploy can't silently switch it
+# off again (that happened 2026-12-07 with two invoice-fix deploys). Turn off for one deploy: NEXT_PUBLIC_ASSISTANT_ROLES= bash ...
+export NEXT_PUBLIC_ASSISTANT_ROLES=${NEXT_PUBLIC_ASSISTANT_ROLES-owner,admin}
 # bot check on sign-in (docs/runbooks/bot-protection.md): the PUBLIC Turnstile site key (owner 2026-12-06); set it empty to turn the widget off
 export NEXT_PUBLIC_TURNSTILE_SITE_KEY=${NEXT_PUBLIC_TURNSTILE_SITE_KEY-0x4AAAAAAGjQ70OGdo55F_Qm}
 (cd "$REPO" && git ls-files -co --exclude-standard | grep -v '^netlify.toml$' | while read -r f; do mkdir -p "$D/$(dirname "$f")"; cp "$f" "$D/$f"; done)
