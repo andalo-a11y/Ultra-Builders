@@ -171,3 +171,8 @@ There is no `hub_shares` table: Hub shares are rows in **`public.view_shares`** 
    Everyone on schedule/plans/photos, so nothing new goes out by surprise.)
 7. Closeout to clients: OK to add?
 8. OK the default sections and details per audience in the table above?
+
+## Owner feedback (2026-12-07)
+- "I like the way it looks. Just make sure it matches our format that we have for the app": build it with the
+  app's own components, spacing, cards, chips and motion tokens (globals.css, MOTION.md), not the mockup's styles.
+- Money questions sent to the owner; build waits for those answers.
