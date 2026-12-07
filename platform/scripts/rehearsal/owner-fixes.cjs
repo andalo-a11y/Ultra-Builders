@@ -63,7 +63,7 @@ async function login(b, who) {
   await p.goto(BASE + "/hub"); await sleep(2500);
   const sel = p.locator("#proj-sel");
   const companyVal = await sel.locator("option", { hasText: "All Projects" }).getAttribute("value");
-  await sel.selectOption(companyVal); await sleep(1200);
+  await p.evaluate((v) => { const s = document.getElementById("proj-sel"); s.value = v; s.dispatchEvent(new Event("change", { bubbles: true })); }, companyVal); await sleep(1200);
   const head = await p.locator("#tb-name").innerText();
   check("Hub company view header shows the company's name", head.includes("Fixlane Homes") && !head.includes("Ultra Builders"), head);
 
@@ -75,7 +75,7 @@ async function login(b, who) {
     '{"vendor":"Payable Test Supply","invoiceNo":"PT-1","invoiceDate":"2026-12-01","dueDate":"2026-12-31","amount":125,"paidAmount":0,"payOnline":true,"payLink":"https://pay.example.com/inv/PT-1","category":"","description":"pay online test"}'::jsonb, true)
     on conflict (company_id, path) do update set data = excluded.data`);
   await p.goto(BASE + "/hub"); await sleep(2500);
-  await p.locator("#proj-sel").selectOption(PID); await sleep(1200);
+  await p.evaluate((v) => { const s = document.getElementById("proj-sel"); s.value = v; s.dispatchEvent(new Event("change", { bubbles: true })); }, PID); await sleep(1200);
   await p.locator('[data-tab="invoices"]').first().click(); await sleep(1000);
   const pb = p.locator("#f-payon");
   await p.waitForFunction(() => /\(\d+\)/.test(document.querySelector("#f-payon-n")?.textContent || ""), null, { timeout: 8000 }).catch(() => {});

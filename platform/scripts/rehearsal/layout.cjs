@@ -17,7 +17,7 @@ async function login(b, opts = {}) {
 }
 async function openOverview(p) {
   await p.goto(BASE + "/hub"); await sleep(2500);
-  await p.locator("#proj-sel").selectOption(PID); await sleep(1200);
+  await p.evaluate((v) => { const s = document.getElementById("proj-sel"); s.value = v; s.dispatchEvent(new Event("change", { bubbles: true })); }, PID); await sleep(1200);   // the Hub's own menu sits behind the project picker
   await p.locator('[data-tab="overview"]').first().click().catch(() => {}); await sleep(800);
 }
 const keys = (p) => p.$$eval("#v-overview .boxes > .box", (bs) => bs.filter((b) => getComputedStyle(b).display !== "none").map((b) => b.dataset.key));
