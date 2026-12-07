@@ -47,7 +47,18 @@ export const TOOLS = [
   { type: "web_fetch_20260318", name: "web_fetch", max_uses: 5 },
 ];
 
-export function systemPrompt(o: { company: string; person: string; role: string; money: boolean; today: string; lang: string; instructions: string }) {
+// Where the person opened the assistant (the Hub's current project and tab). Only an id and a tab name, checked
+// here; it adds no access: the tools still read as the person, so an id they can't see just finds nothing.
+export type Where = { project: string; tab: string | null };
+const TAB_RE = /^[a-z]{2,20}$/;
+export function parseContext(v: unknown): Where | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as { project?: unknown; tab?: unknown };
+  if (typeof o.project !== "string" || !ID.test(o.project) || o.project.startsWith("__")) return null;   // "__company" = All Projects
+  return { project: o.project, tab: typeof o.tab === "string" && TAB_RE.test(o.tab) ? o.tab : null };
+}
+
+export function systemPrompt(o: { company: string; person: string; role: string; money: boolean; today: string; lang: string; instructions: string; where?: Where | null }) {
   return `You are the assistant inside the ${o.company} project-management app (construction). You are talking with ${o.person} (${o.role}${o.money ? ", can see money" : ", can NOT see money records"}). Today is ${o.today} (America/Denver). Answer in ${o.lang === "es" ? "Spanish" : "the language the person writes in"}.
 
 How to work
@@ -68,7 +79,7 @@ The Project Hub (paths are <collection>/<id>; projects/<project_id>/<collection>
   billStatus = whether the OWNER was billed and funded it (not whether the sub is paid): paid = Billed and Funded, open = Billed and Not Funded, draw = Draw for Review, unbilled, personal, hold, othersub = Paid by Other Sub, done = Paid. Blank + drawId → follows the draw (funded → Billed and Funded, submitted → Billed and Not Funded, draft → Draw for Review).
 - draws: number, status (draft|submitted|funded), requestedDate, requestedAmount, fundedDate, fundedAmount, notes. Draws are built and sent by the PM; you only check them.
 - estimates, changeOrders (status identified|notice|submitted|approved|rejected), documents (plans/specs; status current|superseded…), punch (status todo|doing|done), events, phases (schedule), photos, closeout, review (items needing a decision).
-${o.instructions ? `\nCompany rules (from the owner)\n${o.instructions}\n` : ""}`;
+${o.where ? `\nWhere the person is\n- They opened you from the Project Hub on project id "${o.where.project}"${o.where.tab ? `, "${o.where.tab}" tab` : ""}. When they say "this job/project" or don't name a project, use that one (look it up with your tools; if it isn't found, ask which project).\n` : ""}${o.instructions ? `\nCompany rules (from the owner)\n${o.instructions}\n` : ""}`;
 }
 
 type Block = { type: string; id?: string; name?: string; input?: unknown; text?: string };

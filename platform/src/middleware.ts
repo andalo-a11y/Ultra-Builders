@@ -4,7 +4,7 @@ import { buildCsp } from "@/lib/csp";
 
 export async function middleware(request: NextRequest) {
   const nonce = btoa(crypto.randomUUID());
-  const csp = buildCsp(nonce);
+  const csp = buildCsp(nonce, request.nextUrl.pathname);
   // Next.js reads the nonce from the request's CSP header and adds it to its own scripts.
   // x-path: the page asked for, so the app shell can send a first-time visitor to "Choose your language" and back.
   const path = request.nextUrl.pathname + request.nextUrl.search;

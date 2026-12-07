@@ -5,10 +5,10 @@
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");
 const fs = require("fs");
-const BASE = "http://localhost:3000", API = process.env.NEXT_PUBLIC_SUPABASE_URL, PUB = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const BASE = process.env.REHEARSAL_BASE || "http://localhost:3000", API = process.env.NEXT_PUBLIC_SUPABASE_URL, PUB = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const FN = process.env.NEXT_PUBLIC_ASSISTANT_URL || "http://127.0.0.1:54399";
 const DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/", LOG = DIR + "/fake-claude.jsonl";
-const DB = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const DB = process.env.REHEARSAL_DB || "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const sql = (q) => execSync(`psql ${DB} -Atc "${q.replace(/"/g, '\\"')}"`).toString().trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const res = [];
 const check = (n, ok, d = "") => { res.push(ok); console.log((ok ? "PASS " : "FAIL ") + n + (d ? " — " + d : "")); };
@@ -38,9 +38,9 @@ async function ask(tok, message, company = C1) {
 }
 async function askInPanel(p, q) {
   const n = await p.locator(".ai-msg.assistant").count();
-  await p.fill(".ai-form textarea", q); await p.keyboard.press("Enter");
+  await p.fill(".ai-compose textarea", q); await p.keyboard.press("Enter");
   await p.locator(".ai-msg.assistant").nth(n).waitFor();
-  await p.waitForSelector(".ai-form button.primary", { timeout: 30000 });   // Send is back = the answer finished
+  await p.waitForSelector(".ai-send:not(.stop)", { timeout: 30000 });   // Send is back = the answer finished
   return p.locator(".ai-msg.assistant").nth(n).innerText();
 }
 
@@ -53,13 +53,13 @@ async function askInPanel(p, q) {
 
   // ---- who sees it ----
   const field = await login(b, "field");
-  check("Field staff don't see the assistant while it is in testing", (await field.locator(".ai-fab").count()) === 0);
+  check("Field staff don't see the assistant while it is in testing", (await field.locator(".gask, .ai-fab").count()) === 0);
   const owner = await login(b, "owner");
-  check("Owner sees the assistant button", (await owner.locator(".ai-fab").count()) === 1);
+  check("Owner sees the assistant button in the top bar (no floating button)", (await owner.locator(".gbar .gask").count()) === 1 && (await owner.locator(".ai-fab").count()) === 0);
   check("Owner has the Suggestions page in the menu", (await owner.locator('a[href="/inbox"]').count()) > 0);
 
   // ---- chat in the panel ----
-  await owner.click(".ai-fab");
+  await owner.click(".gbar .gask");
   const hello = await askInPanel(owner, "hello");
   check("Answer streams into the panel", hello.includes("Hello from the rehearsal model."), hello.slice(0, 80));
   const read = await askInPanel(owner, "READ " + INV);
@@ -85,7 +85,7 @@ async function askInPanel(p, q) {
   check("Notes were kept (merge, not overwrite)", sql(`select data->>'notes' from hub_docs where company_id='${C1}' and path='${INV}'`).includes("Remit by wire"));
 
   // a suggestion made on an old version becomes stale instead of overwriting newer work
-  await owner.click(".ai-fab");
+  await owner.click(".gbar .gask");
   await askInPanel(owner, `SUGGEST ${INV} billStatus=paid`);
   sql(`select private.hub_apply('${C1}', '${INV}', 'merge', '{"amount":"${4300 + Date.now() % 1000}.00"}'::jsonb, null, null, 'Office edit', 'web')`);
   await owner.goto(BASE + "/inbox"); await sleep(500);
@@ -109,7 +109,7 @@ async function askInPanel(p, q) {
   check("Usage recorded", Number(sql(`select count(*) from assistant_usage`)) >= 4);
 
   // ---- reopen and delete a chat ----
-  await owner.goto(BASE + "/home"); await owner.click(".ai-fab"); await sleep(800);
+  await owner.goto(BASE + "/home"); await owner.click(".gbar .gask"); await sleep(800);
   const past = owner.locator(".ai-chat-row .ai-link");
   check("Past chats listed", (await past.count()) >= 1);
   await past.last().click(); await sleep(800);

@@ -9,7 +9,7 @@ import { NAV_KEY, applyMenu } from "@/lib/nav";
 import { assistantOn, lockedFor, menuItems } from "@/lib/menu";
 import QuickSearch from "@/components/QuickSearch";
 import { supabaseServer } from "@/lib/supabase/server";
-import Assistant from "@/components/Assistant";
+import AssistantBar from "@/components/Assistant";
 import { BrandMark } from "@/components/Nav";
 import { effectiveBackground, logoUrl, type Branding } from "@/lib/branding";
 import { getLang, langPickerUrl, needsLangChoice } from "@/lib/i18n/server";
@@ -52,11 +52,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <CompanySwitcher companies={ctx.companies} active={ctx.active?.id ?? null} />
         <TopNav items={items} />
         <QuickSearch pages={menuItems(ctx, lang).map(({ href, label, plain }) => ({ href, label, plain }))} siteProjects={(siteProjects ?? []) as { id: string; name: string }[]} hasHub={!!ctx.active} />
+        {showAi && ctx.active && <AssistantBar companyId={ctx.active.id} canApprove={isAdmin(role)} />}
         <Link href="/settings/me" className="gme" title={`${ctx.name} · ${t(lang, "nav.mySettings")}`} aria-label={t(lang, "nav.mySettings")}>{initials(ctx.name)}</Link>
       </header>
       <main className="gmain"><ToastProvider>{children}</ToastProvider></main>
       <MobileNav items={items} />
-      {showAi && ctx.active && <Assistant companyId={ctx.active.id} lang={lang} canApprove={isAdmin(role)} />}
     </div>
   );
 }
