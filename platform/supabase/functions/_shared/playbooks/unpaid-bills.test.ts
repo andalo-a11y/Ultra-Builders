@@ -80,6 +80,9 @@ test("T27 vendor collisions never merge; aliases do", () => {
 test("due = invoice date + net 30 regardless of terms; retainage none (R13, R15)", () => {
   assert.equal(dueDate("2026-12-01", rules()), "2026-12-31");
   assert.equal(dueDate("2026-12-01", rules(), true), null);
+  // Owner 2026-12-07: work done 11/01, invoice sent a month later → due 30 days after it reached us, not already late.
+  assert.equal(dueDate("2026-11-01", rules(), false, "2026-12-05T18:00:00Z"), "2027-01-04");
+  assert.equal(dueDate("2026-11-01", rules({ dueFrom: "invoice" }), false, "2026-12-05T18:00:00Z"), "2026-12-01");
 });
 
 // ---------------- the cases ----------------
@@ -87,7 +90,7 @@ test("T1 plain PDF invoice not in accounting → New bill 'NOT in QuickBooks', d
   const out = run({ docs: [doc({})], rules: rules({ usesIntake: false }) });
   assert.deepEqual(kinds(out), ["new_bill"]);
   assert.match(out.cards[0].why, /NOT in QuickBooks/);
-  assert.equal(out.cards[0].due, "2026-12-31");
+  assert.equal(out.cards[0].due, "2027-01-05"); // net 30 from the day it reached us (12/06), not the printed date
   assert.deepEqual(choreKinds(out), ["enter_by_hand"]);
   assert.equal(Object.values(out.outcomes)[0], "not_in_acct");
 });

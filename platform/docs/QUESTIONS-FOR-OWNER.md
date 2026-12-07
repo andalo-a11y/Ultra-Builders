@@ -47,3 +47,26 @@ Answer by number, e.g. "1 yes, 2 today, 3 Andalo". "Rec." is my recommendation; 
 23. **AI terms**: OK for me to write up what Anthropic's business terms say about keeping and training on data, for
     you or your lawyer to confirm before the crew uses the assistant?
 24. **Go-live**: when do you want the website on its own Supabase project and Netlify site for real use (task #4)?
+
+---
+## Answers (owner, 2026-12-07)
+- 1 yes (build the connection tables). 2 yes (photo copy). 3 yes, but show an example first and weigh every option.
+- 4 needs more explanation.
+- 5 & 11: always net 30, counted from the day the bill was SENT TO US (not the printed date). Done in code (`dueDate`).
+- 6: bills are paid from Ricky's bank account; Andalo pays them through QuickBooks' print-checks screen. Keep check
+  printing in QuickBooks (customers already pay for it there).
+- 8: connect Ricky's, admin and Nick's mailboxes now; all mailboxes later.
+- 9: statement/material vendors (Builders First Source, Ace Hardware, Vikings Rental, England Fence, …) are a separate
+  rule: every invoice is stored on its project under **Materials** (multi-project PDFs split page by page by job / PO
+  address), paid monthly on statement, still tracked because the client pays us back. New feature asked for:
+  **Generate draw** = every bill since the last sent-and-paid draw gathered into one package.
+- 10: leave overhead off (owner open to a better idea).
+- 12 needs more explanation.
+- 13: DocuSign yes; Nicole uses Adobe Acrobat (connect Acrobat Sign).
+- 14: Notion projects and punch lists first; plus Leads.
+- New features asked for: a **Leads** section (permit / design-review / application records for the company's own
+  county, found weekly) and a **Subcontractors** contact directory everyone can see.
+- 15: Google Calendar for Ultra (Outlook for other companies). 16: lien waivers tracked. 17: Excel uploads yes;
+  messaging maybe later.
+- 18: fix Lead Finder. 20: already on Supabase Pro. 21: start the paperwork. 22: 7 years unless there's a better option.
+- 23: yes, write up Anthropic's business terms. Plus: all legal pages needed to sell SpecAbove (terms, privacy, …).

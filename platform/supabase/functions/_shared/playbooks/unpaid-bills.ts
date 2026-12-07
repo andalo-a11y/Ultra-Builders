@@ -20,10 +20,14 @@ export function addDays(iso: string | null | undefined, days: number): string | 
   return d.toISOString().slice(0, 10);
 }
 
-/** Due = invoice date + company net days, whatever the invoice says; retainage has no due date (R13, R15). */
-export function dueDate(invoiceDate: string | null, rules: CompanyRules, retainage = false): string | null {
-  if (retainage || !invoiceDate) return null;
-  return addDays(invoiceDate, rules.netDays);
+/** Due = company net days, whatever the invoice says; retainage has no due date (R13, R15).
+ *  Owner 2026-12-07: count from the day the bill was SENT TO US (subs sometimes invoice a month after the work), so a
+ *  late-sent invoice is never shown as late. `received` = the email date, or when no email was found, the day the bill
+ *  was entered in accounting. Companies can switch to the printed invoice date (`dueFrom: "invoice"`). */
+export function dueDate(invoiceDate: string | null, rules: CompanyRules, retainage = false, received: string | null = null): string | null {
+  if (retainage) return null;
+  const from = (rules.dueFrom ?? "received") === "received" ? (received ?? invoiceDate) : (invoiceDate ?? received);
+  return from ? addDays(from.slice(0, 10), rules.netDays) : null;
 }
 
 export function runUnpaidBills(rawInput: RunInput): RunOutput {
@@ -209,7 +213,7 @@ export function runUnpaidBills(rawInput: RunInput): RunOutput {
     if (existing) { if (!existing.sourceDocIds.includes(d.id)) existing.sourceDocIds.push(d.id); return; }
     cards.set(key, {
       key, kind: "new_bill", vendor: d.vendor!, ref: d.ref, amountCents: d.amountCents,
-      invoiced: d.invoiceDate, due: dueDate(d.invoiceDate, rules, d.retainage), projectHint: d.projectHint ?? null,
+      invoiced: d.invoiceDate, due: dueDate(d.invoiceDate, rules, d.retainage, d.receivedAt), projectHint: d.projectHint ?? null,
       payLink: d.payLink ?? null, payLinkUnverified: d.payLinkUnverified ?? null, why, evidence: [`email ${d.receivedAt.slice(0, 10)} · ${d.fileName}`],
       sourceDocIds: [d.id], acctBillId: bill?.id ?? null,
     });
@@ -227,7 +231,7 @@ export function runUnpaidBills(rawInput: RunInput): RunOutput {
     if ([...cards.values()].some((c) => c.kind === "new_bill" && sameBill(c.vendor, c.ref, c.amountCents, b.vendor, b.ref, b.totalCents))) continue;
     cards.set(key, {
       key, kind: "new_bill", vendor: b.vendor, ref: b.ref, amountCents: b.balanceCents,
-      invoiced: b.txnDate, due: dueDate(b.txnDate, rules), projectHint: null, payLink: null,
+      invoiced: b.txnDate, due: dueDate(b.txnDate, rules, false, b.createdAt), projectHint: null, payLink: null,
       why: `In QuickBooks since ${b.createdAt.slice(0, 10)}, not on your list yet.`,
       evidence: [`QuickBooks bill ${b.ref ?? "(no number)"}`], sourceDocIds: [], acctBillId: b.id,
     });

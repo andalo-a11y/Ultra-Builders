@@ -70,6 +70,7 @@ export interface Suppression { cardKey: string; evidenceSig: string }
 
 export interface CompanyRules {
   netDays: number;                       // Ultra 30
+  dueFrom?: "received" | "invoice";      // count net days from the day the bill reached us (default) or the date printed on it
   ownCompanyNames: string[];             // the company itself is never a vendor
   payrollVendors: string[];              // Ultra: EAS Framing
   statementVendors: string[];            // Ultra: Builders First Source (+ remit-to Alpine Lumber), Ace Hardware
