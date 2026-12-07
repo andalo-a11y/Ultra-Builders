@@ -280,6 +280,7 @@ function clean() {
     check("Client project switcher: only their project", (await c.locator("#proj-sel option").evaluateAll((os) => os.filter((x) => !/^__/.test(x.value)).map((x) => x.value))).join(",") === REF);
     await c.evaluate(() => { location.hash = "overview"; }); await sleep(1200);
     await shot(c, "04-guest-client-desktop");
+    check("Client guest gets no assistant button", (await c.locator("#ub-ask, #ub-ai").count()) === 0 && !(await c.content()).includes("ub-ask"));
     // hidden screens by hash, URL and API
     await c.evaluate(() => { location.hash = "punch"; }); await sleep(1500);
     check("Hidden screen by hash: client can't open the punch list", !(await c.locator("#v-punch:not([hidden])").count()) && !(await text(c)).includes("Panel cover missing"));
@@ -350,6 +351,10 @@ function clean() {
     // ================= Open as them =================
     await o.goto(BASE + "/hub?as=" + sam + "&project=" + REF + "#punch"); await hubReady(o);
     const oT = await text(o);
+    check("Open as them gets no assistant button", (await o.locator("#ub-ask, #ub-ai").count()) === 0 && !(await o.content()).includes("ub-ask"));
+    await o.goto(BASE + "/hub#overview"); await hubReady(o);
+    check("Staff Hub still has the assistant (control for the check above)", (await o.locator("#ub-ask").count()) > 0);
+    await o.goto(BASE + "/hub?as=" + sam + "&project=" + REF + "#punch"); await hubReady(o);
     check("Open as them: 'Viewing as' bar, Sam's items only", oT.includes("Viewing as") && oT.includes("Panel cover missing") && !oT.includes("Water heater vent") && NONE(oT));
     sql(`update hub_docs set data = data || '{"status":"todo"}' where path = 'projects/${REF}/punch/pt_p1'`);
     await o.reload(); await hubReady(o);
