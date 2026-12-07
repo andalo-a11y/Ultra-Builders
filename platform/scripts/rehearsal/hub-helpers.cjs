@@ -62,6 +62,9 @@ function seed(coll, id, data) {
 }
 const wipe = (coll, where = "true") => sql(`delete from hub_docs where company_id = '${CO_ID}' and parent = ${lit(`projects/${PROJ}/${coll}`)} and (${where})`);
 
+// remember a collection's records and put them back afterwards (actions like Set Baseline touch every record)
+const snapshot = (coll) => rows(coll);
+function restore(coll, snap) { for (const r of snap) sql(`update hub_docs set data = ${lit(JSON.stringify(r.data))}::jsonb where company_id = '${CO_ID}' and path = ${lit(`projects/${PROJ}/${coll}/${r.id}`)}`); }
 async function waitFor(fn, ms = 8000, step = 250) { const t = Date.now(); let v; while (Date.now() - t < ms) { v = await fn(); if (v) return v; await sleep(step); } return v; }
 const toastText = (p) => p.locator("#toast").textContent().catch(() => "");
 const modalOpen = (p) => p.locator("#overlay:not([hidden])").count().then((n) => n > 0);
@@ -117,5 +120,5 @@ const blob = async (p, id) => (await p.request.get(BASE + "/_blob/" + id, { maxR
 // nothing came back: refused, an empty list, or not the Hub API at all (a guest is sent to their own pages)
 const noRows = (r) => r.status >= 400 || !r.rows || r.rows.length === 0;
 
-module.exports = { noRows, token, rpc, blob, chromium, BASE, DIR, SH, DB, PROJ, CO_ID, WEB_PROJ, sql, lit, sleep, days, suite, login, openTab, tab, hubCall, apiWrite, apiRead,
+module.exports = { snapshot, restore, noRows, token, rpc, blob, chromium, BASE, DIR, SH, DB, PROJ, CO_ID, WEB_PROJ, sql, lit, sleep, days, suite, login, openTab, tab, hubCall, apiWrite, apiRead,
   row, rows, count, anyPath, seed, wipe, waitFor, toastText, modalOpen, errText, del, refusedViaPage, refusedViaApi, screenshotFile, csvOf };

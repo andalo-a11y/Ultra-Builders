@@ -123,9 +123,9 @@ const idOf = (where) => sql(`select doc_id from hub_docs where parent = 'project
 
   // ---- filters + export ----
   await o.fill("#f-q", "Concrete Supply"); await sleep(400);
-  check("Search filters the list", (await o.locator("#inv-body tr[data-open]").count()) === 2);
+  check("Search filters the list", (await o.locator("#inv-body tr[data-open]").count()) === H.count("invoices", `data::text ilike '%Concrete Supply%'`));
   await o.fill("#f-q", ""); await o.selectOption("#f-status", "paid"); await sleep(400);
-  check("Status filter: Paid shows the paid one", (await o.locator(`#inv-body tr[data-open="${id1}"]`).count()) === 1 && (await o.locator("#inv-body tr[data-open]").count()) === 1);
+  check("Status filter: Paid shows the paid one", (await o.locator(`#inv-body tr[data-open="${id1}"]`).count()) === 1 && (await o.locator("#inv-body tr[data-open]").count()) === (await o.locator("#inv-body tr[data-open]:has(.pill.paid)").count()) && (await o.locator(`#inv-body tr[data-open="${id1002}"]`).count()) === 0);
   await o.selectOption("#f-status", ""); await sleep(300);
   const csv = await H.csvOf(o, "#btn-export-inv");
   check("Export gives the invoice ledger CSV with every invoice", /Invoice Date,Due Date,Vendor,Invoice #/.test(csv.text) && csv.text.includes(T + "Concrete Supply") && csv.text.includes("INV-0042") && /invoice-ledger/.test(csv.name), csv.name);
