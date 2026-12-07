@@ -118,8 +118,8 @@ async function login(b, who) {
   await p.setViewportSize({ width: 1300, height: 900 });
 
   // ---- Add a Project: address / lot + type of construction ----
-  const addVal = await sel.locator("option", { hasText: "Add a Project" }).getAttribute("value");
-  await sel.selectOption(addVal); await sleep(600);
+  await p.locator("#ubp-btn").click(); await sleep(200);   // the project picker's "+ Add a project"
+  await p.locator(".ubp-add").click(); await sleep(600);
   const modal = p.locator(".modal, [role=dialog]").filter({ hasText: "Add a Project" }).first();
   const mtext = await modal.innerText();
   check("Add a Project asks for Project address / lot and Type of construction", /Project address \/ lot/i.test(mtext) && /Type of construction/i.test(mtext) && !/Project name/i.test(mtext), mtext.replace(/\n/g, " / ").slice(0, 160));
