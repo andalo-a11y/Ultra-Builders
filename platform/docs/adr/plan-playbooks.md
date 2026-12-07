@@ -125,7 +125,14 @@ the old routine off) → Playbook 3 Plans → Playbook 2 Project update → 4 Dr
 - New tables (company_rules, playbook runs, connector tokens) need DATA-MAP rows and the owner's OK before any code.
 - Cost per company per day: Needs measuring on Ultra's real volume (side-by-side run) before we set prices.
 
-## Questions for the owner
+## Owner decisions (2026-12-07)
+- Unpaid bills is the first playbook.
+- The in-app cards replace the markup form (after the side-by-side run matches).
+- Email is not only Gmail: Microsoft 365 / Outlook (and others) must be supported.
+- "The instructions aren't going to be detailed enough": deep analysis of the artifacts, scheduled tasks and real runs
+  first (docs/research/playbooks/), then a detailed spec.
+
+## Questions for the owner (answered above)
 1. Is Playbook 1 (Unpaid bills) the right first one? (Recommended: yes — it's the one you rely on daily and it's the
    easiest to prove: totals must match QuickBooks to the cent.)
 2. OK to retire your markup form in favor of the same cards inside the app, once the side-by-side run matches?
