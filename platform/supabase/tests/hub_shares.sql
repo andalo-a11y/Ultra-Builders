@@ -52,6 +52,12 @@ insert into public.hub_docs (company_id, path, parent, doc_id, data, money) valu
  ('bf000000-0000-0000-0000-000000000001','projects/k1/punch/q1','projects/k1/punch','q1','{"title":"K item","status":"todo"}', false),
  ('bf000000-0000-0000-0000-000000000002','projects/j1/punch/z1','projects/j1/punch','z1','{"title":"Z company item","status":"todo"}', false);
 
+-- 0022: Hub items are Internal until staff share them; subs get only items linked to their company
+insert into public.hub_item_tags (project_id, page, doc_id, shared_with, sub_org) values
+ ('c3000000-0000-0000-0000-000000000001','hub-punch','p1','client',null),
+ ('c3000000-0000-0000-0000-000000000001','hub-punch','p2','everyone','Sparks Electric'),
+ ('c3000000-0000-0000-0000-000000000001','hub-rfis','r1','everyone','Sparks Electric');
+
 -- ---------- nothing is shared yet ----------
 set role authenticated; select pg_temp.login('be000000-0000-0000-0000-0000000000f4');   -- client
 select pg_temp.check(public.guest_hub_sections('c3000000-0000-0000-0000-000000000001') = '[]'::jsonb, 'client sees a section before anything is shared');

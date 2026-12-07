@@ -52,6 +52,7 @@ suite projects-hub node scripts/rehearsal/projects-hub.cjs
 suite rfis node scripts/rehearsal/rfis.cjs
 suite share node scripts/rehearsal/share.cjs
 suite share-files node scripts/rehearsal/share-files.cjs
+suite share-v2 node scripts/rehearsal/share-v2.cjs
 suite picker node scripts/rehearsal/picker.cjs
 suite attachments node scripts/rehearsal/attachments.cjs
 suite uploads node scripts/rehearsal/uploads.cjs

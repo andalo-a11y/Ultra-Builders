@@ -86,6 +86,8 @@ reset role;
 set role authenticated; select pg_temp.login('b3000000-0000-0000-0000-0000000000a2');
 select public.hub_share_save('c6000000-0000-0000-0000-000000000001','hub-punch',null,'Punch','clients','{}','{status,photos}','[]','{p1}');
 select public.hub_share_save('c6000000-0000-0000-0000-000000000001','hub-punch',null,'Punch subs','subs','{}','{status,photos}','[]','{p1}');
+-- 0022: p1 belongs to Sparks (subs get only their own company's items)
+select public.hub_item_tags_save('c6000000-0000-0000-0000-000000000001','hub-punch','{p1}','client','Sparks');
 reset role;
 set role authenticated; select pg_temp.login('b3000000-0000-0000-0000-0000000000a4');
 select pg_temp.blocked($q$select public.guest_new_file('c6000000-0000-0000-0000-000000000001','hub-punch','p2','a.jpg','image/jpeg',1000)$q$, 'client uploads to an unshared punch item');

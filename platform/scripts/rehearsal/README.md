@@ -20,7 +20,8 @@ These contain company data: keep them out of the repo. Screenshots land in `<wor
 | Olivia Owner | owner@rehearsal.test | owner |
 | Oscar Office | office@rehearsal.test | office |
 | Fiona Field, Frank Field | field@ / field2@rehearsal.test | field |
-| Sam Sub | sub@rehearsal.test | sub (guest on one website project) |
+| Sam Sub | sub@rehearsal.test | sub (guest on one website project), Sam's Electric |
+| Vera Volt | sub2@rehearsal.test | second sub on the same project, Volt Plumbing (share builder v2) |
 | Xavier Outside | outsider@rehearsal.test | owner of a different company |
 
 Password for all: `Rehearsal-Pass-2026` (local only).

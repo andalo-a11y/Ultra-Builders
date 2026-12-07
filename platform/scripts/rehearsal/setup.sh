@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds a private, throwaway copy of the whole site on this machine for a rehearsal:
 # local Supabase in Docker (database, logins, file storage) with our migrations, fake accounts
-# (owner, office, two field workers, a sub, someone from another company), a copy of the
+# (owner, office, two field workers, two subs from different companies, someone from another company), a copy of the
 # Project Hub data, switched to "website editing" mode, and the real site built against it.
 # Nothing here touches the live site or real people.
 #
@@ -53,8 +53,8 @@ eval "$($CLI status -o env 2>/dev/null | grep -E '^(ANON_KEY|SERVICE_ROLE_KEY|PU
 PUB=${PUBLISHABLE_KEY:-$ANON_KEY}; SECRET=${SECRET_KEY:-$SERVICE_ROLE_KEY}   # local throwaway keys only
 TOKEN=rehearsal-$(openssl rand -hex 24)
 ids=()
-for who in owner office field field2 sub outsider; do
-  name=$(case $who in owner) echo "Olivia Owner";; office) echo "Oscar Office";; field) echo "Fiona Field";; field2) echo "Frank Field";; sub) echo "Sam Sub";; outsider) echo "Xavier Outside";; esac)
+for who in owner office field field2 sub outsider sub2; do
+  name=$(case $who in owner) echo "Olivia Owner";; office) echo "Oscar Office";; field) echo "Fiona Field";; field2) echo "Frank Field";; sub) echo "Sam Sub";; outsider) echo "Xavier Outside";; sub2) echo "Vera Volt";; esac)
   id=$(curl -sf --noproxy '*' -X POST "$API/auth/v1/admin/users" -H "apikey: $SECRET" -H "authorization: Bearer $SECRET" -H "content-type: application/json" \
     -d "{\"email\":\"$who@rehearsal.test\",\"password\":\"Rehearsal-Pass-2026\",\"email_confirm\":true,\"user_metadata\":{\"full_name\":\"$name\"}}" | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])')
   ids+=("$id")
@@ -66,7 +66,8 @@ insert into public.companies(id, name, created_by) values ('$C1','Ultra Builders
 insert into public.company_members(company_id,user_id,role) values ('$C1','${ids[0]}','owner'),('$C1','${ids[1]}','office'),('$C1','${ids[2]}','field'),('$C1','${ids[3]}','field'),('$C2','${ids[5]}','owner');
 insert into public.projects(id, company_id, name, address, created_by) values ('$P','$C1','Rehearsal website project','1 Test Rd, Telluride, CO 81435','${ids[0]}');
 insert into public.project_assignments(project_id,user_id,company_id) values ('$P','${ids[2]}','$C1');
-insert into public.project_guests(project_id,user_id,company_id,role,org_name,invited_by) values ('$P','${ids[4]}','$C1','sub','Sam''s Electric','${ids[0]}');
+insert into public.project_guests(project_id,user_id,company_id,role,org_name,invited_by) values ('$P','${ids[4]}','$C1','sub','Sam''s Electric','${ids[0]}'),
+  ('$P','${ids[6]}','$C1','sub','Volt Plumbing','${ids[0]}');   -- a second sub company (share builder v2: subs see only their own items)
 insert into private.hub_sync_keys(company_id, key_hash) values ('$C1', encode(extensions.digest('$TOKEN','sha256'),'hex'));
 SQL
 SUPABASE_URL=$API SUPABASE_PUBLISHABLE_KEY=$PUB HUB_SYNC_TOKEN=$TOKEN node "$REPO/scripts/hub-sync.mjs" "$EXPORT" "$FILES" | tail -1

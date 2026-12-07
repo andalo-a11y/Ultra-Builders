@@ -1,9 +1,10 @@
 // Rehearsal: the share builder on Hub projects, part 1 (owner OK 2026-12-07; plan docs/adr/plan-hub-main.md §2;
-// migration 0018). The office shares the punch list with the client and the RFIs with the client and the sub, previews
+// migration 0018; screen rebuilt as share builder v2, 0022: one page per person or group, items start Internal). The office shares the punch list with the client and the RFIs with the client and the sub, previews
 // as them and publishes; the client sees exactly that (no crew names, no drafts), asks a question that lands in the
 // Hub's RFIs tab as Submitted; the sub sees only what was shared with them; unpublishing removes it right away.
 const { chromium } = require("playwright");
 const { execFileSync } = require("child_process");
+const ui = require("./share-ui.cjs");
 const BASE = "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
 const DB = process.env.REHEARSAL_DB || "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const sql = (q) => execFileSync("psql", [DB, "-Atc", q]).toString().trim();
@@ -21,7 +22,9 @@ async function login(b, who, opts = {}) {
   return p;
 }
 const clean = () => {
+  sql(`delete from hub_portals where project_id = '${P}'`);
   sql(`delete from view_shares where project_id = '${P}' and page like 'hub-%'`);
+  sql(`delete from hub_item_tags where project_id = '${P}' and page in ('hub-punch', 'hub-rfis')`);
   sql(`delete from hub_docs where path like 'projects/${REF}/rfis/%'`);
 };
 
@@ -45,38 +48,31 @@ const clean = () => {
   check("Hub: Share button on the project", await btn.isVisible().catch(() => false));
   await Promise.all([o.waitForURL(/\/share/, { timeout: 15000 }).catch(() => {}), btn.click()]); await sleep(1000);
   check("…opens the share builder for it", o.url().includes(`/projects/${P}/share`), o.url());
-  check("Nothing shared yet", await o.getByText("Nothing shared yet").count() === 1);
+  check("Nothing shared yet", await o.getByText("Choose who to share with").count() === 1);
 
-  // share 1: punch list, everything, default details, for the client & architect
-  await o.getByRole("button", { name: "+ New share" }).click(); await sleep(300);
-  await o.locator(".chip-choice", { hasText: "Client & architect" }).click();
-  await o.locator(".chip-choice", { hasText: "Punch list" }).click();
-  await o.getByRole("button", { name: "Preview as them" }).click(); await sleep(1500);
-  const prevText = await o.locator(".share-preview").innerText();
+  // items start Internal: mark the punch item for the client side, the sent RFI for the client side + Sam's Electric
+  await ui.tag(o, "Punch list", [punchTitle], "client");
+  await ui.tag(o, "Questions (RFIs)", ["Beam pocket size"], "everyone", "Sam's Electric");
+
+  // page 1: everyone on the client side — punch list (all items) and RFIs; schedule and documents off
+  await ui.newPage(o, "Everyone on the client side");
+  await ui.setOn(o, "Schedule", false); await ui.setOn(o, "Plans & documents", false);
+  await ui.mode(o, "Punch list", "All items");
+  await ui.setOn(o, "Questions (RFIs)");
+  const prevText = await ui.preview(o);
   check("Preview shows the punch items as the client will see them", prevText.includes(punchTitle), punchTitle);
   check("Preview never shows our crew's names", !prevText.includes(CREW));
+  check("RFI preview: the sent RFI, not our draft", prevText.includes("RFI-001") && !prevText.includes("Our internal draft"));
   await o.screenshot({ path: SH + "share-builder.png", fullPage: true });
-  await o.getByRole("button", { name: "Publish" }).click(); await sleep(800);
-  check("A share needs a name", await o.locator("[role=status], .toast").filter({ hasText: "name" }).count() >= 1 || await o.getByText(/Give this share a name/).count() >= 1);
-  await o.getByPlaceholder(/for the owners/).fill("Punch list for the owners");
-  await o.getByRole("button", { name: "Publish" }).click();
-  await o.locator(".share-card", { hasText: "Punch list for the owners" }).waitFor({ timeout: 10000 }).catch(() => {});
-  check("Published and listed", await o.locator(".share-card", { hasText: "Punch list for the owners" }).count() === 1);
+  await ui.save(o);
+  check("Saved and listed", await o.locator("[role=tablist] button", { hasText: "Everyone on the client side" }).count() === 1);
 
-  // share 2: RFIs for chosen people (client + sub)
-  await o.getByRole("button", { name: "+ New share" }).click(); await sleep(300);
-  await o.locator(".chip-choice", { hasText: "Chosen people" }).click();
-  await o.locator("label", { hasText: "Carla Client" }).locator("input").check().catch(() => {});
-  const people = o.locator('.share-steps input[type=checkbox]');
-  for (let i = 0; i < await people.count(); i++) { const t = await people.nth(i).locator("xpath=..").innerText(); if (/Client|Subcontractor/.test(t)) await people.nth(i).check(); }
-  await o.locator(".chip-choice", { hasText: "RFIs" }).click();
-  await o.getByRole("button", { name: "Preview as them" }).click(); await sleep(1500);
-  const rp = await o.locator(".share-preview").innerText();
-  check("RFI preview: the sent RFI, not our draft", rp.includes("RFI-001") && !rp.includes("Our internal draft"));
-  await o.getByPlaceholder(/for the owners/).fill("RFIs");
-  await o.getByRole("button", { name: "Publish" }).click();
-  await o.locator(".share-card", { hasText: "RFIs" }).waitFor({ timeout: 10000 }).catch(() => {});
-  check("Two shares listed", await o.locator(".share-card").count() === 2);
+  // page 2: Sam's Electric — RFIs only
+  await ui.newPage(o, "Sam's Electric (sub)");
+  for (const x of ["Schedule", "Punch list", "Plans & documents"]) await ui.setOn(o, x, false);
+  await ui.setOn(o, "Questions (RFIs)");
+  await ui.save(o);
+  check("Two pages listed", await o.locator("[role=tablist] button[role=tab]").count() === 2);
   check("No page errors (owner)", !o.errs.length, o.errs.join(" | ").slice(0, 300));
 
   // client: tabs for both, punch without crew names, RFIs without drafts, asks a question
@@ -119,21 +115,21 @@ const clean = () => {
   // field: no builder, no Share button in the Hub
   const f = await login(b, "field");
   await f.goto(BASE + `/projects/${P}/share`); await sleep(800);
-  check("Field: the share builder is closed", await f.getByText("Share with clients & subs").count() === 0);
+  check("Field: the share builder is closed", await f.getByText("Share this project").count() === 0);
   await f.goto(BASE + "/hub#overview"); await sleep(2500);
   check("Field: no Share button in the Hub", await f.locator("a.ub-share").count() === 0);
 
   // unpublish: gone for the client right away
   await o.goto(BASE + `/projects/${P}/share`); await sleep(1000);
-  const card = o.locator(".share-card", { hasText: "Punch list for the owners" });
-  await card.getByRole("button", { name: "Unpublish" }).click(); await card.getByRole("button", { name: /Press again/ }).click(); await sleep(1500);
+  await ui.openPage(o, "Everyone on the client side");
+  await ui.setOn(o, "Punch list", false); await ui.save(o);
   await c.goto(BASE + `/projects/${P}`); await sleep(1000);
-  check("Unpublish removes it for the client right away", await c.locator(".tabs a", { hasText: "Punch list" }).count() === 0);
+  check("Switching it off removes it for the client right away", await c.locator(".tabs a", { hasText: "Punch list" }).count() === 0);
 
   // phone
   const ph = await login(b, "owner", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   await ph.goto(BASE + `/projects/${P}/share`); await sleep(1200);
-  await ph.getByRole("button", { name: "+ New share" }).click(); await sleep(400);
+  await ui.openPage(ph, "Everyone on the client side");
   check("Phone: the builder fits the screen", (await ph.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 1);
   await ph.screenshot({ path: SH + "share-phone.png", fullPage: true });
 

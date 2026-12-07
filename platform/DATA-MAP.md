@@ -369,13 +369,39 @@ named host (no `user@host`, no IP address). Money is integer cents, bounded to �
   deleting the Vault secret. Every attack statement is first run as the superuser to prove it is valid. Failing-then-passing
   checked with 10 mutations of the migration (all caught).
 
-### 8p. English and Spanish for the whole app (`docs/adr/plan-spanish.md`)
+### 8p. Share builder v2: a page per person or group, money sections, who each item is for — `0022_share_builder_v2.sql`
+
+Owner OK 2026-12-07 ("yes to all"; plan `docs/adr/plan-share-builder-v2.md`, decisions and "As built" at the end).
+Not deployed. No new third party. Nothing here is C3: payment-proof images, bank details, check numbers and loan
+numbers are refused by the database on every section.
+
+| Data | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Share page (portal): project, name, audience (client side / all subs / one sub company / chosen people), sub company, people, who and when | "Sam's Electric" page on 103 Granite Ridge | `hub_portals` | **C1**, people ids C2 | Our staff on the project (RLS). Guests never read it | Owner/admin/office through `hub_portal_save` / `hub_portal_delete` (max 30 per project) | Until removed; deleted with the project or company. **Owner OK 2026-12-07 ('yes to all')** |
+| Section rows of a page: `portal_id`, `item_mode` (all / open / mine / pick / custom), `org` audience, new pages closeout, change orders, draws, invoices, estimates, budget; cap 120 per project | Draws: amount, date sent, paid, line items | `view_shares` (columns added) | **C1** | As §8l / §8n; guests only through `guest_hub` / `guest_hub_sections` | Owner/admin/office through `hub_portal_save`; a CHECK constraint refuses locked fields even in a direct insert | Until switched off or the page is removed (cascade). **Owner OK 2026-12-07 ('yes to all')** |
+| Who each item is for: per Hub item on punch, RFIs, closeout, change orders, invoices — shared with (internal / client side / their sub / client side + sub) and sub company | Punch p2 → "Their sub · Sam's Electric" | `hub_item_tags` | **C1** | Our staff on the project; tags on change orders and invoices only with the money switch (`can_money`) | Owner/admin/office through `hub_item_tags_save` (the company must be a sub on the project) | With the item's project; existing punch/RFI/closeout items start **Internal**. **Owner OK 2026-12-07 ('yes to all')** |
+| Client reimburses costs (cost-plus) switch | on / off | `projects.cost_plus` | **C1** | Our staff on the project | Owner or admin, `project_set_cost_plus` | With the project. **Owner OK 2026-12-07 ('yes to all')** |
+| **Money to the client side** (built rows, each section off by default): change orders (description, amount, pending / approved / rejected, date signed); draws already sent (number, amount, date sent, paid / unpaid, line items as category subtotals); invoices with cost-plus only (vendor, date, amount, invoice PDF); estimates with cost-plus (total + category subtotals); budget vs spent with cost-plus (by category). Fee / markup categories never | CO 11 · Add skylight · $4,200 · Approved | Built from `hub_docs` by `private.hub_rows`; never stored again | **C1-financial** | The client / architect on a page that has the section on. Architects only on their own page | — (read only) | Not stored; stops at once when switched off, the page is removed or cost-plus goes off. **Owner OK 2026-12-07 ('yes to all')** |
+| **Money to subs:** only items linked to that sub's company — its bills (amount, paid / unpaid, date paid) and its change orders. Never draws, estimates, budget, vendors or PDFs | Invoice #S-5 · $1,800 · Paid Nov 30 | Same | **C1-financial** | That sub's company only (an "All subs" page gives each sub its own items) | — | As above. **Owner OK 2026-12-07 ('yes to all')** |
+| Invoice PDFs to the client side | lumber-invoice.pdf | `hub-files` storage via `/_blob/<id>?p=` (`hub_guest_file_ok`) | **C1-financial** | Client side, only an invoice's own `kind: invoice` attachment on a shown invoice with "Invoice PDF" ticked. Payment-proof images and waivers never | — | 1-hour signed link; closes when the share does. **Owner OK 2026-12-07 ('yes to all')** |
+
+- **Locked on every section, enforced twice** (allow-list per section + `hub_locked_key`): markup / fee, our costs,
+  crew names (assignees, who, created by), comments and history, loan numbers, bank / payment details, payment
+  method, check numbers / reference, payment-proof images, Dropbox links; on money sections also notes.
+- **EAS Framing** is our payroll crew: it is not a sub company and gets no sub page or bills.
+- **Tested** in `supabase/tests/share_v2.sql` (owner, office, field without money, client, architect, two subs,
+  another project's client, another company's owner and client, signed out; locked fields in save, preview and
+  direct / crafted inserts; second wall with the CHECK constraint dropped; cost-plus on then off; fee invoices).
+  Failing-then-passing checked with 12 mutations (11 caught; the 12th is still blocked by the CHECK constraint).
+  Browser: `scripts/rehearsal/share-v2.cjs`.
+
+### 8q. English and Spanish for the whole app (`docs/adr/plan-spanish.md`)
 
 **Status: APPROVED by owner 2026-12-07; not built yet.** Staff use the existing `profiles.lang` (§8f). One new field:
 
 | What | Field | Class | Who sees | Who changes | Kept |
 |---|---|---|---|---|---|
-| Guest's language for a shared view (en / es) | share/guest row `lang` (added after share builder v2 lands) | C1 | Staff who manage the share; the guest's own view | Owner/office in the share builder | While the share exists |
+| Guest's language for a shared view (en / es) | share/guest row `lang` (on the share page row, `0022`) | C1 | Staff who manage the share; the guest's own view | Owner/office in the share builder | While the share exists |
 
 ## 7. Services that receive data
 

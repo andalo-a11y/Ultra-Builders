@@ -37,6 +37,7 @@ import zipfile; z = zipfile.ZipFile(${JSON.stringify(FX + "invoice.docx")}, "w")
 }
 const clean = () => {
   sql(`delete from view_shares where project_id = '${P}' and page like 'hub-%'`);
+  sql(`delete from hub_item_tags where project_id = '${P}' and page = 'hub-punch' and doc_id = 'p1'`);
   sql(`delete from hub_docs where company_id = '${CO}' and (parent = 'projects/${REF}/guestphotos' or path like 'projects/${REF}/photos/web_%')`);
   sql(`update hub_docs set data = data - 'attachments' where company_id = '${CO}' and path = 'projects/${REF}/punch/p1'`);
 };
@@ -53,6 +54,9 @@ const guestDocs = () => JSON.parse(sql(`select coalesce(json_agg(data || jsonb_b
   share("hub-punch", "clients", "status,photos", "p1");
   share("hub-punch", "subs", "status,photos", "p1");
   share("hub-photos", "clients", "photos,building", null);
+  // share builder v2 (0022): a sub only gets punch items linked to its own company, even when picked
+  sql(`insert into hub_item_tags (company_id, project_id, page, doc_id, shared_with, sub_org) values ('${CO}', '${P}', 'hub-punch', 'p1', 'subs', 'Sam''s Electric')
+       on conflict (project_id, page, doc_id) do update set shared_with = 'subs', sub_org = 'Sam''s Electric'`);
 
   const b = await chromium.launch();
   const c = await login(b, "client");

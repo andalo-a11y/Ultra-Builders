@@ -1,9 +1,11 @@
-// Rehearsal: share builder part 2 (owner OK 2026-12-07; plan docs/adr/plan-hub-main.md §2b; migration 0019).
+// Rehearsal: share builder part 2 (owner OK 2026-12-07; plan docs/adr/plan-hub-main.md §2b; migration 0019; screen
+// rebuilt as share builder v2, 0022).
 // The owner shares site photos with the client; the client sees the photos on our site (never the Dropbox links) and
 // can open them; documents go out without change orders, and contracts only when hand-picked; a sub who wasn't given
 // them can't open the files; unpublishing closes the files right away.
 const { chromium } = require("playwright");
 const { execFileSync } = require("child_process");
+const ui = require("./share-ui.cjs");
 const BASE = "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
 const DB = process.env.REHEARSAL_DB || "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const sql = (q) => execFileSync("psql", [DB, "-Atc", q]).toString().trim();
@@ -22,6 +24,7 @@ async function login(b, who, opts = {}) {
 }
 const blob = async (p, id) => (await p.request.get(`${BASE}/_blob/${id}?p=${P}`, { maxRedirects: 0 })).status();
 const clean = () => {
+  sql(`delete from hub_portals where project_id = '${P}'`);
   sql(`delete from view_shares where project_id = '${P}' and page like 'hub-%'`);
   sql(`delete from hub_docs where company_id = '${CO}' and doc_id like 'tsf_%'`);
 };
@@ -50,33 +53,25 @@ const clean = () => {
   const s = await login(b, "sub");
   check("Before sharing: the client can't open the site photo", await blob(c, PH) === 404);
 
-  // owner: share site photos with the client & architect
+  // owner: a page for the client side with site photos (schedule and punch list off)
   await o.goto(BASE + `/projects/${P}/share`); await sleep(1200);
-  await o.getByRole("button", { name: "+ New share" }).click(); await sleep(300);
-  await o.locator(".chip-choice", { hasText: "Client & architect" }).click();
-  await o.locator(".chip-choice", { hasText: "Site photos" }).click();
-  check("Builder says Dropbox links are never shared", await o.getByText(/Dropbox links are never shared/).count() === 1);
-  await o.getByRole("button", { name: "Preview as them" }).click(); await sleep(1500);
-  check("Preview shows the photo day with its photo", await o.locator(".share-preview .shared-photo img").count() >= 1);
-  await o.getByPlaceholder(/for the owners/).fill("Site photos for the owners");
-  await o.getByRole("button", { name: "Publish" }).click();
-  await o.locator(".share-card", { hasText: "Site photos for the owners" }).waitFor({ timeout: 10000 }).catch(() => {});
-  check("Photos share published", await o.locator(".share-card", { hasText: "Site photos for the owners" }).count() === 1);
+  await ui.newPage(o, "Everyone on the client side");
+  await ui.setOn(o, "Schedule", false); await ui.setOn(o, "Punch list", false);
+  await ui.setOn(o, "Site photos");
+  check("Builder says Dropbox links are never shared", (await ui.sec(o, "Site photos").innerText()).includes("Dropbox links"));
+  await ui.preview(o);
+  check("Preview shows the photo day with its photo", await o.locator("#sb2-preview .shared-photo img").count() >= 1);
 
-  // owner: documents, everything → the change order and the contract stay out of the preview
-  await o.getByRole("button", { name: "+ New share" }).click(); await sleep(300);
-  await o.locator(".chip-choice", { hasText: "Client & architect" }).click();
-  await o.locator(".chip-choice", { hasText: "Plans & documents" }).click();
-  await o.getByRole("button", { name: "Preview as them" }).click(); await sleep(1500);
-  const dp = await o.locator(".share-preview").innerText();
+  // documents, all items → the change order and the contract stay out of the preview
+  await ui.mode(o, "Plans & documents", "All items");
+  const dp = await ui.preview(o);
   check("Documents preview: the plan set, no change order, no contract", dp.includes("Architectural set") && !dp.includes("CO 7") && !dp.includes("Owner contract"), dp.slice(0, 200));
-  await o.locator(".chip-choice", { hasText: "Pick items" }).click(); await sleep(300);
-  const pickText = await o.locator(".share-pick").innerText();
+  await ui.mode(o, "Plans & documents", "Let me pick");
+  const pickText = await ui.sec(o, "Plans & documents").locator(".share-pick").innerText();
   check("Pick list: no change orders; the contract is marked 'only if picked'", !pickText.includes("CO 7") && /Owner contract.*only if picked/.test(pickText));
-  await o.locator(".share-pick label", { hasText: "Owner contract" }).locator("input").check();
-  await o.getByPlaceholder(/for the owners/).fill("Contract");
-  await o.getByRole("button", { name: "Publish" }).click();
-  await o.locator(".share-card", { hasText: "Contract" }).waitFor({ timeout: 10000 }).catch(() => {});
+  await ui.pick(o, "Plans & documents", "Owner contract");
+  await ui.save(o);
+  check("Page saved", sql(`select count(*) from view_shares where project_id = '${P}' and portal_id is not null and page in ('hub-photos', 'hub-documents')`) === "2");
   check("No page errors (owner)", !o.errs.length, o.errs.join(" | ").slice(0, 300));
 
   // client: photos tab, thumbnails load from our site, no Dropbox links, viewer opens
@@ -105,11 +100,11 @@ const clean = () => {
   check("Sub: no photo or document tabs", await s.locator(".tabs a", { hasText: "Site photos" }).count() === 0 && await s.locator(".tabs a", { hasText: "Plans & documents" }).count() === 0);
   check("Sub: can't open the photo or the contract", await blob(s, PH) === 404 && await blob(s, CONTRACT) === 404);
 
-  // unpublish photos → the file closes right away
+  // photos switched off → the file closes right away
   await o.goto(BASE + `/projects/${P}/share`); await sleep(1000);
-  const card = o.locator(".share-card", { hasText: "Site photos for the owners" });
-  await card.getByRole("button", { name: "Unpublish" }).click(); await card.getByRole("button", { name: /Press again/ }).click(); await sleep(1500);
-  check("Unpublish: the client can't open the photo any more", await blob(c, PH) === 404);
+  await ui.openPage(o, "Everyone on the client side");
+  await ui.setOn(o, "Site photos", false); await ui.save(o);
+  check("Switched off: the client can't open the photo any more", await blob(c, PH) === 404);
 
   // phone: photo grid fits
   await sql(`select 1`);

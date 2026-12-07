@@ -462,6 +462,43 @@ export async function deleteHubShare(projectId: string, id: string): Promise<Res
   revalidatePath(`/projects/${projectId}`, "layout");
   return { ok: true, data: null };
 }
+// ---------- share builder v2 (0022): one page per person or group ----------
+type PortalInput = { name: string; audience: string; org: string | null; people: string[]; sections: { page: string; mode: string; fields: string[]; pick: string[]; filters: unknown[] }[] };
+export async function savePortal(projectId: string, id: string | null, v: PortalInput): Promise<Result<string>> {
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc("hub_portal_save", { p_project: projectId, p_portal: id, p_name: v.name.trim().slice(0, 40),
+    p_audience: v.audience, p_org: v.org, p_people: v.people, p_sections: v.sections });
+  if (error) return fail(error);
+  revalidatePath(`/projects/${projectId}`, "layout");
+  return { ok: true, data: data as string };
+}
+export async function previewPortal(projectId: string, v: Omit<PortalInput, "name">, as: string | null = null): Promise<Result<{ as: { role: string; org: string | null }; sections: { page: string; hidden: boolean; rows: Record<string, unknown>[] }[] }>> {
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc("hub_portal_preview", { p_project: projectId, p_audience: v.audience, p_org: v.org, p_people: v.people, p_sections: v.sections, p_as: as });
+  if (error) return fail(error);
+  return { ok: true, data };
+}
+export async function deletePortal(projectId: string, id: string): Promise<Result> {
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("hub_portal_delete", { p_portal: id });
+  if (error) return fail(error);
+  revalidatePath(`/projects/${projectId}`, "layout");
+  return { ok: true, data: null };
+}
+export async function saveItemTags(projectId: string, page: string, ids: string[], sharedWith: string, subOrg: string | null): Promise<Result<number>> {
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc("hub_item_tags_save", { p_project: projectId, p_page: page, p_ids: ids, p_shared_with: sharedWith, p_sub_org: subOrg });
+  if (error) return fail(error);
+  revalidatePath(`/projects/${projectId}`, "layout");
+  return { ok: true, data: data as number };
+}
+export async function setCostPlus(projectId: string, on: boolean): Promise<Result> {
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("project_set_cost_plus", { p_project: projectId, p_on: on });
+  if (error) return fail(error);
+  revalidatePath(`/projects/${projectId}`, "layout");
+  return { ok: true, data: null };
+}
 // A client or sub asks a question on a project whose RFIs are shared with them. It goes to the office as "Submitted".
 export async function submitGuestRfi(projectId: string, subject: string, question: string, reference: string): Promise<Result> {
   const sb = await supabaseServer();

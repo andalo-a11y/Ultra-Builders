@@ -1,162 +1,303 @@
 "use client";
-// The share builder's screen (0018): existing shares with Edit / Unpublish, and the step-by-step form —
-// 1 who, 2 what, 3 which items, 4 which details, 5 preview as them, then publish. The database checks everything.
-import { useEffect, useMemo, useState } from "react";
+// Share builder v2 (0022; plan docs/adr/plan-share-builder-v2.md): pick a person or group, switch sections on, choose
+// which items and tick the details; the live preview is exactly what the database will give them. One Save.
+// The database checks every choice again (hub_portal_save / hub_portal_preview); the lists here are only a mirror.
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { deleteHubShare, previewHubShare, saveHubShare } from "@/app/actions";
+import { deletePortal, previewPortal, saveItemTags, savePortal, setCostPlus } from "@/app/actions";
 import { useToast } from "@/components/Toast";
 import HubSharedList from "@/components/HubSharedList";
-import { AUDIENCE_LABEL, SECTIONS, SHARE_OPS, STATUS_LABEL, sectionOf, type GuestRow, type HubPage, type ShareRow } from "@/lib/hub-share";
+import { ITEM_MODES, SECTIONS, SHARED_WITH, STATUS_LABEL, sectionOf, type GuestRow, type HubPage, type ItemMode, type Portal, type Section } from "@/lib/hub-share";
 
 type Guest = { id: string; name: string; role: string; kind: string; org: string | null };
-type Rec = { id: string; title: string; status: string };
-type Filter = { key: string; op: string; value: string };
-type Draft = { id: string | null; name: string; audience: string; people: string[]; page: HubPage; mode: "all" | "cond" | "pick"; filters: Filter[]; pick: string[]; fields: string[] };
+export type Rec = { id: string; title: string; status: string; sharedWith: string | null; subOrg: string | null; vendor: string | null };
+type Sec = { on: boolean; mode: ItemMode; fields: string[]; pick: string[]; filters: Portal["sections"][number]["filters"] };
+type Draft = { id: string | null; name: string; audience: Portal["audience"]; org: string | null; people: string[]; secs: Record<string, Sec> };
+type Preview = { as: { role: string; org: string | null }; sections: { page: string; hidden: boolean; rows: GuestRow[] }[] };
 
-const defaults = (page: HubPage, audience: string) => (sectionOf(page)?.fields ?? []).filter((f) => (audience === "subs" ? f.sub : f.client)).map((f) => f.key);
-const fresh = (): Draft => ({ id: null, name: "", audience: "clients", people: [], page: "hub-punch", mode: "all", filters: [], pick: [], fields: defaults("hub-punch", "clients") });
-const fromRow = (s: ShareRow): Draft => ({ id: s.id, name: s.name, audience: s.audience, people: s.people ?? [], page: s.page as HubPage,
-  mode: s.pick?.length ? "pick" : s.filters?.length ? "cond" : "all", filters: (s.filters ?? []).map((f) => ({ key: f.key, op: f.op, value: f.value ?? "" })), pick: s.pick ?? [], fields: s.fields ?? [] });
+const off = (): Sec => ({ on: false, mode: "all", fields: [], pick: [], filters: [] });
+const toDraft = (p: Portal): Draft => ({ id: p.id, name: p.name, audience: p.audience, org: p.org, people: p.people,
+  secs: Object.fromEntries(SECTIONS.map((s) => { const x = p.sections.find((y) => y.page === s.page);
+    return [s.page, x ? { on: true, mode: x.mode, fields: x.fields, pick: x.pick, filters: x.filters } : off()]; })) });
+const payload = (d: Draft) => SECTIONS.filter((s) => d.secs[s.page]?.on).map((s) => { const x = d.secs[s.page];
+  return { page: s.page, mode: s.whole ? "all" : x.mode, fields: x.fields, pick: x.mode === "pick" ? x.pick : [], filters: x.mode === "custom" ? x.filters : [] }; });
+const sig = (d: Draft | null) => (d ? JSON.stringify([d.name, d.audience, d.org, [...d.people].sort(), payload(d)]) : "");
 
-export default function ShareBuilder({ projectId, shares, records, guests, editId }: {
-  projectId: string; shares: ShareRow[]; records: Record<string, Rec[]>; guests: Guest[]; editId: string | null;
+export default function ShareBuilder({ projectId, portals, records, guests, subOrgs, costPlus, canCostPlus, openId }: {
+  projectId: string; portals: Portal[]; records: Record<string, Rec[]>; guests: Guest[]; subOrgs: string[];
+  costPlus: boolean; canCostPlus: boolean; openId: string | null;
 }) {
   const router = useRouter(); const toast = useToast();
-  const [d, setD] = useState<Draft | null>(() => { const s = shares.find((x) => x.id === editId); return s ? fromRow(s) : null; });
+  const first = portals.find((p) => p.id === openId) ?? portals[0] ?? null;
+  const [d, setD] = useState<Draft | null>(first ? toDraft(first) : null);
+  const [saved, setSaved] = useState(() => sig(first ? toDraft(first) : null));
   const [busy, setBusy] = useState(false);
-  const [prev, setPrev] = useState<GuestRow[] | null>(null);
-  const [armed, setArmed] = useState<string | null>(null);
-  const sec = d ? sectionOf(d.page)! : null;
-  const recs = d ? records[d.page] ?? [] : [];
-  const set = (p: Partial<Draft>) => { setD((x) => (x ? { ...x, ...p } : x)); setPrev(null); };
-  useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(null), 3500); return () => clearTimeout(t); }, [armed]);
+  const [adding, setAdding] = useState(!first);
+  const [armed, setArmed] = useState(false);
+  const [prev, setPrev] = useState<Preview | null>(null);
+  const [prevErr, setPrevErr] = useState<string | null>(null);
+  const dirty = !!d && sig(d) !== saved;
+  useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 3500); return () => clearTimeout(t); }, [armed]);
 
-  const who = (s: { audience: string; people: string[] }) => s.audience === "people"
-    ? guests.filter((g) => s.people.includes(g.id)).map((g) => g.name).join(", ") || "Chosen people" : AUDIENCE_LABEL[s.audience];
-  const payload = (x: Draft) => ({ page: x.page, fields: x.fields, filters: x.mode === "cond" ? x.filters.filter((f) => f.key) : [], pick: x.mode === "pick" ? x.pick : [] });
+  // who: is this page for the client side or for subs, and which company?
+  const peopleOf = (x: Draft) => guests.filter((g) => x.people.includes(g.id));
+  const side = (x: Draft) => (x.audience === "subs" || x.audience === "org" || (x.audience === "people" && peopleOf(x).length > 0 && peopleOf(x).every((g) => g.kind === "sub")) ? "sub" : "client");
+  const subName = (x: Draft) => (x.audience === "org" ? x.org : x.audience === "people" && side(x) === "sub" ? peopleOf(x)[0]?.org ?? null : null);
+  const who = (x: Draft) => x.audience === "people" ? peopleOf(x).map((g) => g.name).join(", ") || "Chosen people" : x.name;
 
-  const preview = async () => {
-    if (!d) return; setBusy(true); const r = await previewHubShare(projectId, payload(d)); setBusy(false);
-    if (!r.ok) return toast.show(r.error);
-    setPrev(r.data.rows as GuestRow[]);
+  // options for a new page: groups, each sub company, each person — the ones without a page yet
+  const options = useMemo(() => {
+    const has = (a: string, k: string | null) => portals.some((p) => p.audience === a && (a === "org" ? p.org === k : a === "people" ? p.people.length === 1 && p.people[0] === k : true));
+    return [
+      ...(!has("clients", null) ? [{ k: "clients", label: "Everyone on the client side", audience: "clients" as const, org: null, people: [] as string[] }] : []),
+      ...guests.filter((g) => g.kind !== "sub" && !has("people", g.id)).map((g) => ({ k: `p:${g.id}`, label: `${g.name} (${g.role})`, audience: "people" as const, org: null, people: [g.id] })),
+      ...subOrgs.filter((o) => !has("org", o)).map((o) => ({ k: `o:${o}`, label: `${o} (sub)`, audience: "org" as const, org: o, people: [] as string[] })),
+      ...(!has("subs", null) && subOrgs.length ? [{ k: "subs", label: "All subs on this project", audience: "subs" as const, org: null, people: [] as string[] }] : []),
+    ];
+  }, [portals, guests, subOrgs]);
+
+  const pickPortal = (p: Portal | null) => {
+    if (dirty && !confirm("You have changes that aren’t saved. Leave them?")) return;
+    const x = p ? toDraft(p) : null; setD(x); setSaved(sig(x)); setAdding(false); setPrev(null); setArmed(false);
   };
-  const publish = async () => {
+  const startNew = (k: string) => {
+    const o = options.find((x) => x.k === k); if (!o) return;
+    if (dirty && !confirm("You have changes that aren’t saved. Leave them?")) return;
+    const name = (o.audience === "people" ? guests.find((g) => g.id === o.people[0])?.name ?? "Guest" : o.audience === "org" ? o.org! : o.label).slice(0, 40);
+    const x: Draft = { id: null, name, audience: o.audience, org: o.org, people: o.people, secs: Object.fromEntries(SECTIONS.map((s) => [s.page, off()])) };
+    // sensible starting sections per audience (plan table); money always starts off
+    const start: HubPage[] = side(x) === "sub" ? ["hub-phases", "hub-punch", "hub-rfis", "hub-documents"]
+      : guests.find((g) => g.id === o.people[0])?.kind === "architect" ? ["hub-rfis", "hub-documents", "hub-phases"] : ["hub-phases", "hub-punch", "hub-documents"];
+    for (const p of start) x.secs[p] = { on: true, mode: p === "hub-punch" && side(x) === "client" ? "open" : p === "hub-documents" ? "open" : "all", fields: defaults(sectionOf(p)!, x), pick: [], filters: [] };
+    setD(x); setSaved(""); setAdding(false); setPrev(null);
+  };
+
+  const allowedFields = (s: Section, x: Draft) => s.fields.filter((f) => s.page !== "hub-invoices" || (side(x) === "sub" ? f.sub : f.client));
+  const defaults = (s: Section, x: Draft) => allowedFields(s, x).filter((f) => (side(x) === "sub" ? f.sub : f.client)).map((f) => f.key);
+  const why = (s: Section, x: Draft): string | null => {
+    if (s.noSubs && side(x) === "sub") return "Subs never see draws, estimates or the budget.";
+    if (s.costPlus && side(x) === "client" && !costPlus) return "Needs “Client reimburses costs (cost-plus)” switched on for this project. On fixed-price jobs our costs are never shared.";
+    return null;
+  };
+  const setSec = (p: string, v: Partial<Sec>) => setD((x) => (x ? { ...x, secs: { ...x.secs, [p]: { ...x.secs[p], ...v } } } : x));
+
+  // live preview: what the database would give them right now
+  const seq = useRef(0);
+  const prevKey = d ? JSON.stringify([d.audience, d.org, d.people, payload(d).filter((p) => !why(sectionOf(p.page)!, d))]) : "";
+  useEffect(() => {
     if (!d) return;
-    if (d.audience === "people" && !d.people.length) return toast.show("Choose at least one person.");
-    if (d.mode === "pick" && !d.pick.length) return toast.show("Tick the items to share, or choose “Everything”.");
+    const n = ++seq.current;
+    const t = setTimeout(async () => {
+      const secs = payload(d).filter((p) => !why(sectionOf(p.page)!, d) && !(p.mode === "pick" && !p.pick.length));
+      const r = await previewPortal(projectId, { audience: d.audience, org: d.org, people: d.people, sections: secs });
+      if (n !== seq.current) return;
+      if (r.ok) { setPrev(r.data as Preview); setPrevErr(null); } else setPrevErr(r.error);
+    }, 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prevKey, projectId]);
+
+  const save = async () => {
+    if (!d) return;
+    const bad = SECTIONS.find((s) => d.secs[s.page].on && d.secs[s.page].mode === "pick" && !d.secs[s.page].pick.length);
+    if (bad) return toast.show(`${bad.label}: tick the items to share, or choose “All items”.`);
     setBusy(true);
-    const r = await saveHubShare(projectId, d.id, { ...payload(d), name: d.name, audience: d.audience, people: d.audience === "people" ? d.people : [] });
+    const r = await savePortal(projectId, d.id, { name: d.name, audience: d.audience, org: d.org, people: d.people, sections: payload(d).filter((p) => !why(sectionOf(p.page)!, d)) });
     setBusy(false);
     if (!r.ok) return toast.show(r.error);
-    toast.show(d.id ? "Share updated" : "Published. They can see it now."); setD(null); setPrev(null); router.refresh();
+    setSaved(sig(d)); setD({ ...d, id: r.data });
+    toast.show("Saved. They see this now.");
+    router.replace(`/projects/${projectId}/share?p=${r.data}`); router.refresh();
   };
-  const unpublish = async (id: string) => {
-    if (armed !== id) return setArmed(id);
-    setBusy(true); const r = await deleteHubShare(projectId, id); setBusy(false); setArmed(null);
+  const remove = async () => {
+    if (!d?.id) { setD(null); setSaved(""); setAdding(true); return; }
+    if (!armed) return setArmed(true);
+    setBusy(true); const r = await deletePortal(projectId, d.id); setBusy(false); setArmed(false);
     if (!r.ok) return toast.show(r.error);
-    toast.show("Unpublished. They no longer see it."); if (d?.id === id) setD(null); router.refresh();
+    toast.show("Removed. They no longer see any of it."); setD(null); setSaved(""); router.replace(`/projects/${projectId}/share`); router.refresh();
   };
-  const itemsText = (s: ShareRow) => s.pick?.length ? `${s.pick.length} hand-picked` : s.filters?.length
-    ? s.filters.map((f) => `${sectionOf(s.page)?.conds.find((c) => c.key === f.key)?.label ?? f.key} ${SHARE_OPS.find((o) => o.id === f.op)?.label ?? f.op} ${f.value ? STATUS_LABEL[f.value] ?? f.value : ""}`).join(", ")
-    : "Everything";
-  const fieldText = (s: ShareRow) => (sectionOf(s.page)?.fields ?? []).filter((f) => s.fields.includes(f.key)).map((f) => f.label).join(", ") || "Titles only";
-  const pickable = useMemo(() => recs.filter((r) => d?.page !== "hub-rfis" || ["sent", "answered", "closed"].includes(r.status)), [recs, d?.page]);
+  const copyLink = async () => {
+    const url = `${location.origin}/login?next=${encodeURIComponent(`/projects/${projectId}`)}`;
+    try { await navigator.clipboard.writeText(url); toast.show("Link copied. They sign in with a code we email them; the link alone shows nothing."); }
+    catch { toast.show(url); }
+  };
+  const toggleCostPlus = async (on: boolean) => {
+    setBusy(true); const r = await setCostPlus(projectId, on); setBusy(false);
+    if (!r.ok) return toast.show(r.error);
+    toast.show(on ? "Cost-plus on: invoices, estimates and budget can be shared with this client." : "Cost-plus off: invoices, estimates and budget are hidden from clients now.");
+    router.refresh();
+  };
+
+  // the plain summary sentence
+  const summary = d ? (() => {
+    const parts = SECTIONS.filter((s) => d.secs[s.page].on && !why(s, d)).map((s) => {
+      const x = d.secs[s.page]; const sub = subName(d);
+      const mode = s.whole ? "" : x.mode === "pick" ? `${x.pick.length} picked` : x.mode === "custom" ? "custom, from the old screen" : x.mode === "all" ? (sub && s.company ? `all of ${sub}’s` : "") : ITEM_MODES.find((m) => m.id === x.mode)!.label(s, sub).toLowerCase();
+      const det = allowedFields(s, d).filter((f) => x.fields.includes(f.key)).map((f) => f.label.toLowerCase());
+      const inner = [mode, det.length ? det.join(", ") : "names only"].filter(Boolean).join("; ");
+      return `${s.label}${s.money ? " (money)" : ""} (${inner})`;
+    });
+    return parts.length ? `${who(d)} will see: ${parts.join(", ")}. Nothing else.` : `${who(d)} will see nothing yet. Switch on a section below.`;
+  })() : "";
+
+  const sectionCard = (s: Section) => {
+    if (!d) return null;
+    const x = d.secs[s.page]; const block = why(s, d); const sub = subName(d);
+    const recs = (records[s.page] ?? []).filter((r) => side(d) !== "sub" || !s.company || (sub ? r.subOrg?.toLowerCase() === sub.toLowerCase() : !!r.subOrg));
+    const modes = ITEM_MODES.filter((m) => (m.id !== "open" || !!s.openWord) && (m.id !== "mine" || !!s.tagged));
+    return (
+      <section key={s.page} className={`card sb2-sec${x.on && !block ? " on" : ""}${block ? " blocked" : ""}`} aria-label={s.label}>
+        <label className="row sb2-sec-head">
+          <span className="grow"><b>{s.label}</b> {s.money && <span className="chip sb2-money">Money</span>}<span className="faint sb2-desc">{s.desc}</span></span>
+          <input type="checkbox" role="switch" className="ub-switch" aria-label={`Share ${s.label}`} checked={x.on && !block} disabled={!!block}
+            onChange={(e) => setSec(s.page, e.target.checked ? { on: true, fields: x.fields.length ? x.fields : defaults(s, d), mode: x.mode } : { on: false })} />
+        </label>
+        {block && <p className="faint sb2-why">🔒 {block}</p>}
+        {x.on && !block && <div className="stack sb2-body" style={{ gap: 12 }}>
+          {s.money && <div className="notice sb2-note">Money section. Markup, fee and our own costs are never shown.{d.audience === "clients" ? " Architects in this group don’t get money: give an architect their own page to share money with them." : ""}</div>}
+          {!s.whole && <div className="stack" style={{ gap: 6 }}>
+            <div className="faint sb2-label">Which items?</div>
+            <div className="row wrap" style={{ gap: 6 }} role="radiogroup" aria-label={`${s.label}: which items`}>
+              {modes.map((m) => <label key={m.id} className={`chip-choice${x.mode === m.id ? " on" : ""}`}>
+                <input type="radio" name={`mode-${s.page}`} checked={x.mode === m.id} onChange={() => setSec(s.page, { mode: m.id })} /> {m.label(s, sub)}</label>)}
+              {x.mode === "custom" && <span className="chip-choice on">Custom (from the old screen)</span>}
+            </div>
+            {s.tagged && !s.money && side(d) === "client" && x.mode !== "pick" && <p className="faint" style={{ margin: 0 }}>Only items marked for the client side go out (see “Who each item is for” below). Everything already in the list starts Internal.</p>}
+            {s.company && side(d) === "sub" && <p className="faint" style={{ margin: 0 }}>Always only {sub ?? "each sub’s own company"}’s items, never another sub’s.</p>}
+            {x.mode === "pick" && (recs.length ? <div className="stack share-pick" style={{ gap: 4 }}>
+              {recs.map((r) => <label key={r.id} className="row" style={{ gap: 8 }}><input type="checkbox" checked={x.pick.includes(r.id)}
+                onChange={(e) => setSec(s.page, { pick: e.target.checked ? [...x.pick, r.id] : x.pick.filter((y) => y !== r.id) })} />
+                <span className="grow">{r.title}</span>{r.status && <span className="faint">{STATUS_LABEL[r.status] ?? r.status}</span>}</label>)}
+            </div> : <p className="faint" style={{ margin: 0 }}>Nothing in {s.label} to pick{side(d) === "sub" && s.company ? ` for ${sub ?? "subs"} yet. Link items to their company below` : " yet"}.</p>)}
+          </div>}
+          <div className="stack" style={{ gap: 6 }}>
+            <div className="faint sb2-label">Show</div>
+            <div className="sb2-fields">
+              {!s.whole && <label className="row sb2-ck"><input type="checkbox" checked disabled /> Name (always)</label>}
+              {allowedFields(s, d).map((f) => <label key={f.key} className="row sb2-ck"><input type="checkbox" checked={x.fields.includes(f.key)}
+                onChange={(e) => setSec(s.page, { fields: e.target.checked ? [...x.fields, f.key] : x.fields.filter((y) => y !== f.key) })} />{f.label}</label>)}
+            </div>
+            {s.locked.map((l) => <div key={l.label} className="sb2-locked" title={l.why}><span aria-hidden>🔒</span> <b>{l.label}</b> <span className="faint">{l.why}</span></div>)}
+          </div>
+        </div>}
+      </section>
+    );
+  };
 
   return (
-    <>
-      <div className="row wrap" style={{ gap: 10 }}>
-        <div className="grow"><h2 style={{ margin: 0 }}>Share with clients &amp; subs</h2>
-          <p className="faint" style={{ margin: "2px 0 0" }}>Choose exactly what they see of this project. Money is never shared, and neither are our crew’s names. Changes apply right away.</p></div>
-        {!d && <button type="button" className="btn primary" onClick={() => { setD(fresh()); setPrev(null); }}>+ New share</button>}
+    <div className="stack" style={{ gap: 16 }}>
+      <div className="row wrap" style={{ gap: 10, alignItems: "flex-end" }}>
+        <div className="grow"><h2 style={{ margin: 0 }}>Share this project</h2>
+          <p className="faint" style={{ margin: "2px 0 0" }}>Pick a person or group, switch on what they can see, tick the details. Nothing is public: they sign in with a code we email them.</p></div>
       </div>
 
-      {!d && (shares.length ? <div className="stack" style={{ gap: 10 }}>
-        {shares.map((s) => (
-          <div key={s.id} className="card pad row wrap share-card" style={{ gap: 10, alignItems: "center" }}>
-            <div className="grow" style={{ minWidth: 220 }}>
-              <b>{s.name}</b> <span className="chip">{sectionOf(s.page)?.label}</span>
-              <div className="faint">For {who(s)} · {itemsText(s)} · {fieldText(s)}</div>
-            </div>
-            <button type="button" className="btn sm" onClick={() => { setD(fromRow(s)); setPrev(null); }}>Edit</button>
-            <button type="button" className={`btn sm ${armed === s.id ? "danger" : "ghost"}`} disabled={busy} onClick={() => unpublish(s.id)}>{armed === s.id ? "Press again to unpublish" : "Unpublish"}</button>
-          </div>))}
-      </div> : <div className="card empty"><h3>Nothing shared yet</h3><p>Press <b>+ New share</b> to choose what the owners, architect or a sub can see.</p></div>)}
-
-      {d && sec && (
-        <div className="stack share-steps" style={{ gap: 14 }}>
-          <section className="card pad stack" style={{ gap: 8 }}>
-            <h3 style={{ margin: 0 }}>1. Who sees it</h3>
-            <div className="row wrap" style={{ gap: 8 }} role="radiogroup" aria-label="Who sees it">
-              {Object.entries(AUDIENCE_LABEL).map(([k, l]) => <label key={k} className={`chip-choice${d.audience === k ? " on" : ""}`}>
-                <input type="radio" name="aud" checked={d.audience === k} onChange={() => set({ audience: k, fields: d.id ? d.fields : defaults(d.page, k) })} /> {l}</label>)}
-            </div>
-            {d.audience === "people" && (guests.length ? <div className="stack" style={{ gap: 4 }}>{guests.map((g) => (
-              <label key={g.id} className="row" style={{ gap: 8 }}><input type="checkbox" checked={d.people.includes(g.id)}
-                onChange={(e) => set({ people: e.target.checked ? [...d.people, g.id] : d.people.filter((x) => x !== g.id) })} />
-                {g.name} <span className="faint">{g.role}{g.org ? `, ${g.org}` : ""}</span></label>))}</div>
-              : null)}
-            {!guests.length && <p className="faint" style={{ margin: 0 }}>Nobody is invited to this project yet. <Link href={`/projects/${projectId}/people`} style={{ textDecoration: "underline" }}>Invite the client or a sub</Link>; they sign in with a code we email them.</p>}
-          </section>
-
-          <section className="card pad stack" style={{ gap: 8 }}>
-            <h3 style={{ margin: 0 }}>2. What to share</h3>
-            <div className="row wrap" style={{ gap: 8 }} role="radiogroup" aria-label="What to share">
-              {SECTIONS.map((s) => <label key={s.page} className={`chip-choice${d.page === s.page ? " on" : ""}`}>
-                <input type="radio" name="sec" checked={d.page === s.page} onChange={() => set({ page: s.page, mode: "all", filters: [], pick: [], fields: defaults(s.page, d.audience) })} /> {s.label}</label>)}
-            </div>
-            <p className="faint" style={{ margin: 0 }}>Money (bills, draws, budget, job cost, change orders) is never on this list.{d.page === "hub-photos" ? " Photos open on our site; Dropbox links are never shared." : ""}</p>
-          </section>
-
-          <section className="card pad stack" style={{ gap: 8 }}>
-            <h3 style={{ margin: 0 }}>3. Which items</h3>
-            <div className="row wrap" style={{ gap: 8 }} role="radiogroup" aria-label="Which items">
-              {([["all", "Everything"], ["cond", "Only items matching…"], ["pick", "Pick items"]] as const).map(([k, l]) => <label key={k} className={`chip-choice${d.mode === k ? " on" : ""}`}>
-                <input type="radio" name="mode" checked={d.mode === k} onChange={() => set({ mode: k, filters: k === "cond" && !d.filters.length ? [{ key: sec.conds[0].key, op: "is", value: "" }] : d.filters })} /> {l}</label>)}
-            </div>
-            {d.page === "hub-documents" && <p className="faint" style={{ margin: 0 }}>Change orders are never shared. Contracts and loan or legal papers go out only if you pick them.</p>}
-            {d.page === "hub-rfis" && <p className="faint" style={{ margin: 0 }}>Drafts and questions still waiting for the office are never shared. Clients and subs always see the questions they asked.</p>}
-            {d.mode === "cond" && <div className="stack" style={{ gap: 6 }}>
-              {d.filters.map((f, i) => { const c = sec.conds.find((x) => x.key === f.key) ?? sec.conds[0]; const upd = (p: Partial<Filter>) => set({ filters: d.filters.map((x, j) => (j === i ? { ...x, ...p } : x)) });
-                return <div key={i} className="row wrap" style={{ gap: 6 }}>
-                  <select className="input" aria-label="Field" value={f.key} onChange={(e) => upd({ key: e.target.value, value: "" })}>{sec.conds.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</select>
-                  <select className="input" aria-label="Condition" value={f.op} onChange={(e) => upd({ op: e.target.value })}>{SHARE_OPS.filter((o) => (c.date ? !["contains"].includes(o.id) : !["before", "after"].includes(o.id))).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select>
-                  {!["empty", "not_empty"].includes(f.op) && (c.choices
-                    ? <select className="input" aria-label="Value" value={f.value} onChange={(e) => upd({ value: e.target.value })}><option value="">Choose…</option>{c.choices.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
-                    : <input className="input" aria-label="Value" type={c.date ? "date" : "text"} value={f.value} maxLength={200} onChange={(e) => upd({ value: e.target.value })} />)}
-                  <button type="button" className="btn sm ghost" aria-label="Remove condition" onClick={() => set({ filters: d.filters.filter((_, j) => j !== i) })}>✕</button>
-                </div>; })}
-              {d.filters.length < 5 && <button type="button" className="btn sm ghost" style={{ alignSelf: "flex-start" }} onClick={() => set({ filters: [...d.filters, { key: sec.conds[0].key, op: "is", value: "" }] })}>+ And…</button>}
-            </div>}
-            {d.mode === "pick" && (pickable.length ? <div className="stack share-pick" style={{ gap: 4 }}>
-              {pickable.map((r) => <label key={r.id} className="row" style={{ gap: 8 }}><input type="checkbox" checked={d.pick.includes(r.id)}
-                onChange={(e) => set({ pick: e.target.checked ? [...d.pick, r.id] : d.pick.filter((x) => x !== r.id) })} />{r.title} {r.status && <span className="faint">{STATUS_LABEL[r.status] ?? r.status}</span>}</label>)}
-            </div> : <p className="faint" style={{ margin: 0 }}>Nothing in {sec.label} to pick yet.</p>)}
-          </section>
-
-          <section className="card pad stack" style={{ gap: 8 }}>
-            <h3 style={{ margin: 0 }}>4. Which details</h3>
-            <p className="faint" style={{ margin: 0 }}>The name of each item always shows. Tick what else they see.</p>
-            <div className="row wrap" style={{ gap: 12 }}>{sec.fields.map((f) => <label key={f.key} className="row" style={{ gap: 6 }}><input type="checkbox" checked={d.fields.includes(f.key)}
-              onChange={(e) => set({ fields: e.target.checked ? [...d.fields, f.key] : d.fields.filter((x) => x !== f.key) })} />{f.label}</label>)}</div>
-          </section>
-
-          <section className="card pad stack" style={{ gap: 10 }}>
-            <h3 style={{ margin: 0 }}>5. Preview and publish</h3>
-            <div className="row wrap" style={{ gap: 8 }}>
-              <button type="button" className="btn" disabled={busy} onClick={preview}>{prev ? "Refresh preview" : "Preview as them"}</button>
-              {prev && <span className="faint">{prev.length} {prev.length === 1 ? "item" : "items"}, exactly as they will see them</span>}
-            </div>
-            {prev && <div className="share-preview"><HubSharedList page={d.page} projectId={projectId} rows={prev} empty="They would see nothing in this section yet" /></div>}
-            <label className="field"><span>Name of this share</span>
-              <input className="input" value={d.name} maxLength={40} placeholder={`e.g. ${sec.label} for the owners`} onChange={(e) => set({ name: e.target.value })} /></label>
-            <div className="row wrap" style={{ gap: 8 }}>
-              <button type="button" className="btn primary" disabled={busy} onClick={publish}>{d.id ? "Save changes" : "Publish"}</button>
-              <button type="button" className="btn ghost" disabled={busy} onClick={() => { setD(null); setPrev(null); }}>Cancel</button>
-            </div>
-          </section>
+      <section className="card pad stack" style={{ gap: 10 }}>
+        <div className="faint sb2-label">Share with</div>
+        <div className="row wrap" style={{ gap: 8 }} role="tablist" aria-label="Share with">
+          {portals.map((p) => <button key={p.id} type="button" role="tab" aria-selected={d?.id === p.id} className={`chip-choice${d?.id === p.id ? " on" : ""}`} onClick={() => pickPortal(p)}>
+            {p.name} <span className="sb2-kind">{p.audience === "org" ? "Sub" : p.audience === "subs" ? "All subs" : p.audience === "clients" ? "Client side" : guests.find((g) => g.id === p.people[0])?.role ?? "People"}</span></button>)}
+          {d && !d.id && <span className="chip-choice on">{d.name} <span className="sb2-kind">New</span></span>}
+          <button type="button" className="chip-choice" onClick={() => setAdding((a) => !a)} aria-expanded={adding}>+ Person or company</button>
         </div>
-      )}
-    </>
+        {adding && (options.length ? <div className="row wrap" style={{ gap: 8 }}>
+          <select className="input" style={{ maxWidth: 360 }} aria-label="New page for" defaultValue="" onChange={(e) => e.target.value && startNew(e.target.value)}>
+            <option value="">Choose a person, company or group…</option>
+            {options.map((o) => <option key={o.k} value={o.k}>{o.label}</option>)}
+          </select>
+          {!guests.length && <span className="faint">Nobody is invited yet. <Link href={`/projects/${projectId}/people`} style={{ textDecoration: "underline" }}>Invite the client or a sub</Link>.</span>}
+        </div> : <p className="faint" style={{ margin: 0 }}>Everyone on this project already has a page. <Link href={`/projects/${projectId}/people`} style={{ textDecoration: "underline" }}>Invite someone</Link> to add more.</p>)}
+        <div className="row wrap sb2-costplus" style={{ gap: 10 }}>
+          <label className="row" style={{ gap: 10 }}>
+            <input type="checkbox" role="switch" className="ub-switch" checked={costPlus} disabled={!canCostPlus || busy} onChange={(e) => toggleCostPlus(e.target.checked)} aria-label="Client reimburses costs (cost-plus)" />
+            <span><b>Client reimburses costs (cost-plus)</b> <span className="faint">{costPlus ? "On: invoices, estimates and budget may be shared with the client." : "Off: invoices, estimates and budget can’t be shared (fixed price)."}{canCostPlus ? "" : " Only the owner or an admin can change this."}</span></span>
+          </label>
+        </div>
+      </section>
+
+      {!d ? <div className="card empty"><h3>Choose who to share with</h3><p>Press <b>+ Person or company</b> to make a page for the owners, the architect or a sub.</p></div> : <>
+        <section className="card pad stack sb2-summary" style={{ gap: 10 }}>
+          <p style={{ margin: 0 }} aria-live="polite">{summary}</p>
+          <div className="row wrap" style={{ gap: 8 }}>
+            <button type="button" className="btn primary" disabled={busy || !dirty} onClick={save}>Save</button>
+            {dirty ? <span className="sb2-unsaved">● Not saved yet</span> : <span className="faint">Saved</span>}
+            <button type="button" className="btn" onClick={copyLink}>Copy their sign-in link</button>
+            <a className="btn ghost sb2-jump" href="#sb2-preview">See what they see ↓</a>
+            <span className="spacer" />
+            <button type="button" className={`btn sm ${armed ? "danger" : "ghost"}`} disabled={busy} onClick={remove}>{d.id ? (armed ? "Press again to remove" : "Remove this page") : "Discard"}</button>
+          </div>
+        </section>
+
+        <div className="sb2-grid">
+          <div className="stack" style={{ gap: 10 }}>
+            <div className="faint sb2-group">The job</div>
+            {SECTIONS.filter((s) => !s.money).map(sectionCard)}
+            <div className="faint sb2-group">Money — off unless you switch it on</div>
+            {SECTIONS.filter((s) => s.money).map(sectionCard)}
+          </div>
+          <aside id="sb2-preview" className="sb2-preview" aria-label="What they see">
+            <div className="card pad stack" style={{ gap: 12 }}>
+              <div className="row"><b className="grow">What they see</b><span className="faint">Updates as you tick</span></div>
+              <p className="faint" style={{ margin: 0 }}>This is their project page, exactly as it will look after you press Save{prev?.as?.org ? ` (shown as ${prev.as.org})` : ""}.</p>
+              {prevErr && <div className="notice bad">{prevErr}</div>}
+              {prev && prev.sections.filter((x) => !x.hidden).length === 0 && <div className="faint">Nothing yet.</div>}
+              {prev?.sections.filter((x) => !x.hidden).map((x) => <div key={x.page} className="stack sb2-prev-sec" style={{ gap: 8 }}>
+                <h3 style={{ margin: 0 }}>{sectionOf(x.page)?.label}</h3>
+                <HubSharedList page={x.page as HubPage} projectId={projectId} rows={x.rows} empty={`Nothing in ${sectionOf(x.page)?.label} for them yet`} />
+              </div>)}
+            </div>
+          </aside>
+        </div>
+
+        <div className="sb2-bar"><button type="button" className="btn primary" disabled={busy || !dirty} onClick={save}>Save</button>
+          {dirty && <span className="sb2-unsaved">● Not saved yet</span>}<button type="button" className="btn sm" onClick={copyLink}>Copy sign-in link</button></div>
+      </>}
+      <ItemTags projectId={projectId} records={records} subOrgs={subOrgs} />
+    </div>
+  );
+}
+
+// "Who each item is for": staff mark items Internal / client side / a sub's company. Linking a company shares the item
+// with that company only. Invoices can be matched by an exact vendor name, but only when staff tick and apply it.
+function ItemTags({ projectId, records, subOrgs }: { projectId: string; records: Record<string, Rec[]>; subOrgs: string[] }) {
+  const router = useRouter(); const toast = useToast();
+  const tagged = SECTIONS.filter((s) => s.tagged);
+  const [page, setPage] = useState<HubPage>(tagged[0].page);
+  const [ticked, setTicked] = useState<string[]>([]);
+  const [sw, setSw] = useState("client");
+  const [org, setOrg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const recs = records[page] ?? [];
+  const apply = async () => {
+    if (!ticked.length) return toast.show("Tick the items first.");
+    setBusy(true); const r = await saveItemTags(projectId, page, ticked, sw, org || null); setBusy(false);
+    if (!r.ok) return toast.show(r.error);
+    toast.show(`${r.data} ${r.data === 1 ? "item" : "items"} updated`); setTicked([]); router.refresh();
+  };
+  return (
+    <section className="card pad stack" style={{ gap: 10 }} aria-label="Who each item is for">
+      <div><b>Who each item is for</b><p className="faint" style={{ margin: "2px 0 0" }}>Items start Internal. Mark them for the client side, or link them to a sub’s company: that sub then sees only its own items.</p></div>
+      <div className="row wrap" style={{ gap: 6 }} role="radiogroup" aria-label="Section">
+        {tagged.map((s) => <label key={s.page} className={`chip-choice${page === s.page ? " on" : ""}`}><input type="radio" name="tag-page" checked={page === s.page}
+          onChange={() => { setPage(s.page); setTicked([]); }} /> {s.label}</label>)}
+      </div>
+      {recs.length ? <div className="stack share-pick" style={{ gap: 4 }}>
+        {recs.map((r) => <label key={r.id} className="row" style={{ gap: 8 }}><input type="checkbox" checked={ticked.includes(r.id)}
+          onChange={(e) => setTicked(e.target.checked ? [...ticked, r.id] : ticked.filter((x) => x !== r.id))} />
+          <span className="grow">{r.title}</span>
+          <span className="chip">{SHARED_WITH[r.sharedWith ?? "internal"]}{r.subOrg ? ` · ${r.subOrg}` : ""}</span></label>)}
+      </div> : <p className="faint" style={{ margin: 0 }}>Nothing in {sectionOf(page)?.label} yet.</p>}
+      <div className="row wrap" style={{ gap: 8 }}>
+        <select className="input" style={{ maxWidth: 220 }} aria-label="Shared with" value={sw} onChange={(e) => setSw(e.target.value)}>
+          <option value="internal">Internal (nobody outside)</option><option value="client">Client side</option><option value="everyone">Client side + their sub</option>
+          {org && <option value="subs">Only their sub</option>}
+        </select>
+        <select className="input" style={{ maxWidth: 220 }} aria-label="Sub company" value={org} onChange={(e) => { setOrg(e.target.value); if (!e.target.value && sw === "subs") setSw("internal"); }}>
+          <option value="">No sub company</option>{subOrgs.map((o) => <option key={o} value={o}>{o}</option>)}
+        </select>
+        {page === "hub-invoices" && org && <button type="button" className="btn sm" onClick={() => setTicked(recs.filter((r) => (r.vendor ?? "").trim().toLowerCase() === org.toLowerCase()).map((r) => r.id))}>Tick bills whose vendor is exactly “{org}”</button>}
+        <button type="button" className="btn primary sm" disabled={busy || !ticked.length} onClick={apply}>Apply to {ticked.length || "ticked"} {ticked.length === 1 ? "item" : "items"}</button>
+      </div>
+    </section>
   );
 }

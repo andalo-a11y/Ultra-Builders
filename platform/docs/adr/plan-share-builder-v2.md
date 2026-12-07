@@ -1,6 +1,9 @@
 # Plan: Share builder v2 — one screen per person, every section, plain checkboxes
 
-Status: **design only, waiting for the owner's OK** (2026-12-07). No code, database or DATA-MAP change yet.
+Status: **approved and built, not deployed** (owner OK 2026-12-07, "yes to all"). Migration
+`0022_share_builder_v2.sql`, attack tests `supabase/tests/share_v2.sql`, rehearsal `scripts/rehearsal/share-v2.cjs`,
+DATA-MAP §8p. The "Read first" and question sections below are kept as the design record; the decisions and
+"As built" sections at the end are what holds now.
 Mockup: `docs/design/share-builder-v2.html` (open in a browser; made-up data). Builds on
 `plan-hub-main.md` §2/§2b (0018, 0019) and `plan-client-views.md` (0014).
 
@@ -176,3 +179,44 @@ There is no `hub_shares` table: Hub shares are rows in **`public.view_shares`** 
 - "I like the way it looks. Just make sure it matches our format that we have for the app": build it with the
   app's own components, spacing, cards, chips and motion tokens (globals.css, MOTION.md), not the mockup's styles.
 - Money questions sent to the owner; build waits for those answers.
+
+## Owner decisions (Andalo, 2026-12-07 — "yes to all")
+1. **Screen:** one page per person or group; every section has an on/off switch; when on, every field is a checkbox.
+2. **Item choice:** All items / Hide finished / Only items marked for them / Let me pick. Old saved filters are still
+   read (shown as "Custom (from the old screen)").
+3. **Page also has:** live preview, a plain summary sentence, one Save, "Copy their sign-in link" (sign-in stays
+   emailed-code only).
+4. **Look:** the app's own components and classes (globals.css, MOTION.md), not the mockup's CSS.
+5. **Client money** — every money section off by default:
+   - Change orders: description, amount, status (pending / approved / rejected), date signed.
+   - Draws: only ones already sent (submitted or funded): number, amount, date sent, paid / unpaid, line items.
+   - Invoices: only when the project's "client reimburses costs (cost-plus)" switch is on. Vendor, date, amount,
+     invoice PDF. Never payment method, check number, reference, payment proof or bank details.
+   - Estimates: total plus category subtotals. Budget vs spent: by category, off by default.
+   - Markup and fee are never shown.
+6. **Subs:** only their own bills (amount, paid / unpaid, date paid) and their own change orders; never draws,
+   estimates or budget; only records explicitly linked to their company. "All subs" gives each sub only its own items.
+7. **Architect:** no money by default; money only on that architect's own page.
+8. **Locked forever** (locked rows on screen, enforced in the database): markup / fee, our costs on fixed-price jobs,
+   crew names, internal comments and history, loan numbers, bank / payment details and check numbers, payment-proof
+   images, Dropbox links.
+9. **Existing items:** everything already in the punch list, RFIs and closeout starts as Internal.
+
+## As built (0022) — interpretations to confirm
+- **Cost-plus is a per-project switch** (`projects.cost_plus`, owner or admin, through `project_set_cost_plus`),
+  not the company-wide owner-only switch proposed above.
+- **Estimates and budget vs spent also need cost-plus:** Hub "estimates" are vendor quotes (our costs), and our
+  costs on fixed-price jobs are locked. Same for draw line items (subtotals of the invoices on the draw).
+- **Fee categories never go out:** a budget category with id `gc` or a name containing fee / markup / overhead /
+  profit / margin is left out of estimates, budget, draw lines, and invoices filed under it are not shown.
+- **Change orders:** Hub COs have no "date signed" field; the guest page reads `signedOn` / `signedDate` if present,
+  so it is blank until the Hub CO form gets that field. "Identified" COs are unsent and never go out; "notice" and
+  "submitted" show as Pending. A CO linked to a sub's company is that sub's, not the client's.
+- **Draws:** "paid" means status Funded; amount is the requested amount.
+- **Invoices to subs:** amount, paid / partly paid / unpaid and date paid only (no vendor, no PDF); the title is
+  "Invoice #<number>".
+- **Punch / RFIs / closeout for the client side:** "Let me pick" counts as sharing (picked items go out even if
+  still Internal). A sub's pick still needs the item linked to its company.
+- **Old shares** were each turned into their own page (portal), keeping their filters ("custom") or picks.
+- Who each item is for is set on the Share screen ("Who each item is for"), not yet in the Hub item drawer, and is
+  not synced to the Projects artifact.
