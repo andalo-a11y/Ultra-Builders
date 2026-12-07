@@ -54,7 +54,7 @@ are reading never move for style (no counting-up numbers on totals).
 - Tokens added; buttons squeeze on press; switch with stretch-on-press knob; card menus and calendar pop-ups
   grow from their trigger; calendar day lift is mouse-only and lost its bounce; toasts rise from 96%;
   item drawer and assistant panel slide in on the drawer curve with contents following; Home cards stagger;
-  search palette (⌘K) no longer animates; menu reordering glides (View Transitions); Reduce Motion honored.
+  search palette (⌘K) no longer animates; menu and field reordering: drag with a dashed outline and live reflow (SortableList); Reduce Motion honored.
 
 ## Next ideas (ranked for us)
 1. **Hold to clock out** (phone): press and hold 1 s, a ring fills, a light haptic on Android; stops
@@ -67,7 +67,8 @@ are reading never move for style (no counting-up numbers on totals).
 5. **Drag to reorder**: started 2026-12-06 after research (`docs/research/reorder-libraries.md`). While dragging, a
    dashed outline shows where it lands and the others slide out of the way (`--dur-move` / `--ease-in-out`); the
    lifted item follows the finger; keyboard: Enter, arrows, Enter or Escape. Hub boxes use SortableJS (done, with
-   Customize layout → Hide/Show/Reset); website lists (Menu, Fields) and boards next, with dnd-kit (`@dnd-kit/react`).
+   Customize layout → Hide/Show/Reset); website lists (My settings → Menu, the Fields panel) use dnd-kit
+   (`@dnd-kit/react`) through `src/components/SortableList.tsx` (done; View Transitions dropped there). Boards next.
 6. **Skeletons that match the real layout**, with a softer shimmer.
 7. **Success moments** for rare events (draw funded, job closed): a short check animation, nothing more.
 

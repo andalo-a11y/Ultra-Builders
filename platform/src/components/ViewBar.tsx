@@ -2,9 +2,9 @@
 // The view toolbar (views plan step 3): saved views as tabs, then Fields / Filter / Sort / Group panels.
 // Works with any list: the page passes its fields (lib/views.ts) and the rows; this only decides what shows.
 import { useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { deleteCompanyView, saveCompanyView, saveViews } from "@/app/actions";
 import { useToast } from "@/components/Toast";
+import SortableList from "@/components/SortableList";
 import { cleanPage, companyRowId, companyViews, COMPANY_PREFIX, defaultView, isHidden, orderedFields, sameSettings, settingsOf, LIMITS,
   type CompanyViewRow, type Field, type FilterOp, type PageViews, type View } from "@/lib/views";
 
@@ -76,12 +76,6 @@ const OPS: Record<string, { id: FilterOp; label: string }[]> = {
 };
 const noValue = (op: FilterOp) => op === "empty" || op === "not_empty";
 
-function glide(update: () => void) {
-  const d = document as Document & { startViewTransition?: (cb: () => void) => unknown };
-  if (!d.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return update();
-  d.startViewTransition(() => flushSync(update));
-}
-
 // a small panel under its button; closes on outside click or Escape
 function Pop({ label, badge, children, name }: { label: string; badge?: string; children: React.ReactNode; name: string }) {
   const [open, setOpen] = useState(false);
@@ -108,11 +102,7 @@ export default function ViewBar<T>({ fields, pv, view, setView, update, select, 
   const [renaming, setRenaming] = useState(false);
   const ordered = orderedFields(fields, view);
   const hiddenCount = fields.filter((f) => isHidden(f, view)).length;
-  const moveField = (from: number, to: number) => {
-    if (to < 0 || to >= ordered.length) return;
-    const keys = ordered.map((f) => f.key); const [k] = keys.splice(from, 1); keys.splice(to, 0, k);
-    glide(() => setView({ ...view, order: keys }));
-  };
+  const reorderFields = (keys: string[]) => setView({ ...view, order: keys });
   const toggleField = (key: string, on: boolean) =>
     setView({ ...view, hidden: on ? view.hidden.filter((k) => k !== key) : [...view.hidden, key] });
   const fieldOf = (key: string) => fields.find((f) => f.key === key)!;
@@ -185,17 +175,14 @@ export default function ViewBar<T>({ fields, pv, view, setView, update, select, 
             <button type="button" className="btn sm ghost" onClick={() => setView({ ...view, hidden: [] })}>Show all</button>
             <button type="button" className="btn sm ghost" onClick={() => setView({ ...view, hidden: fields.filter((f) => !f.locked).map((f) => f.key) })}>Hide all</button>
           </div>
-          <ul className="vb-fields">
-            {ordered.map((f, i) => (
-              <li key={f.key} style={{ viewTransitionName: "vf-" + f.key }}>
-                <input type="checkbox" role="switch" className="ub-switch" checked={!isHidden(f, view)} disabled={f.locked}
-                  aria-label={`Show ${f.label}`} onChange={(e) => toggleField(f.key, e.target.checked)} />
-                <span className="grow">{f.label}</span>
-                <button type="button" className="btn sm ghost icon" aria-label={`Move ${f.label} up`} disabled={i === 0} onClick={() => moveField(i, i - 1)}>↑</button>
-                <button type="button" className="btn sm ghost icon" aria-label={`Move ${f.label} down`} disabled={i === ordered.length - 1} onClick={() => moveField(i, i + 1)}>↓</button>
-              </li>
-            ))}
-          </ul>
+          <SortableList className="vb-fields" items={ordered} idOf={(f) => f.key} labelOf={(f) => f.label} onReorder={reorderFields}
+            row={(f, t) => (<>
+              {t.handle}
+              <input type="checkbox" role="switch" className="ub-switch" checked={!isHidden(f, view)} disabled={f.locked}
+                aria-label={`Show ${f.label}`} onChange={(e) => toggleField(f.key, e.target.checked)} />
+              <span className="grow">{f.label}</span>
+              {t.up}{t.down}
+            </>)} />
         </Pop>
         <Pop label="Filter" badge={view.filters.length ? String(view.filters.length) : undefined} name="Filter">
           <div className="vb-head"><b>Show rows where…</b></div>
