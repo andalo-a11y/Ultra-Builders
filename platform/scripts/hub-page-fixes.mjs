@@ -4,6 +4,89 @@
 import { HUB_I18N_FIXES } from "./hub-i18n-fixes.mjs";
 export const PAGE_FIXES = [
   {
+    // Check 11 (found by attacks14.cjs): the Overview's status pills put the status into the class attribute unescaped, so a
+    // draw whose status was "x\"><img …>" added HTML to the Overview. pillH() now escapes its class like its text.
+    name: "xss-overview-pill-class",
+    find: "const pillH = (cls, txt) => `<span class=\"pill ${cls}\">",
+    replace: "const pillH = (cls, txt) => `<span class=\"pill ${esc(cls)}\">",
+  },
+  {
+    // Security audit 2026-12-07 (14 attacks, check 11): attachment links were written as href="${esc(url)}" with no check of the
+    // address, so a record whose attachment url is javascript:… rendered a script link (blocked by the CSP, but it must not
+    // render at all). safeUrl() keeps https/http/mailto/tel/blob and site-relative links (/_blob/…) and turns any other
+    // scheme into "#". Used by the six record-file links below. Tested by scripts/rehearsal/attacks14.cjs.
+    name: "xss-safe-url-helper",
+    find: "const esc = s => String(s ?? \"\").replace(/[&<>\"']/g, c => ({\"&\":\"&amp;\",\"<\":\"&lt;\",\">\":\"&gt;\",'\"':\"&quot;\",\"'\":\"&#39;\"}[c]));",
+    replace: "const esc = s => String(s ?? \"\").replace(/[&<>\"']/g, c => ({\"&\":\"&amp;\",\"<\":\"&lt;\",\">\":\"&gt;\",'\"':\"&quot;\",\"'\":\"&#39;\"}[c]));\nconst safeUrl = u => { const s = String(u ?? \"\"), bare = s.replace(/[\\u0000-\\u0020\\u007f-\\u009f]/g, \"\"); return /^[a-z][a-z0-9+.-]*:/i.test(bare) && !/^(https?|mailto|tel|blob):/i.test(bare) ? \"#\" : esc(s); };",
+  },
+  {
+    // Check 11: an estimate's file link goes through safeUrl().
+    name: "xss-safe-url-estimate-file",
+    find: "f.url ? `<a href=\"${esc(f.url)}\"",
+    replace: "f.url ? `<a href=\"${safeUrl(f.url)}\"",
+  },
+  {
+    // Check 11: a document's file links go through safeUrl() (field staff can add documents).
+    name: "xss-safe-url-document-files",
+    find: "${a.url ? `<a href=\"${esc(a.url)}\" target=\"_blank\" rel=\"noopener\" style=\"color:var(--accent)\">Open ↗</a>`",
+    replace: "${a.url ? `<a href=\"${safeUrl(a.url)}\" target=\"_blank\" rel=\"noopener\" style=\"color:var(--accent)\">Open ↗</a>`",
+  },
+  {
+    // Check 11: the attachment box on every form links its files through safeUrl().
+    name: "xss-safe-url-attachment-widget",
+    find: "${a.url ? `<a href=\"${esc(a.url)}\" target=\"_blank\" rel=\"noopener\" title=\"${esc(a.name)}\">",
+    replace: "${a.url ? `<a href=\"${safeUrl(a.url)}\" target=\"_blank\" rel=\"noopener\" title=\"${esc(a.name)}\">",
+  },
+  {
+    // Check 11: a punch item's photo/file links (field staff can add them) go through safeUrl().
+    name: "xss-safe-url-punch-photo",
+    find: "return `<div class=\"pf\">${img ? `<a href=\"${esc(a.url)}\"",
+    replace: "return `<div class=\"pf\">${img ? `<a href=\"${safeUrl(a.url)}\"",
+  },
+  {
+    // Check 11: the same for a punch item's non-photo files.
+    name: "xss-safe-url-punch-file",
+    find: "`<a class=\"pf-doc\" href=\"${esc(a.url)}\"",
+    replace: "`<a class=\"pf-doc\" href=\"${safeUrl(a.url)}\"",
+  },
+  {
+    // Check 11: a punch item's linked plan/document opens through safeUrl() (the link comes from the document's file).
+    name: "xss-safe-url-punch-links",
+    find: "`<div class=\"plink-r\">${r.href ? `<a href=\"${esc(r.href)}\"",
+    replace: "`<div class=\"plink-r\">${r.href ? `<a href=\"${safeUrl(r.href)}\"",
+  },
+  {
+    // Check 11: a calendar item's status was put into its class attribute unescaped (status "x\"><img …>" added HTML to
+    // the calendar). Escaped like every other value.
+    name: "xss-calendar-status-class",
+    find: "const st = x.status && x.status !== \"scheduled\" ? ` <span class=\"cst ${x.status}\">",
+    replace: "const st = x.status && x.status !== \"scheduled\" ? ` <span class=\"cst ${esc(x.status)}\">",
+  },
+  {
+    // Check 11: the same in the calendar day pop-up.
+    name: "xss-calendar-popover-status-class",
+    find: "${x.status && x.status !== \"scheduled\" ? ` <span class=\"cst ${x.status}\">",
+    replace: "${x.status && x.status !== \"scheduled\" ? ` <span class=\"cst ${esc(x.status)}\">",
+  },
+  {
+    // Check 11: a punch item's status (field staff can set it) went into the class attribute unescaped.
+    name: "xss-punch-status-class",
+    find: "<button class=\"pchk ${x.status || \"todo\"}\" type=\"button\"",
+    replace: "<button class=\"pchk ${esc(x.status || \"todo\")}\" type=\"button\"",
+  },
+  {
+    // Check 11: the same on the Overview's punch list.
+    name: "xss-overview-punch-status-class",
+    find: "<span class=\"pchk ${x.status || \"todo\"}\" aria-hidden=\"true\">",
+    replace: "<span class=\"pchk ${esc(x.status || \"todo\")}\" aria-hidden=\"true\">",
+  },
+  {
+    // Check 11: a draw's status went into the class attribute unescaped.
+    name: "xss-draw-status-class",
+    find: "<span class=\"pill ${st}\">${st === \"funded\"",
+    replace: "<span class=\"pill ${esc(st)}\">${st === \"funded\"",
+  },
+  {
     // Invoice editor (owner report 2026-12-07, second pass): saving an invoice that already exists (e.g. adding a proof
     // of payment screenshot) re-ran the duplicate checks against the project's other invoices and showed a red message
     // with no way to find the "duplicate". The checks now run only for a new invoice, or when the vendor, number or

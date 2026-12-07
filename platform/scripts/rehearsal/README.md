@@ -84,6 +84,16 @@ What is and isn't covered, per action and role, and the bugs these found: **`COV
 | portals | `portals.cjs` | Portals (0024, MADE-UP data only): empty page, create a portal from the directory and a new contact (EAS Framing refused), project chips, menu switches, which items / show fields, live preview matches the database, copy link, Open as them (read only); the client and two subs in the Hub see only their switched-on screens, own items and allowed money, sub marks only its own punch items Done; every refused path (hash, URL, portal and staff APIs, `?as=` for another portal, field and outsider, signed out); deleting a portal closes access at once. `PORTALS_SHOTS=<dir>` saves screenshots. Replaces the retired share / share-files / share-v2 suites |
 | crowd | `crowd.mjs` | Now also: the 50 fake people edit bills (amount / vendor / date, add), change orders and draws (amount / status), move schedule dates, and add / edit RFIs at the same time; afterwards the database is checked for leaked refused writes, money changed by someone without money access, cross-company history, and that every allowed add is there once |
 
+## The owner's 14 attacks (2026-12-07)
+Standing checks for `docs/security/14-attacks-checklist.pdf`; results and what each check covers:
+`docs/SECURITY-AUDIT-2026-12-07-14-attacks.md`. All three run in the nightly run and fail it loudly.
+
+| Suite | File | What it does |
+|---|---|---|
+| database | `supabase/tests/attacks14.sql` (in `scripts/test-db.sh`) | Signed-out functions, admin-only actions, every function with a company/project argument called with another company's ids, every company table read across companies, money/number bounds, NaN/Infinity, sign-up role fields, writable sensitive columns, invitation tokens, assistant proposals, upload types and bucket rules, string-built SQL. Self-tests plant a leaky function and a string-built query and must catch them. |
+| security-scan | `scripts/security-scan.mjs` | Secret-looking files and values in the tree and in every committed change (all branches), `.env` ignored, the built browser code of this copy (incl. its real service key), and every raw-HTML sink against `docs/security/html-sinks-allowlist.json` (a new or extra sink fails until it is reviewed and listed with its reason). |
+| attacks14 | `attacks14.cjs` | Staff pages and APIs as signed-out / field / sub / client / outsider; swapped ids on `/api/hub/read`, `/api/hub/write`, `/_blob`, guest pages and invitation tokens; mass assignment through the database API; bad amounts; hostile text and `javascript:` links in every Hub collection, swept on every tab and form for owner, office, field and on the website for client and sub; uploads (.php/.html/.svg, polyglot .jpg, oversized, other project); assistant prompt injection with the fake model; wrong sign-in codes (last). `REHEARSAL_BASE` for a site not on :3000, `A14_SKIP_CODES=1` to skip the code step. |
+
 ## Bot check on sign-in (not part of the nightly run)
 `REHEARSAL_CAPTCHA=1 bash scripts/rehearsal/setup.sh …`, start the site, then `node scripts/rehearsal/captcha.cjs`.
 Uses Cloudflare's public Turnstile test keys (every check passes). See `docs/runbooks/bot-protection.md`.

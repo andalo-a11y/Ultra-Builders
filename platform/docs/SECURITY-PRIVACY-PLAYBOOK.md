@@ -255,6 +255,22 @@ Build `e2e/synthetic-users.mjs` modelled on ROAMR's, against a local emulator or
   - a one-page incident-response runbook.
 - Keep `SECURITY.md`, `DATA-MAP.md`, `AUDIT-REPORT.md` and `TESTING.md` current. Never let a policy say something the code doesn't do.
 
+## Standing attack checks
+Two owner-supplied pen-test checklists are checked against this repository, and their checks run every night (the
+nightly run fails loudly if any one fails):
+
+| Audit | Standing tests |
+|---|---|
+| `docs/SECURITY-AUDIT-2026-12-06.md` (20 pen-test attacks) | `supabase/tests/security.sql`, `hardening.sql` (in `scripts/test-db.sh`) |
+| `docs/SECURITY-AUDIT-2026-12-07-14-attacks.md` (14 attacks, `docs/security/14-attacks-checklist.pdf`) | `supabase/tests/attacks14.sql` (in `scripts/test-db.sh`); `scripts/security-scan.mjs` with `docs/security/html-sinks-allowlist.json`; `scripts/rehearsal/attacks14.cjs` |
+
+**Rule: every new feature must pass `node scripts/security-scan.mjs`, `scripts/rehearsal/attacks14.cjs` and
+`bash scripts/test-db.sh` before it goes live.** A new function taking a company or project id is probed automatically;
+a new table with a company_id is swept automatically; a new raw-HTML sink fails the scan until it is reviewed and
+listed with the reason it escapes its input; a new Hub collection or field that renders record text gets hostile
+records in `attacks14.cjs`. Payments, checkout and coupons don't exist yet: the 14-attacks audit lists what to re-check
+when they are added (`attacks14.sql` already fails if a coupon/checkout/payment table or function appears untested).
+
 ---
 
 # Part 3 — Backend choice: Firebase or Supabase

@@ -1,0 +1,292 @@
+{
+ "_note": "Every raw-HTML sink in src/ (innerHTML, outerHTML, insertAdjacentHTML, document.write, dangerouslySetInnerHTML, srcdoc). scripts/security-scan.mjs fails on a new or extra sink: review that it escapes every value, then add it here with the reason.",
+ "sinks": [
+  {
+   "file": "src/app/(app)/layout.tsx",
+   "sink": "dangerouslySetInnerHTML",
+   "target": "script",
+   "count": 1,
+   "why": "navBoot is a fixed constant script string with no user data, served with the page nonce."
+  },
+  {
+   "file": "src/app/(app)/layout.tsx",
+   "sink": "dangerouslySetInnerHTML",
+   "target": "style",
+   "count": 1,
+   "why": "The wallpaper value comes from lib/branding.ts fixed choices or a stored photo URL with < and > stripped, so it cannot close the <style> tag."
+  },
+  {
+   "file": "src/app/welcome/language/page.tsx",
+   "sink": "dangerouslySetInnerHTML",
+   "target": "style",
+   "count": 1,
+   "why": "Same wallpaper rule as the app layout: fixed choices or a URL with < and > stripped; no tag can be closed."
+  },
+  {
+   "file": "src/hub/attach.ts",
+   "sink": "innerHTML",
+   "target": "box",
+   "count": 1,
+   "why": "Fixed heading markup only; file names and links are added with esc() / safeUrl() and textContent."
+  },
+  {
+   "file": "src/hub/guests.ts",
+   "sink": "innerHTML",
+   "target": "el",
+   "count": 2,
+   "why": "Guest uploads list: names, notes and senders go through esc(); links are site-relative /_blob/<id> built by the page."
+  },
+  {
+   "file": "src/hub/jobcost.ts",
+   "sink": "innerHTML",
+   "target": "el",
+   "count": 2,
+   "why": "Job Cost view: every name and amount from the money audit goes through esc() or a number formatter."
+  },
+  {
+   "file": "src/hub/layout.ts",
+   "sink": "innerHTML",
+   "target": "b",
+   "count": 1,
+   "why": "Fixed help text only; no record or user value."
+  },
+  {
+   "file": "src/hub/nav.ts",
+   "sink": "innerHTML",
+   "target": "top",
+   "count": 1,
+   "why": "Fixed icon SVG plus translated fixed words through esc()."
+  },
+  {
+   "file": "src/hub/nav.ts",
+   "sink": "innerHTML",
+   "target": "grow",
+   "count": 1,
+   "why": "Fixed icon SVG only."
+  },
+  {
+   "file": "src/hub/nav.ts",
+   "sink": "innerHTML",
+   "target": "site",
+   "count": 1,
+   "why": "Fixed icon SVG plus translated fixed words through esc()."
+  },
+  {
+   "file": "src/hub/nav.ts",
+   "sink": "innerHTML",
+   "target": "more",
+   "count": 1,
+   "why": "Fixed icon SVG plus translated fixed words through esc()."
+  },
+  {
+   "file": "src/hub/nav.ts",
+   "sink": "innerHTML",
+   "target": "top.querySelector(\".ub-shrink\")",
+   "count": 1,
+   "why": "Fixed icon SVG only (open/close arrow)."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "el",
+   "count": 5,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "calPop",
+   "count": 1,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs. Calendar item status is escaped (fix 2026-12-07)."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "e",
+   "count": 7,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "host",
+   "count": 1,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "d",
+   "count": 1,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "h",
+   "count": 1,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "$(\"#v-overview\")",
+   "count": 1,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs. Overview punch status is escaped (fix 2026-12-07)."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "sel",
+   "count": 2,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "$(\"#inv-body\")",
+   "count": 1,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "$(\"#inv-foot\")",
+   "count": 1,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "$(\"#inv-note\")",
+   "count": 1,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "$(\"#inv-empty\")",
+   "count": 1,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "$(\"#v-estimates\")",
+   "count": 1,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs. Estimate file links use safeUrl() (fix 2026-12-07)."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "$(\"#doc-chips\")",
+   "count": 1,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "$(\"#doc-co\")",
+   "count": 1,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "$(\"#doc-body\")",
+   "count": 2,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs. Document file links use safeUrl() (fix 2026-12-07)."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "$(\"#v-budget\")",
+   "count": 1,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "$(\"#v-draws\")",
+   "count": 1,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs. Draw status is escaped (fix 2026-12-07)."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "$(\"#modal\")",
+   "count": 2,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "box",
+   "count": 3,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs. Attachment links use safeUrl() (fix 2026-12-07)."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "$(\"#v-changes\")",
+   "count": 1,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "$(\"#v-closeout\")",
+   "count": 1,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs."
+  },
+  {
+   "file": "src/hub/page.ts",
+   "sink": "innerHTML",
+   "target": "$(\"#v-company\")",
+   "count": 1,
+   "why": "Hub page: every record value goes through esc() (attributes and text) and links through safeUrl(); the CSP (nonce, no unsafe-inline) blocks inline handlers as a second wall. Tested by scripts/rehearsal/attacks14.cjs."
+  },
+  {
+   "file": "src/hub/picker.ts",
+   "sink": "innerHTML",
+   "target": "btn",
+   "count": 1,
+   "why": "Fixed icon SVG plus translated fixed words through esc()."
+  },
+  {
+   "file": "src/hub/picker.ts",
+   "sink": "innerHTML",
+   "target": "pop",
+   "count": 1,
+   "why": "Fixed search box markup plus translated fixed words through esc()."
+  },
+  {
+   "file": "src/hub/picker.ts",
+   "sink": "innerHTML",
+   "target": "list",
+   "count": 1,
+   "why": "Project names and numbers go through esc() before joining into the list."
+  },
+  {
+   "file": "src/hub/rfis.ts",
+   "sink": "innerHTML",
+   "target": "el",
+   "count": 2,
+   "why": "RFI list: subject, people, dates and status go through esc(); labels are fixed translated words through esc()."
+  },
+  {
+   "file": "src/hub/rfis.ts",
+   "sink": "innerHTML",
+   "target": "e",
+   "count": 1,
+   "why": "Form error messages are joined after esc() on each one."
+  },
+  {
+   "file": "src/hub/share.ts",
+   "sink": "innerHTML",
+   "target": "a",
+   "count": 1,
+   "why": "Fixed share icon SVG plus a fixed translated label; no record value."
+  }
+ ]
+}

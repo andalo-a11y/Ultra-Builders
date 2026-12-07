@@ -31,6 +31,8 @@ pkill -f fake-claude.mjs 2>/dev/null; pkill -f assistant-host.mjs 2>/dev/null
 (SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL SUPABASE_ANON_KEY=$NEXT_PUBLIC_SUPABASE_ANON_KEY ANTHROPIC_API_KEY=rehearsal-fake ANTHROPIC_BASE_URL=http://127.0.0.1:54398 \
   ASSISTANT_ORIGINS=http://localhost:3000 node --no-warnings --experimental-strip-types scripts/rehearsal/assistant-host.mjs 54399 >"$LOG/assistant-host.log" 2>&1 &)
 for i in $(seq 1 30); do curl -s --noproxy '*' -o /dev/null -X OPTIONS http://127.0.0.1:54399/ && break; sleep 1; done
+# the 14-attacks repo/bundle scan (secrets in git history and in the built browser code of this copy, raw-HTML sinks)
+suite security-scan node scripts/security-scan.mjs
 suite crowd node scripts/rehearsal/crowd.mjs "$ROUNDS" "$WORK/crowd-report.json"
 suite sync node scripts/rehearsal/sync-e2e.mjs
 suite roles node scripts/rehearsal/roles.cjs
@@ -67,6 +69,8 @@ suite budget node scripts/rehearsal/budget.cjs
 suite documents node scripts/rehearsal/documents.cjs
 suite calendar node scripts/rehearsal/calendar.cjs
 suite overview node scripts/rehearsal/overview.cjs
+# the owner's 14-attacks checklist in the browser (last: its wrong-sign-in-code step can use up the code-check limit)
+suite attacks14 node scripts/rehearsal/attacks14.cjs
 pkill -f fake-claude.mjs 2>/dev/null; pkill -f assistant-host.mjs 2>/dev/null
 stop_site
 python3 - "$WORK" <<PY
