@@ -70,3 +70,13 @@ Answer by number, e.g. "1 yes, 2 today, 3 Andalo". "Rec." is my recommendation; 
   messaging maybe later.
 - 18: fix Lead Finder. 20: already on Supabase Pro. 21: start the paperwork. 22: 7 years unless there's a better option.
 - 23: yes, write up Anthropic's business terms. Plus: all legal pages needed to sell SpecAbove (terms, privacy, …).
+
+## Answers, round 2 (owner, 2026-12-07)
+- Side-by-side run: yes. Payment checks start 11/17: yes. Generate draw (Nicole presses it, app drafts, never
+  sends): yes. Overhead on its own page with monthly totals: yes.
+- Lead Finder: town/county projects are tracked as **public bid** leads; Lot AR-54 is Ultra's own spec home (skip).
+  Scheduled task updated the same day.
+- Leads + subcontractor directory: write the privacy rows for OK first: yes.
+- SpecAbove: domain owned; no LLC and no trademark yet.
+- Still open: who gets the morning notice; retention periods (8 yr projects / 4 yr timesheets / 1 yr locations /
+  60 days after a customer leaves) vs the earlier 7 years.
