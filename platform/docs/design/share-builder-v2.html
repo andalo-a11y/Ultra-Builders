@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Share builder v2 — mockup (Example — made-up data)</title>
+<!-- Self-contained design mockup for docs/adr/plan-share-builder-v2.md. No external requests, no app code.
+     Colours, font, radii and motion tokens copied from src/app/globals.css (dark). Every name, date and amount
+     is made up. Motion follows docs/design/MOTION.md: only opacity/transform move; Reduce Motion honoured. -->
+<style>
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1); --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --dur-press: 120ms; --dur-pop: 180ms; --dur-out: 120ms; --dur-move: 220ms;
+  --bg: #0f1114; --panel: #171a1f; --panel-2: #1d2127; --line: #2a2f37;
+  --ink: #eef1f4; --ink-2: #b5bcc4; --ink-3: #87909a;
+  --accent: #5b9dff; --accent-ink: #0b1220; --accent-soft: #1b2a44;
+  --ok: #4cd68d; --warn: #ffcc66; --bad: #ff8a80; --todo: #a0a6ad; --doing: #6aa8ff; --done: #5ee69a;
+  --warn-soft: #3a3020; --ok-soft: #1a3326;
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.25);
+  --radius: 14px; --radius-sm: 10px;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p { margin: 0; } h1 { font-size: 22px; letter-spacing: -0.01em; } h2 { font-size: 17px; } h3 { font-size: 15px; }
+button { font: inherit; color: inherit; }
+.faint { color: var(--ink-3); font-size: 13px; } .muted { color: var(--ink-2); }
+
+.example { background: var(--warn-soft); color: var(--warn); text-align: center; font-weight: 700; font-size: 13px; padding: 6px 12px; letter-spacing: .02em; }
+.page { max-width: 1240px; margin: 0 auto; padding: 18px 20px 110px; }
+.crumb { color: var(--ink-3); font-size: 13px; margin-bottom: 4px; }
+
+/* who */
+.who { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 2px; margin: 14px 0 0; scrollbar-width: none; }
+.who::-webkit-scrollbar { display: none; }
+.who button { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-height: 52px; padding: 7px 14px;
+  border-radius: 12px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; text-align: left;
+  transition: background-color .15s ease, border-color .15s ease, transform var(--dur-press) var(--ease-out); }
+.who button:active { transform: scale(.97); }
+.who button b { font-size: 14px; } .who button span { font-size: 12px; color: var(--ink-3); }
+.who button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.who button[aria-pressed="true"] span { color: var(--ink-2); }
+.who .add { border-style: dashed; color: var(--ink-2); justify-content: center; }
+
+/* summary + actions */
+.summary { margin-top: 14px; padding: 14px 16px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.summary p { font-size: 15px; line-height: 1.5; }
+.summary b.sec { color: var(--ink); }
+.summary .money-word { color: var(--warn); font-weight: 700; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 16px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--panel-2); font-weight: 600; cursor: pointer; white-space: nowrap;
+  transition: background-color .15s ease, filter .15s ease, transform var(--dur-press) var(--ease-out); }
+.btn:active:not(:disabled) { transform: scale(.97); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn:focus-visible, .sw:focus-visible, .who button:focus-visible, .pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dirty { font-size: 13px; color: var(--warn); } .saved { font-size: 13px; color: var(--ok); }
+
+/* layout */
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 20px; margin-top: 18px; align-items: start; }
+.preview-wrap { position: sticky; top: 14px; }
+.colhead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 2px 10px; }
+.group-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); margin: 18px 2px 8px; }
+
+/* section cards */
+.sec { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 10px; transition: border-color .15s ease; }
+.sec.on { border-color: #34557f; }
+.sec.money.on { border-color: #6b5a2c; }
+.sec-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; }
+.sec-head .t { flex: 1; min-width: 0; }
+.sec-head h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 16px; }
+.sec-head .d { color: var(--ink-3); font-size: 13px; margin-top: 2px; }
+.tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.tag.money { background: var(--warn-soft); color: var(--warn); }
+.tag.new { background: var(--accent-soft); color: var(--accent); }
+
+/* big switch */
+.sw { position: relative; flex: none; width: 56px; height: 32px; border-radius: 999px; border: 0; background: #3a404a; cursor: pointer; padding: 0;
+  transition: background-color .15s ease; }
+.sw::after { content: ""; position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 999px; background: #fff;
+  transition: transform var(--dur-move) var(--ease-out); transform-origin: left center; }
+.sw[aria-checked="true"] { background: var(--accent); }
+.sw[aria-checked="true"]::after { transform: translateX(24px); }
+.sw:active::after { transform: scaleX(1.15); }
+.sw[aria-checked="true"]:active::after { transform: translateX(24px) scaleX(1.15); transform-origin: right center; }
+.money .sw[aria-checked="true"] { background: var(--warn); }
+.sw-label { font-size: 12px; font-weight: 700; color: var(--ink-3); width: 26px; text-align: right; }
+.on .sw-label { color: var(--accent); } .money.on .sw-label { color: var(--warn); }
+
+.sec-body { border-top: 1px solid var(--line); padding: 14px 16px 16px; display: none; }
+.sec.on .sec-body { display: block; }
+.sec.enter .sec-body, .pv-sec.enter { animation: settle var(--dur-pop) var(--ease-out); }
+@keyframes settle { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.q { font-size: 13px; font-weight: 700; color: var(--ink-2); margin: 0 0 8px; }
+.q + .q, .block + .block { margin-top: 16px; }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill { min-height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); cursor: pointer; font-size: 14px; font-weight: 600; color: var(--ink-2);
+  transition: background-color .15s ease, color .15s ease, transform var(--dur-press) var(--ease-out); }
+.pill:active { transform: scale(.97); }
+.pill[aria-checked="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.hint { font-size: 13px; color: var(--ink-3); margin-top: 8px; }
+.picklist { margin-top: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); max-height: 220px; overflow: auto; }
+.picklist label { display: flex; gap: 10px; align-items: center; padding: 9px 12px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 14px; }
+.picklist label:last-child { border-bottom: 0; }
+.picklist .st { margin-left: auto; }
+
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+.fld { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); cursor: pointer; font-size: 14px; }
+.fld input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; margin: 0; }
+.money .fld input { accent-color: var(--warn); }
+.fld.always { cursor: default; color: var(--ink-2); }
+.locked { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border-radius: 10px; border: 1px dashed var(--line); color: var(--ink-3); font-size: 13px; margin-top: 6px; }
+.locked svg { flex: none; margin-top: 2px; }
+.locked b { color: var(--ink-2); font-weight: 600; }
+.moneynote { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 12px; padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 13px; }
+
+/* preview */
+.pv { background: #f4f5f7; color: #15181c; border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); border: 1px solid var(--line); }
+.pv-top { background: #fff; padding: 12px 14px; border-bottom: 1px solid #e3e6ea; display: flex; align-items: center; gap: 10px; }
+.logo { width: 32px; height: 32px; border-radius: 8px; background: #1f6feb; color: #fff; font-weight: 800; display: grid; place-items: center; font-size: 13px; flex: none; }
+.pv-top b { font-size: 14px; display: block; } .pv-top span { font-size: 12px; color: #7b838c; }
+.pv-body { padding: 12px; max-height: calc(100vh - 140px); overflow: auto; }
+.pv-sec { background: #fff; border: 1px solid #e3e6ea; border-radius: 12px; margin-bottom: 10px; overflow: hidden; }
+.pv-sec h4 { margin: 0; padding: 10px 12px; font-size: 14px; display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid #eef0f3; }
+.pv-sec h4 span { font-weight: 500; color: #7b838c; font-size: 12px; }
+.pv-row { padding: 9px 12px; border-bottom: 1px solid #f0f2f4; font-size: 13px; }
+.pv-row:last-child { border-bottom: 0; }
+.pv-row .tt { font-weight: 650; }
+.pv-row .kv { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 3px; color: #4a5159; }
+.pv-row .kv span i { font-style: normal; color: #7b838c; }
+.st { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: #eceff3; color: #4a5159; }
+.st.doing { background: #e7f0ff; color: #1f5fd0; } .st.done { background: #e4f6ec; color: #137a45; } .st.warn { background: #fdf4dc; color: #8a6100; }
+.picklist .st { background: #2a2f37; color: var(--ink-2); } .picklist .st.doing { background: var(--accent-soft); color: var(--accent); } .picklist .st.done { background: var(--ok-soft); color: var(--ok); }
+.bar { display: inline-block; width: 54px; height: 6px; border-radius: 9px; background: #e3e6ea; vertical-align: middle; overflow: hidden; margin-right: 4px; }
+.bar i { display: block; height: 100%; background: #1a9e5c; }
+.thumbs { display: flex; gap: 4px; margin-top: 6px; }
+.thumbs i { width: 46px; height: 34px; border-radius: 6px; background: linear-gradient(135deg, #b9c4cf, #7d8b99); display: block; }
+.thumbs i:nth-child(2) { background: linear-gradient(135deg, #c9b89f, #8f7a5e); } .thumbs i:nth-child(3) { background: linear-gradient(135deg, #a9c2a6, #5f7f5b); }
+.pv-empty { text-align: center; color: #7b838c; padding: 30px 16px; font-size: 14px; }
+.pv-foot { font-size: 12px; color: #7b838c; text-align: center; padding: 4px 0 2px; }
+
+/* toast */
+.toast { position: fixed; left: 50%; bottom: 84px; transform: translate(-50%, 8px) scale(.96); opacity: 0; background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 14px; font-weight: 600;
+  transition: opacity var(--dur-out) ease, transform var(--dur-out) var(--ease-out); pointer-events: none; max-width: calc(100vw - 32px); box-shadow: var(--shadow); z-index: 20; }
+.toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); transition-duration: var(--dur-pop); }
+
+/* phone sticky bar */
+.sticky { display: none; }
+.jump { display: none; }
+
+@media (max-width: 980px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .preview-wrap { position: static; }
+  .pv-body { max-height: none; }
+}
+@media (max-width: 600px) {
+  .page { padding: 12px 12px 100px; }
+  h1 { font-size: 20px; }
+  .summary { padding: 12px 14px; }
+  .summary p { font-size: 14.5px; }
+  .actions.top { display: none; }
+  .sticky { display: flex; gap: 8px; position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: rgba(15,17,20,.94); border-top: 1px solid var(--line); z-index: 10; align-items: center; }
+  .sticky .btn { flex: 1; }
+  .jump { display: inline-flex; margin-top: 10px; }
+  .sec-head { padding: 12px 12px; }
+  .sec-body { padding: 12px; }
+  .fields { grid-template-columns: 1fr 1fr; }
+  .fld { font-size: 13.5px; padding: 6px 8px; gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; }
+  .sw::after, .btn, .pill, .who button, .toast { transition-property: background-color, color, opacity !important; }
+}
+</style>
+</head>
+<body>
+<div class="example">Example — made-up data · design mockup, not the live app</div>
+<div class="page">
+  <div class="crumb">Projects › 14 Birch Lane — kitchen &amp; bath remodel › Share</div>
+  <h1>Share this project</h1>
+  <p class="faint" style="margin-top:2px">Pick a person or group, switch on what they can see, tick the details. Nothing is public: they sign in with a code we email them.</p>
+
+  <div class="who" role="radiogroup" aria-label="Share with" id="who"></div>
+
+  <div class="summary" aria-live="polite">
+    <p id="summary"></p>
+    <div class="actions top">
+      <button class="btn primary" id="save" type="button">Save</button>
+      <button class="btn" id="copy" type="button">Copy their sign-in link</button>
+      <span id="state" class="saved"></span>
+    </div>
+    <a class="btn jump" href="#preview">See what they see ↓</a>
+  </div>
+
+  <div class="grid">
+    <div>
+      <div class="colhead"><h2>What they can see</h2><span class="faint" id="count"></span></div>
+      <div id="sections"></div>
+    </div>
+    <div class="preview-wrap" id="preview">
+      <div class="colhead"><h2>What they see</h2><span class="faint">Updates as you tick</span></div>
+      <div class="pv">
+        <div class="pv-top"><div class="logo">UB</div><div><b>14 Birch Lane — kitchen &amp; bath</b><span id="pv-who"></span></div></div>
+        <div class="pv-body" id="pv"></div>
+      </div>
+      <p class="pv-foot">This is their project page, exactly as it will look after you press Save.</p>
+    </div>
+  </div>
+</div>
+
+<div class="sticky"><button class="btn primary" id="save2" type="button">Save</button><button class="btn" id="copy2" type="button">Copy sign-in link</button></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function () {
+"use strict";
+// ---------------- made-up data ----------------
+var AUD = [
+  { id: "smiths", name: "The Smiths", role: "Client", side: "client" },
+  { id: "arch", name: "Lee Studio", role: "Architect", side: "client" },
+  { id: "peak", name: "Peak Plumbing", role: "Sub", side: "sub", org: "peak" },
+  { id: "allclient", name: "Everyone on the client side", role: "Clients + architect", side: "client" },
+];
+var LOCK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+var CREW = { label: "Our crew's names", why: "Never shared. They see “Ultra Builders” instead." };
+var COMMENTS = { label: "Internal comments & change history", why: "Never shared. Staff-only notes." };
+var MARKUP = { label: "Markup / fee %", why: "Never shared, on any section." };
+
+// for: who an item is marked for ("client" = client side; "peak" / "volt" = that sub's company)
+var S = [
+  { id: "phases", label: "Schedule", desc: "Phases with dates and progress",
+    fields: [["status", "Status"], ["dates", "Start & finish"], ["progress", "% done"], ["notes", "Notes"]],
+    locked: [{ label: "Who's on it", why: "Never shared. Our crew's names stay private." }],
+    openWord: "Hide finished phases",
+    items: [
+      { id: "p1", t: "Demo & framing", st: "done", v: { dates: "Sep 2 – Sep 27", progress: 100, notes: "Framing inspection passed" }, for: ["client"] },
+      { id: "p2", t: "Rough plumbing & electrical", st: "doing", v: { dates: "Sep 30 – Dec 12", progress: 60, notes: "Waiting on valve delivery" }, for: ["client", "peak", "volt"] },
+      { id: "p3", t: "Insulation & drywall", st: "todo", v: { dates: "Dec 15 – Jan 9", progress: 0, notes: "" }, for: ["client"] },
+      { id: "p4", t: "Cabinets, tile & fixtures", st: "todo", v: { dates: "Jan 12 – Feb 6", progress: 0, notes: "" }, for: ["client", "peak"] },
+      { id: "p5", t: "Final walk-through", st: "todo", v: { dates: "Feb 13", progress: 0, notes: "" }, for: ["client"] } ] },
+  { id: "punch", label: "Punch list", desc: "Things to fix or finish", company: true,
+    fields: [["status", "Status"], ["location", "Location"], ["due", "Due date"], ["priority", "Priority"], ["notes", "Notes"], ["checklist", "Checklist"], ["photos", "Photos & files"]],
+    locked: [{ label: "Assigned crew member", why: "Never shared. They see “Ultra Builders”." }, COMMENTS],
+    openWord: "Hide finished ones",
+    items: [
+      { id: "u1", t: "Kitchen sink drips at trap", st: "doing", v: { location: "Kitchen", due: "Dec 9", priority: "High", notes: "Re-seat slip nut", checklist: "1 of 2 done", photos: 2 }, for: ["client", "peak"] },
+      { id: "u2", t: "Touch up paint, hall closet", st: "todo", v: { location: "Hall", due: "Dec 12", priority: "Low", notes: "Match Swiss Coffee", checklist: "0 of 3 done", photos: 1 }, for: ["client"] },
+      { id: "u3", t: "Outlet cover missing", st: "todo", v: { location: "Bath 2", due: "Dec 10", priority: "Medium", notes: "", checklist: "", photos: 0 }, for: ["client", "volt"] },
+      { id: "u4", t: "Caulk tub surround", st: "todo", v: { location: "Primary bath", due: "Dec 16", priority: "Medium", notes: "Clear silicone", checklist: "", photos: 1 }, for: ["peak"] },
+      { id: "u5", t: "Re-hang pantry door", st: "done", v: { location: "Kitchen", due: "Dec 2", priority: "Low", notes: "", checklist: "2 of 2 done", photos: 0 }, for: ["client"] } ] },
+  { id: "rfis", label: "Questions (RFIs)", desc: "Questions to the architect and their answers", company: true,
+    fields: [["status", "Status"], ["question", "Question"], ["reference", "Drawing reference"], ["dates", "Dates (sent, needed by, answered)"], ["answer", "Answer"], ["impact", "Changes cost / time?"], ["photos", "Photos & files"]],
+    locked: [{ label: "Who on our team asked", why: "Never shared. Our crew's names stay private." }, { label: "Drafts not yet sent", why: "Only questions we've sent go out." }],
+    openWord: "Hide closed ones",
+    items: [
+      { id: "r1", t: "RFI-001 · Beam size at kitchen opening", st: "done", sl: "Answered", v: { question: "Is a 3-ply LVL OK?", reference: "S-1 / 3", dates: "Sent Nov 4 · answered Nov 7", answer: "Yes, 3-ply 1¾×11⅞", impact: "No" }, for: ["client"] },
+      { id: "r2", t: "RFI-002 · Shower valve height", st: "doing", sl: "Waiting", v: { question: "Valve at 48\" or 42\"?", reference: "P-201", dates: "Sent Dec 1 · needed Dec 8", answer: "", impact: "Not yet known" }, for: ["client", "peak"] },
+      { id: "r3", t: "RFI-003 · Window header detail", st: "done", sl: "Closed", v: { question: "Header over W4?", reference: "A-301", dates: "Sent Oct 20 · answered Oct 22", answer: "Use detail 5/A-501", impact: "No" }, for: ["client"] } ] },
+  { id: "photos", label: "Site photos", desc: "Photos by visit day (stored on our site, never Dropbox links)",
+    fields: [["photos", "Photos"], ["building", "Building"]],
+    locked: [{ label: "Dropbox links", why: "Never shared. They open our own folders." }],
+    noOpen: true,
+    items: [
+      { id: "f1", t: "Dec 3", st: "", v: { photos: 12, building: "Main house" }, for: ["client"] },
+      { id: "f2", t: "Nov 26", st: "", v: { photos: 8, building: "Garage" }, for: ["client", "peak"] },
+      { id: "f3", t: "Nov 19", st: "", v: { photos: 15, building: "Main house" }, for: ["client"] } ] },
+  { id: "documents", label: "Plans & documents", desc: "Drawings, permits, reports",
+    fields: [["files", "Files"], ["date", "Date"], ["discipline", "Discipline"], ["rev", "Rev / set"], ["status", "Status"], ["from", "From"], ["notes", "Notes"]],
+    locked: [{ label: "Contracts & loan papers", why: "Only if you pick them one by one." }],
+    openWord: "Only current sets",
+    items: [
+      { id: "d1", t: "A-101 Floor plan", st: "todo", sl: "Current", v: { files: "PDF", date: "Nov 12", discipline: "Architectural", rev: "Rev C", from: "Lee Studio", notes: "" }, for: ["client", "peak", "volt"] },
+      { id: "d2", t: "A-101 Floor plan", st: "done", sl: "Superseded", v: { files: "PDF", date: "Oct 2", discipline: "Architectural", rev: "Rev B", from: "Lee Studio", notes: "" }, for: ["client"] },
+      { id: "d3", t: "P-201 Plumbing riser", st: "todo", sl: "Current", v: { files: "PDF", date: "Nov 20", discipline: "Plumbing", rev: "Rev A", from: "Lee Studio", notes: "" }, for: ["peak"] },
+      { id: "d4", t: "Building permit", st: "todo", sl: "Approved", v: { files: "PDF", date: "Aug 28", discipline: "General", rev: "", from: "City", notes: "Card on site" }, for: ["client"] } ] },
+  { id: "closeout", label: "Closeout", desc: "Warranties, manuals, keys at the end", isNew: true,
+    fields: [["status", "Status"], ["due", "Due date"], ["files", "Files (warranties, manuals)"], ["notes", "Notes"]],
+    locked: [COMMENTS],
+    openWord: "Hide finished ones",
+    items: [
+      { id: "c1", t: "Appliance manuals", st: "todo", v: { due: "Feb 13", files: "3 PDFs", notes: "" }, for: ["client"] },
+      { id: "c2", t: "Water heater warranty", st: "done", v: { due: "Feb 13", files: "1 PDF", notes: "Registered" }, for: ["client", "peak"] },
+      { id: "c3", t: "Keys & garage remotes", st: "todo", v: { due: "Feb 13", files: "", notes: "2 sets" }, for: ["client"] } ] },
+  // ---- money: visible, off by default, owner's call ----
+  { id: "estimates", label: "Estimates", desc: "Prices we've quoted", money: true,
+    fields: [["total", "Total price"], ["status", "Status (sent / approved)"], ["date", "Date"], ["lines", "Line items (no prices)"], ["files", "PDF"]],
+    locked: [MARKUP, { label: "Our cost", why: "Never shared." }],
+    openWord: "Only approved ones",
+    items: [
+      { id: "e1", t: "Estimate 1042 · Kitchen & bath", st: "done", sl: "Approved", v: { total: 48600, date: "Aug 14", lines: "14 lines", files: "PDF" }, for: ["client"] },
+      { id: "e2", t: "Estimate 1051 · Deck add-on", st: "doing", sl: "Sent", v: { total: 12300, date: "Nov 30", lines: "6 lines", files: "PDF" }, for: ["client"] } ] },
+  { id: "invoices", label: "Invoices & bills", desc: "What we've billed and what's paid", money: true, company: true,
+    fields: [["amount", "Amount"], ["paid", "Paid / unpaid"], ["vendor", "Vendor"], ["due", "Due date"], ["number", "Invoice #"], ["files", "PDF"]],
+    locked: [MARKUP, { label: "Payment proof & bank details", why: "Never shared (sensitive)." }, COMMENTS],
+    openWord: "Only unpaid ones",
+    items: [
+      { id: "i1", t: "Invoice to owner · Progress 3", st: "done", sl: "Paid", v: { amount: 18400, vendor: "Ultra Builders", due: "Nov 15", number: "#2207", files: "PDF" }, for: ["client"] },
+      { id: "i2", t: "Peak Plumbing bill", st: "doing", sl: "Unpaid", v: { amount: 6250, vendor: "Peak Plumbing", due: "Dec 15", number: "PP-311", files: "PDF" }, for: ["peak"] },
+      { id: "i3", t: "Volt Electric bill", st: "done", sl: "Paid", v: { amount: 4100, vendor: "Volt Electric", due: "Nov 30", number: "VE-88", files: "PDF" }, for: ["volt"] } ] },
+  { id: "draws", label: "Draws", desc: "Loan draws requested and funded", money: true,
+    fields: [["number", "Draw #"], ["amount", "Amount"], ["status", "Status (submitted / funded)"], ["date", "Date"], ["retainage", "Retainage"], ["files", "PDF"]],
+    locked: [{ label: "Loan number", why: "Never shared (sensitive)." }, COMMENTS],
+    openWord: "Only open ones",
+    items: [
+      { id: "w1", t: "Draw 3", st: "done", sl: "Funded", v: { number: "3", amount: 22000, date: "Nov 1", retainage: "10%", files: "PDF" }, for: ["client"] },
+      { id: "w2", t: "Draw 4", st: "doing", sl: "Submitted", v: { number: "4", amount: 18500, date: "Dec 1", retainage: "10%", files: "PDF" }, for: ["client"] } ] },
+  { id: "changeOrders", label: "Change orders", desc: "Changes to the work, price and time", money: true, company: true,
+    fields: [["status", "Status"], ["description", "What's changing"], ["amount", "Amount"], ["days", "Days added"], ["files", "Signed copy"]],
+    locked: [MARKUP, { label: "Our cost breakdown", why: "Never shared." }],
+    openWord: "Only approved ones",
+    items: [
+      { id: "o1", t: "CO-01 · Add pantry outlet", st: "done", sl: "Approved", v: { description: "1 new GFCI outlet", amount: 640, days: "0", files: "PDF" }, for: ["client", "volt"] },
+      { id: "o2", t: "CO-02 · Thermostatic shower valve", st: "doing", sl: "Waiting to sign", v: { description: "Upgrade valve & trim", amount: 1180, days: "+2", files: "PDF" }, for: ["client", "peak"] } ] },
+  { id: "budget", label: "Budget", desc: "Budget by category vs. spent", money: true, company: true,
+    fields: [["budget", "Budget"], ["spent", "Spent to date"], ["left", "Left"]],
+    locked: [MARKUP, { label: "Crew pay rates", why: "Never shared." }],
+    noOpen: true,
+    items: [
+      { id: "b1", t: "Framing", st: "", v: { budget: 21000, spent: 20400, left: 600 }, for: ["client"] },
+      { id: "b2", t: "Plumbing", st: "", v: { budget: 14000, spent: 7750, left: 6250 }, for: ["client", "peak"] },
+      { id: "b3", t: "Electrical", st: "", v: { budget: 9500, spent: 4100, left: 5400 }, for: ["client", "volt"] } ] },
+  { id: "jobcost", label: "Job cost", desc: "Each sub/vendor: contract, paid, balance", money: true, company: true,
+    fields: [["vendor", "Vendor"], ["contract", "Contract amount"], ["paidtd", "Paid to date"], ["balance", "Balance"]],
+    locked: [MARKUP, { label: "Our audit notes", why: "Never shared." }, { label: "Our own crew's pay", why: "Never shared. Our crew is not a vendor." }],
+    noOpen: true,
+    items: [
+      { id: "j1", t: "Plumbing", st: "", v: { vendor: "Peak Plumbing", contract: 14000, paidtd: 7750, balance: 6250 }, for: ["peak"] },
+      { id: "j2", t: "Electrical", st: "", v: { vendor: "Volt Electric", contract: 9500, paidtd: 4100, balance: 5400 }, for: ["volt"] } ] },
+];
+var MONEYF = { total: 1, amount: 1, budget: 1, spent: 1, left: 1, contract: 1, paidtd: 1, balance: 1 };
+var byId = {}; S.forEach(function (s) { byId[s.id] = s; });
+
+// ---------------- sensible defaults per audience ----------------
+function def(aud) {
+  var st = {};
+  S.forEach(function (s) { st[s.id] = { on: false, mode: "all", pick: [], fields: [] }; });
+  function on(id, mode, f) { st[id] = { on: true, mode: mode, pick: [], fields: f }; }
+  if (aud.id === "smiths") {
+    on("phases", "all", ["dates", "progress"]);
+    on("punch", "open", ["status", "location", "due", "notes", "photos"]);
+    on("documents", "open", ["files", "date", "rev"]);
+  } else if (aud.id === "arch") {
+    on("rfis", "all", ["status", "question", "reference", "dates", "answer", "photos"]);
+    on("documents", "all", ["files", "date", "discipline", "rev", "status"]);
+    on("phases", "all", ["status", "dates"]);
+  } else if (aud.id === "peak") {
+    on("punch", "all", ["status", "location", "due", "priority", "notes", "checklist", "photos"]);
+    on("phases", "mine", ["status", "dates"]);
+    on("rfis", "all", ["status", "question", "reference", "answer"]);
+    on("documents", "mine", ["files", "rev", "status"]);
+  } else {
+    on("phases", "all", ["dates", "progress"]);
+    on("photos", "all", ["photos", "building"]);
+  }
+  // fields a section offers start ticked by audience if the section is later switched on
+  return st;
+}
+function freshFields(s, aud) {
+  if (s.money) return s.fields.map(function (f) { return f[0]; }).filter(function (k) { return k !== "files"; }).slice(0, 3);
+  var no = aud.side === "sub" ? { progress: 1 } : { priority: 1, checklist: 1, from: 1, notes: 1, impact: 1 };
+  if (s.id === "phases" && aud.side !== "sub") no = { notes: 1 };
+  return s.fields.map(function (f) { return f[0]; }).filter(function (k) { return !no[k]; });
+}
+
+var state = {}, saved = {};
+AUD.forEach(function (a) { state[a.id] = def(a); saved[a.id] = JSON.stringify(state[a.id]); });
+var cur = AUD[0], entering = null, shown = {};
+
+// ---------------- helpers ----------------
+function esc(x) { return String(x).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+function money(n) { return "$" + Number(n).toLocaleString("en-US"); }
+function mineWord(aud) { return aud.side === "sub" ? "Only " + aud.name + "'s items" : "Only items marked for the client side"; }
+function subOnly(s, aud) { return aud.side === "sub" && s.company; }
+function modes(s, aud) {
+  var m = [["all", subOnly(s, aud) ? "All of " + aud.name + "'s" : "All items"]];
+  if (!s.noOpen) m.push(["open", s.openWord]);
+  if (!subOnly(s, aud)) m.push(["mine", mineWord(aud)]);
+  m.push(["pick", "Let me pick"]);
+  return m;
+}
+function pool(s, aud) { return subOnly(s, aud) ? s.items.filter(function (it) { return it.for.indexOf(aud.org) >= 0; }) : s.items; }
+function rows(s, c, aud) {
+  return pool(s, aud).filter(function (it) {
+    if (c.mode === "pick") return c.pick.indexOf(it.id) >= 0;
+    if (c.mode === "open") return it.st !== "done";
+    if (c.mode === "mine") return it.for.indexOf(aud.side === "sub" ? aud.org : "client") >= 0;
+    return true;
+  });
+}
+function fieldLabel(s, k) { for (var i = 0; i < s.fields.length; i++) if (s.fields[i][0] === k) return s.fields[i][1]; return k; }
+function stCls(st) { return st === "done" ? "done" : st === "doing" ? "doing" : ""; }
+function stText(it) { return it.sl || ({ done: "Done", doing: "In progress", todo: "To do" })[it.st] || ""; }
+
+// ---------------- render: who ----------------
+function renderWho() {
+  var h = AUD.map(function (a) {
+    return '<button type="button" role="radio" aria-pressed="' + (a === cur) + '" aria-checked="' + (a === cur) + '" data-aud="' + a.id + '"><b>' + esc(a.name) + "</b><span>" + esc(a.role) + "</span></button>";
+  }).join("");
+  h += '<button type="button" class="add" data-add="1"><b>+ Person or company</b><span>Invite by email</span></button>';
+  document.getElementById("who").innerHTML = h;
+}
+
+// ---------------- render: sections ----------------
+function renderSections() {
+  var st = state[cur.id], h = "", lastMoney = false;
+  S.forEach(function (s, i) {
+    if (s.money && !lastMoney) h += '<div class="group-label">Money — off unless you switch it on</div>';
+    if (i === 0) h += '<div class="group-label" style="margin-top:0">The job</div>';
+    lastMoney = !!s.money;
+    var c = st[s.id], n = rows(s, c, cur).length, total = pool(s, cur).length;
+    h += '<div class="sec' + (c.on ? " on" : "") + (entering === s.id ? " enter" : "") + (s.money ? " money" : "") + '" data-sec="' + s.id + '">';
+    h += '<div class="sec-head" data-toggle="' + s.id + '"><div class="t"><h3>' + esc(s.label) +
+      (s.money ? ' <span class="tag money">Money — your call</span>' : "") + (s.isNew ? ' <span class="tag new">New</span>' : "") + "</h3>" +
+      '<div class="d">' + esc(s.desc) + (c.on ? " · " + n + " of " + total + (subOnly(s, cur) ? " of their items" : " items") + " shared" : "") + "</div></div>" +
+      '<span class="sw-label" aria-hidden="true">' + (c.on ? "On" : "Off") + "</span>" +
+      '<button type="button" class="sw" role="switch" aria-checked="' + c.on + '" aria-label="Share ' + esc(s.label) + '" data-toggle="' + s.id + '"></button></div>';
+    h += '<div class="sec-body">';
+    if (s.money) h += '<div class="moneynote">' + LOCK + '<span>Money sharing is not live yet: it waits for your one-time OK. Markup and our costs can never be shown.' +
+      (cur.side === "sub" ? " A sub would only ever see their own company's amounts." : "") + "</span></div>";
+    // which items
+    h += '<div class="block"><p class="q">Which ' + (s.id === "photos" ? "days" : "items") + '?</p><div class="pills" role="radiogroup" aria-label="Which items">';
+    modes(s, cur).forEach(function (m) {
+      h += '<button type="button" class="pill" role="radio" aria-checked="' + (c.mode === m[0]) + '" data-mode="' + s.id + "|" + m[0] + '">' + esc(m[1]) + "</button>";
+    });
+    h += "</div>";
+    if (c.mode === "mine") h += '<p class="hint">' + (cur.side === "sub" ? "Items marked for " + esc(cur.name) + " or for all subs." : "Items whose “Shared with” is set to Client or Everyone.") + "</p>";
+    if (c.mode === "pick") {
+      h += '<div class="picklist">' + pool(s, cur).map(function (it) {
+        return '<label><input type="checkbox" data-pick="' + s.id + "|" + it.id + '"' + (c.pick.indexOf(it.id) >= 0 ? " checked" : "") + "> " + esc(it.t) +
+          (stText(it) ? ' <span class="st ' + stCls(it.st) + '">' + esc(stText(it)) + "</span>" : "") + "</label>";
+      }).join("") + "</div>";
+    }
+    if (subOnly(s, cur)) h += '<p class="hint">' + esc(cur.name) + " only ever sees items assigned to their company. Other subs' items never show.</p>";
+    h += "</div>";
+    // which details
+    h += '<div class="block"><p class="q">Show</p><div class="fields">';
+    h += '<label class="fld always"><input type="checkbox" checked disabled> Name (always)</label>';
+    s.fields.forEach(function (f) {
+      h += '<label class="fld"><input type="checkbox" data-field="' + s.id + "|" + f[0] + '"' + (c.fields.indexOf(f[0]) >= 0 ? " checked" : "") + "> " + esc(f[1]) + "</label>";
+    });
+    h += "</div>";
+    s.locked.forEach(function (l) { h += '<div class="locked">' + LOCK + "<span><b>" + esc(l.label) + "</b> — " + esc(l.why) + "</span></div>"; });
+    h += "</div></div></div>";
+  });
+  document.getElementById("sections").innerHTML = h;
+  var on = S.filter(function (s) { return st[s.id].on; }).length;
+  document.getElementById("count").textContent = on + " of " + S.length + " sections on";
+}
+
+// ---------------- render: summary ----------------
+function modeShort(s, c) {
+  if (c.mode === "open") return s.openWord.replace(/^Hide /, "not ").replace(/^Only /, "").toLowerCase();
+  if (c.mode === "mine") return cur.side === "sub" ? "their items only" : "items marked for them";
+  if (c.mode === "pick") return c.pick.length ? c.pick.length + " picked" : "none picked yet";
+  if (subOnly(s, cur)) return "their items only";
+  return "";
+}
+function renderSummary() {
+  var st = state[cur.id], parts = [];
+  S.forEach(function (s) {
+    var c = st[s.id]; if (!c.on) return;
+    var bits = [], m = modeShort(s, c);
+    if (m) bits.push(m);
+    var f = s.fields.filter(function (x) { return c.fields.indexOf(x[0]) >= 0; }).map(function (x) { return x[1].replace(/ \(.*\)$/, "").toLowerCase(); });
+    if (f.length) bits.push(f.join(", ")); else bits.push("names only");
+    parts.push('<b class="sec">' + esc(s.label) + "</b>" + (s.money ? ' <span class="money-word">(money)</span>' : "") + " (" + esc(bits.join("; ")) + ")");
+  });
+  var who = esc(cur.name);
+  document.getElementById("summary").innerHTML = parts.length
+    ? who + " will see: " + parts.join(", ") + ". <b>Nothing else.</b>"
+    : who + " will see <b>nothing</b> yet. Switch on a section below.";
+  var dirty = JSON.stringify(st) !== saved[cur.id];
+  var el = document.getElementById("state");
+  el.className = dirty ? "dirty" : "saved";
+  el.textContent = dirty ? "● Not saved yet" : "✓ Saved — this is what they see now";
+}
+
+// ---------------- render: preview ----------------
+function cell(s, it, k) {
+  var v = it.v[k];
+  if (k === "status") return '<span class="st ' + stCls(it.st) + '">' + esc(stText(it)) + "</span>";
+  if (k === "paid") return '<span class="st ' + (it.st === "done" ? "done" : "warn") + '">' + esc(stText(it)) + "</span>";
+  if (k === "progress") return '<span class="bar"><i style="width:' + v + '%"></i></span>' + v + "%";
+  if (k === "photos" && s.id === "photos") return "";
+  if (k === "photos") return v ? v + (v === 1 ? " photo" : " photos") : "";
+  if (MONEYF[k]) return money(v);
+  return v === undefined || v === "" ? "" : esc(v);
+}
+function renderPreview() {
+  document.getElementById("pv-who").textContent = "Signed in as " + cur.name + " · Ultra Builders";
+  var st = state[cur.id], h = "";
+  S.forEach(function (s) {
+    var c = st[s.id]; if (!c.on) return;
+    var list = rows(s, c, cur);
+    h += '<div class="pv-sec' + (shown[s.id] ? "" : " enter") + '"><h4>' + esc(s.label) + "<span>" + list.length + (list.length === 1 ? " item" : " items") + "</span></h4>";
+    if (!list.length) h += '<div class="pv-row" style="color:#7b838c">Nothing here yet.</div>';
+    list.forEach(function (it) {
+      var kv = [];
+      s.fields.forEach(function (f) {
+        if (c.fields.indexOf(f[0]) < 0) return;
+        var x = cell(s, it, f[0]); if (!x) return;
+        kv.push(f[0] === "status" || f[0] === "paid" || f[0] === "progress" ? "<span>" + x + "</span>" : "<span><i>" + esc(f[1].replace(/ \(.*\)$/, "")) + ":</i> " + x + "</span>");
+      });
+      h += '<div class="pv-row"><div class="tt">' + esc(it.t) + "</div>" + (kv.length ? '<div class="kv">' + kv.join("") + "</div>" : "");
+      if (s.id === "photos" && c.fields.indexOf("photos") >= 0) h += '<div class="thumbs"><i></i><i></i><i></i></div>';
+      h += "</div>";
+    });
+    h += "</div>";
+  });
+  shown = {}; S.forEach(function (s) { if (st[s.id].on) shown[s.id] = 1; });
+  document.getElementById("pv").innerHTML = h || '<div class="pv-empty">Nothing is shared with ' + esc(cur.name) + ' yet.<br>They would see an empty project page.</div>';
+}
+
+function renderAll() { renderWho(); renderSections(); renderSummary(); renderPreview(); }
+function changed() { renderSections(); renderSummary(); renderPreview(); entering = null; }
+
+// ---------------- events ----------------
+var toastT;
+function toast(m) { var t = document.getElementById("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove("show"); }, 2600); }
+
+document.addEventListener("click", function (e) {
+  var a = e.target.closest("[data-aud]");
+  if (a) { cur = AUD.filter(function (x) { return x.id === a.getAttribute("data-aud"); })[0]; shown = {}; renderAll(); return; }
+  if (e.target.closest("[data-add]")) { toast("Opens “Invite”: name, email, client / architect / sub company."); return; }
+  var tg = e.target.closest("[data-toggle]");
+  if (tg && !e.target.closest(".sec-body")) {
+    var s = byId[tg.getAttribute("data-toggle")], c = state[cur.id][s.id];
+    c.on = !c.on; entering = c.on ? s.id : null;
+    if (c.on && !c.fields.length) { c.fields = freshFields(s, cur); if ((cur.side === "sub" && !s.company) || (cur.side === "client" && s.money)) c.mode = "mine"; }
+    changed(); return;
+  }
+  var md = e.target.closest("[data-mode]");
+  if (md) { var p = md.getAttribute("data-mode").split("|"); state[cur.id][p[0]].mode = p[1]; changed(); return; }
+  if (e.target.closest("#save, #save2")) {
+    saved[cur.id] = JSON.stringify(state[cur.id]); renderSummary();
+    toast("Saved. " + cur.name + " see" + (cur.name.slice(-1) === "s" ? "" : "s") + " this now."); return;
+  }
+  if (e.target.closest("#copy, #copy2")) { toast("Link copied. They sign in with a code we email them; the link alone shows nothing."); return; }
+});
+document.addEventListener("change", function (e) {
+  var f = e.target.getAttribute("data-field"), pk = e.target.getAttribute("data-pick");
+  if (f) { var p = f.split("|"), c = state[cur.id][p[0]]; c.fields = e.target.checked ? c.fields.concat(p[1]) : c.fields.filter(function (k) { return k !== p[1]; }); }
+  else if (pk) { var q = pk.split("|"), d = state[cur.id][q[0]]; d.pick = e.target.checked ? d.pick.concat(q[1]) : d.pick.filter(function (k) { return k !== q[1]; }); }
+  else return;
+  var y = window.scrollY; changed(); window.scrollTo(0, y);
+});
+renderAll();
+})();
+</script>
+</body>
+</html>
