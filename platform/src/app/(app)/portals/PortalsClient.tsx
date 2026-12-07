@@ -481,6 +481,9 @@ function Items({ t, def, contact, portal, projects, pick, onPick, onLinked }: {
   );
 }
 
+/** "Only Sam's items" -> "only Sam's items": lowercase the first letter only, keep names as written. */
+function lowerFirst(x: string) { return x ? x.charAt(0).toLocaleLowerCase() + x.slice(1) : x; }
+
 function Summary({ t, cfg, contact, projects, cps }: { t: T; cfg: Cfg; contact: ContactRow; projects: ProjectRow[]; cps: boolean }) {
   const on = SCREENS.filter((s) => cfg[s.id] && avail(s, contact, cps).ok);
   return (
@@ -488,7 +491,7 @@ function Summary({ t, cfg, contact, projects, cps }: { t: T; cfg: Cfg; contact: 
       {t("portals.sumWill", { name: who(contact) })}{" "}
       {on.length === 0 ? t("portals.sumNothing") : on.map((s, i) => (
         <span key={s.id}>{i > 0 ? ", " : ""}<b className={s.group === "money" ? "m" : ""}>{screenName(t, s.id)}</b>
-          {s.whole ? "" : ` (${modeLabel(t, s, cfg[s.id]!.mode, contact).toLocaleLowerCase()})`}</span>
+          {s.whole ? "" : ` (${lowerFirst(modeLabel(t, s, cfg[s.id]!.mode, contact))})`}</span>
       ))}{" "}
       {t("portals.sumOn", { projects: projects.map((p) => p.name).join(" · ") })}
     </p>

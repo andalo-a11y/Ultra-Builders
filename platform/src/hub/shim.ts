@@ -92,7 +92,7 @@ ${PREP_JS}
   var saidView = 0;
   function guestSave(path, op, data, parent, id){
     // the one write a guest has: a sub marks its own punch item Done (the database checks it is theirs)
-    var cur = cols[parent] ? cols[parent][id] : undefined, m = /^projects\/([^/]+)\/punch$/.exec(parent);
+    var cur = cols[parent] ? cols[parent][id] : undefined, m = /^projects\\/([^\\/]+)\\/punch$/.exec(parent);
     var next = op === 'merge' ? Object.assign({}, cur || {}, data || {}) : data;
     if (GUEST.act && m && op !== 'delete' && cur && cur.status !== 'done' && next && next.status === 'done') {
       applyLocal(parent, id, Object.assign({}, cur, {status: 'done'}));

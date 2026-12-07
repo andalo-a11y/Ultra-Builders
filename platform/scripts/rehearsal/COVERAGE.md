@@ -123,7 +123,7 @@ Counts at the bottom.
 | Edit status (superseded, approved) | documents | — | ✗ documents (can't change the linked estimate) | ✗ documents | — |
 | Export register CSV | documents | — | n/a | n/a | n/a |
 | Delete | documents | — | — | — | ✗ documents |
-| Shared with a client (no change orders, contracts hand-picked) | share-files | — | n/a | share-files (not given → can't open) | n/a |
+| Shared with a client (no change orders, contracts hand-picked) | portals | — | n/a | portals (not switched on → can't open) | n/a |
 
 ## Calendar (events and inspections)
 
@@ -165,7 +165,7 @@ Counts at the bottom.
 | Action | owner | office | field | sub | outsider |
 |---|---|---|---|---|---|
 | Share builder: share punch / RFIs, preview, publish, unpublish | share | share | — | share | — |
-| Share files (photos, documents) | share-files | — | — | share-files | — |
+| Share files (photos, documents) | portals | — | — | portals | — |
 | Guest uploads land in "From clients & subs" | uploads | uploads | — | uploads | — |
 | Guest sign-in by emailed code; schedule notes | guests | guests | — | guests | — |
 | Shared views (published to clients) | shares | shares | — | shares | — |

@@ -394,7 +394,7 @@ numbers are refused by the database on every section.
   another project's client, another company's owner and client, signed out; locked fields in save, preview and
   direct / crafted inserts; second wall with the CHECK constraint dropped; cost-plus on then off; fee invoices).
   Failing-then-passing checked with 12 mutations (11 caught; the 12th is still blocked by the CHECK constraint).
-  Browser: `scripts/rehearsal/share-v2.cjs`.
+  Browser: `scripts/rehearsal/share-v2.cjs` (retired with the share-v2 pages; now `scripts/rehearsal/portals.cjs`).
 
 ### 8q. English and Spanish for the whole app (`docs/adr/plan-spanish.md`)
 

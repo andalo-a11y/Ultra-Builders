@@ -60,8 +60,8 @@ body.ubg #pdrawer .pseg button.ubg-can{pointer-events:auto;opacity:1}
 .ubg-contact div{display:flex;gap:14px;align-items:baseline;justify-content:flex-end}
 .ubg-contact span{font:600 11px "IBM Plex Sans",system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.55)}
 .ubg-contact b{font:600 15px "IBM Plex Sans",system-ui,sans-serif;color:#fff}
-.ubg-contact a{color:#fff;text-decoration:none;font:600 15px "IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums}
-@media (max-width:760px){.ubg-contact{align-items:flex-start;text-align:left;margin:6px 0 0}.ubg-contact div{justify-content:flex-start}}
+.ubg-contact a{color:#fff;text-decoration:none;font:600 15px "IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (max-width:760px){.ubg-contact{align-items:flex-start;text-align:left;margin:6px 0 0;gap:6px}.ubg-contact div{justify-content:flex-start;flex-wrap:wrap;gap:4px 10px}.ubg-contact span{min-width:96px}}
 
 /* ---------- side menu: company on top, the person at the bottom ---------- */
 .ubg-me{display:none}
@@ -183,10 +183,14 @@ function applyMenu(){
     vis.slice(0,vis.length<=5?5:4).forEach(function(b){b.classList.add("ub-main");});
     var more=$(".ub-more");if(more)more.classList.toggle("ubg-off",vis.length<=5);}
   var cur=$('.side-btn[aria-selected="true"]');
+  // a link to one of their screens (/hub#punch) opens it once their menu is known; any other screen never opens
+  var want=location.hash.slice(1);
+  if(want&&want!==hashDone&&on.indexOf(want)>=0){hashDone=want;var wb=$('.side-btn[data-tab="'+want+'"]');if(wb&&wb!==cur){wb.click();return;}}
   if(!cur||on.indexOf(cur.dataset.tab)<0){var first=vis[0];if(first&&(!cur||cur!==first))first.click();}
   var cal=$("#top-cal");if(cal)cal.classList.toggle("ubg-off",on.indexOf("calendar")<0);
 }
-addEventListener("hashchange",function(){var v=location.hash.slice(1);if(v&&screens().indexOf(v)<0)applyMenu();});
+var hashDone=null;
+addEventListener("hashchange",function(){hashDone=null;applyMenu();});
 
 // ---------- project list: their projects only ----------
 var sel=$("#proj-sel");

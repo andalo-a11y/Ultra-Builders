@@ -12,6 +12,11 @@ cd /path/to/workdir/app && . ../env.sh && npx next start -p 3000 -H 127.0.0.1   
 . /path/to/workdir/env.sh && node scripts/rehearsal/roles.cjs && node scripts/rehearsal/clicks.cjs
 ```
 
+Several rehearsals can run side by side: `REHEARSAL_STACK=<name> REHEARSAL_PORT=<base> REHEARSAL_SITE_PORT=<port>`
+on `setup.sh` gives the copy its own Docker stack (API on base+21, database on base+22, test inbox on base+24) and
+only ever removes that stack's own containers. Defaults: no name, base 54300, site 3000. `env.sh` then exports
+`REHEARSAL_SITE`, `REHEARSAL_DB` and `REHEARSAL_INBOX`, which the suites read.
+
 The export is the artifact's database saved with ArtifactData `out_dir`; files are its uploads.
 These contain company data: keep them out of the repo. Screenshots land in `<workdir>/shots/`.
 
@@ -21,7 +26,7 @@ These contain company data: keep them out of the repo. Screenshots land in `<wor
 | Oscar Office | office@rehearsal.test | office |
 | Fiona Field, Frank Field | field@ / field2@rehearsal.test | field |
 | Sam Sub | sub@rehearsal.test | sub (guest on one website project), Sam's Electric |
-| Vera Volt | sub2@rehearsal.test | second sub on the same project, Volt Plumbing (share builder v2) |
+| Vera Volt | sub2@rehearsal.test | second sub on the same project, Volt Plumbing (Portals) |
 | Xavier Outside | outsider@rehearsal.test | owner of a different company |
 
 Password for all: `Rehearsal-Pass-2026` (local only).
@@ -76,6 +81,7 @@ What is and isn't covered, per action and role, and the bugs these found: **`COV
 | documents | `documents.cjs` | Add with file, change-order document with number / cost / estimate, filters, superseded / current only, approve, CSV, field adds a document, delete; sub, other company refused. Two checks FAIL on purpose until bug B in COVERAGE.md is fixed |
 | calendar | `calendar.cjs` | Add event / inspection (validation), every status, failed and past-date flags on Overview, move, multi-day, Company View asks for the project, field adds and moves; field sees no money items; sub, other company refused; delete |
 | overview | `overview.cjs` | Needs Your Call: Yes, Do It (note required), Ignore; Update Log; KPI tiles; Company View queue opens the job; field never sees or answers the queue; sub, other company refused |
+| portals | `portals.cjs` | Portals (0024, MADE-UP data only): empty page, create a portal from the directory and a new contact (EAS Framing refused), project chips, menu switches, which items / show fields, live preview matches the database, copy link, Open as them (read only); the client and two subs in the Hub see only their switched-on screens, own items and allowed money, sub marks only its own punch items Done; every refused path (hash, URL, portal and staff APIs, `?as=` for another portal, field and outsider, signed out); deleting a portal closes access at once. `PORTALS_SHOTS=<dir>` saves screenshots. Replaces the retired share / share-files / share-v2 suites |
 | crowd | `crowd.mjs` | Now also: the 50 fake people edit bills (amount / vendor / date, add), change orders and draws (amount / status), move schedule dates, and add / edit RFIs at the same time; afterwards the database is checked for leaked refused writes, money changed by someone without money access, cross-company history, and that every allowed add is there once |
 
 ## Bot check on sign-in (not part of the nightly run)

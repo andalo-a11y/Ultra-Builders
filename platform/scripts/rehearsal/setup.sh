@@ -13,16 +13,31 @@ WORK=${3:-${REHEARSAL_DIR:-$(mktemp -d)}}; REPO=$(cd "$(dirname "$0")/../.." && 
 CLI="npx -y supabase@2.65.3"
 export NO_PROXY=127.0.0.1,localhost
 docker info >/dev/null 2>&1 || { (dockerd >"$WORK/dockerd.log" 2>&1 &); for i in $(seq 1 30); do docker info >/dev/null 2>&1 && break; sleep 1; done; }
-# a rehearsal from an earlier run (other work dir) may still hold the ports: this machine is throwaway, clear them
-docker ps -aq --filter name=supabase_ | xargs -r docker rm -f >/dev/null 2>&1 || true
+# REHEARSAL_STACK=<name> REHEARSAL_PORT=<n>: a second rehearsal beside one already running (another agent's, the
+# nightly's): its own Docker stack "supabase_*_<name>" on ports n+21 (API), n+22 (database), n+24 (test inbox), and the
+# site on REHEARSAL_SITE_PORT. Only that stack is cleared; other stacks are left alone. Default: the usual 54321…/3000.
+STACK=${REHEARSAL_STACK:-}; PB=${REHEARSAL_PORT:-54300}; SITE_PORT=${REHEARSAL_SITE_PORT:-3000}
+if [ -n "$STACK" ]; then
+  docker ps -aq --filter "name=supabase_.*_${STACK}\$" | xargs -r docker rm -f >/dev/null 2>&1 || true
+else
+  # a rehearsal from an earlier run (other work dir) may still hold the ports: this machine is throwaway, clear them
+  docker ps -aq --filter name=supabase_ | xargs -r docker rm -f >/dev/null 2>&1 || true
+fi
 mkdir -p "$WORK/shots" && cd "$WORK"
 [ -f supabase/config.toml ] || $CLI init --force >/dev/null
 rm -rf supabase/migrations supabase/templates && mkdir -p supabase/migrations supabase/templates && cp "$REPO"/supabase/migrations/*.sql supabase/migrations/
 cp "$REPO"/supabase/templates/*.html supabase/templates/
-python3 - <<'PY'
-import re
+SITE_PORT=$SITE_PORT PB=$PB STACK=$STACK python3 - <<'PY'
+import re, os
 p='supabase/config.toml'; s=open(p).read()
-s=re.sub(r'^site_url = .*$', 'site_url = "http://localhost:3000"', s, flags=re.M)
+site=os.environ.get('SITE_PORT','3000'); pb=int(os.environ.get('PB','54300')); stack=os.environ.get('STACK','')
+s=re.sub(r'^site_url = .*$', 'site_url = "http://localhost:%s"' % site, s, flags=re.M)
+s=re.sub(r'(additional_redirect_urls = \[)[^\]]*\]', r'\1"http://localhost:%s"]' % site, s, count=1)
+if stack: s=re.sub(r'^project_id = .*$', 'project_id = "%s"' % stack, s, flags=re.M)
+for sec, off in [('api', 21), ('db', 22), ('studio', 23), ('inbucket', 24), ('analytics', 27)]:
+    s=re.sub(r'(\['+sec+r'\]\n(?:.*\n)*?)port = \d+', lambda m: m.group(1) + 'port = %d' % (pb + off), s, count=1)
+s=re.sub(r'^shadow_port = \d+', 'shadow_port = %d' % (pb + 20), s, flags=re.M)
+s=re.sub(r'(\[db\.pooler\]\n(?:.*\n)*?)port = \d+', lambda m: m.group(1) + 'port = %d' % (pb + 29), s, count=1)
 for sec in ['realtime','studio','analytics','edge_runtime']:   # not needed; realtime fails without IPv6
     s=re.sub(r'(\['+sec+r'\]\n(?:#.*\n)*)enabled = true', r'\1enabled = false', s, count=1)
 # the test inbox (port 54324) catches sign-in code emails; nothing leaves this machine
@@ -48,7 +63,7 @@ if [ "${REHEARSAL_CAPTCHA:-}" = 1 ] && [ -f /root/.ccr/ca-bundle.crt ]; then
   docker exec -i -u 0 "$AUTHC" sh -c 'cat >> /etc/ssl/certs/ca-certificates.crt' < /root/.ccr/ca-bundle.crt && docker restart "$AUTHC" >/dev/null
   for i in $(seq 1 30); do [ "$(docker inspect -f '{{.State.Health.Status}}' "$AUTHC")" = healthy ] && break; sleep 1; done
 fi
-API=http://127.0.0.1:54321; DB=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+API=http://127.0.0.1:$((PB+21)); DB=postgresql://postgres:postgres@127.0.0.1:$((PB+22))/postgres
 eval "$($CLI status -o env 2>/dev/null | grep -E '^(ANON_KEY|SERVICE_ROLE_KEY|PUBLISHABLE_KEY|SECRET_KEY)=')"
 PUB=${PUBLISHABLE_KEY:-$ANON_KEY}; SECRET=${SECRET_KEY:-$SERVICE_ROLE_KEY}   # local throwaway keys only
 TOKEN=rehearsal-$(openssl rand -hex 24)
@@ -77,11 +92,12 @@ rm -rf app && mkdir app && (cd "$REPO" && git ls-files -co --exclude-standard | 
 ln -s "$REPO/node_modules" app/node_modules
 cat > env.sh <<ENV
 export NO_PROXY=127.0.0.1,localhost REHEARSAL_DIR=$WORK REHEARSAL_SYNC_TOKEN=$TOKEN REHEARSAL_SECRET=$SECRET
-export NEXT_PUBLIC_SUPABASE_URL=$API NEXT_PUBLIC_SUPABASE_ANON_KEY=$PUB NEXT_PUBLIC_SITE_URL=http://localhost:3000 NEXT_PUBLIC_ASSISTANT_ROLES=owner,admin
+export NEXT_PUBLIC_SUPABASE_URL=$API NEXT_PUBLIC_SUPABASE_ANON_KEY=$PUB NEXT_PUBLIC_SITE_URL=http://localhost:$SITE_PORT
+export REHEARSAL_SITE=http://localhost:$SITE_PORT REHEARSAL_DB=$DB REHEARSAL_INBOX=http://127.0.0.1:$((PB+24)) NEXT_PUBLIC_ASSISTANT_ROLES=owner,admin
 # the assistant function runs on this machine (assistant-host.mjs) and answers with the scripted fake model
 export NEXT_PUBLIC_ASSISTANT_URL=http://127.0.0.1:54399 AI_DEPS=$WORK/ai-deps/node_modules
 ENV
 [ "${REHEARSAL_CAPTCHA:-}" = 1 ] && echo "export NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA REHEARSAL_CAPTCHA=1  # Cloudflare test key" >> env.sh
 . ./env.sh && (cd app && npx next build >/dev/null)
-echo "READY. Start the site:  cd $WORK/app && . ../env.sh && npx next start -p 3000 -H 127.0.0.1"
+echo "READY. Start the site:  cd $WORK/app && . ../env.sh && npx next start -p $SITE_PORT -H 127.0.0.1"
 echo "Then run:               . $WORK/env.sh && node $REPO/scripts/rehearsal/roles.cjs && node $REPO/scripts/rehearsal/clicks.cjs"
