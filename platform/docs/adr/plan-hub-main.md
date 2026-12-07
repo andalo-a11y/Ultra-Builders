@@ -107,7 +107,7 @@ No new outside service, except that stock photos are copied once from Unsplash/P
 1. Logo + backgrounds (visible right away; small).
 2. One project list (Hub = main), with the owner confirming project matches.
 3. RFIs tab (staff first).
-4. Share builder on Hub projects (clients and subs see exactly what was chosen), including RFI submissions.
+4. Share builder on Hub projects (clients and subs see exactly what was chosen), including RFI submissions. **Part 1 built (0018): punch, schedule, RFIs + client/sub questions. Part 2: photos/documents.**
 5. Messages + push notifications, then sub-to-sub messages.
 
 ## Owner decisions (2026-12-07)

@@ -11,6 +11,8 @@ import { SORTABLE_JS } from "@/hub/sortable";
 import { BOARD_SCRIPT, BOARD_STYLE } from "@/hub/board";
 import { ADD_PROJECT_FLAG, ADD_PROJECT_SCRIPT } from "@/hub/addproject";
 import { RFI_STYLE, rfiScript, withRfis } from "@/hub/rfis";
+import { SHARE_BUTTON_SCRIPT, SHARE_BUTTON_STYLE } from "@/hub/share";
+import { isManager } from "@/lib/roles";
 import { effectiveBackground, isPhoto, logoUrl } from "@/lib/branding";
 import { JOBCOST_SCRIPT, JOBCOST_STYLE, withJobCost } from "@/hub/jobcost";
 
@@ -78,6 +80,7 @@ export async function GET() {
   // Field staff see no money tabs unless the office turned on their "Can handle money" switch (0009).
   const money = ctx.active.role !== "field" || (await sb.rpc("my_money", { p_company: ctx.active.id })).data === true;
   const field = !money;
+  const manager = isManager(ctx.active.role);   // owner/admin/office: the Share button (share builder, 0018)
   const jobCost = !field && HUB_WITH_JOBCOST !== null;
   // function replacements: the inserted scripts contain "$" patterns that a plain string replacement would expand
   // the company's (or the person's own) background and the company logo (lib/branding.ts, Team → Look)
@@ -86,8 +89,8 @@ export async function GET() {
   const look = `<style>.glass-bg{background:${isPhoto(wall) ? "linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3))," : ""}${wall}!important}a.me.has-logo{background:#fff!important;overflow:hidden;padding:0}a.me.has-logo img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}</style>`;
   const html = withCompanyName(jobCost ? HUB_WITH_JOBCOST! : HUB_BASE, ctx.active.name, logoUrl(branding))
     .replace("<script>", () => `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">${ADD_PROJECT_FLAG}${hubShim(ctx.name)}</script><script nonce="${nonce}">`)
-    .replace("</body>", () => `${HOME_BUTTON}${jobCost ? `<script nonce="${nonce}">${JOBCOST_SCRIPT}</script>` : ""}<script nonce="${nonce}">${NAV_SCRIPT}</script><script nonce="${nonce}">${SORTABLE_JS}</script><script nonce="${nonce}">${LAYOUT_SCRIPT}</script><script nonce="${nonce}">${BOARD_SCRIPT}</script><script nonce="${nonce}">${ADD_PROJECT_SCRIPT}</script>${HUB_WITH_RFIS ? `<script nonce="${nonce}">${rfiScript(ctx.name ?? "")}</script>` : ""}</body>`)
-    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}</head>`);
+    .replace("</body>", () => `${HOME_BUTTON}${jobCost ? `<script nonce="${nonce}">${JOBCOST_SCRIPT}</script>` : ""}<script nonce="${nonce}">${NAV_SCRIPT}</script><script nonce="${nonce}">${SORTABLE_JS}</script><script nonce="${nonce}">${LAYOUT_SCRIPT}</script><script nonce="${nonce}">${BOARD_SCRIPT}</script><script nonce="${nonce}">${ADD_PROJECT_SCRIPT}</script>${HUB_WITH_RFIS ? `<script nonce="${nonce}">${rfiScript(ctx.name ?? "")}</script>` : ""}${manager ? `<script nonce="${nonce}">${SHARE_BUTTON_SCRIPT}</script>` : ""}</body>`)
+    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${manager ? SHARE_BUTTON_STYLE : ""}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}</head>`);
   return new NextResponse(html, {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" },
   });

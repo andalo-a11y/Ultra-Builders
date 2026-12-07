@@ -1,0 +1,39 @@
+// What a client or sub sees of one shared Hub section (and the office's "Preview as them"). Only the fields the
+// database sent back exist on each row, so this shows whatever is there and nothing else.
+import { fmtDate } from "@/lib/format";
+import { STATUS_LABEL, type GuestRow, type HubPage } from "@/lib/hub-share";
+
+const s = (v: unknown) => (typeof v === "string" ? v : "");
+const statusChip = (v: unknown) => s(v) ? <span className={`chip${/done|closed|answered/.test(s(v)) ? " ok" : ""}`}>{STATUS_LABEL[s(v)] ?? s(v)}</span> : null;
+const IMPACT: Record<string, string> = { yes: "Yes", no: "No", unknown: "Not yet known" };
+
+export default function HubSharedList({ page, rows, empty }: { page: HubPage; rows: GuestRow[]; empty?: string }) {
+  if (!rows.length) return <div className="card empty"><h3>{empty ?? "Nothing here yet"}</h3></div>;
+  const sorted = page === "hub-phases" ? [...rows].sort((a, b) => s(a.start).localeCompare(s(b.start))) : rows;
+  return (
+    <div className="stack" style={{ gap: 10 }}>
+      {sorted.map((r) => (
+        <article key={r.id} className="card pad stack shared-row" style={{ gap: 6 }}>
+          <div className="row" style={{ gap: 8, alignItems: "flex-start" }}><b className="grow">{r.title || "Untitled"}</b>{statusChip(r.status)}</div>
+          {page === "hub-punch" && <>
+            {(s(r.location) || s(r.due) || s(r.priority)) && <div className="faint">{[s(r.location), s(r.due) && `Due ${fmtDate(s(r.due))}${s(r.endDate) ? ` – ${fmtDate(s(r.endDate))}` : ""}`, s(r.priority) && `${s(r.priority)} priority`].filter(Boolean).join(" · ")}</div>}
+            {s(r.description) && <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{s(r.description)}</p>}
+            {Array.isArray(r.checklist) && r.checklist.length > 0 && <ul className="shared-check">{(r.checklist as { t: string; done: boolean }[]).map((c, i) => <li key={i} className={c.done ? "done" : ""}>{c.done ? "✓ " : "○ "}{c.t}</li>)}</ul>}
+          </>}
+          {page === "hub-phases" && <>
+            {(s(r.start) || s(r.finish)) && <div className="faint">{[s(r.start) && fmtDate(s(r.start)), s(r.finish) && fmtDate(s(r.finish))].filter(Boolean).join(" – ")}</div>}
+            {typeof r.progress === "number" && <div className="meter" aria-label={`${r.progress}% done`}><i style={{ width: `${Math.max(0, Math.min(100, r.progress))}%` }} /></div>}
+            {s(r.notes) && <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{s(r.notes)}</p>}
+          </>}
+          {page === "hub-rfis" && <>
+            {s(r.reference) && <div className="faint">Reference: {s(r.reference)}</div>}
+            {s(r.question) && <p style={{ margin: 0, whiteSpace: "pre-wrap" }}><b>Question:</b> {s(r.question)}</p>}
+            {(s(r.sentOn) || s(r.needBy) || s(r.answeredOn)) && <div className="faint">{[s(r.sentOn) && `Sent ${fmtDate(s(r.sentOn))}`, s(r.needBy) && `Answer needed by ${fmtDate(s(r.needBy))}`, s(r.answeredOn) && `Answered ${fmtDate(s(r.answeredOn))}`].filter(Boolean).join(" · ")}</div>}
+            {s(r.answer) && <p style={{ margin: 0, whiteSpace: "pre-wrap" }}><b>Answer:</b> {s(r.answer)}</p>}
+            {(s(r.costImpact) || s(r.timeImpact)) && <div className="faint">Changes cost: {IMPACT[s(r.costImpact)] ?? "—"} · Changes schedule: {IMPACT[s(r.timeImpact)] ?? "—"}</div>}
+          </>}
+        </article>
+      ))}
+    </div>
+  );
+}

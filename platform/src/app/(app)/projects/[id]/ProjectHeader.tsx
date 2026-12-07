@@ -1,11 +1,21 @@
 import Link from "next/link";
 import type { GuestRole, Project } from "@/lib/types";
 import { GUEST_LABEL } from "@/lib/roles";
+import { supabaseServer } from "@/lib/supabase/server";
+import { sectionOf } from "@/lib/hub-share";
 import { HubLink } from "../../home/HubCard";
 
-// Title bar + tabs shared by every project screen.
-export default function ProjectHeader({ project, tab, manager, guestRole }: { project: Project; tab: "items" | "people" | "client" | "notes"; manager: boolean; guestRole: GuestRole | null }) {
+type Tab = "items" | "people" | "client" | "notes" | "share" | string;
+
+// Title bar + tabs shared by every project screen. Clients and subs also get a tab for each Hub section shared
+// with them (0018); owners/admins/office get "Share" on Hub projects.
+export default async function ProjectHeader({ project, tab, manager, guestRole }: { project: Project; tab: Tab; manager: boolean; guestRole: GuestRole | null }) {
   const base = `/projects/${project.id}`;
+  let shared: { page: string; label: string }[] = [];
+  if (guestRole && project.hub_ref) {
+    const { data } = await (await supabaseServer()).rpc("guest_hub_sections", { p_project: project.id });
+    shared = ((data ?? []) as { page: string }[]).map((x) => ({ page: x.page, label: sectionOf(x.page)?.label ?? "" })).filter((x) => x.label);
+  }
   return (
     <>
       <div className="top">
@@ -22,13 +32,15 @@ export default function ProjectHeader({ project, tab, manager, guestRole }: { pr
           <Link href={base} aria-current={tab === "items" ? "page" : undefined}>Items</Link>
           <Link href={`${base}/notes`} aria-current={tab === "notes" ? "page" : undefined}>Schedule notes</Link>
           <Link href={`${base}/people`} aria-current={tab === "people" ? "page" : undefined}>People</Link>
+          {manager && project.hub_ref && <Link href={`${base}/share`} aria-current={tab === "share" ? "page" : undefined}>Share</Link>}
           {manager && <Link href={`${base}/client-view`} aria-current={tab === "client" ? "page" : undefined}>👁 Client &amp; sub views</Link>}
         </div>
       )}
-      {(guestRole === "client" || guestRole === "sub") && (
+      {guestRole && (
         <div className="tabs" style={{ marginBottom: 16 }}>
           <Link href={base} aria-current={tab === "items" ? "page" : undefined}>Items</Link>
-          <Link href={`${base}/notes`} aria-current={tab === "notes" ? "page" : undefined}>Dates &amp; notes for us</Link>
+          {shared.map((s) => <Link key={s.page} href={`${base}/shared/${s.page}`} aria-current={tab === s.page ? "page" : undefined}>{s.label}</Link>)}
+          {(guestRole === "client" || guestRole === "sub") && <Link href={`${base}/notes`} aria-current={tab === "notes" ? "page" : undefined}>Dates &amp; notes for us</Link>}
         </div>
       )}
     </>

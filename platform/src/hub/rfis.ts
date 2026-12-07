@@ -35,27 +35,27 @@ const jsStr = (t: string) => JSON.stringify(t).replace(/</g, "\\u003c");
 export const rfiScript = (me: string) => `(function(){
 "use strict";
 var ME = ${jsStr(me)};
-var ST = {draft:{l:"Draft",c:"draft"}, sent:{l:"Sent",c:"submitted"}, answered:{l:"Answered",c:"partial"}, closed:{l:"Closed",c:"paid"}};
+var ST = {submitted:{l:"Submitted",c:"submitted"}, draft:{l:"Draft",c:"draft"}, sent:{l:"Sent",c:"submitted"}, answered:{l:"Answered",c:"partial"}, closed:{l:"Closed",c:"paid"}};
 var IMP = {unknown:"Not yet known", yes:"Yes", no:"No"};
 var esc = function(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); };
 var $ = function(s){ return document.querySelector(s); };
 var today = function(){ var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 var fdate = function(s){ if (!s) return ""; var p = String(s).split("-"); return p.length === 3 ? new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString("en-US", {month:"short", day:"numeric", year:"numeric"}) : esc(s); };
-var no = function(n){ return "RFI-" + String(n || 0).padStart(3, "0"); };
+var no = function(n){ return n > 0 ? "RFI-" + String(n).padStart(3, "0") : "New"; };
 var newId = function(){ return "rfi_" + Date.now().toString(36) + Array.from(crypto.getRandomValues(new Uint8Array(6)), function(b){ return b.toString(16).padStart(2, "0"); }).join(""); };
 var isHttps = function(u){ try { return new URL(u).protocol === "https:"; } catch(e){ return false; } };
 var db = null, cur = null, unsub = null, list = [], showAll = false;
 var H = function(){ return window.__hubAPI || {}; };
 var toast = function(t){ if (H().toast) H().toast(t); };
 var overdue = function(r){ return r.status === "sent" && r.needBy && r.needBy < today(); };
-var ball = function(r){ return r.status === "draft" ? "Us: send it" : r.status === "sent" ? (r.sentTo || "Them") : r.status === "answered" ? "Us: review the answer" : "—"; };
+var ball = function(r){ return r.status === "submitted" ? "Us: review it" : r.status === "draft" ? "Us: send it" : r.status === "sent" ? (r.sentTo || "Them") : r.status === "answered" ? "Us: review the answer" : "—"; };
 var projName = function(){ var s = document.getElementById("proj-sel"); return s && s.selectedOptions[0] ? s.selectedOptions[0].textContent : "Project"; };
 
 function count(){ var c = document.getElementById("c-rfi"); if (c) c.textContent = list.filter(function(r){ return r.status !== "closed"; }).length; }
 function render(){
   count();
   var el = document.getElementById("v-rfis"); if (!el || el.hidden) return;
-  var rows = list.slice().sort(function(a, b){ return (b.number || 0) - (a.number || 0); });
+  var rows = list.slice().sort(function(a, b){ return ((b.number || 0) || 1e9) - ((a.number || 0) || 1e9); });
   var open = rows.filter(function(r){ return r.status !== "closed"; }), od = rows.filter(overdue);
   var shown = showAll ? rows : open;
   var head = '<div class="toolbar"><div class="grow"><h2>RFIs</h2><span class="muted">Questions to the architect or engineer when the drawings or specs are unclear. ' + open.length + ' open' + (od.length ? ' · <b style="color:var(--bad)">' + od.length + ' overdue</b>' : '') + '</span></div>'
@@ -69,7 +69,7 @@ function render(){
       var imp = [r.costImpact === "yes" ? "Cost" : "", r.timeImpact === "yes" ? "Time" : ""].filter(Boolean).join(" + ");
       var unk = r.costImpact === "unknown" || r.timeImpact === "unknown" || !r.costImpact || !r.timeImpact;
       return '<tr data-rfi-open="' + esc(r.id) + '" tabindex="0"><td class="mono">' + no(r.number) + '</td>'
-        + '<td><div class="vendor">' + esc(r.subject) + '</div>' + (r.reference ? '<div class="desc">' + esc(r.reference) + '</div>' : '') + '</td>'
+        + '<td><div class="vendor">' + esc(r.subject) + '</div>' + (r.reference || r.submittedByName ? '<div class="desc">' + esc([r.reference, r.submittedByName ? "Asked by " + r.submittedByName : ""].filter(Boolean).join(" · ")) + '</div>' : '') + '</td>'
         + '<td><span class="pill ' + (late ? "overdue" : s.c) + '">' + (late ? "Overdue" : s.l) + '</span></td>'
         + '<td>' + esc(r.sentTo || "") + '</td>'
         + '<td class="num" style="white-space:nowrap' + (late ? ';color:var(--bad);font-weight:700' : '') + '">' + fdate(r.needBy) + '</td>'
@@ -88,7 +88,7 @@ function open(r){
   var h = H(); if (!h.openModal) return;
   var isNew = !r, pidNow = cur;
   var next = list.length ? Math.max.apply(null, list.map(function(x){ return x.number || 0; })) + 1 : 1;
-  var d = r ? Object.assign({}, r) : {id:newId(), number:next, status:"draft", subject:"", question:"", suggestion:"", reference:"", sentTo:"", sentOn:"", needBy:"", answer:"", answeredBy:"", answeredOn:"", costImpact:"unknown", timeImpact:"unknown", changeOrder:"", source:""};
+  var d = r ? Object.assign({}, r, (r.number || 0) > 0 ? {} : {number:next}) : {id:newId(), number:next, status:"draft", subject:"", question:"", suggestion:"", reference:"", sentTo:"", sentOn:"", needBy:"", answer:"", answeredBy:"", answeredOn:"", costImpact:"unknown", timeImpact:"unknown", changeOrder:"", source:""};
   var act = (d.activity || []).slice(-8).reverse();
   h.openModal('<div class="m-head"><h2>' + (isNew ? "New RFI" : no(d.number) + " · " + esc(d.subject)) + '</h2><button class="btn btn-ghost" type="button" id="m-x" aria-label="Close">✕</button></div>'
     + '<div class="m-body"><div class="fgrid">'
@@ -108,10 +108,10 @@ function open(r){
     + field('Changes the schedule?', sel("rf-time", IMP, d.timeImpact || "unknown"))
     + field('Change order # (if one follows)', inp("rf-co", d.changeOrder))
     + field('Source link (email or document)', inp("rf-src", d.source, ' type="url" placeholder="https://…"'))
-    + '</div><p class="faint rfi-note">Cost and schedule are Yes / No / Not yet known here. Put amounts on a change order.</p>'
+    + '</div>' + (d.submittedByName ? '<p class="rfi-note"><b>Asked by ' + esc(d.submittedByName) + '</b> through their shared view. Check it, give it a number, then send it on.</p>' : '') + '<p class="faint rfi-note">Cost and schedule are Yes / No / Not yet known here. Put amounts on a change order.</p>'
     + (act.length ? '<div class="rfi-act"><b>History</b>' + act.map(function(a){ return '<div class="faint">' + esc(new Date(a.at).toLocaleString("en-US", {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"})) + ' · ' + esc(a.who) + ' · ' + esc(a.what) + '</div>'; }).join("") + '</div>' : '')
     + '<div class="err" id="rf-err" hidden></div></div>'
-    + '<div class="m-foot">' + (!isNew && d.status === "draft" ? '<button class="btn btn-danger" type="button" id="rf-del">Delete draft</button>' : '') + '<div class="right"><button class="btn" type="button" id="rf-cancel">Cancel</button><button class="btn btn-primary" type="button" id="rf-save">' + (isNew ? "Add RFI" : "Save") + '</button></div></div>');
+    + '<div class="m-foot">' + (!isNew && (d.status === "draft" || d.status === "submitted") ? '<button class="btn btn-danger" type="button" id="rf-del">' + (d.status === "submitted" ? "Delete" : "Delete draft") + '</button>' : '') + '<div class="right"><button class="btn" type="button" id="rf-cancel">Cancel</button><button class="btn btn-primary" type="button" id="rf-save">' + (isNew ? "Add RFI" : "Save") + '</button></div></div>');
   $("#m-x").onclick = h.cancelModal; $("#rf-cancel").onclick = h.cancelModal;
   // sending: fill in today's date; answering: fill in today's date
   $("#rf-status").addEventListener("change", function(e){ var v = e.target.value;
@@ -130,13 +130,14 @@ function open(r){
     else if (list.some(function(x){ return x.id !== d.id && x.number === out.number; })) errs.push(no(out.number) + " is already used on this project.");
     if (!out.subject) errs.push("Give the RFI a subject.");
     if (!out.question) errs.push("Write the question.");
-    if (out.status !== "draft" && !out.sentTo) errs.push("Say who it was sent to.");
-    if (out.status !== "draft" && !out.sentOn) errs.push("Add the date it was sent.");
+    if (out.status !== "draft" && out.status !== "submitted" && !out.sentTo) errs.push("Say who it was sent to.");
+    if (out.status !== "draft" && out.status !== "submitted" && !out.sentOn) errs.push("Add the date it was sent.");
     if ((out.status === "answered" || out.status === "closed") && !out.answer) errs.push("Add the answer (or set it back to Sent).");
     if (out.needBy && out.sentOn && out.needBy < out.sentOn) errs.push("The answer-needed date is before the date it was sent.");
     if (out.source && !isHttps(out.source)) errs.push("The source link must start with https://");
     if (errs.length) { var e = $("#rf-err"); e.innerHTML = errs.map(esc).join("<br>"); e.hidden = false; return; }
     var what = isNew ? "Wrote the RFI" : d.status !== out.status ? "Marked it " + ST[out.status].l : "Changed the details";
+    if (d.submittedBy) { out.submittedBy = d.submittedBy; out.submittedByName = d.submittedByName; }
     out.activity = (d.activity || []).slice(-80).concat([{at:new Date().toISOString(), who:ME || "Someone", what:what}]);
     try { await db.doc(path).set(out); h.closeModal(); toast(isNew ? no(out.number) + " added" : "RFI saved"); }
     catch(err){ var e2 = $("#rf-err"); e2.textContent = "Couldn't save: " + ((err && err.message) || "try again."); e2.hidden = false; }

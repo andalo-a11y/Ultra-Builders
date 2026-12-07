@@ -436,3 +436,37 @@ export async function unlinkHubProject(projectId: string): Promise<Result> {
   revalidatePath("/projects", "layout");
   return { ok: true, data: null };
 }
+
+// ----- Share builder for Hub projects (0018). Owner/admin/office only; the database checks who, what and which details.
+type HubShareInput = { page: string; name: string; audience: string; people: string[]; fields: string[]; filters: unknown[]; pick: string[] };
+export async function saveHubShare(projectId: string, id: string | null, v: HubShareInput): Promise<Result<string>> {
+  const name = v.name.trim();
+  if (!name) return { ok: false, error: "Give this share a name (e.g. “Punch list for the owners”)." };
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc("hub_share_save", { p_project: projectId, p_page: v.page, p_id: id, p_name: name.slice(0, 40),
+    p_audience: v.audience, p_people: v.people, p_fields: v.fields, p_filters: v.filters, p_pick: v.pick });
+  if (error) return fail(error);
+  revalidatePath(`/projects/${projectId}`, "layout");
+  return { ok: true, data: data as string };
+}
+export async function previewHubShare(projectId: string, v: Omit<HubShareInput, "name" | "audience" | "people">): Promise<Result<{ fields: string[]; rows: Record<string, unknown>[] }>> {
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc("hub_share_preview", { p_project: projectId, p_page: v.page, p_fields: v.fields, p_filters: v.filters, p_pick: v.pick });
+  if (error) return fail(error);
+  return { ok: true, data: data as { fields: string[]; rows: Record<string, unknown>[] } };
+}
+export async function deleteHubShare(projectId: string, id: string): Promise<Result> {
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("view_share_delete", { p_id: id });
+  if (error) return fail(error);
+  revalidatePath(`/projects/${projectId}`, "layout");
+  return { ok: true, data: null };
+}
+// A client or sub asks a question on a project whose RFIs are shared with them. It goes to the office as "Submitted".
+export async function submitGuestRfi(projectId: string, subject: string, question: string, reference: string): Promise<Result> {
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("guest_rfi_submit", { p_project: projectId, p_subject: subject, p_question: question, p_reference: reference });
+  if (error) return fail(error);
+  revalidatePath(`/projects/${projectId}/shared/hub-rfis`);
+  return { ok: true, data: null };
+}

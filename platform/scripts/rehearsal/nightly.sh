@@ -49,6 +49,7 @@ suite account node scripts/rehearsal/account.cjs
 suite look node scripts/rehearsal/look.cjs
 suite projects-hub node scripts/rehearsal/projects-hub.cjs
 suite rfis node scripts/rehearsal/rfis.cjs
+suite share node scripts/rehearsal/share.cjs
 pkill -f fake-claude.mjs 2>/dev/null; pkill -f assistant-host.mjs 2>/dev/null
 stop_site
 python3 - "$WORK" <<PY

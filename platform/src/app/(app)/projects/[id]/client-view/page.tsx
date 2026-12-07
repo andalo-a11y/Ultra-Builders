@@ -25,7 +25,7 @@ export default async function ClientViews({ params, searchParams }: {
   const sb = await supabaseServer();
   const page: GuestPage = sp.page === "change-orders" ? "change-orders" : "items";
   const { data: rows } = await sb.from("view_shares")
-    .select("id, page, name, audience, people, fields, filters, settings, updated_at").eq("project_id", id).order("created_at");
+    .select("id, page, name, audience, people, fields, filters, settings, updated_at").eq("project_id", id).in("page", ["items", "change-orders"]).order("created_at");
   const shares = (rows ?? []) as ShareRow[];
   const share = shares.find((s) => s.id === sp.share && s.page === page) ?? null;
   const as = data.guests.find((g) => g.user_id === sp.as) ?? null;
