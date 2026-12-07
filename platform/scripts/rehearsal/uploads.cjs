@@ -46,7 +46,7 @@ const guestDocs = () => JSON.parse(sql(`select coalesce(json_agg(data || jsonb_b
 
 (async () => {
   fixtures();
-  const oldRef = sql(`select coalesce(hub_ref, '') from projects where id = '${P}'`);
+  const oldRef = sql(`select coalesce(hub_ref, '') from projects where id = '${P}'`), oldName = sql(`select name from projects where id = '${P}'`);
   sql(`delete from projects where hub_ref = '${REF}' and id <> '${P}'`);
   sql(`update projects set hub_ref = '${REF}' where id = '${P}'`);
   clean();
@@ -170,6 +170,7 @@ const guestDocs = () => JSON.parse(sql(`select coalesce(json_agg(data || jsonb_b
 
   clean();
   if (oldRef !== REF) sql(`update projects set hub_ref = ${oldRef ? `'${oldRef}'` : "null"} where id = '${P}'`);
+  sql(`update projects set name = '${oldName.replace(/'/g, "''")}' where id = '${P}'`);  // linking to the Hub renames it
   await b.close();
   const bad = res.filter((x) => !x).length;
   console.log(bad ? `${bad} of ${res.length} FAILED` : `ALL ${res.length} UPLOAD CHECKS PASSED`);
