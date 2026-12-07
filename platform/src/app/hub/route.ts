@@ -157,7 +157,7 @@ async function portalHub(req: NextRequest, ctx: Ctx): Promise<NextResponse | nul
   const shim = hubShim(c.org || c.name, { read, act, words: { viewOnly: t(lang, "hub.portal.viewOnly"), cantSave: t(lang, "hub.portal.cantSave") } });
   const want = wantRef && cfg.projects.some((p) => p.ref === wantRef) ? wantRef : null;
   const html = withCompanyName(HUB_GUEST, c.company.name, null, lang)
-    .replace("<script>", () => `<script nonce="${nonce}">${portalHead(cfg, want)}${hubI18nHead(lang)}${shim}</script><script nonce="${nonce}">`)
+    .replace("<script>", () => `<script nonce="${nonce}">${portalHead(cfg, want)}${hubI18nHead(lang, true)}${shim}</script><script nonce="${nonce}">`)
     .replace("</body>", () => `<script nonce="${nonce}">${HUB_I18N_SCRIPT}</script><script nonce="${nonce}">${NAV_SCRIPT}</script><script nonce="${nonce}">${PICKER_SCRIPT}</script><script nonce="${nonce}">${ATTACH_SCRIPT}</script>${HUB_WITH_RFIS ? `<script nonce="${nonce}">${rfiScript(c.org || c.name)}</script>` : ""}<script nonce="${nonce}">${portalScript(cfg)}</script></body>`)
     .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${PICKER_STYLE}${ATTACH_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${PORTAL_STYLE}${look}</head>`);
   return new NextResponse(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" } });

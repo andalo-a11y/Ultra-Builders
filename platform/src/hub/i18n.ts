@@ -5,13 +5,15 @@
 //  - HUB_I18N_SCRIPT: runs after the page is built and relabels the fixed parts of the page itself (side menu tab
 //    names, top bar, title block), which are plain HTML in the artifact.
 // What people type (titles, notes, names) is never touched.
-import { hubWords, locale, type Lang } from "@/lib/i18n";
+import { hubWords, locale, t, type Lang } from "@/lib/i18n";
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
-export function hubI18nHead(lang: Lang) {
+// guest: clients and subs (Portals) see "Draws", not the staff label "Loan Draws" (no lender wording for guests).
+export function hubI18nHead(lang: Lang, guest = false) {
+  const words = guest ? { ...hubWords(lang), "hub.tab.draws": t(lang, "hub.tab.drawsGuest") } : hubWords(lang);
   return `window.UB_LANG=${json(lang)};window.UB_LOCALE=${json(locale(lang))};try{document.documentElement.lang=${json(lang)};}catch(e){}
-(function(){var W=${json(hubWords(lang))},has=Object.prototype.hasOwnProperty;
+(function(){var W=${json(words)},has=Object.prototype.hasOwnProperty;
 window.UBL=function(k,v){var s=has.call(W,k)?W[k]:k;if(v)s=String(s).replace(/\\{(\\w+)\\}/g,function(m,x){return has.call(v,x)?String(v[x]):m;});return s;};})();`;
 }
 
