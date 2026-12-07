@@ -328,25 +328,46 @@ policies and attack tests in the same migration where a table is involved; this 
 
 No new outside service: free-license stock photos (Unsplash/Pexels) are copied once into `public/wallpapers/`, credits in `public/wallpapers/CREDITS.md`; no calls to those sites at runtime.
 
-### 8o. Built-in playbooks and tool connections (PROPOSED 2026-12-07 — waiting for owner OK; nothing built)
+### 8o. Built-in playbooks and tool connections — `0021_playbooks_connections.sql`
+
+**Status: APPROVED by owner 2026-12-07; tables built in migration 0021 (not deployed).** Nothing is connected yet: no
+worker, no OAuth app, no tool reads anything. The pure code (`supabase/functions/_shared/playbooks/`, `_shared/connectors/`)
+is still not wired to these tables.
 
 Plans: `docs/adr/plan-playbooks.md`, `spec-playbook-unpaid-bills.md` §9, `spec-playbooks-next.md`, `spec-connectors.md` §3.
-Only pure code exists so far (`supabase/functions/_shared/playbooks/`, `_shared/connectors/`, tested, connected to
-nothing). No table below exists until the owner OKs these rows; each then ships with RLS, policies and attack tests
-(company A can never read or change company B's rows) in the same migration.
+**Money people** below = owner, admin, office, or a team member with the money switch (`private.can_money`, §8g).
+Staff without it get **no rows at all** from these tables, so they never see amounts. Every table has `company_id`, RLS
+on, no access for signed-out users, and company A can never read or change company B's rows (tested).
 
 | Field | Class | Who reads / writes | Stored in | Retention / deletion |
 |---|---|---|---|---|
-| Tool connections: tool, account shown ("ricky@…"), granted scopes, capabilities, health, last success/error, connected by/when. **Token only as a Vault secret id** | C2 (account email) | Owner/admin read; written only by the server worker and the OAuth callback (signed, expiring state + PKCE) | `connections` | Until disconnected; disconnect revokes at the tool, deletes the Vault secret and subscriptions |
-| What was linked: mailbox, folder, calendar, Notion page, base; optional project link | C1 | Owner/admin | `connection_resources` | With the connection |
-| Sync cursors, job queue, verified webhook ids, connector audit events | C1 | Server only (no user access); audit readable by owner/admin | `sync_cursors`, `sync_jobs`, `webhook_inbox`, `connector_events` | Cursors/jobs with the connection; inbox 14 days; audit 7 years like the change history |
-| Mirror of accounting bills and bill payments (vendor, number, dates, amounts, status, check number/method, memo) | C3 (payment amounts) | Managers with the money switch; written by the worker only | `ap_acct_bills`, `ap_acct_payments` | Rolling 400 days + anything still open |
-| Unpaid bills list rows, cards, decisions, ignores, follow-ups, company rules, vendor rules/aliases | C3 (amounts), names C2 | Managers with the money switch decide; staff without it never see amounts | `ap_bills`, `ap_cards`, `ap_decisions`, `ap_ignores`, `ap_chores`, `ap_follow_ups`, `company_rules`, `vendor_rules`, `vendor_aliases` | 7 years (accounting records), decisions kept with who/when |
-| Documents found in email: file hash, sender, subject, date, what was read (vendor, number, amount, dates), outcome; **pay links only from trusted payment sites** (others flagged) | C3 (amounts), C2 (sender) | Managers with the money switch | `ap_documents`, `ap_confirmations` | 7 years; the PDF itself stays in the mailbox unless a person attaches it to a bill. **Email bodies are read in memory and not stored** |
-| Run log: start/end, windows covered, counts, gaps, cost | C1 | Owner/admin | `playbook_runs` | 400 days |
+| Tool connections: tool, account shown ("ricky@…"), granted scopes, capabilities, health (status, last success/error/use, subscription expiry), default flag, connected by/when. **Token only as a Vault secret id** (`vault_secret_id`); nobody can read even that id through the API | C2 (account email) | Owner/admin read (every column except the Vault id); written only by the server worker and the OAuth callback (service role; signed, expiring state + PKCE) | `connections` | Until disconnected. Disconnect = the row is deleted: a trigger deletes the Vault secret; resources, cursors, jobs and inbox go with it; the worker revokes at the tool first |
+| What was linked: mailbox, folder, calendar, Notion page, base, drive, channel, ledger; optional Hub project link and column mapping | C1 | Owner/admin read and write directly (only their own company, only their own company's connections; `created_by` set by the database) | `connection_resources` | With the connection |
+| Sync cursors, job queue, verified webhook ids (ids and types only, no payload column) | C1 | **Server only**: no grants for any signed-in user, not even owners; the only policy is a deny-all (`using (false)`) | `sync_cursors`, `sync_jobs`, `webhook_inbox` | With the connection; inbox 14 days; finished jobs 14 days |
+| Connector audit events (connected, scopes changed, refreshed, failed, paused, resource linked/unlinked, disconnected; who; short detail) | C1 | Owner/admin read; worker writes; append-only (no update, the worker's included) | `connector_events` | 7 years like the change history; **kept after a disconnect** |
+| Mirror of accounting bills and bill payments (vendor, number, dates, amounts in cents, balance, status, check number/method, memo, the accounting system's own id for the paying account — never the bank account number) | C3 (payment amounts) | Money people read; written by the worker only | `ap_acct_bills`, `ap_acct_payments` | Rolling 400 days + anything still open |
+| Unpaid bills list rows (vendor, ref, invoiced, received, due, due override, amount, billing status, project, note, pay link, draw tag), cards (new bill, looks paid, couldn't read, draw funded, not in accounting; with evidence, and "Keep and stop asking" stored on the card as `suppressed` + the evidence signature), decisions, ignores, chores, follow-ups, company rules, vendor rules (payroll / statement / excluded / not-an-invoice sender), vendor aliases | C3 (amounts), names C2 | Money people read. People change things **only through functions** that check the money right on the record's own company and log every tap to `ap_decisions` (who, name, when, before/after; append-only): `ap_card_answer`, `ap_bill_edit`, `ap_unignore`, `ap_chore_mark`, `ap_rules_save`, `ap_vendor_rule_save/delete`, `ap_vendor_alias_save/delete`. A row is added only by a person's Add; removed only by Paid/Voided. The worker writes the rest | `ap_bills`, `ap_cards`, `ap_decisions`, `ap_ignores`, `ap_chores`, `ap_follow_ups`, `company_rules`, `vendor_rules`, `vendor_aliases` | 7 years (accounting records) after a row is removed, a card answered, an ignore undone, a chore closed or a follow-up done; decisions 7 years with who/when. Company rules, vendor rules and aliases: until changed, deleted with the company (their changes stay in `ap_decisions`) |
+| Company rules include **`due_from`**: `received` (default, owner 2026-12-07: net 30 counted from the day the bill reached us — email date, or the day entered in accounting) or `invoice` (the printed date); plus net days, aging date, billing statuses, payment-check and backfill start dates, run time and time zone | C1 | Same as above | `company_rules` | Same as above |
+| Documents found in email: file hash, message id, mailbox, sender, subject, date, folder, what was read (kind, vendor, number, amount, dates, retainage, project hint), outcome; **pay links only from trusted payment sites** (others in `pay_link_unverified`, shown with a warning); payment-confirmation emails (vendor, invoice #, amount, date, message id) | C3 (amounts), C2 (sender) | Money people read; worker writes | `ap_documents`, `ap_confirmations` | 7 years; the PDF itself stays in the mailbox unless a person attaches it to a bill (`attached_file_id` → `hub_files`). **Email bodies are read in memory and not stored** (no column for them) |
+| Run log: playbook, start/end, trigger, windows covered, counts, gaps, cost, summary. **One live run per company + playbook** (unique lock; a crashed run's lock expires and is taken over), and a double fire of the same scheduled run is a no-op | C1 | Owner/admin read; worker writes (`playbook_run_start` / `playbook_run_finish`, service role only) | `playbook_runs` | 400 days |
 | Text sent to the AI to read a document | C2/C3 | — (not stored) | Anthropic API, **C3 numbers masked first** (bank/routing/card/IBAN/SSN/EIN) | Per Anthropic API terms (owner to confirm, see Needs input) |
 
-**Never stored:** mail bodies, signed PDFs (e-sign status only), bank/routing/card numbers, passwords.
+**Never stored:** mail bodies, file contents, signed PDFs (e-sign status only), tokens, bank/routing/card numbers, SSNs/EINs,
+passwords. The worker masks text with `maskC3` before writing; as a backstop, CHECK constraints refuse a row whose text
+holds a card-length number, a routing number (ABA checksum), a number after a banking/tax word, an SSN/EIN or IBAN shape
+(`private.no_c3`), or something that looks like a token (`private.no_secret`); pay links must be plain `https://` to a
+named host (no `user@host`, no IP address). Money is integer cents, bounded to ±$1 billion.
+
+- **Retention** runs through `playbooks_retention()` (service role only; the worker calls it daily; returns counts only).
+- **Not built (not in the approved rows):** `project_aliases` from the unpaid-bills spec §9, a 15-minute Undo on removal, and
+  drafts of half-answered cards. Each needs a row here first.
+- **Tested** in `supabase/tests/playbooks.sql`: for all 20 tables, other company read / insert / update / delete, signed
+  out, staff without the money switch, office/field on connections, every signed-in role on the server-only tables,
+  direct writes by B's own owner, spoofed `created_by`, linking another company's connection, card answers (double tap,
+  wrong answer, bad status, card number in a note, a draw card that lists another company's row), rules (`due_from`
+  values, unknown keys), append-only audit, run lock and double fire, C3/token/link backstops, retention, disconnect
+  deleting the Vault secret. Every attack statement is first run as the superuser to prove it is valid. Failing-then-passing
+  checked with 10 mutations of the migration (all caught).
 
 ## 7. Services that receive data
 
@@ -362,7 +383,7 @@ nothing). No table below exists until the owner OKs these rows; each then ships 
 | Supabase Edge Functions | Same data as the database (it runs inside Supabase) | Sends the reminders | Same as Supabase |
 | Anthropic API (api.anthropic.com), the AI provider | When someone uses the assistant: their question, the company's instructions, their name and role, and the Hub records/file text the assistant reads for that answer, **with C3 numbers masked**. How long the provider keeps it and whether it trains on it follow its commercial API terms: **owner to confirm before go-live** (see Needs input) | The assistant (8i) | Built (0011); live once the owner runs the migration, sets `ANTHROPIC_API_KEY` and deploys the function. Swappable: only `supabase/functions/_shared/ai.ts` is provider-specific |
 | Cloudflare Turnstile (challenges.cloudflare.com), bot check on the sign-in page | Only on the sign-in page, from people signing in: IP address, user agent and browser signals Cloudflare uses to tell people from bots. **No email, name, password or code** goes to Cloudflare; the email goes only to Supabase with a one-time pass token that Supabase checks with Cloudflare | Stops bots creating accounts, guessing passwords and spamming sign-in codes (security audit 2026-12-06, owner to-do 3) | **Built, off.** Turns on only when the owner sets a site key at deploy and turns on CAPTCHA protection in Supabase (`docs/runbooks/bot-protection.md`). Privacy policy must name Cloudflare once on |
-| *Proposed (8o), not connected:* Google (Gmail read-only, Calendar, Drive file picker), Microsoft 365 (Outlook mail, calendar, OneDrive/SharePoint), Intuit QuickBooks Online, Xero, Dropbox, Notion, Slack/Teams webhooks, DocuSign/Dropbox Sign status | We **read** from these with the company's permission; we send them only our OAuth requests and API queries (dates, ids). Slack/Teams receive the notice text a company chooses (titles, counts; no amounts unless the company turns that on) | Built-in playbooks | Waiting for owner OK of 8o; Google/Microsoft/Intuit app reviews before other companies can connect |
+| *Planned (8o), not connected:* Google (Gmail read-only, Calendar, Drive file picker), Microsoft 365 (Outlook mail, calendar, OneDrive/SharePoint), Intuit QuickBooks Online, Xero, Dropbox, Notion, Slack/Teams webhooks, DocuSign/Dropbox Sign status | We **read** from these with the company's permission; we send them only our OAuth requests and API queries (dates, ids). Slack/Teams receive the notice text a company chooses (titles, counts; no amounts unless the company turns that on) | Built-in playbooks | 8o approved 2026-12-07; tables built (0021, not deployed); **nothing connected yet**. Google/Microsoft/Intuit app reviews before other companies can connect |
 | *Not used:* analytics, error tracking (Sentry), maps, payments | — | — | If any is added, it needs a row here first, consent before analytics, and C2 scrubbed from error reports |
 
 ## Deletion gaps (to fix in the deletion step; nothing deletes users or companies yet)
