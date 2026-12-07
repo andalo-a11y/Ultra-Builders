@@ -16,7 +16,7 @@ const rules = (o: Partial<CompanyRules> = {}): CompanyRules => ({
   netDays: 30, ownCompanyNames: ["Ultra Builders, LLC"], payrollVendors: ["EAS Framing"],
   statementVendors: ["Builders First Source", "Alpine Lumber", "Ace Hardware"], excludedVendors: [],
   vendorAliases: [["Rocky Mountain Finishes", "Rocky Mountain Building Solutions"]], usesIntake: true,
-  intakeGraceDays: 2, toPrintGraceDays: 2, paymentChecksFrom: "2026-11-17", ...o,
+  intakeGraceDays: 2, toPrintGraceDays: 2, paymentChecksFrom: "2026-11-17", fundedStatus: "paid", newDrawOnlyAfterPaid: true, ...o,
 });
 let n = 0;
 const doc = (o: Partial<DocFinding>): DocFinding => ({
@@ -325,6 +325,24 @@ test("push text: under 200 characters, ranked, counts", () => {
   const t = pushText(out)!;
   assert.ok(t.length < 200, t);
   assert.match(t, /^12 new bills \$12,000\.66 need a project/);
+});
+
+test("T7 FUNDED email → Draw funded? card for exactly that draw's rows", () => {
+  const a = row({ drawLabel: "Draw 22", project: "225 N Willow" }), b = row({ ref: "2", drawLabel: "Draw 22", project: "225 N Willow" });
+  const other = row({ ref: "3", drawLabel: "Draw 21", project: "225 N Willow", status: "paid" });
+  const out = run({ list: [a, b, other], bills: [bill({}), bill({ ref: "2" }), bill({ ref: "3" })],
+    draws: [{ project: "225 N Willow", label: "Draw 22", sentAt: "2026-11-02", funded: { date: "2026-12-05", messageId: "<f>", words: "has been funded" } }] });
+  const c = out.cards.find((c) => c.kind === "draw_funded")!;
+  assert.deepEqual(c.rowIds!.sort(), [a.id, b.id].sort());
+});
+
+test("draw inference: earlier draw counts as funded only if the company says so; internal drafts never count", () => {
+  const r = row({ drawLabel: "Draw 21", project: "306 N Willow" });
+  const draws = [{ project: "306 N Willow", label: "Draw 21", sentAt: "2026-10-01" }, { project: "306 N Willow", label: "Draw 22", sentAt: "2026-11-01" }];
+  assert.equal(run({ list: [r], bills: [bill({})], draws }).cards.filter((c) => c.kind === "draw_funded").length, 1);
+  assert.equal(run({ list: [r], bills: [bill({})], draws, rules: rules({ newDrawOnlyAfterPaid: false }) }).cards.filter((c) => c.kind === "draw_funded").length, 0);
+  const drafts = [draws[0], { ...draws[1], internalDraft: true }];
+  assert.equal(run({ list: [r], bills: [bill({})], draws: drafts }).cards.filter((c) => c.kind === "draw_funded").length, 0);
 });
 
 // ---------------- security ----------------

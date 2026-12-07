@@ -50,6 +50,14 @@ export interface Confirmation {
 export interface ListRow {
   id: string; vendor: string; ref: string | null; invoiced: string; due: string | null; amountCents: number;
   status: string; project: string; acctBillId?: string | null; payLink?: string | null; statementLine?: boolean;
+  drawLabel?: string | null;               // the client draw this bill was billed on ("Draw 22")
+}
+
+/** A client draw seen in email (sent and maybe funded). Read only: the playbook never builds or sends a draw. */
+export interface DrawSeen {
+  project: string; label: string; sentAt: string;
+  funded?: { date: string; messageId: string; words: string } | null; // "FUNDED", "has been funded", "wire"
+  internalDraft?: boolean;                 // prepared but not sent to the owner: never changes statuses (E§5)
 }
 
 export interface Ignore { scope: "bill" | "vendor"; vendor: string; ref?: string | null; amountCents?: number | null }
@@ -68,6 +76,8 @@ export interface CompanyRules {
   intakeGraceDays: number;               // 2
   toPrintGraceDays: number;              // 2
   paymentChecksFrom: string;             // Ultra 2026-11-17
+  fundedStatus: string;                  // the status that means "billed and funded" (Ultra: paid)
+  newDrawOnlyAfterPaid: boolean;         // company answer: earlier draws count as funded (admin 12/02)
 }
 
 export interface RunInput {
@@ -81,14 +91,16 @@ export interface RunInput {
   list: ListRow[];
   ignores: Ignore[];
   suppressions: Suppression[];
+  draws?: DrawSeen[];
   previousBillIds?: string[];             // accounting bill ids seen last run (to detect vanished bills)
 }
 
-export type CardKind = "new_bill" | "looks_paid" | "couldnt_read";
+export type CardKind = "new_bill" | "looks_paid" | "couldnt_read" | "draw_funded";
 export interface Card {
   key: string; kind: CardKind; vendor: string; ref: string | null; amountCents: number | null;
   invoiced?: string | null; due?: string | null; projectHint?: string | null; payLink?: string | null;
   why: string; evidence: string[]; evidenceSig?: string; sourceDocIds: string[]; acctBillId?: string | null; rowId?: string;
+  rowIds?: string[];                       // draw_funded: exactly the rows to restatus
 }
 
 export type ChoreKind =

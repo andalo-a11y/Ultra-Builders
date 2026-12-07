@@ -211,6 +211,27 @@ export function runUnpaidBills(input: RunInput): RunOutput {
     });
   }
 
+  // ---------- 3b. Client draws: funded → suggest restatusing exactly its rows (R29–R31; never touches the draw) ----------
+  const draws = (input.draws ?? []).filter((d) => !d.internalDraft);
+  for (const d of draws) {
+    const latest = draws.filter((x) => x.project === d.project).sort((a, b) => b.sentAt.localeCompare(a.sentAt))[0];
+    const inferred = rules.newDrawOnlyAfterPaid && latest && latest !== d && latest.sentAt > d.sentAt;
+    if (!d.funded && !inferred) continue;
+    const rows = input.list.filter((r) => r.project === d.project && r.drawLabel === d.label && r.status !== rules.fundedStatus);
+    if (!rows.length) continue;
+    const key = `draw_funded:${d.project}|${d.label}`;
+    const evidence = d.funded
+      ? [`"${d.funded.words}" email ${d.funded.date.slice(0, 10)}`]
+      : [`${latest.label} went out ${latest.sentAt.slice(0, 10)}, and you only send a new draw after the last one is paid`];
+    const evidenceSig = evidence.join(" | ");
+    if (input.suppressions.some((s) => s.cardKey === key && s.evidenceSig === evidenceSig)) continue;
+    cards.set(key, {
+      key, kind: "draw_funded", vendor: d.project, ref: d.label, amountCents: rows.reduce((a, r) => a + r.amountCents, 0),
+      why: `${d.label} on ${d.project} looks funded. Mark its ${rows.length} bill${rows.length > 1 ? "s" : ""} as funded?`,
+      evidence, evidenceSig, sourceDocIds: [], rowIds: rows.map((r) => r.id),
+    });
+  }
+
   // ---------- 4. Payment integrity and accounting hygiene (R80–R88, R53–R56) ----------
   for (const c of pm.chores()) if (!ruleSkip(c.vendor)) addChore(c.kind, c.vendor, c.ref, c.amountCents, c.text);
   for (const c of billHygiene(input, vk, today)) if (!ruleSkip(c.vendor)) addChore(c.kind, c.vendor, c.ref, c.amountCents, c.text);
