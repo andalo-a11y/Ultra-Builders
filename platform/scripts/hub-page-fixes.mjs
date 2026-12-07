@@ -6,19 +6,21 @@ export const PAGE_FIXES = [
     // Invoice editor (owner report 2026-12-07, second pass): saving an invoice that already exists (e.g. adding a proof
     // of payment screenshot) re-ran the duplicate checks against the project's other invoices and showed a red message
     // with no way to find the "duplicate". The checks now run only for a new invoice, or when the vendor, number or
-    // amount is changed; messages name the other invoice's number, amount and date.
+    // amount is changed; messages name the other invoice's number, amount and date. Owner, same day: numbers that only
+    // START the same ("BLD-26-132 permit…" vs "BLD-26-132 plan review…") are different invoices: the whole number must
+    // match ("INV #0123" = "123"), like the playbooks' refKey.
     name: "invoice-checks-only-when-key-changes",
     find: "const sameAmt = invoices.find(i => i.id !== d.id && vkey(i.vendor) === vkey(out.vendor)",
-    replace: "const keyChanged = isNew || vkey(out.vendor) !== vkey(inv.vendor) || refKey(out.invoiceNo) !== refKey(inv.invoiceNo) || Math.abs((+inv.amount||0) - out.amount) >= 0.005;\n    const sameAmt = keyChanged && invoices.find(i => i.id !== d.id && vkey(i.vendor) === vkey(out.vendor)",
+    replace: "const fullRef = r => String(r || \"\").toLowerCase().trim().replace(/^(invoice|inv|bill|no|number|ref)\\b[\\s.:#-]*/, \"\").replace(/^#+/, \"\").replace(/[^a-z0-9]/g, \"\").replace(/^0+(?=\\d)/, \"\");\n    const keyChanged = isNew || vkey(out.vendor) !== vkey(inv.vendor) || fullRef(out.invoiceNo) !== fullRef(inv.invoiceNo) || Math.abs((+inv.amount||0) - out.amount) >= 0.005;\n    const sameAmt = keyChanged && invoices.find(i => i.id !== d.id && vkey(i.vendor) === vkey(out.vendor)",
   },
   {
     // Invoice editor (owner report 2026-12-07): the duplicate check compared only the first word of the invoice
     // number, so two different Town of Mountain Village fees on permit BLD-26-132 ("permit/custom payment" and
-    // "plan review fee") blocked saving. Same vendor + same number is now a duplicate only when the amount also
-    // matches within $1 (the playbooks' "same bill" rule); a different amount is a warning you can save past.
-    name: "invoice-duplicate-needs-same-amount",
+    // "plan review fee") blocked saving. Owner rule: the EXACT same invoice number (whole number, "INV #0123" = "123")
+    // for the same payee is a duplicate, whatever the amount; numbers that only start the same are different invoices.
+    name: "invoice-duplicate-whole-number",
     find: "const dup = invoices.find(i => i.id !== d.id && refKey(out.invoiceNo) && refKey(i.invoiceNo) === refKey(out.invoiceNo) && vkey(i.vendor) === vkey(out.vendor));\n    if (dup) errs.push(`Invoice #${out.invoiceNo} from ${out.vendor} is already recorded${dup.invoiceNo !== out.invoiceNo ? \" as #\" + dup.invoiceNo : \"\"}. Edit that one instead of adding a second copy.`);",
-    replace: "const sameRef = keyChanged ? invoices.filter(i => i.id !== d.id && refKey(out.invoiceNo) && refKey(i.invoiceNo) === refKey(out.invoiceNo) && vkey(i.vendor) === vkey(out.vendor)) : [];\n    const dup = sameRef.find(i => Math.abs((+i.amount||0) - out.amount) <= 1.005);\n    if (dup) errs.push(`${out.vendor} invoice #${dup.invoiceNo} for ${money(dup.amount)} dated ${fdate(dup.invoiceDate).replace(/<[^>]*>/g, \"\")} is already in this project's Invoices list. Open that one instead of adding a second copy.`);\n    else if (sameRef.length) warns.push(`${out.vendor} also has #${sameRef[0].invoiceNo} for ${money(sameRef[0].amount)} dated ${fdate(sameRef[0].invoiceDate).replace(/<[^>]*>/g, \"\")}. A different amount under the same number (for example another fee on the same permit) is fine.`);",
+    replace: "const sameRef = keyChanged ? invoices.filter(i => i.id !== d.id && fullRef(out.invoiceNo) && fullRef(i.invoiceNo) === fullRef(out.invoiceNo) && vkey(i.vendor) === vkey(out.vendor)) : [];\n    const dup = sameRef[0];\n    if (dup) errs.push(`${out.vendor} invoice #${dup.invoiceNo} for ${money(dup.amount)} dated ${fdate(dup.invoiceDate).replace(/<[^>]*>/g, \"\")} is already in this project's Invoices list. Open that one instead of adding a second copy.`);",
   },
   {
     // Punch drawer: all text boxes shared one 0.7 s save timer, so typing in a second box within
