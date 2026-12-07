@@ -1,6 +1,6 @@
 // Rehearsal, part 2: click-by-click, the way people use the Hub, incl. a slow phone connection (see README.md).
 const { chromium } = require("playwright");
-const BASE = "http://localhost:3000", SH = (process.env.REHEARSAL_DIR || __dirname) + "/shots/";
+const BASE = process.env.REHEARSAL_BASE || "http://localhost:3000", SH = (process.env.REHEARSAL_DIR || __dirname) + "/shots/";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const res = [];
 const check = (n, ok, d = "") => { res.push(ok); console.log((ok ? "PASS " : "FAIL ") + n + (d ? " — " + d : "")); };
 async function login(b, who, vp = { width: 1400, height: 950 }) {

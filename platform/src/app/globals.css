@@ -9,6 +9,7 @@
   --dur-panel: 280ms;   /* drawers and side panels */
   --dur-move: 220ms;    /* reordering, layout moves */
   --stagger: 40ms;      /* between items entering together */
+  --dur-spin: 800ms;    /* one turn of a "saving…" spinner */
   --bg: #f4f5f7;
   --panel: #ffffff;
   --panel-2: #f8f9fb;
@@ -926,3 +927,61 @@ li.dnd-item.dnd-ph > * { visibility: hidden; }
 .gsheet-lang { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 0 12px; color: rgba(255, 255, 255, .85); font-size: 15px; }
 .gsheet-lang .lang-sw button { min-height: 40px; min-width: 52px; }
 .auth-lang { display: flex; justify-content: flex-end; }
+
+/* ---------- first visit: "Choose your language / Elige tu idioma" (app/welcome/language) ----------
+   Rare screen (once per person), so the card may arrive with a little ceremony: it rises from 96%, its contents
+   follow and stagger (MOTION.md rules 2, 5, 6). Buttons squeeze on press; hover only with a mouse. */
+.lp { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  background: radial-gradient(120% 90% at 50% 10%, rgba(10, 10, 12, .25), rgba(10, 10, 12, .62)); }
+.lp-card { width: 100%; max-width: 540px; padding: 36px 36px 28px; border-radius: 30px; color: #fff;
+  background: rgba(20, 19, 22, .78); border: 1px solid rgba(255, 255, 255, .1); backdrop-filter: blur(26px) saturate(1.2); -webkit-backdrop-filter: blur(26px) saturate(1.2);
+  box-shadow: 0 40px 80px -30px rgba(0, 0, 0, .75), inset 0 1px 0 rgba(255, 255, 255, .08);
+  animation: popin var(--dur-panel) var(--ease-out) backwards; }
+.lp-card > * { animation: risein var(--dur-panel) var(--ease-out) backwards; }
+.lp-card > :nth-child(1) { animation-delay: 60ms; }
+.lp-card > :nth-child(2) { animation-delay: calc(60ms + var(--stagger)); }
+.lp-card > :nth-child(3) { animation-delay: calc(60ms + 2 * var(--stagger)); }
+.lp-card > :nth-child(n+4) { animation-delay: calc(60ms + 3 * var(--stagger)); }
+.lp-brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; color: rgba(255, 255, 255, .82); margin-bottom: 26px; }
+.lp-h { margin: 0 0 26px; display: flex; flex-direction: column; gap: 4px; font-size: 32px; line-height: 1.1; }
+.lp-h2 { color: rgba(255, 255, 255, .62); }
+.lp-opts { display: grid; gap: 12px; }
+.lp-opt { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 80px; padding: 14px 18px 14px 14px; text-align: left; cursor: pointer;
+  border-radius: 20px; border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .06); color: #fff; font: inherit;
+  transition: background-color var(--dur-pop) ease, border-color var(--dur-pop) ease, color var(--dur-pop) ease, transform var(--dur-press) var(--ease-out), opacity var(--dur-pop) ease; }
+.lp-opt:active:not(:disabled) { transform: scale(.97); }
+.lp-opt:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.lp-opt:disabled { cursor: progress; }
+.lp-opt:disabled:not([aria-busy]) { opacity: .45; }
+.lp-opt[aria-busy] { background: #fff; color: #111; border-color: #fff; }
+@media (hover: hover) and (pointer: fine) { .lp-opt:hover:not(:disabled) { background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .3); } }
+.lp-code { flex: none; width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; font: 700 15px/1 "IBM Plex Mono", ui-monospace, monospace; letter-spacing: .04em;
+  background: rgba(255, 255, 255, .1); }
+.lp-opt[aria-busy] .lp-code { background: rgba(0, 0, 0, .08); }
+.lp-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lp-txt b { font-family: Archivo, ui-sans-serif, system-ui, sans-serif; font-stretch: 87%; font-size: 22px; font-weight: 600; line-height: 1.15; }
+.lp-txt small { font-size: 13.5px; opacity: .68; }
+.lp-go { flex: none; width: 22px; height: 22px; opacity: .6; }
+.lp-spin { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid rgba(0, 0, 0, .18); border-top-color: #111; animation: lpspin var(--dur-spin) linear infinite; }
+@keyframes lpspin { to { transform: rotate(360deg); } }
+.lp-err { margin: 12px 0 0; padding: 10px 14px; border-radius: 14px; background: rgba(255, 125, 125, .14); color: #ffb3b3; font-size: 13.5px; }
+.lp-hint { margin-top: 24px; padding-top: 22px; border-top: 1px solid rgba(255, 255, 255, .1); display: flex; align-items: center; gap: 18px; }
+.lp-pill { flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 18px; pointer-events: none;
+  background: rgba(0, 0, 0, .28); box-shadow: 0 0 0 1px rgba(255, 255, 255, .08), 0 0 0 5px rgba(106, 168, 255, .16); }
+.lp-pill-label { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: rgba(255, 255, 255, .6); white-space: nowrap; }
+.lp-hint-txt { display: grid; gap: 10px; font-size: 14px; line-height: 1.45; }
+.lp-hint-txt p { margin: 0; color: rgba(255, 255, 255, .9); }
+.lp-hint-txt p span { color: rgba(255, 255, 255, .62); }
+@media (max-width: 520px) {
+  .lp-card { padding: 26px 20px 22px; border-radius: 26px; }
+  .lp-brand { margin-bottom: 20px; }
+  .lp-h { font-size: 28px; margin-bottom: 20px; }
+  .lp-opt { min-height: 76px; }
+  .lp-hint { flex-direction: column; align-items: stretch; gap: 14px; }
+  .lp-pill { flex-direction: row; justify-content: space-between; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-opt { transition-property: background-color, border-color, color, opacity !important; }
+  .lp-opt:active { transform: none !important; }
+  .lp-spin { animation: none !important; border-top-color: rgba(0, 0, 0, .18); }
+}

@@ -6,7 +6,9 @@ export async function middleware(request: NextRequest) {
   const nonce = btoa(crypto.randomUUID());
   const csp = buildCsp(nonce);
   // Next.js reads the nonce from the request's CSP header and adds it to its own scripts.
-  const response = await updateSession(request, { "x-nonce": nonce, "content-security-policy": csp });
+  // x-path: the page asked for, so the app shell can send a first-time visitor to "Choose your language" and back.
+  const path = request.nextUrl.pathname + request.nextUrl.search;
+  const response = await updateSession(request, { "x-nonce": nonce, "content-security-policy": csp, "x-path": path });
   response.headers.set("Content-Security-Policy", csp);
   return response;
 }

@@ -7,6 +7,14 @@ const en = {
   "lang.en": "English",
   "lang.es": "Español",
   "lang.switchTo": "Switch language",
+  // first visit: "Choose your language" (welcome/language). Shown in both languages at once.
+  "lang.pick.meta": "Choose your language",
+  "lang.pick.title": "Choose your language",
+  "lang.pick.go": "Continue in English",
+  "lang.pick.later": "You can change this later: tap this button or go to Settings.",
+  "lang.pick.where": "It’s in your account menu, and on a phone under More.",
+  "lang.pick.saving": "Saving…",
+  "lang.pick.error": "Couldn’t save. Check your connection and try again.",
 
   // app shell, menus
   "nav.home": "Home",

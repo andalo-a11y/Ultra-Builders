@@ -12,7 +12,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import Assistant from "@/components/Assistant";
 import { BrandMark } from "@/components/Nav";
 import { effectiveBackground, logoUrl, type Branding } from "@/lib/branding";
-import { getLang } from "@/lib/i18n/server";
+import { getLang, langPickerUrl, needsLangChoice } from "@/lib/i18n/server";
 import { t } from "@/lib/i18n";
 
 // The app shell. Computers and iPads: a labeled side menu like the Project Hub's (big or icons-only,
@@ -20,6 +20,8 @@ import { t } from "@/lib/i18n";
 // top, the pages in a floating bar at the bottom.
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ctx = await getCtx();
+  // Never picked a language (staff, clients and subs alike): "Choose your language" comes first, then back here.
+  if (await needsLangChoice()) redirect(langPickerUrl((await headers()).get("x-path")));
   if (!ctx.companies.length && !ctx.guestOf.length) redirect("/onboarding");
   const role = ctx.active?.role;
   const lang = await getLang();

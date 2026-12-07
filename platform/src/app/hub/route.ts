@@ -21,6 +21,7 @@ import { JOBCOST_SCRIPT, JOBCOST_STYLE, withJobCost } from "@/hub/jobcost";
 import { HUB_I18N_SCRIPT, hubI18nHead } from "@/hub/i18n";
 import { getLang } from "@/lib/i18n/server";
 import { t, type Lang } from "@/lib/i18n";
+import { langPickerUrl, needsLangChoice } from "@/lib/i18n/server";
 
 // The Hub page with the Job Cost tab added (office roles only). null if the artifact changed the
 // text the tab hooks into; the Hub then loads without the tab.
@@ -72,6 +73,8 @@ const fieldHashGuard = (nonce: string) => `<script nonce="${nonce}">(function(){
 export async function GET() {
   const ctx = await getCtx();
   const site = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  // Never picked a language: "Choose your language" first, then back to the Hub (the browser keeps the #tab).
+  if (await needsLangChoice()) return NextResponse.redirect(new URL(langPickerUrl("/hub"), site));
   if (!ctx.active) {
     // Signed in with the company's Google Workspace account but not on the team yet: let them in.
     const { data: joined } = await (await supabaseServer()).rpc("join_company_by_domain");

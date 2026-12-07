@@ -8,6 +8,13 @@ const es: Record<Key, string> = {
   "lang.en": "English",
   "lang.es": "Español",
   "lang.switchTo": "Cambiar idioma",
+  "lang.pick.meta": "Elige tu idioma",
+  "lang.pick.title": "Elige tu idioma",
+  "lang.pick.go": "Continuar en español",
+  "lang.pick.later": "Puedes cambiarlo después: toca este botón o ve a Configuración.",
+  "lang.pick.where": "Está en el menú de tu cuenta, y en el teléfono en Más.",
+  "lang.pick.saving": "Guardando…",
+  "lang.pick.error": "No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.",
 
   "nav.home": "Inicio",
   "nav.time": "Horas",

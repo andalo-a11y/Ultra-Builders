@@ -5,6 +5,7 @@ import PrefsForm from "./PrefsForm";
 import PasswordForm from "./PasswordForm";
 import { MyBackground } from "@/components/LookSettings";
 import { lockedFor, menuItems } from "@/lib/menu";
+import { LangSwitch } from "@/components/I18n";
 export const metadata = { title: "My settings" };
 
 export default async function Me() {
@@ -14,6 +15,14 @@ export default async function Me() {
     <>
       <div className="top"><h1 style={{ fontSize: 18 }}>My settings</h1></div>
       <div className="page stack" style={{ gap: 22, maxWidth: 760 }}>
+        <section id="language">
+          {/* first on the page: the "Choose your language" screen sends people here (owner request 2026-12-07) */}
+          <div className="section-title"><h2>Language / Idioma</h2></div>
+          <div className="card pad row" style={{ gap: 16, justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
+            <p className="faint" style={{ margin: 0 }}>The whole app, on every device you use. · Toda la aplicación, en todos tus dispositivos.</p>
+            <LangSwitch />
+          </div>
+        </section>
         <PrefsForm name={ctx.name} email={ctx.email} prefs={ctx.prefs}
           menu={menuItems(ctx).map(({ href, label }) => ({ href, label, locked: locked.includes(href) }))} />
         {(ctx.active || ctx.guestOf[0]) && (
