@@ -1,8 +1,9 @@
 // Rehearsal: the Project Hub's Plans & Documents tab, every action (owner request 2026-12-07). Add a document (title,
 // type, discipline and date required) with its file, a change-order document with its number and cost, link an
 // estimate, type chips / discipline / status / search filters, superseded versions, edit, CSV register, delete. Field
-// staff can add plans (non-money) but must not see change-order money (BUG today: a CO document's cost and the CO
-// totals panel reach field staff — see COVERAGE.md); a sub and another company can't read or write. Made-up data only.
+// staff can add plans (non-money) and open change-order documents but never see or change their cost (0023: the
+// database cuts coAmount out for them; the totals panel and cost input are hidden); a sub and another company can't
+// read or write. Made-up data only.
 const H = require("./hub-helpers.cjs");
 const { PROJ, sql, sleep, days, row, waitFor, openTab, login, errText, del } = H;
 const { check, done } = H.suite("documents");
@@ -75,9 +76,18 @@ async function addDoc(p, f) {
   check("Field adds a document", !!(await waitFor(() => idOf(N + "Field Sketch") || idOf(N + "Field sketch"))));
   const fr = await H.apiRead(f, `projects/${PROJ}/documents`);
   const leak = (fr.rows || []).filter((r) => r.data.coAmount);
-  check("Field: change-order document costs are hidden from field staff (BUG, see COVERAGE.md)", leak.length === 0, leak.length ? `field reads coAmount ${leak.map((r) => r.data.coAmount).join(", ")} on ${leak.length} CO document(s)` : "");
-  const panel = await f.locator("#doc-co").innerText().catch(() => "");
-  check("Field: no change-order money totals on their Documents tab (BUG, see COVERAGE.md)", !/\$/.test(panel), panel.replace(/\s+/g, " ").slice(0, 160));
+  check("Field: change-order document costs are hidden from field staff", leak.length === 0, leak.length ? `field reads coAmount ${leak.map((r) => r.data.coAmount).join(", ")} on ${leak.length} CO document(s)` : "");
+  // the panel is hidden for them (FIELD_VIEW in src/app/hub/route.ts) and, since the database cuts the costs out, it can only add up $0
+  const panelShown = await f.locator("#doc-co").isVisible().catch(() => false);
+  const panel = await f.locator("#doc-co").textContent().catch(() => "") || "";
+  check("Field: no change-order money totals on their Documents tab", !panelShown && !/\$\s*[1-9]/.test(panel), (panelShown ? "panel shown: " : "") + panel.replace(/\s+/g, " ").slice(0, 160));
+  await openDoc(f, co);
+  check("Field: the CO document opens without a cost field", (await f.locator("#x-title").inputValue()) === N + "CO 3 signed" && !(await f.locator("#x-coamt").isVisible()) && (await f.locator("#x-coamt").inputValue()) === "");
+  await f.locator("#x-notes").fill("Field note on the CO"); await f.locator("#x-save").click();
+  check("Field: saving the CO document keeps its cost", await waitFor(() => { const r = row(DC(co)) || {}; return r.notes === "Field note on the CO" && r.coAmount === 1250; }), JSON.stringify(row(DC(co)) || {}).slice(0, 200));
+  const rcost = await H.refusedViaPage(f, DC(co), "merge", { coAmount: 99 });
+  check("Field: changing a CO cost is refused and rolled back", rcost.permission && rcost.unchanged && !/coAmount/.test(rcost.local || ""),   // their copy is put back (it never has the cost)
+    JSON.stringify(rcost).slice(0, 200));
   const rf = await H.refusedViaPage(f, `projects/${PROJ}/estimates/est_doc_reh`, "merge", { amount: 1 });
   check("Field: can't change the linked estimate (money)", rf.permission && rf.unchanged, rf.msg);
 
