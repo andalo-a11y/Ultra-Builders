@@ -4,11 +4,18 @@
 import type { AcctBill, AcctPayment, CompanyRules, Confirmation } from "./types.ts";
 import { canonicalVendor, daysBetween, refKey, vendorKey } from "./text.ts";
 import { fmtCents } from "./money.ts";
-import { matchPayments } from "./payments.ts";
+import { isCheckPayment, matchPayments } from "./payments.ts";
 
 export interface DrawLine { vendor: string; ref: string | null; amountCents: number; kind: "invoice" | "pay_app" | "bid" | "change_order" | "labor" | "other"; coSigned?: boolean | null; page?: number }
 export interface DrawCover { hardCostCents: number; feeCents: number; feeNote?: string | null; retainageCents?: number; retainerCreditCents?: number; totalCents: number }
-export interface Draw { project: string; label: string; sentAt: string; lines: DrawLine[]; cover?: DrawCover | null; fundedAt?: string | null }
+export interface Draw { project: string; label: string; sentAt: string; lines: DrawLine[]; cover?: DrawCover | null; fundedAt?: string | null; number?: number | null }
+
+/** "Draw 23", "Draw #23 (revised)", "Draw 23 R2" → 23. Versions of one draw share a number and never count as "already billed". */
+export function drawNumber(d: Pick<Draw, "label" | "number">): number | null {
+  if (typeof d.number === "number") return d.number;
+  const m = /\bdraw\s*#?\s*(\d{1,4})\b/i.exec(d.label);
+  return m ? Number(m[1]) : null;
+}
 export interface ContractTerms { feePct: number | null; retainagePct: number | null; confirmedBy?: string | null }
 export interface Received { vendor: string; ref: string | null; amountCents: number; receivedAt: string; source: string; kind: "invoice" | "pay_app" }
 
@@ -37,12 +44,13 @@ export function drawCheck(draw: Draw, ctx: {
   // Lines: listed twice, already billed, billed on another job, not allowed
   draw.lines.forEach((l, i) => {
     if (draw.lines.findIndex((m) => same(m, l)) !== i) out.push({ kind: "duplicate", vendor: l.vendor, ref: l.ref, amountCents: l.amountCents, text: `${label(l)} is listed twice on ${draw.label}.`, facts: [`${draw.label} page ${l.page ?? "?"}`] });
-    const prev = ctx.previous.find((d) => d.label !== draw.label && d.lines.some((m) => same(m, l)));
+    const myNo = drawNumber(draw);
+    const prev = ctx.previous.find((d) => d.label !== draw.label && !(myNo != null && drawNumber(d) === myNo) && d.lines.some((m) => same(m, l)));
     if (prev) out.push({ kind: "duplicate", vendor: l.vendor, ref: l.ref, amountCents: l.amountCents, text: `${label(l)} was already billed on ${prev.label}.`, facts: [`${prev.label} sent ${prev.sentAt.slice(0, 10)}`] });
     const other = ctx.otherJobs.find((d) => d.project !== draw.project && d.lines.some((m) => same(m, l)));
     if (other) out.push({ kind: "duplicate_other_job", vendor: l.vendor, ref: l.ref, amountCents: l.amountCents, text: `${label(l)} is also on ${other.project} ${other.label}. Which job is it?`, facts: [`${other.project} ${other.label}`] });
     if (l.kind === "bid") out.push({ kind: "not_allowed", vendor: l.vendor, ref: l.ref, amountCents: l.amountCents, text: `${label(l)} is a bid/quote, not an invoice.`, facts: [] });
-    if (payroll.has(vk(l.vendor))) out.push({ kind: "not_allowed", vendor: l.vendor, ref: l.ref, amountCents: l.amountCents, text: `${label(l)}: ${l.vendor} is your own payroll crew, not a sub bill. Check how it should appear on the draw.`, facts: [] });
+    if (payroll.has(vk(l.vendor)) && l.kind !== "labor") out.push({ kind: "not_allowed", vendor: l.vendor, ref: l.ref, amountCents: l.amountCents, text: `${label(l)}: ${l.vendor} is your own payroll crew, not a sub bill. Check how it should appear on the draw.`, facts: [] });
     if (own.has(vk(l.vendor)) && l.kind !== "labor") out.push({ kind: "not_allowed", vendor: l.vendor, ref: l.ref, amountCents: l.amountCents, text: `${label(l)} is your own company billed as a sub cost.`, facts: [] });
     if (l.kind === "change_order" && l.coSigned === false) out.push({ kind: "not_allowed", vendor: l.vendor, ref: l.ref, amountCents: l.amountCents, text: `${label(l)} is a change order that isn't signed yet.`, facts: [] });
     const r = ctx.received.find((x) => vk(x.vendor) === vk(l.vendor) && refKey(x.ref) && refKey(x.ref) === refKey(l.ref));
@@ -83,7 +91,7 @@ export function drawCheck(draw: Draw, ctx: {
   return out;
 }
 
-export type PayBucket = "paid" | "on_hold" | "unpaid" | "paid_twice" | "waiting";
+export type PayBucket = "paid" | "on_hold" | "unpaid" | "paid_twice" | "waiting" | "payroll";
 export interface PayLine { vendor: string; ref: string | null; amountCents: number; bucket: PayBucket; evidence: string }
 
 /** After funding: every sub bill on the draw is paid, on hold, or flagged (spec-playbooks-next §3). */
@@ -91,13 +99,24 @@ export function paymentCheck(draw: Draw, ctx: {
   today: string; bills: AcctBill[]; payments: AcctPayment[]; confirmations: Confirmation[];
   holds: { vendor: string; ref: string | null }[]; unpaidAfterDays: number;
   paidNotInDraw?: { vendor: string; ref: string | null; amountCents: number; paidOn: string }[];
+  rules?: Pick<CompanyRules, "payrollVendors" | "vendorAliases">;
 }): { lines: PayLine[]; paidButNotInDraw: { vendor: string; ref: string | null; amountCents: number; paidOn: string }[] } {
   if (!draw.fundedAt) return { lines: [], paidButNotInDraw: [] };
-  const vk = (v: string) => vendorKey(v);
+  const aliases = new Map((ctx.rules?.vendorAliases ?? []).map(([a, c]) => [vendorKey(a), vendorKey(c)]));
+  const vk = (v: string) => canonicalVendor(vendorKey(v), aliases);
+  const payroll = new Set((ctx.rules?.payrollVendors ?? []).map(vk));
   const pm = matchPayments(ctx.bills, ctx.payments, ctx.confirmations, { vk, today: ctx.today });
   const lines: PayLine[] = [];
   for (const l of draw.lines.filter((x) => x.kind === "invoice" || x.kind === "pay_app")) {
-    const bill = ctx.bills.find((b) => b.status !== "void" && vk(b.vendor) === vk(l.vendor) && refKey(b.ref) && refKey(b.ref) === refKey(l.ref));
+    if (payroll.has(vk(l.vendor))) {
+      // Owner rule: the payroll crew is our own crew — paid through payroll, never an unpaid sub bill, no waiver needed.
+      lines.push({ vendor: l.vendor, ref: l.ref, amountCents: l.amountCents, bucket: "payroll", evidence: "our crew (payroll)" });
+      continue;
+    }
+    const byRef = ctx.bills.find((b) => b.status !== "void" && vk(b.vendor) === vk(l.vendor) && refKey(b.ref) && refKey(b.ref) === refKey(l.ref));
+    // No invoice number on the line: fall back to the one bill of that vendor with the exact amount (labelled).
+    const byAmt = !byRef && !refKey(l.ref) ? ctx.bills.filter((b) => b.status !== "void" && vk(b.vendor) === vk(l.vendor) && b.totalCents === l.amountCents) : [];
+    const bill = byRef ?? (byAmt.length === 1 ? byAmt[0] : undefined);
     const conf = ctx.confirmations.find((c) => vk(c.vendor) === vk(l.vendor) && refKey(c.invoiceRef) && refKey(c.invoiceRef) === refKey(l.ref));
     const pays = bill ? pm.paymentsForBill(bill.id) : [];
     const held = ctx.holds.some((h) => vk(h.vendor) === vk(l.vendor) && refKey(h.ref) === refKey(l.ref));
@@ -105,7 +124,7 @@ export function paymentCheck(draw: Draw, ctx: {
     let bucket: PayBucket;
     // An "Online" payment in the books and its confirmation email are the SAME payment; a check plus a confirmation,
     // or payments adding up to more than the bill, are not.
-    const checks = pays.filter((p) => !/online/i.test(p.ref ?? ""));
+    const checks = pays.filter((p) => isCheckPayment(p));
     const payTotal = pays.reduce((a, p) => a + p.amountCents, 0);
     const twice = (conf && checks.length > 0) || (pays.length > 1 && bill != null && payTotal > bill.totalCents + TOL);
     if (twice) bucket = "paid_twice";
@@ -113,7 +132,8 @@ export function paymentCheck(draw: Draw, ctx: {
     else if (held) bucket = "on_hold";
     else bucket = daysBetween(draw.fundedAt, ctx.today) > ctx.unpaidAfterDays ? "unpaid" : "waiting";
     lines.push({ vendor: l.vendor, ref: l.ref, amountCents: l.amountCents, bucket,
-      evidence: ev.join("; ") || (bill?.status === "paid" ? "marked paid in QuickBooks, no payment found" : held ? "on hold" : `funded ${draw.fundedAt.slice(0, 10)}, not paid`) });
+      evidence: (byRef || !bill ? "" : "matched by amount (no invoice number); ") +
+        (ev.join("; ") || (bill?.status === "paid" ? "marked paid in QuickBooks, no payment found" : held ? "on hold" : `funded ${draw.fundedAt.slice(0, 10)}, not paid`)) });
   }
   return { lines, paidButNotInDraw: ctx.paidNotInDraw ?? [] };
 }

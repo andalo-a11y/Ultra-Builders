@@ -17,6 +17,7 @@ export function validCard(c: QCard): string | null {
   if (!c.buttons.length) return "a card needs at least one decision button (information goes in the summary)";
   if (c.buttons.every((b) => /^(noted|ok|got it)$/i.test(b.label))) return "\"Noted\"-only cards are not allowed";
   if (!c.sources.length) return "every card needs a source";
+  if (!c.dedupeKey.trim()) return "every card needs a dedupe key";
   return null;
 }
 
@@ -26,10 +27,11 @@ export function buildQueue(cards: QCard[], past: PastCard[], opts: { today: stri
   const summaryLines = [...(opts.info ?? [])];
   let suppressed = 0;
   const live: QCard[] = [];
-  const seen = new Set<string>();
+  // same key twice in one run: keep the higher-ranked one
+  const best = new Map<string, QCard>();
+  for (const c of cards) { const b = best.get(c.dedupeKey); if (b) suppressed++; if (!b || c.rank > b.rank) best.set(c.dedupeKey, c); }
   for (const c of cards) {
-    if (seen.has(c.dedupeKey)) { suppressed++; continue; }
-    seen.add(c.dedupeKey);
+    if (best.get(c.dedupeKey) !== c) continue;
     const bad = validCard(c);
     if (bad) { summaryLines.push(c.title); continue; }
     const p = prev.get(c.dedupeKey);
@@ -37,7 +39,7 @@ export function buildQueue(cards: QCard[], past: PastCard[], opts: { today: stri
       const changed = p.evidenceSig !== c.evidenceSig;
       if (p.status === "open" && !changed) { suppressed++; continue; }               // already waiting
       if ((p.status === "answered" || p.status === "ignored") && !changed) { suppressed++; continue; }
-      if (p.status === "snoozed" && p.snoozedUntil && p.snoozedUntil > opts.today && !changed) { suppressed++; continue; }
+      if (p.status === "snoozed" && (!p.snoozedUntil || p.snoozedUntil > opts.today) && !changed) { suppressed++; continue; } // no end date = until the evidence changes
     }
     live.push(c);
   }

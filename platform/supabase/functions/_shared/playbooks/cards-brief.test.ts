@@ -35,3 +35,13 @@ test("brief: quiet day says nothing; busy day leads with what needs a person, pu
   assert.ok(b.push.length < 200);
   assert.ok(b.sections.find((s) => s.title === "Bills due this week")!.lines.includes("Payable online: $1,250.00"));
 });
+
+test("review 2026-12-07: highest rank wins a duplicate key; empty keys refused; open-ended snooze holds; meeting-only day has a push", () => {
+  const q = buildQueue([C({ dedupeKey: "x", rank: 1, title: "small" }), C({ dedupeKey: "x", rank: 99, title: "big" }), C({ dedupeKey: " ", title: "nokey" })],
+    [{ dedupeKey: "s", evidenceSig: "e", status: "snoozed", snoozedUntil: null }], { today: "2026-12-07" });
+  assert.equal(q.show[0].cards[0].title, "big");
+  assert.ok(q.summaryLines.includes("nokey"));
+  assert.equal(buildQueue([C({ dedupeKey: "s" })], [{ dedupeKey: "s", evidenceSig: "e", status: "snoozed" }], { today: "2026-12-07" }).show.length, 0);
+  const b = composeBrief({ today: "2026-12-07", events: [{ date: "2026-12-07", title: "OAC", project: "225", kind: "meeting" }], deadlines: [], bills: [], cards: [], broken: [] });
+  assert.equal(b.quiet, false); assert.equal(b.push, "1 on the calendar today");
+});

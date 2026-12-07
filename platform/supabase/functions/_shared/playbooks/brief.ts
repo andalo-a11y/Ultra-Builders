@@ -19,7 +19,7 @@ export function composeBrief(x: BriefInput): Brief {
   const tomorrow = addDays(x.today, 1), weekEnd = addDays(x.today, 7);
   const today = x.events.filter((e) => e.date === x.today), tmr = x.events.filter((e) => e.date === tomorrow);
   const dl = x.deadlines.filter((d) => d.date >= x.today && d.date <= weekEnd).sort((a, b) => a.date.localeCompare(b.date));
-  const overdueDl = x.deadlines.filter((d) => d.date < x.today);
+  const overdueDl = x.deadlines.filter((d) => d.date < x.today && d.date >= addDays(x.today, -30)); // older ones live on the project, not in every brief
   const bills = x.bills.filter((b) => b.dueDate <= weekEnd).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const late = bills.filter((b) => b.dueDate < x.today);
   const online = bills.filter((b) => b.payOnline).reduce((a, b) => a + b.amountCents, 0);
@@ -40,6 +40,8 @@ export function composeBrief(x: BriefInput): Brief {
   if (x.cards.length) parts.push(`${x.cards.length} waiting on you`);
   const insp = [...today, ...tmr].filter((e) => e.kind === "inspection");
   if (insp.length) parts.push(`${insp.length} inspection${insp.length > 1 ? "s" : ""} today/tomorrow`);
+  const meetings = today.filter((e) => e.kind !== "inspection");
+  if (meetings.length) parts.push(`${meetings.length} on the calendar today`);
   if (overdueDl.length + dl.length) parts.push(`${overdueDl.length + dl.length} deadline${overdueDl.length + dl.length > 1 ? "s" : ""}`);
   if (late.length) parts.push(`${late.length} bill${late.length > 1 ? "s" : ""} late`);
   else if (bills.length) parts.push(`${bills.length} bill${bills.length > 1 ? "s" : ""} due`);

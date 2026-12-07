@@ -11,9 +11,11 @@ export interface PhotoDay { job: string; building: string | null; date: string; 
 
 /** Parse "<root>/<Job>/[<Building>/]<Month YYYY>/<MM - DD - YY>/<file>". Returns null for anything else. */
 export function parsePhotoPath(path: string, root: string): { job: string; building: string | null; date: string; folder: string } | null {
-  const r = root.replace(/\/+$/, "").toLowerCase();
-  if (!path.toLowerCase().startsWith(r + "/")) return null;
+  const r = root.replace(/\/+$/, "");
+  // compare case-insensitively, but cut using the ORIGINAL root length (lower-casing can change length: "İ")
+  if (path.length <= r.length || path.slice(0, r.length).toLowerCase() !== r.toLowerCase() || path[r.length] !== "/") return null;
   const parts = path.slice(r.length + 1).split("/");
+  if (parts.some((p) => !p.trim() || /^\.+$/.test(p.trim()))) return null;
   if (parts.length !== 4 && parts.length !== 5) return null;
   const hasBuilding = parts.length === 5;
   const [job, building, monthDir, dayDir] = hasBuilding ? [parts[0], parts[1], parts[2], parts[3]] : [parts[0], null, parts[1], parts[2]];
@@ -21,13 +23,17 @@ export function parsePhotoPath(path: string, root: string): { job: string; build
   const dd = /^(\d{1,2})\s*-\s*(\d{1,2})\s*-\s*(\d{2}|\d{4})$/.exec(dayDir.trim());
   if (!mm || !dd || !job) return null;
   const mIdx = MONTHS.indexOf(mm[1].toLowerCase());
-  const m = Number(dd[1]), d = Number(dd[2]);
+  let m = Number(dd[1]), d = Number(dd[2]);
   const y = dd[3].length === 2 ? 2000 + Number(dd[3]) : Number(dd[3]);
-  if (mIdx < 0 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  if (mIdx < 0) return null;
+  // The day folder must agree with its month folder. A swapped "DD - MM" folder is accepted when the swap agrees;
+  // anything else is not guessed (returns null → the planner reports it).
+  if (y !== Number(mm[2])) return null;
+  if (m !== mIdx + 1) { if (d === mIdx + 1) [m, d] = [d, m]; else return null; }
+  if (d < 1 || d > 31) return null;
   const iso = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
   const check = new Date(iso + "T00:00:00Z");
   if (Number.isNaN(check.getTime()) || check.getUTCDate() !== d) return null;
-  // A day folder filed under the wrong month folder still uses the day folder's own date.
   return { job: job.trim(), building: building?.trim() || null, date: iso, folder: path.slice(0, path.lastIndexOf("/")) };
 }
 

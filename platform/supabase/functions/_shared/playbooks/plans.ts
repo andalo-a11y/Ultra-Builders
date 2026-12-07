@@ -1,7 +1,7 @@
 // Plans & documents from email (spec-playbooks-next.md §2). Pure logic: given what the AI read from a title block and
 // the project's current documents, decide: new set, new revision (old one superseded), re-send (nothing), or ask.
 // Writes are add-only and version-checked by the caller (same rules as scripts/hub-add-files.mjs).
-import { daysBetween } from "./text.ts";
+import { daysBetween, isIsoDate } from "./text.ts";
 
 export interface TitleBlock {
   fileSha256: string; fileName: string; sizeBytes: number; receivedAt: string; from: string;
@@ -24,40 +24,64 @@ export type PlanDecision =
   | { action: "which_project"; candidates: string[]; why: string }
   | { action: "add"; projectId: string; title: string; discipline: string; rev: string; date: string; supersedes: string[]; why: string }
   | { action: "older_revision"; projectId: string; current: string; why: string }
+  | { action: "ask_revision"; projectId: string; current: string; why: string }
   | { action: "link_only"; projectId: string | null; why: string };
 
 const norm = (s: string | null | undefined) => (s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-const DISCIPLINES: [RegExp, string][] = [
-  [/^a(rch)?|architect/i, "Architectural"], [/^s(truct)?|structural/i, "Structural"], [/^m(ech)?|mechanical/i, "Mechanical"],
-  [/^e(lec)?|electrical/i, "Electrical"], [/^p(lumb)?|plumbing/i, "Plumbing"], [/^c(ivil)?|civil/i, "Civil"],
-  [/^l(and)?|landscape/i, "Landscape"], [/^i(nt)?|interior/i, "Interiors"], [/spec/i, "Specs"],
+/** Whole-word phrase containment on normalized text ("Oak" never matches "Oakwood"). */
+const hasWords = (hay: string, needle: string) => { const k = norm(needle); return k.length >= 3 && ` ${norm(hay)} `.includes(` ${k} `); };
+
+// Exact words only (review 2026-12-07: "Specs" was read as Structural, "Lighting" as Landscape).
+const DISC_WORDS: [string, string[]][] = [
+  ["Specs", ["spec", "specs", "specification", "specifications", "project manual", "spec book"]],
+  ["Architectural", ["a", "arch", "architectural", "architecture", "architect"]],
+  ["Structural", ["s", "struct", "structural"]],
+  ["Mechanical", ["m", "mech", "mechanical", "hvac"]],
+  ["Electrical", ["e", "elec", "electrical", "lighting"]],
+  ["Plumbing", ["p", "plumb", "plumbing"]],
+  ["Civil", ["c", "civil", "site civil"]],
+  ["Survey", ["survey", "v"]],
+  ["Landscape", ["l", "land", "landscape", "landscaping"]],
+  ["Interiors", ["i", "int", "interior", "interiors", "id"]],
+  ["Fire protection", ["fp", "fire", "fire protection", "fire sprinkler", "sprinkler"]],
 ];
-export function disciplineOf(tb: Pick<TitleBlock, "discipline" | "sheets">): string {
-  if (tb.discipline) for (const [re, d] of DISCIPLINES) if (re.test(tb.discipline.trim())) return d;
-  const first = tb.sheets.find((s) => /^[A-Z]{1,2}\d/.test(s));
-  if (first) for (const [re, d] of DISCIPLINES) if (re.test(first[0])) return d;
+const SHEET_PREFIX: Record<string, string> = { A: "Architectural", S: "Structural", M: "Mechanical", E: "Electrical", P: "Plumbing", C: "Civil", L: "Landscape", I: "Interiors", V: "Survey", FP: "Fire protection" };
+
+/** Discipline from the label or the sheet numbers. Unknown → "General" (a General set never supersedes anything). */
+export function disciplineOf(tb: Pick<TitleBlock, "discipline" | "sheets"> & { kind?: TitleBlock["kind"] }): string {
+  if (tb.kind === "spec_book") return "Specs";
+  const label = norm(tb.discipline);
+  if (label) for (const [d, words] of DISC_WORDS) if (words.includes(label)) return d;
+  const prefixes = new Set(tb.sheets.map((s) => /^([A-Z]{1,2})-?\d/.exec(s.trim().toUpperCase())?.[1]).filter((x): x is string => !!x && !!SHEET_PREFIX[x]));
+  if (prefixes.size === 1) return SHEET_PREFIX[[...prefixes][0]];
   return "General";
 }
 
-/** Compare two revision labels. Letters (A<B), numbers (2<10), date-like (250317<250603), "REV1"<"REV2". null = can't tell. */
+/** Compare two revision labels. Letters (A<B), numbers (2<10), "2A" vs "2", REV./R/Rev # prefixes. null = can't tell. */
 export function compareRev(a: string, b: string): number | null {
-  const x = a.trim().toUpperCase().replace(/^REV(ISION)?\s*/, ""), y = b.trim().toUpperCase().replace(/^REV(ISION)?\s*/, "");
+  const clean = (v: string) => { const u = v.trim().toUpperCase(); const x = u.replace(/^(REVISION|REV|R)[\s.#:-]*/, ""); return x || u; };
+  const x = clean(a), y = clean(b);
   if (x === y) return 0;
-  if (/^\d+$/.test(x) && /^\d+$/.test(y)) return Number(x) - Number(y);
-  if (/^[A-Z]$/.test(x) && /^[A-Z]$/.test(y)) return x.charCodeAt(0) - y.charCodeAt(0);
-  return null;
+  const parse = (v: string) => /^(\d+)([A-Z]?)$/.exec(v) ?? /^([A-Z])$/.exec(v);
+  const px = parse(x), py = parse(y);
+  if (!px || !py) return null;
+  const numX = /^\d/.test(x), numY = /^\d/.test(y);
+  if (numX !== numY) return null;                       // "C" vs "3", "0" vs "A": different schemes → ask
+  if (!numX) return x.charCodeAt(0) - y.charCodeAt(0);
+  const d = Number(px[1]) - Number(py[1]);
+  return d !== 0 ? d : (px[2] || "").localeCompare(py[2] || "");
 }
 
 export function matchProject(tb: TitleBlock, projects: ProjectRef[]): { project: ProjectRef | null; candidates: ProjectRef[]; how: string } {
-  // strongest first: architect job # → address → name/alias
+  // strongest first: architect job # → full address (house number required) → whole-word name/alias
   const byJob = projects.filter((p) => tb.architectJob && p.architectJobs.some((j) => norm(j) === norm(tb.architectJob)));
   if (byJob.length === 1) return { project: byJob[0], candidates: byJob, how: "architect job number" };
   const addr = norm(tb.address);
-  const byAddr = addr ? projects.filter((p) => p.addresses.some((a) => norm(a) && (addr.includes(norm(a)) || norm(a).includes(addr)))) : [];
+  const byAddr = addr && /^\d/.test(addr) ? projects.filter((p) => p.addresses.some((a) => /^\d/.test(norm(a)) && (norm(a) === addr || hasWords(addr, a) || hasWords(a, addr)))) : [];
   if (byAddr.length === 1) return { project: byAddr[0], candidates: byAddr, how: "address" };
   const name = norm(tb.project);
-  const byName = name ? projects.filter((p) => [p.name, ...p.aliases].some((n) => norm(n) && (name.includes(norm(n)) || norm(n) === name))) : [];
-  if (byName.length === 1) return { project: byName[0], candidates: byName, how: "project name" };
+  const byName = name ? projects.filter((p) => [p.name, ...p.aliases].some((n) => norm(n) === name || hasWords(name, n))) : [];
+  if (byName.length === 1 && byAddr.length === 0) return { project: byName[0], candidates: byName, how: "project name" };
   const cands = [...new Set([...byJob, ...byAddr, ...byName])];
   return { project: null, candidates: cands, how: cands.length ? "more than one project matches" : "no project matches" };
 }
@@ -71,16 +95,21 @@ export function decidePlan(tb: TitleBlock, projects: ProjectRef[], docs: DocReco
   if (tb.sizeBytes > opts.maxStoreBytes) return { action: "link_only", projectId: p.id, why: `${tb.fileName} is ${(tb.sizeBytes / 1048576).toFixed(0)} MB — over the upload limit; keep the email link.` };
   const discipline = disciplineOf(tb);
   const rev = tb.rev?.trim() ?? "";
+  const date = tb.date && isIsoDate(tb.date) ? tb.date : null;
+  const full = tb.kind === "full_set" || tb.kind === "spec_book";
   const currents = docs.filter((d) => d.projectId === p.id && d.status === "current" && d.discipline === discipline);
   const supersedes: string[] = [];
   for (const c of currents) {
     const cmp = rev && c.rev ? compareRev(rev, c.rev) : null;
-    const byDate = tb.date && c.date ? daysBetween(c.date, tb.date) : null;
-    const newer = cmp != null ? cmp > 0 : byDate != null ? byDate > 0 : null;
-    if (newer === false && (cmp ?? byDate) !== 0) return { action: "older_revision", projectId: p.id, current: c.id, why: `${tb.fileName} (rev ${rev || "?"}, ${tb.date ?? "no date"}) is older than the current ${c.title} (rev ${c.rev || "?"}).` };
-    if (newer === true && (tb.kind === "full_set" || tb.kind === "spec_book")) supersedes.push(c.id);
+    const byDate = date && c.date && isIsoDate(c.date) ? daysBetween(c.date, date) : null;
+    if (cmp === 0) return { action: "ask_revision", projectId: p.id, current: c.id, why: `${tb.fileName} says rev ${rev}, the same as the current ${c.title}, but it's a different file. Replace it or keep both?` };
+    if (cmp == null && rev && c.rev) return { action: "ask_revision", projectId: p.id, current: c.id, why: `Can't tell whether rev ${rev} is newer than the current rev ${c.rev} (${c.title}). Which is current?` };
+    const newer = cmp != null ? cmp > 0 : byDate != null && Number.isFinite(byDate) && byDate !== 0 ? byDate > 0 : null;
+    if (newer === null) { if (full && discipline !== "General") return { action: "ask_revision", projectId: p.id, current: c.id, why: `${tb.fileName} has no usable revision or date to compare with the current ${c.title}. Is it newer?` }; continue; }
+    if (newer === false) return { action: "older_revision", projectId: p.id, current: c.id, why: `${tb.fileName} (rev ${rev || "?"}, ${date ?? "no date"}) is older than the current ${c.title} (rev ${c.rev || "?"}). It stays superseded.` };
+    if (full && discipline !== "General") supersedes.push(c.id);
   }
   const title = [discipline, tb.setName, rev ? `Rev ${rev}` : null].filter(Boolean).join(" — ");
-  return { action: "add", projectId: p.id, title, discipline, rev, date: tb.date ?? "", supersedes,
-    why: `Matched by ${m.how}.${supersedes.length ? ` Replaces ${supersedes.length} older set${supersedes.length > 1 ? "s" : ""} (marked superseded).` : ""}${tb.kind === "partial" || tb.kind === "revision_letter" ? " Partial set: older sheets stay current." : ""}` };
+  return { action: "add", projectId: p.id, title, discipline, rev, date: date ?? "", supersedes,
+    why: `Matched by ${m.how}.${supersedes.length ? ` Replaces ${supersedes.length} older set${supersedes.length > 1 ? "s" : ""} (marked superseded).` : ""}${!full ? " Partial set: older sheets stay current." : ""}` };
 }

@@ -7,6 +7,7 @@ const s = (v: unknown) => (typeof v === "string" && v.length < 2000 ? v : null);
 export interface CalEvent { id: string; title: string; start: string; end: string | null; allDay: boolean; location: string | null; status: "confirmed" | "tentative" | "cancelled"; updatedAt: string | null; source: "google" | "outlook"; appCreated: boolean }
 
 export function normalizeGoogleEvent(e: Obj, appCalendar: boolean): CalEvent | null {
+  if (!e || typeof e !== "object") return null;
   const st = e.start as Obj | undefined, en = e.end as Obj | undefined;
   const start = s(st?.dateTime) ?? s(st?.date);
   if (!s(e.id) || !start) return null;
@@ -16,12 +17,17 @@ export function normalizeGoogleEvent(e: Obj, appCalendar: boolean): CalEvent | n
 }
 
 export function normalizeGraphEvent(e: Obj, appCalendar: boolean): CalEvent | null {
+  if (!e || typeof e !== "object") return null;
   const st = e.start as Obj | undefined, en = e.end as Obj | undefined;
   const start = s(st?.dateTime);
   if (!s(e.id) || !start) return null;
   // Graph returns local wall time plus a timeZone name; we ask for UTC with Prefer: outlook.timezone="UTC".
   const tz = s(st?.timeZone);
-  const iso = (v: string | null) => (v && tz === "UTC" && !/[zZ]|[+-]\d\d:\d\d$/.test(v) ? v.replace(/\.\d+$/, "") + "Z" : v);
+  // A bare wall time in a named zone ("Eastern Standard Time") can't be placed without a zone database: refuse it
+  // rather than let it be read as server-local time (all-day events have no time and are fine).
+  const hasOffset = (v: string) => /[zZ]|[+-]\d\d:\d\d$/.test(v);
+  const iso = (v: string | null) => (!v ? v : hasOffset(v) ? v : tz === "UTC" ? v.replace(/\.\d+$/, "") + "Z" : null);
+  if (e.isAllDay !== true && iso(start) == null) return null;
   return { id: s(e.id)!, title: s(e.subject) ?? "(no title)", start: iso(start)!, end: iso(s(en?.dateTime)), allDay: e.isAllDay === true,
     location: s((e.location as Obj | undefined)?.displayName), status: e.isCancelled === true ? "cancelled" : s(e.showAs) === "tentative" ? "tentative" : "confirmed",
     updatedAt: s(e.lastModifiedDateTime), source: "outlook", appCreated: appCalendar };
@@ -30,7 +36,7 @@ export function normalizeGraphEvent(e: Obj, appCalendar: boolean): CalEvent | nu
 // ---------- inspections ----------
 export type InspStage = "requested" | "scheduled" | "passed" | "failed" | "partial" | "cancelled";
 export interface InspectionFact { projectId: string; type: string; stage: InspStage; date: string | null; vague?: boolean; permit?: string | null; source: string; threadId?: string | null; at: string }
-export interface Inspection { key: string; projectId: string; type: string; stage: InspStage; date: string | null; history: { stage: InspStage; date: string | null; source: string; at: string }[]; editedByPerson?: boolean }
+export interface Inspection { key: string; projectId: string; type: string; stage: InspStage; date: string | null; history: { stage: InspStage; date: string | null; source: string; at: string; threadId?: string | null }[]; editedByPerson?: boolean }
 
 export function normType(t: string): string {
   return t.toLowerCase().replace(/\b(inspection|insp|final|rough|re-?inspection)\b/g, (m) => (/^(final|rough)$/.test(m) ? m : "")).replace(/[^a-z0-9]+/g, " ").trim();
@@ -48,15 +54,16 @@ export function applyInspectionFact(known: Inspection[], f: InspectionFact): Ins
   const t = normType(f.type);
   const open = known.filter((k) => k.projectId === f.projectId && normType(k.type) === t);
   // same inspection: same type, and date within ±3 days, or the open one (not passed/cancelled), or same thread
-  const match = open.find((k) => f.threadId && k.history.some((h) => h.source.includes(f.threadId!)))
-    ?? open.find((k) => k.date && f.date && days(k.date, f.date) <= 3)
+  // date first, then the exact thread id (never a substring: "123" must not match "thread-1234")
+  const match = open.find((k) => k.date && f.date && days(k.date, f.date) <= 3)
+    ?? open.find((k) => f.threadId && k.history.some((h) => h.threadId === f.threadId))
     ?? open.find((k) => k.stage === "requested" || k.stage === "scheduled");
   if (f.vague || (!f.date && (f.stage === "scheduled"))) return { kind: "none", why: "date not specific — no event" };
   if (!match) {
     if (f.stage === "passed" || f.stage === "failed" || f.stage === "partial")
       return { kind: "card", key: null, text: `Result "${f.stage}" for a ${f.type} inspection we had no record of (${f.source}). Add it?` };
     const key = `${f.projectId}|${t}|${f.date ?? "tbd"}`;
-    return { kind: "create", inspection: { key, projectId: f.projectId, type: f.type, stage: f.stage, date: f.date, history: [{ stage: f.stage, date: f.date, source: f.source, at: f.at }] } };
+    return { kind: "create", inspection: { key, projectId: f.projectId, type: f.type, stage: f.stage, date: f.date, history: [{ stage: f.stage, date: f.date, source: f.source, at: f.at, threadId: f.threadId ?? null }] } };
   }
   if (match.history.some((h) => h.source === f.source && h.stage === f.stage)) return { kind: "none", why: "already applied" };
   if (match.stage === "passed" && f.stage !== "passed") return { kind: "card", key: match.key, text: `${f.type} already passed on ${match.date}; new notice says ${f.stage}. Which is right?` };
