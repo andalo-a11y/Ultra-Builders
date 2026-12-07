@@ -11,6 +11,7 @@ export interface Collected {
   intakeForwards: Map<string, string>;    // attachment filename|size → earliest forward date
   skipped: { reason: string; message: MailMessageMeta; filename: string }[];
   gaps: string[];                         // coverage the run could not get (shown in the run log, never silent)
+  limits: string[];                       // permanent provider limits (e.g. Gmail Spam): logged, but never hold the window
   counts: { messages: number; attachmentsFound: number; attachmentsToRead: number };
 }
 
@@ -39,7 +40,7 @@ export async function dedupeByHash<T>(items: T[], bytes: (t: T) => Promise<Uint8
 }
 
 export async function collect(sources: MailSource[], w: Windows, opts: { intake: string | null; skipSenders: string[]; maxPages?: number }): Promise<Collected> {
-  const out: Collected = { toRead: [], confirmations: [], intakeForwards: new Map(), skipped: [], gaps: [], counts: { messages: 0, attachmentsFound: 0, attachmentsToRead: 0 } };
+  const out: Collected = { toRead: [], confirmations: [], intakeForwards: new Map(), skipped: [], gaps: [], limits: [], counts: { messages: 0, attachmentsFound: 0, attachmentsToRead: 0 } };
   const seenMsg = new Set<string>();
   const skip = opts.skipSenders.map((s) => s.toLowerCase());
   const maxPages = opts.maxPages ?? 50;
@@ -99,7 +100,7 @@ export async function collect(sources: MailSource[], w: Windows, opts: { intake:
       seenMsg.add(mk);
       out.confirmations.push({ source: src, message: m });
     }
-    if (src.provider === "gmail") out.gaps.push("gmail: the Spam folder can't be read by apps; confirmations there are missed");
+    if (src.provider === "gmail") out.limits.push("gmail: the Spam folder can't be read by apps; confirmations there are missed");
   }
   out.counts.attachmentsToRead = out.toRead.length;
   return out;

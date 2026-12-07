@@ -98,7 +98,7 @@ test("collect: all pages, dedupe across sweeps and mailboxes, intake forwards da
   assert.equal(c.toRead.find((t) => t.attachment.filename === "INV-1.pdf")!.forwardedToIntakeAt, "2026-12-02T00:00:00Z");
   assert.ok(c.skipped.some((s) => s.reason.includes("leave-off")));
   assert.ok(c.gaps.some((g) => g.includes("graph: confirmations search failed")));
-  assert.ok(c.gaps.some((g) => g.includes("Spam")));
+  assert.ok(c.limits.some((g) => g.includes("Spam"))); assert.ok(!c.gaps.some((g) => g.includes("Spam"))); // a permanent limit must not hold the window forever
 });
 
 import { senderAuthPassed } from "./common.ts";
