@@ -21,6 +21,7 @@
 --   * Direct selects on hub_docs / hub_changes stay closed (0003/0004: no grants, "no direct access" policies);
 --     there is no realtime publication on them. Guest shares never carried coAmount (0019/0020 build each guest record
 --     from a field whitelist, and change-order documents never go out) — tested again in tests/documents_money.sql.
+-- Also (owner decision 2026-12-07): field staff may add, change and delete closeout items (private.hub_can_write).
 -- Backfill: no stored record changes (the rule is applied when reading). Existing assistant suggestions that set a
 -- change-order cost are marked money, so only the money people and owner/admin see them.
 
@@ -163,6 +164,18 @@ begin
   select coalesce(nullif(trim(full_name), ''), 'Staff') into who from public.profiles where id = (select auth.uid());
   return private.hub_apply(p_company, p_path, p_op, d, null, (select auth.uid()), coalesce(who, 'Staff'), 'web');
 end $$;
+
+-- ---------- field staff may write closeout items (owner decision 2026-12-07) ----------
+-- "Field staff should be able to add closeout items, as well as punch list items, RFIs… they just can't do anything
+-- with invoices / money." Closeout items (projects/<id>/closeout/<id>: item, type, responsible, due date, done, notes,
+-- files) carry no money. Same body as 0020, only `closeout` added (fixes bug A in scripts/rehearsal/COVERAGE.md).
+create or replace function private.hub_can_write(cid uuid, p text)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select private.hub_path_ok(p) and (
+    private.can_money(cid)
+    or (private.is_staff(cid) and p ~ '^projects/[A-Za-z0-9_.~:@+-]{1,200}/(punch|events|photos|documents|phases|rfis|guestphotos|closeout)/[A-Za-z0-9_.~:@+-]{1,200}$')
+  )
+$$;
 
 -- ---------- assistant suggestions ----------
 create or replace function public.assistant_propose(p_company uuid, p_chat uuid, p_path text, p_op text, p_data jsonb,

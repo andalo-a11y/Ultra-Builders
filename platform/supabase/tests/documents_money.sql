@@ -1,7 +1,8 @@
 -- Change-order costs on Plans & Documents records are money (0023, DATA-MAP §8g). Attack tests first.
 -- A field worker without the money switch must not read a document's coAmount through any path (Hub read, live
 -- feed, direct table select, history, assistant read tools, guest shares) and must not set, change, wipe or delete
--- it; their other edits to the same document still work.
+-- it; their other edits to the same document still work. Also: field staff write closeout items (owner decision
+-- 2026-12-07) but still no money records; subs, clients and other companies can't write closeout.
 \set ON_ERROR_STOP 1
 set client_min_messages = warning;
 create temp table failures (why text);
@@ -28,7 +29,8 @@ grant all on ids to authenticated;
 insert into auth.users (id, email) values
  ('e7000000-0000-0000-0000-0000000000f1','o@dm.test'), ('e7000000-0000-0000-0000-0000000000f2','of@dm.test'),
  ('e7000000-0000-0000-0000-0000000000f3','fi@dm.test'), ('e7000000-0000-0000-0000-0000000000f4','fm@dm.test'),
- ('e7000000-0000-0000-0000-0000000000f5','cl@dm.test'), ('e7000000-0000-0000-0000-0000000000f6','x@dm.test');
+ ('e7000000-0000-0000-0000-0000000000f5','cl@dm.test'), ('e7000000-0000-0000-0000-0000000000f6','x@dm.test'),
+ ('e7000000-0000-0000-0000-0000000000f7','sub@dm.test');
 update public.profiles set full_name = 'Olivia Owner' where id = 'e7000000-0000-0000-0000-0000000000f1';
 insert into public.companies (id, name) values ('e8000000-0000-0000-0000-000000000001','DM'), ('e8000000-0000-0000-0000-000000000002','DMX');
 insert into public.company_members (company_id, user_id, role, money) values
@@ -39,8 +41,9 @@ insert into public.company_members (company_id, user_id, role, money) values
  ('e8000000-0000-0000-0000-000000000002','e7000000-0000-0000-0000-0000000000f6','owner', false);
 insert into private.hub_settings (company_id, mode, live_since) values ('e8000000-0000-0000-0000-000000000001', 'live', now());
 insert into public.projects (id, company_id, name, hub_ref) values ('e9000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001','P','p1');
-insert into public.project_guests (project_id, user_id, company_id, role) values
- ('e9000000-0000-0000-0000-000000000001','e7000000-0000-0000-0000-0000000000f5','e8000000-0000-0000-0000-000000000001','client');
+insert into public.project_guests (project_id, user_id, company_id, role, org_name) values
+ ('e9000000-0000-0000-0000-000000000001','e7000000-0000-0000-0000-0000000000f5','e8000000-0000-0000-0000-000000000001','client', null),
+ ('e9000000-0000-0000-0000-000000000001','e7000000-0000-0000-0000-0000000000f7','e8000000-0000-0000-0000-000000000001','sub', 'Sparks');
 -- a plan set that once was a change order still carries a cost (type changed, cost left behind)
 insert into public.hub_docs (company_id, path, parent, doc_id, data, money, version) values
  ('e8000000-0000-0000-0000-000000000001','projects/p1/documents/old','projects/p1/documents','old','{"title":"Old plan set","type":"plans","discipline":"General","status":"current","coAmount":4321}', false, 1);
@@ -142,6 +145,53 @@ set role anon;
 select pg_temp.blocked($q$select count(*) from public.hub_read('e8000000-0000-0000-0000-000000000001', 'projects/p1/documents')$q$, 'signed-out reads Hub documents');
 reset role;
 
+-- ===== closeout (owner decision 2026-12-07): field staff add, change and delete closeout items; still no money =====
+insert into public.hub_docs (company_id, path, parent, doc_id, data, money, version) values
+ ('e8000000-0000-0000-0000-000000000001','projects/p1/invoices/i1','projects/p1/invoices','i1','{"vendor":"Stone Ridge","amount":500}', true, 1),
+ ('e8000000-0000-0000-0000-000000000001','projects/p1/closeout/w1','projects/p1/closeout','w1','{"item":"Roof warranty","type":"doc","done":false}', false, 1);
+set role authenticated; select pg_temp.login('e7000000-0000-0000-0000-0000000000f3');   -- field, no money switch
+select pg_temp.allowed($q$select public.hub_write('e8000000-0000-0000-0000-000000000001', 'projects/p1/closeout/c1', 'set', '{"item":"Door closer","type":"punch","done":false}')$q$, 'field: adds a closeout item');
+select pg_temp.allowed($q$select public.hub_write('e8000000-0000-0000-0000-000000000001', 'projects/p1/closeout/c1', 'merge', '{"done":true,"notes":"Adjusted"}')$q$, 'field: edits a closeout item');
+select pg_temp.allowed($q$select public.hub_write('e8000000-0000-0000-0000-000000000001', 'projects/p1/closeout/w1', 'merge', '{"done":true}')$q$, 'field: marks an office closeout item done');
+select pg_temp.allowed($q$select public.hub_write('e8000000-0000-0000-0000-000000000001', 'projects/p1/closeout/c2', 'set', '{"item":"Temp","type":"punch"}')$q$, 'field: adds a second closeout item');
+select pg_temp.allowed($q$select public.hub_write('e8000000-0000-0000-0000-000000000001', 'projects/p1/closeout/c2', 'delete', null)$q$, 'field: deletes a closeout item');
+select pg_temp.check((select count(*) from public.hub_read('e8000000-0000-0000-0000-000000000001', 'projects/p1/closeout')) = 2, 'field: closeout list after own edits is wrong');
+-- still no money
+select pg_temp.blocked($q$select public.hub_write('e8000000-0000-0000-0000-000000000001', 'projects/p1/invoices/i1', 'merge', '{"amount":1}')$q$, 'field: changes an invoice');
+select pg_temp.blocked($q$select public.hub_write('e8000000-0000-0000-0000-000000000001', 'projects/p1/invoices/i2', 'set', '{"vendor":"X","amount":1}')$q$, 'field: adds an invoice');
+select pg_temp.blocked($q$select public.hub_write('e8000000-0000-0000-0000-000000000001', 'projects/p1/estimates/e1', 'set', '{"vendor":"X","amount":1}')$q$, 'field: adds an estimate');
+select pg_temp.blocked($q$select public.hub_write('e8000000-0000-0000-0000-000000000001', 'projects/p1/draws/d1', 'set', '{"number":1,"amount":1}')$q$, 'field: adds a draw');
+select pg_temp.blocked($q$select public.hub_write('e8000000-0000-0000-0000-000000000001', 'projects/p1/changeOrders/k1', 'set', '{"number":1,"amount":1}')$q$, 'field: adds a change order');
+select pg_temp.blocked($q$select public.hub_write('e8000000-0000-0000-0000-000000000001', 'projects/p1/jobcost/j1', 'set', '{"x":1}')$q$, 'field: writes job cost');
+select pg_temp.blocked($q$select public.hub_write('e8000000-0000-0000-0000-000000000001', 'projects/p1', 'merge', '{"categories":[{"id":"c1","budget":1}]}')$q$, 'field: changes the budget (project record)');
+select pg_temp.blocked($q$select public.hub_write('e8000000-0000-0000-0000-000000000001', 'projects/p1/budget/b1', 'set', '{"budget":1}')$q$, 'field: writes a budget record');
+select pg_temp.blocked($q$select public.hub_write('e8000000-0000-0000-0000-000000000001', 'projects/p1/closeout/c1/x/y', 'set', '{"item":"x"}')$q$, 'field: writes below a closeout item');
+reset role;
+select pg_temp.check((select data->>'amount' from public.hub_docs where company_id = 'e8000000-0000-0000-0000-000000000001' and path = 'projects/p1/invoices/i1') = '500', 'field changed an invoice amount');
+select pg_temp.check((select data->>'notes' from public.hub_docs where company_id = 'e8000000-0000-0000-0000-000000000001' and path = 'projects/p1/closeout/c1') = 'Adjusted', 'field closeout edit not stored');
+-- the office sees the field worker's closeout item
+set role authenticated; select pg_temp.login('e7000000-0000-0000-0000-0000000000f2');
+select pg_temp.check(exists (select 1 from public.hub_read('e8000000-0000-0000-0000-000000000001', 'projects/p1/closeout') where doc_id = 'c1' and data->>'item' = 'Door closer'), 'office does not see the field closeout item');
+reset role;
+-- sub, client and another company still can't write closeout
+set role authenticated; select pg_temp.login('e7000000-0000-0000-0000-0000000000f7');
+select pg_temp.blocked($q$select public.hub_write('e8000000-0000-0000-0000-000000000001', 'projects/p1/closeout/w1', 'merge', '{"done":false}')$q$, 'sub: changes a closeout item');
+select pg_temp.blocked($q$select public.hub_write('e8000000-0000-0000-0000-000000000001', 'projects/p1/closeout/s1', 'set', '{"item":"x"}')$q$, 'sub: adds a closeout item');
+select pg_temp.check((select count(*) from public.hub_read('e8000000-0000-0000-0000-000000000001', 'projects/p1/closeout')) = 0, 'sub: reads closeout items');
+reset role;
+set role authenticated; select pg_temp.login('e7000000-0000-0000-0000-0000000000f5');
+select pg_temp.blocked($q$select public.hub_write('e8000000-0000-0000-0000-000000000001', 'projects/p1/closeout/s2', 'set', '{"item":"x"}')$q$, 'client: adds a closeout item');
+reset role;
+set role authenticated; select pg_temp.login('e7000000-0000-0000-0000-0000000000f6');
+select pg_temp.blocked($q$select public.hub_write('e8000000-0000-0000-0000-000000000001', 'projects/p1/closeout/w1', 'delete', null)$q$, 'other company: deletes our closeout item');
+select pg_temp.blocked($q$select public.hub_write('e8000000-0000-0000-0000-000000000001', 'projects/p1/closeout/x1', 'set', '{"item":"x"}')$q$, 'other company: adds a closeout item');
+reset role;
+set role anon;
+select pg_temp.blocked($q$select public.hub_write('e8000000-0000-0000-0000-000000000001', 'projects/p1/closeout/a1', 'set', '{"item":"x"}')$q$, 'signed-out: adds a closeout item');
+reset role;
+select pg_temp.check((select count(*) from public.hub_docs where company_id = 'e8000000-0000-0000-0000-000000000001' and path in ('projects/p1/closeout/s1','projects/p1/closeout/s2','projects/p1/closeout/x1','projects/p1/closeout/a1')) = 0, 'a refused closeout item was stored');
+select pg_temp.check((select (data->>'done')::boolean from public.hub_docs where company_id = 'e8000000-0000-0000-0000-000000000001' and path = 'projects/p1/closeout/w1'), 'a refused closeout change was stored');
+
 \o
-select case when count(*) = 0 then 'ALL DOCUMENT MONEY TESTS PASSED' else 'FAILED: ' || string_agg(why, '; ') end from pg_temp.failures;
+select case when count(*) = 0 then 'ALL DOCUMENT MONEY + CLOSEOUT TESTS PASSED' else 'FAILED: ' || string_agg(why, '; ') end from pg_temp.failures;
 do $$ begin if exists (select 1 from pg_temp.failures) then raise exception 'document money tests failed'; end if; end $$;
