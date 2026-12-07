@@ -369,6 +369,14 @@ named host (no `user@host`, no IP address). Money is integer cents, bounded to ย
   deleting the Vault secret. Every attack statement is first run as the superuser to prove it is valid. Failing-then-passing
   checked with 10 mutations of the migration (all caught).
 
+### 8p. English and Spanish for the whole app (`docs/adr/plan-spanish.md`)
+
+**Status: APPROVED by owner 2026-12-07; not built yet.** Staff use the existing `profiles.lang` (ยง8f). One new field:
+
+| What | Field | Class | Who sees | Who changes | Kept |
+|---|---|---|---|---|---|
+| Guest's language for a shared view (en / es) | share/guest row `lang` (added after share builder v2 lands) | C1 | Staff who manage the share; the guest's own view | Owner/office in the share builder | While the share exists |
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |

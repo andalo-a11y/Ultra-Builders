@@ -1,6 +1,6 @@
 # Plan: the whole app in English and Spanish (owner request 2026-12-07, task #39)
 
-Status: **waiting for owner OK.**
+Status: **APPROVED by owner 2026-12-07** (incl. the guest language row). Building step 1.
 
 ## Today
 - Each person already has a saved language (`profiles.lang`, `en`/`es`; DATA-MAP §8f, approved). It is set from the
