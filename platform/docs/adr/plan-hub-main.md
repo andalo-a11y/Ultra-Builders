@@ -1,6 +1,6 @@
 # Plan: Project Hub as the main place, sharing chosen parts, RFIs, messages, logo and backgrounds
 
-Status: **proposed** (owner requests 2026-12-06). Nothing here is built until the owner OKs the decisions at the end.
+Status: **approved** 2026-12-07 (owner requests 2026-12-06; decisions below). Data rows recorded in DATA-MAP.md §8n.
 
 ## What the owner asked for (2026-12-06)
 - "Let's make the project hub the main thing." Today there are two separate project lists (the website's Projects
@@ -101,9 +101,10 @@ No new outside service, except that stock photos are copied once from Unsplash/P
 4. Share builder on Hub projects (clients and subs see exactly what was chosen), including RFI submissions.
 5. Messages + push notifications, then sub-to-sub messages.
 
-## Owner decisions needed
-1. OK the DATA-MAP rows above.
-2. The Hub's Punch tab becomes the only punch list (website-only punch items copied in, nothing deleted)?
-3. Sub-to-sub messages: off by default, turned on per project by the office?
-4. Clients may also submit RFIs/questions (not only subs)?
-5. Notifications: push + in-app for everyone, email digest opt-in?
+## Owner decisions (2026-12-07)
+1. DATA-MAP rows above: **approved** (DATA-MAP.md §8n).
+2. The Hub's Punch tab becomes the only punch list (website-only punch items copied in after the owner sees the list, nothing deleted): **yes**.
+3. Sub-to-sub messages: **off by default**, turned on per project by the office.
+4. Clients may also submit RFIs/questions: **yes**.
+5. Notifications: **push + in-app for everyone, email digest opt-in**.
+6. Start with step 1 (logo + backgrounds).

@@ -19,6 +19,13 @@ This is every piece of data the platform stores or sends anywhere, as of migrati
 3. **Schedule notes from clients and subs:** our staff only (§8k).
 4. **Client/sub views (§8l):** the per-item "Shared with" switch stays the gate; a published view only narrows rows and picks fields. Default when nothing is published: title, status, location, due date, plus description for clients/architects (not subs). Clients never see which of our crew is assigned (the company name shows instead).
 
+## Owner decisions (2026-12-07) — Hub plan (`docs/adr/plan-hub-main.md`)
+1. **Data rows in §8n approved** as written (owner OK 2026-12-07).
+2. **The Hub's Punch tab becomes the only punch list.** Website-only punch items are copied in (add-only, nothing deleted) after the owner sees the list.
+3. **Sub-to-sub messages: off by default**; the office turns them on per project. Staff always see these threads.
+4. **Clients may submit RFIs/questions too** (when their share includes RFIs); everything arrives as "Submitted" for the office to review.
+5. **Notifications:** push + in-app inbox for everyone; email digest only for people who turn it on.
+
 ## Key
 
 - **Classes:**
@@ -292,6 +299,24 @@ Owner OK 2026-12-06: "yes to all four, include description for clients" (plan: `
   record (§8). Copied to the Projects artifact by the two-way sync like every other project field. No new third party.
 - The Add a Project box "Project name" is now "Project address / lot" (the address is the project's name, as today);
   it also fills the project's address.
+
+### 8n. Hub as the main place: logo, backgrounds, one project list, RFIs, share builder, messages (planned)
+
+Owner OK 2026-12-07 on these rows (plan: `docs/adr/plan-hub-main.md`). Each is built in its own step, with RLS,
+policies and attack tests in the same migration where a table is involved; this section is updated as each ships.
+
+| Field | Class | Who reads / writes | Stored in | Retention / deletion |
+|---|---|---|---|---|
+| Hub link on website project (`projects.hub_ref`) | C1 | Company staff / created automatically | `projects` | With the project |
+| Share builder settings (who, sections, items, fields) | C1 | Staff of the project / owner, admin, office | `view_shares` (extended) | Until unpublished; with the project |
+| RFI records (question, answer, references, dates, impacts, asked by, sent to) | C1, names C2 | Project staff; shared clients/subs per share | `hub_docs` `projects/<id>/rfis/*` | With the project; copied to the Projects artifact by the two-way sync |
+| Messages (text, author, audience, time) | C2 (personal communications) | Author, project staff, and the audience it was written for | new `messages` table, RLS + attack tests | With the project; author can edit/delete own for 15 min |
+| Notification settings and inbox entries | C2 | The person only | `user_preferences`, new `notifications` table | 90 days for inbox entries |
+| Company logo file | C1 | Everyone who can see the company (incl. its guests) / owner, admin | Storage bucket `branding` | Until replaced; deleted with the company |
+| Company background choice / uploaded background file | C1 | Company members and guests / owner, admin | `companies.branding` jsonb + bucket `branding` | Same |
+| Personal background choice | C1 | The person | `user_preferences` | Same as preferences |
+
+No new outside service: free-license stock photos (Unsplash/Pexels) are copied once into `public/wallpapers/`, credits in `public/wallpapers/CREDITS.md`; no calls to those sites at runtime.
 
 ## 7. Services that receive data
 
