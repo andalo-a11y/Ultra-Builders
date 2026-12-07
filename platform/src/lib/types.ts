@@ -9,6 +9,7 @@ export interface Membership { company_id: string; user_id: string; role: Company
 export interface Project {
   id: string; company_id: string; name: string; address: string | null; client_name: string | null;
   status: ProjectStatus; start_date: string | null; end_date: string | null; created_at: string;
+  hub_ref?: string | null;   // the Hub project this is the website side of (0016); missing before 0016
 }
 export interface ChecklistStep { t: string; done: boolean }
 export interface Item {

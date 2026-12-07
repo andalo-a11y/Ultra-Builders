@@ -4,7 +4,8 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { isManager } from "@/lib/roles";
 import { isClosed } from "@/lib/format";
 import type { Project } from "@/lib/types";
-import NewProject from "./NewProject";
+import { hubSummary } from "@/lib/hub-summary";
+import { HubCard } from "../home/HubCard";
 import { ProjectCardMenu } from "@/components/DeleteProject";
 import ProjectsGrid from "./ProjectsGrid";
 export const metadata = { title: "Projects" };
@@ -15,12 +16,13 @@ export default async function Projects({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   const ctx = await getCtx();
   const sb = await supabaseServer();
-  const [{ data: projects }, { data: items }, { data: guestCounts }, { data: companyViews }] = await Promise.all([
+  const [{ data: projects }, { data: items }, { data: guestCounts }, { data: companyViews }, hub] = await Promise.all([
     sb.from("projects").select("*").order("name"),
     sb.from("items").select("project_id, status"),               // staff only (0014)
     ctx.guestOf.length ? sb.rpc("guest_item_counts") : Promise.resolve({ data: [] }),   // clients/subs: their shared items
     ctx.active ? sb.from("saved_views").select("id, name, settings").eq("company_id", ctx.active.id).eq("page", "projects").order("created_at")
       : Promise.resolve({ data: [] }),                            // company views for this list (0012; staff only)
+    ctx.active ? hubSummary(sb, ctx.active.id) : Promise.resolve(null),   // the Hub's projects: THE project list (0016)
   ]);
   const counts = new Map<string, { open: number; total: number }>();
   for (const i of items ?? []) {
@@ -35,8 +37,12 @@ export default async function Projects({ searchParams }: { searchParams: Promise
   const mineCo = ctx.active ? all.filter((p) => p.company_id === ctx.active!.id) : [];
   const guestProjects = all.filter((p) => ctx.guestOf.some((g) => g.project_id === p.id));
   const showClosed = sp.show === "closed";
-  const list = mineCo.filter((p) => (showClosed ? p.status === "closed" : p.status !== "closed"));
+  // One project list (owner OK 2026-12-07): the Hub's projects are the projects. Website projects not yet matched to
+  // one are listed below them, never deleted; owners/admins match them on Projects → Match.
+  const websiteOnly = mineCo.filter((p) => !p.hub_ref);
+  const list = websiteOnly.filter((p) => (showClosed ? p.status === "closed" : p.status !== "closed"));
   const canCreate = isManager(ctx.active?.role);
+  const hubProjects = hub?.projects ?? [];
 
   const canDelete = ["owner", "admin"].includes(ctx.active?.role ?? "");
   const Card = ({ p, sub }: { p: Project; sub?: string }) => {
@@ -58,16 +64,31 @@ export default async function Projects({ searchParams }: { searchParams: Promise
   return (
     <>
       <div className="top"><h1 style={{ fontSize: 18 }}>Projects</h1><div className="spacer" />
-        {ctx.active && <Link className="btn sm ghost" href={showClosed ? "/projects" : "/projects?show=closed"}>{showClosed ? "Show open" : "Show closed"}</Link>}
+        {canDelete && websiteOnly.length > 0 && <Link className="btn sm ghost" href="/projects/match">Match to Hub projects</Link>}
+        {canCreate && <a className="btn sm primary" href="/hub#add-project">+ New project</a>}
       </div>
       <div className="page stack" style={{ gap: 18 }}>
-        {sp.welcome && <div className="notice ok">Your company is set up. Create a project, then invite your team from <Link href="/settings/company" style={{ textDecoration: "underline" }}>Team</Link>.</div>}
-        {canCreate && !showClosed && <NewProject />}
-        {ctx.active && (list.length ? <ProjectsGrid projects={list.map((p) => ({ ...p, ...(counts.get(p.id) ?? { open: 0, total: 0 }) }))}
-            stored={(ctx.prefs.views as Record<string, unknown> | undefined)?.projects} companyId={ctx.active.id}
-            companyRows={companyViews ?? []} canManage={canCreate} canDelete={canDelete} />
-          : !canCreate ? <div className="card empty"><h3>No projects yet</h3><p>You’ll see projects here once the office assigns you to one.</p></div>
-          : showClosed ? <div className="card empty"><h3>No closed projects</h3></div> : null)}
+        {sp.welcome && <div className="notice ok">Your company is set up. Add your first project with <b>+ New project</b>, then invite your team from <Link href="/settings/company" style={{ textDecoration: "underline" }}>Team</Link>.</div>}
+        {ctx.active && (hubProjects.length
+          ? <section className="h-panel">
+              <div className="h-head"><h2>All projects</h2><span className="h-count">{hubProjects.length}</span></div>
+              <div className="h-cards">
+                {hubProjects.map((p) => <HubCard key={p.id} id={p.id} name={p.name} town={p.town} cover={p.cover} dropbox={p.dropbox} open={p.open} />)}
+              </div>
+            </section>
+          : <div className="card empty"><h3>No projects yet</h3>
+              <p>{canCreate ? <>Projects live in the Project Hub. <a href="/hub#add-project" style={{ textDecoration: "underline" }}>Add your first project</a>.</> : "You’ll see projects here once the office adds them."}</p></div>)}
+        {ctx.active && websiteOnly.length > 0 && (
+          <section className="h-panel stack" style={{ gap: 12 }}>
+            <div className="section-title"><h2>Not matched to a Hub project yet</h2><div className="spacer" />
+              <Link className="btn sm ghost" href={showClosed ? "/projects" : "/projects?show=closed"}>{showClosed ? "Show open" : "Show closed"}</Link></div>
+            <p className="faint" style={{ margin: 0 }}>These were made on the website before the Project Hub became the main place.{canDelete ? <> <Link href="/projects/match" style={{ textDecoration: "underline" }}>Match each one</Link> to its Hub project; nothing is deleted.</> : " The owner will match them to Hub projects."}</p>
+            {list.length ? <ProjectsGrid projects={list.map((p) => ({ ...p, ...(counts.get(p.id) ?? { open: 0, total: 0 }) }))}
+                stored={(ctx.prefs.views as Record<string, unknown> | undefined)?.projects} companyId={ctx.active.id}
+                companyRows={companyViews ?? []} canManage={canCreate} canDelete={canDelete} />
+              : <div className="card empty"><h3>{showClosed ? "No closed projects" : "No open projects"}</h3></div>}
+          </section>
+        )}
         {guestProjects.length > 0 && (
           <>
             <div className="section-title"><h2>Shared with you</h2></div>

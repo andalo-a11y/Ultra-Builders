@@ -307,7 +307,7 @@ policies and attack tests in the same migration where a table is involved; this 
 
 | Field | Class | Who reads / writes | Stored in | Retention / deletion |
 |---|---|---|---|---|
-| Hub link on website project (`projects.hub_ref`) | C1 | Company staff / created automatically | `projects` | With the project |
+| Hub link on website project (`projects.hub_ref`) — **Built (0016)** | C1 | Company staff read it with the project. Set only by database functions: `project_for_hub` (staff open a Hub project's website side; owner/admin/office create it on first use, name/address copied from the Hub) and `link_hub_project` / `unlink_hub_project` (owner/admin, Projects → Match). No column grant, one website project per Hub project, same company only. Attack tests `supabase/tests/hub_link.sql`; rehearsal `projects-hub` | `projects` | With the project; unmatching never deletes anything |
 | Share builder settings (who, sections, items, fields) | C1 | Staff of the project / owner, admin, office | `view_shares` (extended) | Until unpublished; with the project |
 | RFI records (question, answer, references, dates, impacts, asked by, sent to) | C1, names C2 | Project staff; shared clients/subs per share | `hub_docs` `projects/<id>/rfis/*` | With the project; copied to the Projects artifact by the two-way sync |
 | Messages (text, author, audience, time) | C2 (personal communications) | Author, project staff, and the audience it was written for | new `messages` table, RLS + attack tests | With the project; author can edit/delete own for 15 min |

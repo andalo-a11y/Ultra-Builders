@@ -151,23 +151,7 @@ export async function removeGuest(projectId: string, userId: string): Promise<Re
 }
 
 // ---------- projects ----------
-export async function createProject(_: unknown, form: FormData): Promise<Result> {
-  const ctx = await getCtx();
-  if (!ctx.active) return { ok: false, error: "No company selected." };
-  const name = String(form.get("name") ?? "").trim();
-  if (!name) return { ok: false, error: "Give the project a name (usually the street address)." };
-  const sb = await supabaseServer();
-  const { data, error } = await sb.from("projects").insert({
-    company_id: ctx.active.id,
-    name,
-    address: String(form.get("address") ?? "").trim() || null,
-    client_name: String(form.get("client_name") ?? "").trim() || null,
-    status: "active",
-  }).select("id").single();
-  if (error) return fail(error);
-  redirect(`/projects/${data.id}`);
-}
-
+// New projects are added in the Project Hub only (one project list, 0016); their website side is made on first use.
 export async function updateProject(id: string, patch: Record<string, unknown>): Promise<Result> {
   const sb = await supabaseServer();
   const allowed = ["name", "address", "client_name", "status", "start_date", "end_date"];
@@ -433,5 +417,22 @@ export async function saveMyBackground(choice: string): Promise<Result> {
   const { error } = await sb.from("user_preferences").upsert({ user_id: ctx.userId, prefs, updated_at: new Date().toISOString() });
   if (error) return fail(error);
   revalidatePath("/", "layout");
+  return { ok: true, data: null };
+}
+
+// One project list (0016): owners/admins match an existing website project to a Hub project, or undo it.
+// Nothing is deleted either way; the database checks who may do it and that the Hub project exists.
+export async function linkHubProject(projectId: string, ref: string): Promise<Result> {
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("link_hub_project", { p_project: projectId, p_ref: ref });
+  if (error) return fail(error);
+  revalidatePath("/projects", "layout");
+  return { ok: true, data: null };
+}
+export async function unlinkHubProject(projectId: string): Promise<Result> {
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("unlink_hub_project", { p_project: projectId });
+  if (error) return fail(error);
+  revalidatePath("/projects", "layout");
   return { ok: true, data: null };
 }

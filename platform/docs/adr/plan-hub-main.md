@@ -23,6 +23,11 @@ Status: **approved** 2026-12-07 (owner requests 2026-12-06; decisions below). Da
   the owner confirms them; unmatched ones are listed, never deleted.
 - **Punch lists:** the Hub's Punch tab becomes the one punch list. Punch items that exist only on the website are
   copied into the Hub punch list (add-only, nothing deleted), after the owner sees the list.
+- **Status (2026-12-07): built, migration 0016.** Projects lists the Hub's projects (a card opens the Hub; its ⋯ menu
+  has "Items & client sharing"); "+ New project" opens the Hub's Add a Project; owners/admins match old website
+  projects on Projects → Match. Still to do: saved views (filter/sort/group) on the Hub list (they work on the
+  unmatched list today), and copying website-only punch items into the Hub, which waits for step 4 because clients
+  and subs see shared website items today.
 
 ## 2. Sharing chosen parts with a client or sub ("Share builder")
 On a Hub project, owner/admin/office press **Share**, then choose, step by step:

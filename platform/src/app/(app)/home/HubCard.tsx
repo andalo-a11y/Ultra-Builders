@@ -39,6 +39,7 @@ export function HubCard({ id, name, town, cover, dropbox, open }: { id: string; 
           <button type="button" role="menuitem" onClick={() => openInHub(id)}>Open in Project Hub</button>
           <button type="button" role="menuitem" onClick={() => openInHub(id, "punch")}>Punch list</button>
           <button type="button" role="menuitem" onClick={() => openInHub(id, "photos")}>Photos</button>
+          <a role="menuitem" href={`/projects/hub/${encodeURIComponent(id)}`}>Items &amp; client sharing</a>
           {dropbox && <a role="menuitem" href={dropbox} target="_blank" rel="noopener noreferrer">Photos in Dropbox ↗</a>}
         </div>
       )}
