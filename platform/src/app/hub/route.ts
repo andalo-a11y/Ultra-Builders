@@ -8,6 +8,7 @@ import { LOOK_STYLE } from "@/hub/look";
 import { NAV_SCRIPT, NAV_STYLE } from "@/hub/nav";
 import { LAYOUT_SCRIPT, LAYOUT_STYLE } from "@/hub/layout";
 import { SORTABLE_JS } from "@/hub/sortable";
+import { BOARD_SCRIPT, BOARD_STYLE } from "@/hub/board";
 import { JOBCOST_SCRIPT, JOBCOST_STYLE, withJobCost } from "@/hub/jobcost";
 
 // The Hub page with the Job Cost tab added (office roles only). null if the artifact changed the
@@ -75,8 +76,8 @@ export async function GET() {
   // function replacements: the inserted scripts contain "$" patterns that a plain string replacement would expand
   const html = withCompanyName(jobCost ? HUB_WITH_JOBCOST! : HUB_PAGE, ctx.active.name)
     .replace("<script>", () => `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">${hubShim(ctx.name)}</script><script nonce="${nonce}">`)
-    .replace("</body>", () => `${HOME_BUTTON}${jobCost ? `<script nonce="${nonce}">${JOBCOST_SCRIPT}</script>` : ""}<script nonce="${nonce}">${NAV_SCRIPT}</script><script nonce="${nonce}">${SORTABLE_JS}</script><script nonce="${nonce}">${LAYOUT_SCRIPT}</script></body>`)
-    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${LAYOUT_STYLE}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}</head>`);
+    .replace("</body>", () => `${HOME_BUTTON}${jobCost ? `<script nonce="${nonce}">${JOBCOST_SCRIPT}</script>` : ""}<script nonce="${nonce}">${NAV_SCRIPT}</script><script nonce="${nonce}">${SORTABLE_JS}</script><script nonce="${nonce}">${LAYOUT_SCRIPT}</script><script nonce="${nonce}">${BOARD_SCRIPT}</script></body>`)
+    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}</head>`);
   return new NextResponse(html, {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" },
   });

@@ -43,6 +43,8 @@ suite shares node scripts/rehearsal/shares.cjs
 suite fixes node scripts/rehearsal/owner-fixes.cjs
 suite layout node scripts/rehearsal/layout.cjs
 suite reorder node scripts/rehearsal/reorder.cjs
+suite board node scripts/rehearsal/board.cjs
+suite web-board node scripts/rehearsal/web-board.cjs
 pkill -f fake-claude.mjs 2>/dev/null; pkill -f assistant-host.mjs 2>/dev/null
 stop_site
 python3 - "$WORK" <<PY

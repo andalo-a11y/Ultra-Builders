@@ -165,14 +165,21 @@ table.t td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align
 /* ---------- board ---------- */
 .board { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(260px, 1fr)); gap: 14px; align-items: start; overflow-x: auto; }
 .col { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; min-height: 120px; }
-.col.drop { outline: 2px dashed var(--accent); outline-offset: -4px; }
+.col { transition: border-color var(--dur-pop) var(--ease-out), background-color var(--dur-pop) var(--ease-out); }
+.col.drop { border-color: color-mix(in srgb, rgb(94, 230, 154) 60%, var(--line)); background: color-mix(in srgb, rgba(94, 230, 154, .08), var(--panel-2)); }
 .col-head { display: flex; align-items: center; gap: 8px; padding: 4px 6px 10px; font-weight: 700; }
 .icard {
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 8px;
   cursor: pointer; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 8px;
 }
 .icard:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
-.icard.dragging { opacity: .5; }
+.board .icard { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* moving a card (components/ItemBoard.tsx): dashed outline where it will land; the card itself is lifted */
+.icard-ph { border: 2px dashed rgba(94, 230, 154, .85); background: rgba(94, 230, 154, .07); border-radius: 12px; margin-bottom: 8px; box-sizing: border-box; }
+.icard.dnd-src { position: absolute !important; visibility: hidden; pointer-events: none; }
+.icard.kb-picked { outline: 2px dashed rgba(94, 230, 154, .9); outline-offset: 3px; box-shadow: 0 20px 40px -18px rgba(0, 0, 0, .8); }
+.icard.icard-lifted { margin: 0; cursor: grabbing; background: rgba(30, 29, 33, .98); rotate: 1deg; scale: 1.03; box-shadow: 0 26px 54px -16px rgba(0, 0, 0, .8), 0 0 0 2px rgba(106, 168, 255, .6); }
+@media (prefers-reduced-motion: reduce) { .icard.icard-lifted { rotate: none; scale: none; } }
 .icard .title { font-weight: 600; }
 .icard.done .title { color: var(--ink-3); text-decoration: line-through; }
 .icard .meta { display: flex; align-items: center; gap: 8px; color: var(--ink-3); font-size: 12px; flex-wrap: wrap; }

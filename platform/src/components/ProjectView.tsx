@@ -7,6 +7,7 @@ import { isManager, KIND_LABEL, PRIORITY, statusesFor, VIS_SHORT } from "@/lib/r
 import { fmtDate, isClosed, isOverdue } from "@/lib/format";
 import { createItem, updateItem } from "@/app/actions";
 import ItemDrawer from "./ItemDrawer";
+import ItemBoard from "./ItemBoard";
 import ViewBar, { useViews } from "./ViewBar";
 import { applyView, blankView, cleanView, isHidden, visibleFields, type Field, type View as SavedView } from "@/lib/views";
 import { guestItems, type GuestPage, type GuestResult, type GuestShare } from "@/lib/guest";
@@ -175,32 +176,13 @@ export default function ProjectView(props: {
     </div>
   );
 
-  // ----- board with drag and drop -----
-  const [dragId, setDragId] = useState<string | null>(null);
-  const [overCol, setOverCol] = useState<string | null>(null);
+  // ----- board: move cards between columns (components/ItemBoard.tsx) -----
   const board = (
-    <div className="board" style={{ ["--cols" as string]: statuses.length }}>
-      {statuses.map((s) => {
-        const col = shown.filter((i) => i.status === s.id);
-        return (
-          <div key={s.id} className={`col ${overCol === s.id ? "drop" : ""}`}
-            onDragOver={(e) => { if (canEdit && dragId) { e.preventDefault(); setOverCol(s.id); } }}
-            onDragLeave={() => setOverCol(null)}
-            onDrop={(e) => { e.preventDefault(); setOverCol(null); if (dragId) start(() => save(dragId, { status: s.id }, true)); setDragId(null); }}>
-            <div className="col-head"><span className="dot" style={{ background: s.color }} />{s.label}<span className="faint">{col.length}</span></div>
-            {col.map((i) => (
-              <div key={i.id} className={`icard ${isClosed(i) ? "done" : ""} ${dragId === i.id ? "dragging" : ""}`}
-                draggable={canEdit} onDragStart={() => setDragId(i.id)} onDragEnd={() => setDragId(null)}
-                onClick={() => open(i.id)} role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && open(i.id)}>
-                <div className="title">{i.title}</div>
-                <Meta i={i} />
-              </div>
-            ))}
-            {!col.length && <div className="faint" style={{ padding: "8px 6px" }}>{canEdit ? "Drag items here" : "Nothing here"}</div>}
-          </div>
-        );
-      })}
-    </div>
+    <ItemBoard statuses={statuses} items={shown} canEdit={canEdit}
+      onMove={(id, status) => { void save(id, { status }, true); }}
+      onOpen={open} empty={canEdit ? "Drag items here" : "Nothing here"}
+      cardClass={(i) => (isClosed(i) ? "done" : "")}
+      card={(i) => <><div className="title">{i.title}</div><Meta i={i} /></>} />
   );
 
   // ----- list: the view's fields as columns, grouped if the view says so -----

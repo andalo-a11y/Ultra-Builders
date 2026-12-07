@@ -68,7 +68,10 @@ are reading never move for style (no counting-up numbers on totals).
    dashed outline shows where it lands and the others slide out of the way (`--dur-move` / `--ease-in-out`); the
    lifted item follows the finger; keyboard: Enter, arrows, Enter or Escape. Hub boxes use SortableJS (done, with
    Customize layout → Hide/Show/Reset); website lists (My settings → Menu, the Fields panel) use dnd-kit
-   (`@dnd-kit/react`) through `src/components/SortableList.tsx` (done; View Transitions dropped there). Boards next.
+   (`@dnd-kit/react`) through `src/components/SortableList.tsx` (done; View Transitions dropped there). Punch-list boards done 2026-12-07: Hub board `src/hub/board.ts`
+   (own small engine; replaces the browser's drag and drop), website board `src/components/ItemBoard.tsx` (dnd-kit
+   pointer sensor + own keyboard). A card only changes column, so the outline goes to its sorted place in that
+   column; phones press and hold (250 ms), a quick swipe still scrolls; keyboard: Space, arrows, Space or Escape.
 6. **Skeletons that match the real layout**, with a softer shimmer.
 7. **Success moments** for rare events (draw funded, job closed): a short check animation, nothing more.
 
