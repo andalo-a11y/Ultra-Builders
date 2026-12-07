@@ -46,7 +46,9 @@ The database enforces all of it, as with 0014: guests read only through a functi
 published sections, items and fields, and can't read the Hub tables directly. It reuses 0014's audiences, filters
 and preview, extended from website items to Hub sections.
 
-### 2b. Share builder part 2: Photos and Documents (plan 2026-12-07, waiting for owner OK)
+### 2b. Share builder part 2: Photos and Documents (owner OK 2026-12-07; built, migration 0019)
+Owner decisions: guests get only the photos stored on our site (never Dropbox links); change orders never go out;
+contracts and Loan / Legal documents only when hand-picked.
 Today a Hub file (`/_blob/<id>`) opens only for company staff (money files only for owner/admin/office), and guests
 never read `hub_files` or the `hub-files` bucket. Part 2 adds two sections to the Share page and one file rule.
 - **Site Photos** (Hub Photos tab): shared by site visit (day). Which items: all days, days matching a condition
@@ -125,7 +127,7 @@ No new outside service, except that stock photos are copied once from Unsplash/P
 1. Logo + backgrounds (visible right away; small).
 2. One project list (Hub = main), with the owner confirming project matches.
 3. RFIs tab (staff first).
-4. Share builder on Hub projects (clients and subs see exactly what was chosen), including RFI submissions. **Part 1 built (0018): punch, schedule, RFIs + client/sub questions. Part 2: photos/documents.**
+4. Share builder on Hub projects (clients and subs see exactly what was chosen), including RFI submissions. **Part 1 built (0018): punch, schedule, RFIs + client/sub questions. Part 2 built (0019): site photos, plans & documents, photos on punch items.**
 5. Messages + push notifications, then sub-to-sub messages.
 
 ## Owner decisions (2026-12-07)

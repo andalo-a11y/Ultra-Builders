@@ -105,7 +105,7 @@ export default function ShareBuilder({ projectId, shares, records, guests, editI
               {SECTIONS.map((s) => <label key={s.page} className={`chip-choice${d.page === s.page ? " on" : ""}`}>
                 <input type="radio" name="sec" checked={d.page === s.page} onChange={() => set({ page: s.page, mode: "all", filters: [], pick: [], fields: defaults(s.page, d.audience) })} /> {s.label}</label>)}
             </div>
-            <p className="faint" style={{ margin: 0 }}>Photos and Documents come next. Money (bills, draws, budget, job cost) is never on this list.</p>
+            <p className="faint" style={{ margin: 0 }}>Money (bills, draws, budget, job cost, change orders) is never on this list.{d.page === "hub-photos" ? " Photos open on our site; Dropbox links are never shared." : ""}</p>
           </section>
 
           <section className="card pad stack" style={{ gap: 8 }}>
@@ -114,6 +114,7 @@ export default function ShareBuilder({ projectId, shares, records, guests, editI
               {([["all", "Everything"], ["cond", "Only items matching…"], ["pick", "Pick items"]] as const).map(([k, l]) => <label key={k} className={`chip-choice${d.mode === k ? " on" : ""}`}>
                 <input type="radio" name="mode" checked={d.mode === k} onChange={() => set({ mode: k, filters: k === "cond" && !d.filters.length ? [{ key: sec.conds[0].key, op: "is", value: "" }] : d.filters })} /> {l}</label>)}
             </div>
+            {d.page === "hub-documents" && <p className="faint" style={{ margin: 0 }}>Change orders are never shared. Contracts and loan or legal papers go out only if you pick them.</p>}
             {d.page === "hub-rfis" && <p className="faint" style={{ margin: 0 }}>Drafts and questions still waiting for the office are never shared. Clients and subs always see the questions they asked.</p>}
             {d.mode === "cond" && <div className="stack" style={{ gap: 6 }}>
               {d.filters.map((f, i) => { const c = sec.conds.find((x) => x.key === f.key) ?? sec.conds[0]; const upd = (p: Partial<Filter>) => set({ filters: d.filters.map((x, j) => (j === i ? { ...x, ...p } : x)) });
@@ -146,7 +147,7 @@ export default function ShareBuilder({ projectId, shares, records, guests, editI
               <button type="button" className="btn" disabled={busy} onClick={preview}>{prev ? "Refresh preview" : "Preview as them"}</button>
               {prev && <span className="faint">{prev.length} {prev.length === 1 ? "item" : "items"}, exactly as they will see them</span>}
             </div>
-            {prev && <div className="share-preview"><HubSharedList page={d.page} rows={prev} empty="They would see nothing in this section yet" /></div>}
+            {prev && <div className="share-preview"><HubSharedList page={d.page} projectId={projectId} rows={prev} empty="They would see nothing in this section yet" /></div>}
             <label className="field"><span>Name of this share</span>
               <input className="input" value={d.name} maxLength={40} placeholder={`e.g. ${sec.label} for the owners`} onChange={(e) => set({ name: e.target.value })} /></label>
             <div className="row wrap" style={{ gap: 8 }}>

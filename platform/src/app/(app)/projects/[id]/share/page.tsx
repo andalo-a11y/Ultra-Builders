@@ -4,7 +4,8 @@ import { getCtx } from "@/lib/context";
 import { loadProject } from "@/lib/data";
 import { isManager, GUEST_LABEL } from "@/lib/roles";
 import { supabaseServer } from "@/lib/supabase/server";
-import { SECTIONS, type ShareRow } from "@/lib/hub-share";
+import { SECTIONS, DOC_TYPES, docPickOnly, type ShareRow } from "@/lib/hub-share";
+import { fmtDate } from "@/lib/format";
 import ProjectHeader from "../ProjectHeader";
 import ShareBuilder from "./ShareBuilder";
 export const metadata = { title: "Share" };
@@ -32,10 +33,16 @@ export default async function Share({ params, searchParams }: { params: Promise<
     ...SECTIONS.map((s) => sb.rpc("hub_read", { p_company: data.project.company_id, p_parent: `projects/${ref}/${s.coll}` })),
   ]);
   const records = Object.fromEntries(SECTIONS.map((s, i) => [s.page,
-    ((recs[i].data ?? []) as { doc_id: string; data: Record<string, unknown> }[]).map((d) => ({
+    ((recs[i].data ?? []) as { doc_id: string; data: Record<string, unknown> }[])
+      .filter((d) => !(s.page === "hub-documents" && d.data.type === "co"))   // change orders are never shared
+      .sort((a, b) => (s.page === "hub-photos" ? String(b.data.date ?? "").localeCompare(String(a.data.date ?? "")) : 0))
+      .map((d) => ({
       id: d.doc_id,
-      title: s.page === "hub-rfis" ? `${Number(d.data.number) > 0 ? `RFI-${String(d.data.number).padStart(3, "0")} · ` : ""}${String(d.data.subject ?? "")}` : String(d.data[s.title] ?? ""),
-      status: String(d.data.status ?? ""),
+      title: s.page === "hub-rfis" ? `${Number(d.data.number) > 0 ? `RFI-${String(d.data.number).padStart(3, "0")} · ` : ""}${String(d.data.subject ?? "")}`
+        : s.page === "hub-photos" ? (d.data.date ? `${fmtDate(String(d.data.date))}${d.data.building ? ` · ${String(d.data.building)}` : ""} · ${Number(d.data.count) || 0} photos` : "")
+        : s.page === "hub-documents" ? `${String(d.data.title ?? "")}${d.data.rev ? ` · Rev ${String(d.data.rev)}` : ""} (${DOC_TYPES.find((t) => t.id === d.data.type)?.label ?? "Other"}${docPickOnly(d.data) ? ", only if picked" : ""})`
+        : String(d.data[s.title] ?? ""),
+      status: s.page === "hub-photos" ? "" : String(d.data.status ?? ""),
     })).filter((r) => r.title)]));
   const guests = data.guests.map((g) => ({ id: g.user_id, name: g.name, role: GUEST_LABEL[g.role], kind: g.role, org: g.org_name }));
   return (

@@ -29,10 +29,10 @@ export default async function Shared({ params, searchParams }: { params: Promise
   return (
     <>
       <ProjectHeader project={data.project} tab={sec.page} manager={false} guestRole={guest.role} />
-      <div className="page stack" style={{ gap: 14, maxWidth: 820 }}>
+      <div className="page stack" style={{ gap: 14, maxWidth: sec.page === "hub-photos" ? 1100 : 820 }}>
         {shares.length > 1 && <div className="tabs" aria-label="Shared views">{shares.map((s) => <a key={s.id} href={`?share=${s.id}`} aria-current={s.id === r.share ? "page" : undefined}>{s.name}</a>)}</div>}
         {r.canSubmit && <AskRfi projectId={id} company={guest.company_name} />}
-        <HubSharedList page={sec.page as HubPage} rows={r.rows} empty={sec.page === "hub-rfis" ? "No questions here yet" : `Nothing in ${sec.label} yet`} />
+        <HubSharedList page={sec.page as HubPage} projectId={id} rows={r.rows} empty={sec.page === "hub-rfis" ? "No questions here yet" : `Nothing in ${sec.label} yet`} />
       </div>
     </>
   );
