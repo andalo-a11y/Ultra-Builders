@@ -404,6 +404,30 @@ numbers are refused by the database on every section.
 |---|---|---|---|---|---|
 | Guest's language for a shared view (en / es) | share/guest row `lang` (on the share page row, `0022`) | C1 | Staff who manage the share; the guest's own view | Owner/office in the share builder | While the share exists |
 
+
+### 8r. Portals: one portal per client, sub or architect across their projects, opening the real Project Hub — `0024_portals.sql`
+
+Owner OK 2026-12-07 (Portals decisions, design `docs/design/portals.html`). Not deployed. No new third party.
+Contact data is **C2 only**: name, company, type, trade, email, phone. Never tax IDs, bank details or insurance policy
+numbers. **EAS Framing** is our payroll crew: the database refuses it as a contact, a sub or a portal.
+
+| Data | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Contact directory ("Subcontractor directory", task #37): name, company, type (client / sub / architect / other), trade, email, phone (optional), who and when | Sam Ortiz · Sam's Electric · Sub · Electrical · sam@example.com | `contacts` | **C2** | Our staff (RLS `is_staff`). Guests never | Owner/admin/office through `contact_save` (max 2,000 per company); changing the email removes whoever signed in with the old one | Until removed; deleted with the company. **Owner OK 2026-12-07** |
+| Portal: the contact it is for, sign-in link hash and when it was made, who and when | Sam's Electric portal | `portals` | **C1**; link hash is a secret (column not readable by anyone) | Owner/admin/office (RLS `is_manager`) | `portal_create`, `portal_invite` (new link each time; 30 days), `portal_delete` | Until removed; deleted with the contact. **Owner OK 2026-12-07** |
+| Their projects | 103 Granite Ridge, 88 Oak St | `portal_projects` | **C1** | Owner/admin/office | `portal_create`, `portal_set_projects` (Hub projects only, max 50) | With the portal or project. **Owner OK 2026-12-07** |
+| Their menu: which Hub screens are on, which items (all / open / theirs / picked), which details | Punch list · Theirs · status, location, due | `portal_screens` | **C1** | Owner/admin/office | `portal_save_screens` (allow-lists per screen; locked keys and sub money refused) | With the portal. **Owner OK 2026-12-07** |
+| People signed in to a portal (their sign-in email matched the contact email) | user id, accepted at | `portal_users`; mirrored into `project_guests` (+ `portal_id`) and 0022 `hub_portals` / `view_shares` by `portal_sync` | **C2** (user id) | Owner/admin/office | `portal_accept` (signed-in guest, email must match) | With the portal; removed when the email changes. **Owner OK 2026-12-07** |
+| Office phone guests see ("Your contact: <company> office") | (555) 010-2000 | `companies.contact_phone` | **C2** (business) | Staff; guests only on a portal with Overview → contact ticked | Owner/admin/office, `company_set_contact_phone` | With the company. **Owner OK 2026-12-07** |
+| What a guest gets in the Hub: only the switched-on screens, only allowed items, only allowed keys of each record (Overview: address, progress, coming up, contact; Calendar: time, status, location, notes; other screens: the 0022 allow-lists); files only as stored `/_blob/<id>` | Punch "Outlet cover missing": status, location, due | Built from `hub_docs` by `portal_hub_read` / `portal_rows`; never stored again | **C1** / **C1-financial** for money screens (0022 money rules, cost-plus) | That portal's signed-in people; staff through "Open as them" (`portal_hub_read_as`, read only) | — | Not stored; stops at once when switched off. **Owner OK 2026-12-07** |
+| A sub marks its own punch item Done | status → done, activity "Marked Done" by "Sam (Sam's Electric)" | `hub_docs` through `portal_punch_done` → `hub_apply` (logged in `hub_changes`) | **C1** | As the punch item | Only a sub, only items on its portal punch list linked to its company | With the item. **Owner OK 2026-12-07** |
+
+- **Locked forever** (0022 rules, reused): markup / fee, our costs on fixed-price jobs, crew names, internal comments
+  and history, loan numbers and the lender, bank / check details, payment proofs, Dropbox links. Subs never get draws,
+  estimates or the budget.
+- The old share-v2 pages (§8p, never live) are removed by `0024`; their save functions are retired.
+- **Tested** in `supabase/tests/portals.sql`; browser: `scripts/rehearsal/portals.cjs`.
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |
