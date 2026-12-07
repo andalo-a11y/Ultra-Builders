@@ -100,3 +100,12 @@ test("collect: all pages, dedupe across sweeps and mailboxes, intake forwards da
   assert.ok(c.gaps.some((g) => g.includes("graph: confirmations search failed")));
   assert.ok(c.gaps.some((g) => g.includes("Spam")));
 });
+
+import { senderAuthPassed } from "./common.ts";
+test("sender authentication: only the provider's topmost header counts; DMARC must pass and align with From", () => {
+  const gm = "mx.google.com; dkim=pass header.i=@docusign.net; spf=pass smtp.mailfrom=bounce@docusign.net; dmarc=pass (p=REJECT) header.from=docusign.net";
+  assert.equal(senderAuthPassed([gm], "dse@docusign.net"), true);
+  assert.equal(senderAuthPassed(["mx.google.com; dmarc=fail header.from=docusign.net", gm], "dse@docusign.net"), false); // forged header lower down ignored
+  assert.equal(senderAuthPassed([gm], "dse@evil.test"), false);
+  assert.equal(senderAuthPassed([], "dse@docusign.net"), null);
+});

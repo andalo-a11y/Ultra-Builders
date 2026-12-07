@@ -36,3 +36,16 @@ export function sentToIntake(to: Addr[], cc: Addr[], intake: string | null): boo
   const i = intake.toLowerCase();
   return [...to, ...cc].some((a) => a.address === i);
 }
+
+/** Did the receiving mail provider authenticate the sender (DMARC pass, aligned with the From domain)?
+ *  Only the TOPMOST Authentication-Results header counts: it is the one the receiving provider added. Headers lower
+ *  down can be written by the sender. null = no header (unknown → treated as not passed by callers that need it). */
+export function senderAuthPassed(authResults: string[], fromAddress: string | null | undefined): boolean | null {
+  const top = authResults[0];
+  if (!top) return null;
+  const v = top.toLowerCase();
+  if (!/\bdmarc=pass\b/.test(v)) return false;
+  const hf = /\bheader\.from=([a-z0-9.-]+)/.exec(v)?.[1];
+  const dom = (fromAddress ?? "").toLowerCase().split("@")[1];
+  return !!dom && (!hf || hf === dom);
+}

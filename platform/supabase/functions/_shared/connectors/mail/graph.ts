@@ -2,13 +2,13 @@
 // Delegated scopes: Mail.Read (+ Mail.Read.Shared for shared mailboxes), offline_access, User.Read. No admin consent
 // required by default; publisher verification needed in practice (research/04 §3.2–3.3). Use immutable ids.
 import type { FolderRole, MailAttachmentMeta, MailMessageMeta, Sweep } from "./types.ts";
-import { cleanText } from "./common.ts";
+import { cleanText, senderAuthPassed } from "./common.ts";
 
 interface GEmail { emailAddress?: { name?: string; address?: string } }
 export interface GraphMessage {
   id: string; internetMessageId?: string; conversationId?: string; subject?: string; bodyPreview?: string;
   from?: GEmail; toRecipients?: GEmail[]; ccRecipients?: GEmail[]; receivedDateTime?: string; parentFolderId?: string;
-  webLink?: string; attachments?: GraphAttachment[];
+  webLink?: string; attachments?: GraphAttachment[]; internetMessageHeaders?: { name: string; value: string }[];
 }
 export interface GraphAttachment { "@odata.type"?: string; id: string; name?: string; contentType?: string; size?: number; isInline?: boolean; sourceUrl?: string }
 
@@ -46,6 +46,7 @@ export function normalizeGraph(m: GraphMessage, wellKnown: Record<string, string
     subject: cleanText(m.subject, 300), snippet: cleanText(m.bodyPreview, 200),
     receivedAt: m.receivedDateTime ?? new Date(0).toISOString(), attachments,
     webLink: m.webLink && /^https:\/\/outlook\.(office|office365|live)\.com\//.test(m.webLink) ? m.webLink : null,
+    senderAuth: senderAuthPassed((m.internetMessageHeaders ?? []).filter((x) => x.name.toLowerCase() === "authentication-results").map((x) => x.value), addr(m.from)?.address),
   };
 }
 

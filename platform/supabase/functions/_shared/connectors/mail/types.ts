@@ -21,6 +21,7 @@ export interface MailMessageMeta {
   receivedAt: string;                 // ISO
   attachments: MailAttachmentMeta[];
   webLink: string | null;
+  senderAuth?: boolean | null;        // DMARC pass aligned with From, from the provider's own header (common.senderAuthPassed)
 }
 
 /** What a playbook asks of any mail provider. Read-only (drafts come later, behind their own capability). */

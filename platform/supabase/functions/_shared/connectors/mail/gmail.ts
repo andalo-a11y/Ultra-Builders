@@ -1,7 +1,7 @@
 // Gmail API (users.messages) → MailMessageMeta, and the Unpaid bills sweeps as Gmail queries.
 // Scopes: gmail.readonly (restricted scope — Google verification + CASA, research/04 §4). Spam is not readable via API.
 import type { FolderRole, MailAttachmentMeta, MailMessageMeta, Sweep } from "./types.ts";
-import { cleanText, parseAddr, parseAddrList } from "./common.ts";
+import { cleanText, parseAddr, parseAddrList, senderAuthPassed } from "./common.ts";
 
 interface GPart { partId?: string; mimeType?: string; filename?: string; headers?: { name: string; value: string }[];
   body?: { attachmentId?: string; size?: number; data?: string }; parts?: GPart[] }
@@ -40,6 +40,7 @@ export function normalizeGmail(m: GmailMessage): MailMessageMeta {
     subject: cleanText(h("Subject"), 300), snippet: cleanText(m.snippet, 200),
     receivedAt: Number.isFinite(ms) ? new Date(ms).toISOString() : new Date(0).toISOString(),
     attachments, webLink: m.threadId ? `https://mail.google.com/mail/#all/${encodeURIComponent(m.threadId)}` : null,
+    senderAuth: senderAuthPassed(headers.filter((x) => x.name.toLowerCase() === "authentication-results").map((x) => x.value), parseAddr(h("From"))?.address),
   };
 }
 
