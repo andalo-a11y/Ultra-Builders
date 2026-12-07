@@ -29,10 +29,29 @@ archive); photos only for now, videos stay in Dropbox with an "Open video" link.
 6. **Sharing:** shared Site Photos (0019) give clients/subs every photo of the shared days through the same file
    rule; Dropbox links still never go out.
 
+## Uploading photos on the site (owner request 2026-12-07)
+Dropbox is where the owner collects everything so Nicole can see it; it must not be the only way in. Anyone on the
+job can add photos on the site, without Dropbox.
+**Owner decisions:** all employees, subcontractors, and clients & architects can upload; a client's or sub's upload
+is seen by the uploader and our staff only, until the office includes it in a share; website photos are copied
+**into** the job's Dropbox day folder each night so Dropbox stays the complete archive.
+1. **Photos tab: "Add photos"** for all staff: camera or phone library, goes into that day (same record as a Dropbox
+   day folder). Photos are re-encoded on the phone before upload (GPS and camera data stripped, `src/lib/upload.ts`).
+2. **Photos on the sections that need clarification:** punch items (exists for staff), RFIs, then notes,
+   inspections and closeout. Clients and subs add photos on items shared with them.
+3. **Clients and subs (guests):** only on projects/sections a published share gives them; images and PDFs only,
+   size limit per file and a daily limit per person; each upload records who added it ("Name (Company)"); it shows
+   to staff under "From clients & subs" and to the uploader; other guests see it only once the office shares it.
+   The database enforces all of this (new guest-upload function + storage rule + attack tests), like 0018/0019.
+4. **Into Dropbox:** the copy job also adds website photos to `<Job folder>/[<Building>/]<Month YYYY>/<MM - DD - YY>/`
+   with a name like `web_<date>_<uploader>_<n>.jpg`. **Add only:** never overwrite, move or delete anything in
+   Dropbox. This changes today's "Dropbox is read-only" rule for this one job: its Dropbox key gets
+   `files.content.write` for adding files; Claude's own Dropbox connector stays read-only.
+
 ## Needs input
 - **Total photo count and storage plan.** Rough guide: 10,000 photos ≈ 5 GB (viewing copy + preview). Supabase Pro
   includes 100 GB; the free plan includes 1 GB. The dry run gives the real number before copying.
-- **Read-only Dropbox app key** (owner creates it in the Dropbox App Console; steps in the runbook when we build it).
+- **Dropbox app key for the copy job** (owner creates it in the Dropbox App Console: read files + add files, nothing else; saved through the secure form; steps in the runbook when we build it).
 
 ## Tests
 - Copy job: GPS/EXIF gone from both copies; nothing copied twice; unmapped/inactive folders skipped; videos skipped;
