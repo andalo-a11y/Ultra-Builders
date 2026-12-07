@@ -41,7 +41,6 @@ export async function dedupeByHash<T>(items: T[], bytes: (t: T) => Promise<Uint8
 export async function collect(sources: MailSource[], w: Windows, opts: { intake: string | null; skipSenders: string[]; maxPages?: number }): Promise<Collected> {
   const out: Collected = { toRead: [], confirmations: [], intakeForwards: new Map(), skipped: [], gaps: [], counts: { messages: 0, attachmentsFound: 0, attachmentsToRead: 0 } };
   const seenMsg = new Set<string>();
-  const seenAtt = new Set<string>();
   const skip = opts.skipSenders.map((s) => s.toLowerCase());
   const maxPages = opts.maxPages ?? 50;
 
@@ -68,6 +67,7 @@ export async function collect(sources: MailSource[], w: Windows, opts: { intake:
     for (const m of await all(src, "intake_forwards", w.intake)) {
       if (!sentToIntake(m.to, m.cc, opts.intake)) continue;
       for (const a of m.attachments) {
+        // Provisional link by name+size; the worker confirms it by sha256 after download before saying "forwarded".
         const k = `${a.filename.toLowerCase()}|${a.sizeBytes}`;
         const prev = out.intakeForwards.get(k);
         if (!prev || m.receivedAt < prev) out.intakeForwards.set(k, m.receivedAt);
@@ -86,9 +86,8 @@ export async function collect(sources: MailSource[], w: Windows, opts: { intake:
           out.counts.attachmentsFound++;
           if (skipSender) { out.skipped.push({ reason: "sender is on the leave-off list", message: m, filename: a.filename }); continue; }
           if (!worthOpening(a)) { out.skipped.push({ reason: "logo or signature image", message: m, filename: a.filename }); continue; }
-          const ak = `${a.filename.toLowerCase()}|${a.sizeBytes}|${m.from?.address ?? ""}`;
-          if (seenAtt.has(ak)) { out.skipped.push({ reason: "same file already read in another email", message: m, filename: a.filename }); continue; }
-          seenAtt.add(ak);
+          // No name+size dedupe here (review 2026-12-07): billing systems send "Invoice.pdf" at identical sizes for
+          // different invoices. The same message is already skipped above; byte-identical copies go in dedupeByHash.
           out.toRead.push({ source: src, message: m, attachment: a,
             forwardedToIntakeAt: out.intakeForwards.get(`${a.filename.toLowerCase()}|${a.sizeBytes}`) ?? null });
         }

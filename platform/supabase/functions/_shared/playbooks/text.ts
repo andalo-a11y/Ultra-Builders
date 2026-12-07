@@ -50,6 +50,21 @@ export function vendorAliasSuggestion(a: string, b: string): boolean {
 }
 
 /** ISO date (YYYY-MM-DD) → whole days from a to b. */
-export function daysBetween(a: string, b: string): number {
-  return Math.round((Date.parse(b.slice(0, 10) + "T00:00:00Z") - Date.parse(a.slice(0, 10) + "T00:00:00Z")) / 86_400_000);
+/** Whole days from a to b (dates or timestamps). NaN if either isn't a real date — callers must treat NaN as "unknown". */
+export function daysBetween(a: string | null | undefined, b: string | null | undefined): number {
+  if (!isIsoDate(a) || !isIsoDate(b)) return NaN;
+  return Math.round((Date.parse(b!.slice(0, 10) + "T00:00:00Z") - Date.parse(a!.slice(0, 10) + "T00:00:00Z")) / 86_400_000);
+}
+
+/** A real calendar date at the start (YYYY-MM-DD…), round-tripped so "2026-02-30" is rejected. */
+export function isIsoDate(v: unknown): v is string {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}/.test(v)) return false;
+  const d = v.slice(0, 10), t = Date.parse(d + "T00:00:00Z");
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === d && d >= "1990-01-01" && d <= "2100-12-31";
+}
+
+/** Compare two timestamps as instants (offsets respected). Date-only values count as the start of that UTC day. */
+export function instant(v: string | null | undefined): number {
+  if (!v) return NaN;
+  return Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(v) ? v + "T00:00:00Z" : v);
 }

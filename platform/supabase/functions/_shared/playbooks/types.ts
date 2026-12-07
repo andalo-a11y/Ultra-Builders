@@ -22,7 +22,8 @@ export interface DocFinding {
   amountCents: number | null; // pay apps: current payment due
   retainage?: boolean;
   projectHint?: string | null;
-  payLink?: string | null;    // only from a real <a href> or a URL printed in the PDF; checked by links.ts
+  payLink?: string | null;    // only from a real <a href> or a URL printed in the PDF; checked by links.ts; trusted site
+  payLinkUnverified?: string | null; // safe-looking link to an unknown site: shown with a warning, never as Pay online
   unreadableReason?: string;
   forwardedToIntakeAt?: string | null; // this document was sent to the accounting intake address at…
   drawLabel?: string | null;  // "Draw 22" when the line came from a client draw package (before MATERIALS)
@@ -38,6 +39,8 @@ export type AcctPaymentStatus = "applied" | "unapplied" | "voided";
 export interface AcctPayment {
   id: string; vendor: string; ref: string | null; // check number, "Online", "To print", blank…
   date: string; amountCents: number; status: AcctPaymentStatus; memo: string | null; appliedBillIds: string[];
+  method?: "check" | "card" | "ach" | "online" | "credit" | "other" | null; // how it went out; null = provider doesn't say
+  bankAccount?: string | null;                     // paying bank account id (check numbers repeat across accounts)
 }
 
 /** A "payment confirmation / has been paid" email for a payment WE made. */
@@ -60,7 +63,7 @@ export interface DrawSeen {
   internalDraft?: boolean;                 // prepared but not sent to the owner: never changes statuses (E§5)
 }
 
-export interface Ignore { scope: "bill" | "vendor"; vendor: string; ref?: string | null; amountCents?: number | null }
+export interface Ignore { scope: "bill" | "vendor"; vendor: string; ref?: string | null; amountCents?: number | null; docId?: string | null }
 
 /** "Keep and stop asking" on a Looks-paid card: suppressed until the evidence signature changes. */
 export interface Suppression { cardKey: string; evidenceSig: string }
@@ -92,13 +95,18 @@ export interface RunInput {
   ignores: Ignore[];
   suppressions: Suppression[];
   draws?: DrawSeen[];
-  previousBillIds?: string[];             // accounting bill ids seen last run (to detect vanished bills)
+  // CONTRACT: `bills` and `payments` are the company's full stored mirror of accounting (open bills plus every bill and
+  // payment of the last 400 days), not just what changed since the last run. A bill missing from `bills` is NOT
+  // treated as deleted; only `deletedBills` (from the provider's change feed, last known copy) says that.
+  deletedBills?: AcctBill[];
+  dismissedChores?: { key: string; text: string }[]; // "Fixed / not a problem" on a chore: quiet until its text changes
 }
 
 export type CardKind = "new_bill" | "looks_paid" | "couldnt_read" | "draw_funded";
 export interface Card {
   key: string; kind: CardKind; vendor: string; ref: string | null; amountCents: number | null;
   invoiced?: string | null; due?: string | null; projectHint?: string | null; payLink?: string | null;
+  payLinkUnverified?: string | null;       // a link to a site that isn't a known payment service or the sender's own: shown with a warning
   why: string; evidence: string[]; evidenceSig?: string; sourceDocIds: string[]; acctBillId?: string | null; rowId?: string;
   rowIds?: string[];                       // draw_funded: exactly the rows to restatus
 }
@@ -107,16 +115,17 @@ export type ChoreKind =
   | "enter_by_hand" | "amount_differs" | "bid_in_accounting" | "sales_order_in_accounting" | "no_invoice_found"
   | "to_print" | "no_check_number" | "unapplied_payment" | "reused_check_number" | "possible_double_payment"
   | "paid_no_payment" | "open_but_paid_online" | "duplicate_bill" | "possible_duplicate" | "future_date"
-  | "zero_bill" | "vanished_bill";
+  | "zero_bill" | "vanished_bill" | "credit_memo";
 export interface Chore { key: string; kind: ChoreKind; vendor: string; ref: string | null; amountCents: number | null; text: string }
 
 export type DocOutcome =
   | "on_list" | "acct_open" | "acct_paid" | "paid_no_bill" | "paid_online" | "not_in_acct" | "waiting_on_intake"
-  | "ignored" | "rule_skip" | "not_invoice" | "unreadable" | "duplicate_doc";
+  | "ignored" | "rule_skip" | "not_invoice" | "unreadable" | "duplicate_doc" | "credit" | "maybe_paid";
 
 export interface RunOutput {
   cards: Card[];
   chores: Chore[];
   outcomes: Record<string, DocOutcome>;   // doc id → outcome (every doc accounted for)
   counts: { docs: number; invoices: number; matched: number; notInAcct: number; cards: number; chores: number };
+  rejected: { id: string; why: string }[]; // records with unusable dates etc. — left out and reported, never guessed
 }

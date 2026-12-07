@@ -12,8 +12,12 @@ export interface GraphMessage {
 }
 export interface GraphAttachment { "@odata.type"?: string; id: string; name?: string; contentType?: string; size?: number; isInline?: boolean; sourceUrl?: string }
 
-const addr = (e?: GEmail) => e?.emailAddress?.address
-  ? { name: cleanText(e.emailAddress.name, 200) || null, address: e.emailAddress.address.toLowerCase().slice(0, 320) } : null;
+// Same cleaning as parseAddr: control characters (CR/LF header injection) out, and it must look like an address.
+const addr = (e?: GEmail) => {
+  const a = (e?.emailAddress?.address ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().toLowerCase().slice(0, 320);
+  if (!/^[^\s@<>",;:]+@[^\s@<>",;:]+\.[^\s@<>",;:]+$/.test(a)) return null;
+  return { name: cleanText(e?.emailAddress?.name, 200) || null, address: a };
+};
 
 /** Map folder ids to roles using the mailbox's well-known folders (fetched once per sync). */
 export function graphFolder(parentFolderId: string | undefined, wellKnown: Record<string, string>): FolderRole {

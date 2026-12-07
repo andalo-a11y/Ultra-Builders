@@ -12,7 +12,8 @@ export interface QboBill {
 }
 export interface QboBillPayment {
   Id: string; DocNumber?: string; TxnDate: string; TotalAmt: number; VendorRef: QboRef; PrivateNote?: string; PayType?: string;
-  CheckPayment?: { PrintStatus?: "NeedToPrint" | "PrintComplete" | "NotSet" }; Line?: { Amount: number; LinkedTxn?: { TxnId: string; TxnType: string }[] }[];
+  CheckPayment?: { PrintStatus?: "NeedToPrint" | "PrintComplete" | "NotSet"; BankAccountRef?: QboRef };
+  CreditCardPayment?: { CCAccountRef?: QboRef }; Line?: { Amount: number; LinkedTxn?: { TxnId: string; TxnType: string }[] }[];
   MetaData?: { CreateTime?: string; LastUpdatedTime?: string }; status?: string;
 }
 
@@ -40,6 +41,8 @@ export function qboBillPayment(p: QboBillPayment): AcctPayment {
     date: p.TxnDate, amountCents: amount,
     status: p.status === "Voided" || p.status === "Deleted" || amount === 0 ? "voided" : linked.length ? "applied" : "unapplied",
     memo: p.PrivateNote ?? null, appliedBillIds: linked,
+    method: p.PayType === "Check" ? "check" : p.PayType === "CreditCard" ? "card" : null,
+    bankAccount: p.CheckPayment?.BankAccountRef?.value ?? null,
   };
 }
 

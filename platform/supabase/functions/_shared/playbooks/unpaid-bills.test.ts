@@ -167,10 +167,12 @@ test("T14 'To print' 1 day old → nothing; 3 days → chore", () => {
   assert.ok(choreKinds(run({ bills: [b], payments: [pay({ ref: "To print", date: "2026-12-04", appliedBillIds: [b.id] })] })).includes("to_print"));
 });
 
-test("T15 payment with blank ref, not online → 'no check number'", () => {
+test("T15 check payment with blank ref → 'no check number'; card/ACH/online/'#1657'/unknown method don't", () => {
   const b = bill({ status: "paid", balanceCents: 0 });
-  assert.ok(choreKinds(run({ bills: [b], payments: [pay({ ref: "", appliedBillIds: [b.id] })] })).includes("no_check_number"));
-  assert.ok(!choreKinds(run({ bills: [b], payments: [pay({ ref: "Online 12/1/26", appliedBillIds: [b.id] })] })).includes("no_check_number"));
+  assert.ok(choreKinds(run({ bills: [b], payments: [pay({ ref: "", method: "check", appliedBillIds: [b.id] })] })).includes("no_check_number"));
+  for (const p of [pay({ ref: "Online 12/1/26", method: "check" }), pay({ ref: "#1657", method: "check" }), pay({ ref: "Card", method: "card" }),
+    pay({ ref: "ACH", method: "check" }), pay({ ref: "", method: null }), pay({ ref: "12" })])
+    assert.ok(!choreKinds(run({ bills: [b], payments: [{ ...p, appliedBillIds: [b.id] }] })).includes("no_check_number"), JSON.stringify(p.ref));
 });
 
 test("T16 bill marked paid with no payment → chore", () => {
@@ -238,11 +240,14 @@ test("T31 accounting bill created since last run with no email anywhere → 'no 
   assert.deepEqual(kinds(out), ["new_bill"]);
 });
 
-test("T32 bill vanished from accounting → chore; list row linked to it → Looks paid 'deleted'", () => {
+test("T32 bill deleted in accounting (change feed) → chore; list row linked to it → Looks paid 'deleted'; merely missing → nothing", () => {
   const r = row({ acctBillId: "gone1" });
-  const out = run({ list: [r], previousBillIds: ["gone1"] });
+  const out = run({ list: [r], deletedBills: [bill({ id: "gone1" })] });
   assert.ok(choreKinds(out).includes("vanished_bill"));
   assert.match(out.cards[0].why, /deleted/);
+  const quiet = run({ list: [r] });
+  assert.equal(quiet.cards.length, 0);
+  assert.ok(!choreKinds(quiet).includes("vanished_bill"));
 });
 
 test("T33 $0 invoice is not a bill", () => {
@@ -349,7 +354,7 @@ test("draw inference: earlier draw counts as funded only if the company says so;
 test("S1 pay links: only real pay buttons, https, newest email wins, no pixels or unsubscribe", () => {
   const older = { receivedAt: "2026-12-01T00:00:00Z", html: `<a href="https://pay.example-portal.com/old">Pay now</a>` };
   const newer = { receivedAt: "2026-12-05T00:00:00Z", html: `<img src="https://t.example.com/pixel.gif"><a href="https://t.example.com/unsub">Unsubscribe</a><a href="https://pay.example-portal.com/new?x=1&amp;y=2"><span>View and Pay</span></a>` };
-  assert.equal(bestPayLink([older, newer]), "https://pay.example-portal.com/new?x=1&y=2");
+  assert.deepEqual(bestPayLink([older, newer]), { url: "https://pay.example-portal.com/new?x=1&y=2", trust: "unverified" });
   assert.equal(extractPayLinks(`<a href="https://x.com/d">View details</a>`).length, 0);
 });
 

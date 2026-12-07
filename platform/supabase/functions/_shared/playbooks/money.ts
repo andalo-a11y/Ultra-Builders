@@ -6,16 +6,19 @@ export function toCents(v: unknown): number | null {
   if (typeof v === "number") {
     if (!Number.isFinite(v)) return null;
     const c = Math.round(v * 100);
+    if (!Number.isSafeInteger(c)) return null;
     return Math.abs(c / 100 - v) < 1e-9 ? c : null; // more than 2 decimals → not exact
   }
   if (typeof v !== "string") return null;
   let s = v.trim();
   if (!s) return null;
-  let neg = false;
-  if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1).trim(); }
-  if (s.startsWith("-")) { neg = !neg; s = s.slice(1).trim(); }
+  // Exactly one way of saying "negative": (12.00), -$12 or $-12. Two markers ("-$-12", "(-12)") is not an amount.
+  let neg = false, marks = 0;
+  if (/^\(.*\)$/.test(s)) { neg = true; marks++; s = s.slice(1, -1).trim(); }
+  if (s.startsWith("-")) { neg = true; marks++; s = s.slice(1).trim(); }
   s = s.replace(/^(USD|US\$|\$)\s*/i, "");
-  if (s.startsWith("-")) { neg = !neg; s = s.slice(1).trim(); }
+  if (s.startsWith("-")) { neg = true; marks++; s = s.slice(1).trim(); }
+  if (marks > 1) return null;
   if (!/^(\d{1,3}(,\d{3})+|\d+)(\.\d{1,2})?$/.test(s)) return null;
   const [whole, frac = ""] = s.replace(/,/g, "").split(".");
   const cents = Number(whole) * 100 + Number((frac + "00").slice(0, 2));

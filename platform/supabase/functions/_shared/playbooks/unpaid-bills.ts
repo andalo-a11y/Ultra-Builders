@@ -5,14 +5,16 @@ import type {
   AcctBill, AcctPayment, Card, Chore, ChoreKind, CompanyRules, Confirmation, DocFinding, DocOutcome, Ignore, ListRow,
   RunInput, RunOutput,
 } from "./types.ts";
-import { canonicalVendor, daysBetween, refKey, vendorKey } from "./text.ts";
+import { canonicalVendor, daysBetween, instant, isIsoDate, refKey, vendorKey } from "./text.ts";
 import { fmtCents } from "./money.ts";
 import { matchPayments } from "./payments.ts";
 
 const AMOUNT_TOLERANCE = 100; // ±$1.00 between an invoice and its accounting bill (R37)
 const INVOICE_KINDS = new Set(["invoice", "pay_app"]);
 
-export function addDays(iso: string, days: number): string {
+/** Date + n days, or null when the date isn't a real date (never throws on bad data). */
+export function addDays(iso: string | null | undefined, days: number): string | null {
+  if (!isIsoDate(iso)) return null;
   const d = new Date(iso.slice(0, 10) + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
@@ -24,8 +26,19 @@ export function dueDate(invoiceDate: string | null, rules: CompanyRules, retaina
   return addDays(invoiceDate, rules.netDays);
 }
 
-export function runUnpaidBills(input: RunInput): RunOutput {
-  const { rules, today } = input;
+export function runUnpaidBills(rawInput: RunInput): RunOutput {
+  const { rules, today } = rawInput;
+  // Records with unusable dates are left out and reported, never guessed and never allowed to crash the run.
+  const rejected: { id: string; why: string }[] = [];
+  const keep = <T extends { id: string }>(xs: T[], ok: (x: T) => boolean, why: string) =>
+    xs.filter((x) => (ok(x) ? true : (rejected.push({ id: x.id, why }), false)));
+  const input: RunInput = {
+    ...rawInput,
+    bills: keep(rawInput.bills, (b) => isIsoDate(b.txnDate) && !!b.createdAt && !!b.updatedAt, "accounting bill has no usable date"),
+    payments: keep(rawInput.payments, (p) => isIsoDate(p.date), "accounting payment has no usable date"),
+    confirmations: keep(rawInput.confirmations, (c) => isIsoDate(c.date), "confirmation email has no usable date"),
+    docs: rawInput.docs.map((d) => (d.invoiceDate && !isIsoDate(d.invoiceDate) ? { ...d, invoiceDate: null } : d)),
+  };
   const aliases = new Map(rules.vendorAliases.map(([a, c]) => [vendorKey(a), vendorKey(c)]));
   const vk = (name: string | null | undefined) => canonicalVendor(vendorKey(name), aliases);
   const keyOf = (vendor: string | null, ref: string | null, cents: number | null) => `${vk(vendor)}|${refKey(ref)}|${cents ?? ""}`;
@@ -36,10 +49,17 @@ export function runUnpaidBills(input: RunInput): RunOutput {
   const ruleSkip = (v: string | null) => { const k = vk(v); return own.has(k) || payroll.has(k) || statement.has(k) || excluded.has(k); };
 
   const vendorIgnored = new Set(input.ignores.filter((i) => i.scope === "vendor").map((i) => vk(i.vendor)));
-  const billIgnored = (vendor: string | null, ref: string | null, cents: number | null) =>
+  // A bill-level ignore matches the same bill: vendor + ref + amount within $1. With no ref on either side it needs
+  // the same source document, or (if the ignore has no document) the exact amount.
+  const billIgnored = (vendor: string | null, ref: string | null, cents: number | null, docId: string | null = null) =>
     vendorIgnored.has(vk(vendor)) ||
-    input.ignores.some((i: Ignore) => i.scope === "bill" && vk(i.vendor) === vk(vendor) && sameRef(i.ref ?? null, ref) &&
-      (i.amountCents == null || cents == null || Math.abs(i.amountCents - cents) <= AMOUNT_TOLERANCE));
+    input.ignores.some((i: Ignore) => {
+      if (i.scope !== "bill" || vk(i.vendor) !== vk(vendor)) return false;
+      if (refKey(i.ref ?? null) || refKey(ref)) return sameRef(i.ref ?? null, ref) &&
+        (i.amountCents == null || cents == null || Math.abs(i.amountCents - cents) <= AMOUNT_TOLERANCE);
+      if (i.docId) return i.docId === docId;
+      return i.amountCents != null && cents != null && i.amountCents === cents;
+    });
 
   // Same bill = same vendor AND same ref AND amount within $1 (spec §3.1). Empty refs never match on ref alone.
   function sameRef(a: string | null, b: string | null) { const ka = refKey(a), kb = refKey(b); return !!ka && ka === kb; }
@@ -54,23 +74,41 @@ export function runUnpaidBills(input: RunInput): RunOutput {
     pool.find((b) => sameBill(b.vendor, b.ref, b.totalCents, v, r, c)) ??
     // pay apps are often keyed by app number only ("3", "04") — refKey already normalizes those.
     undefined;
-  const findConfirmation = (v: string | null, r: string | null) =>
-    input.confirmations.find((c) => vk(c.vendor) === vk(v) && sameRef(c.invoiceRef, r));
+  // A confirmation names the invoice: same vendor + ref, and the amount agrees (±$1) when both are known.
+  // Short refs ("3", "04" — pay-app numbers) are weak: they also need a matching amount.
+  const findConfirmation = (v: string | null, r: string | null, cents: number | null) =>
+    input.confirmations.find((c) => {
+      if (vk(c.vendor) !== vk(v) || !sameRef(c.invoiceRef, r)) return false;
+      if (c.amountCents != null && cents != null) return Math.abs(c.amountCents - cents) <= AMOUNT_TOLERANCE;
+      return refKey(r).length >= 3;
+    });
 
-  const pm = matchPayments(input.bills, input.payments, input.confirmations, { vk, today, rules });
+  // Rule vendors (own company, payroll crew, statement vendors, excluded) never appear in payment or hygiene chores.
+  const acctBills = input.bills.filter((b) => !ruleSkip(b.vendor));
+  const acctPays = input.payments.filter((p) => !ruleSkip(p.vendor));
+  const pm = matchPayments(acctBills, acctPays, input.confirmations, { vk, today, rules });
 
   const cards = new Map<string, Card>();
   const chores = new Map<string, Chore>();
   const outcomes: Record<string, DocOutcome> = {};
-  const addChore = (kind: ChoreKind, vendor: string, ref: string | null, cents: number | null, text: string) => {
+  const dismissed = new Map((input.dismissedChores ?? []).map((d) => [d.key, d.text]));
+  const addChore = (kind: ChoreKind, vendor: string, ref: string | null, cents: number | null, text: string, vendors?: string[]) => {
     const key = `${kind}:${keyOf(vendor, ref, cents)}`;
+    const who = vendors?.length ? vendors : [vendor];
+    if (who.every((v) => vendorIgnored.has(vk(v)))) return;                         // "Ignore this vendor" covers chores too
+    if (kind !== "enter_by_hand" && billIgnored(vendor, ref, cents)) return;
+    if (dismissed.get(key) === text) return;                                         // "Fixed / not a problem" until it changes
     if (!chores.has(key)) chores.set(key, { key, kind, vendor, ref, amountCents: cents, text });
   };
   const money = (c: number | null) => (c == null ? "" : ` ${fmtCents(c)}`);
   const label = (vendor: string, ref: string | null, cents: number | null) => `${vendor}${ref ? ` ${ref}` : ""}${money(cents)}`;
 
   // ---------- 1. Every document from email (RULE #1: every invoice is accounted for) ----------
-  const seenDocKeys = new Map<string, string>(); // vendor|ref|cents → first doc id (vendor re-sends, forwards twice: E33, E34)
+  // Re-sends and double forwards (E33, E34) are the same bill: same vendor + ref + amount within $1. With no invoice
+  // number, two documents are only the same if they are the same file (same id) — never by vendor + amount.
+  const seenDocs: DocFinding[] = [];
+  const cardKeyOfDoc = new Map<string, string>(); // first doc id → its new_bill card key
+  const docKey = (d: DocFinding) => (refKey(d.ref) ? keyOf(d.vendor, d.ref, d.amountCents) : `${vk(d.vendor)}|doc:${d.id}`);
   const docsNewestFirst = [...input.docs].sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
   for (const d of docsNewestFirst) {
     if (d.kind === "unreadable") {
@@ -93,6 +131,13 @@ export function runUnpaidBills(input: RunInput): RunOutput {
     }
     if (!INVOICE_KINDS.has(d.kind) || d.amountCents === 0) { outcomes[d.id] = "not_invoice"; continue; } // R8
     if (ruleSkip(d.vendor)) { outcomes[d.id] = "rule_skip"; continue; }
+    if (d.amountCents != null && d.amountCents < 0 && d.vendor) {
+      // A credit is never a bill to pay. Make sure it's entered as a vendor credit.
+      outcomes[d.id] = "credit";
+      addChore("credit_memo", d.vendor, d.ref, d.amountCents,
+        `${label(d.vendor, d.ref, d.amountCents)} is a credit, not a bill (email ${d.receivedAt.slice(0, 10)}). Make sure it's entered as a vendor credit in QuickBooks.`);
+      continue;
+    }
     if (d.amountCents == null || !d.vendor) {
       outcomes[d.id] = "unreadable";
       const key = `couldnt_read:${d.id}`;
@@ -103,10 +148,16 @@ export function runUnpaidBills(input: RunInput): RunOutput {
       });
       continue;
     }
-    const dk = keyOf(d.vendor, d.ref, d.amountCents);
-    if (seenDocKeys.has(dk)) { outcomes[d.id] = "duplicate_doc"; attachDoc(cards, dk, d.id); continue; }
-    seenDocKeys.set(dk, d.id);
-    if (billIgnored(d.vendor, d.ref, d.amountCents)) { outcomes[d.id] = "ignored"; continue; }
+    const first = seenDocs.find((x) => x.id === d.id || (refKey(d.ref) && sameBill(x.vendor, x.ref, x.amountCents, d.vendor, d.ref, d.amountCents)));
+    if (first) {
+      outcomes[d.id] = "duplicate_doc";
+      const ck = cardKeyOfDoc.get(first.id);
+      const c = ck ? cards.get(ck) : undefined;
+      if (c && !c.sourceDocIds.includes(d.id)) c.sourceDocIds.push(d.id);
+      continue;
+    }
+    seenDocs.push(d);
+    if (billIgnored(d.vendor, d.ref, d.amountCents, d.id)) { outcomes[d.id] = "ignored"; continue; }
 
     const bill = findBill(d.vendor, d.ref, d.amountCents);
     if (bill && bill.totalCents !== d.amountCents && Math.abs(bill.totalCents - d.amountCents) > 0) {
@@ -125,8 +176,15 @@ export function runUnpaidBills(input: RunInput): RunOutput {
 
     // Not a bill: maybe paid straight from bill payments (E21) or online with a confirmation.
     const pay = pm.paymentForUnbilled(d.vendor, d.ref, d.amountCents, d.invoiceDate);
-    if (pay) { outcomes[d.id] = "paid_no_bill"; continue; }
-    if (findConfirmation(d.vendor, d.ref)) { outcomes[d.id] = "paid_online"; continue; }
+    if (pay && !pay.weak) { outcomes[d.id] = "paid_no_bill"; continue; }
+    if (findConfirmation(d.vendor, d.ref, d.amountCents)) { outcomes[d.id] = "paid_online"; continue; }
+    if (pay) {
+      // Amount-only or unapplied payment: maybe it paid this, maybe not. A person decides; never dropped silently.
+      outcomes[d.id] = "maybe_paid";
+      const p = pay.payment;
+      newBillCard(d, null, `Not in QuickBooks. Maybe paid by ${isCheckLike(p.ref) ? `check #${p.ref}` : `payment "${p.ref ?? "no ref"}"`} ${fmtCents(p.amountCents)} on ${p.date.slice(0, 10)}${p.status === "unapplied" ? " (not applied to any bill)" : ""} — please check.`);
+      continue;
+    }
 
     // Not in accounting and not paid.
     if (d.forwardedToIntakeAt && rules.usesIntake) {
@@ -145,12 +203,14 @@ export function runUnpaidBills(input: RunInput): RunOutput {
   }
 
   function newBillCard(d: DocFinding, bill: AcctBill | null, why: string) {
-    const key = `new_bill:${keyOf(d.vendor, d.ref, d.amountCents)}`;
-    if (cards.has(key)) { attachDoc(cards, key.slice(9), d.id); return; }
+    const key = `new_bill:${docKey(d)}`;
+    cardKeyOfDoc.set(d.id, key);
+    const existing = cards.get(key);
+    if (existing) { if (!existing.sourceDocIds.includes(d.id)) existing.sourceDocIds.push(d.id); return; }
     cards.set(key, {
       key, kind: "new_bill", vendor: d.vendor!, ref: d.ref, amountCents: d.amountCents,
       invoiced: d.invoiceDate, due: dueDate(d.invoiceDate, rules, d.retainage), projectHint: d.projectHint ?? null,
-      payLink: d.payLink ?? null, why, evidence: [`email ${d.receivedAt.slice(0, 10)} · ${d.fileName}`],
+      payLink: d.payLink ?? null, payLinkUnverified: d.payLinkUnverified ?? null, why, evidence: [`email ${d.receivedAt.slice(0, 10)} · ${d.fileName}`],
       sourceDocIds: [d.id], acctBillId: bill?.id ?? null,
     });
   }
@@ -171,7 +231,8 @@ export function runUnpaidBills(input: RunInput): RunOutput {
       why: `In QuickBooks since ${b.createdAt.slice(0, 10)}, not on your list yet.`,
       evidence: [`QuickBooks bill ${b.ref ?? "(no number)"}`], sourceDocIds: [], acctBillId: b.id,
     });
-    const isRecent = !input.lastRunAt || b.createdAt >= input.lastRunAt || b.updatedAt >= input.lastRunAt;
+    const since = instant(input.lastRunAt);
+    const isRecent = !input.lastRunAt || !Number.isFinite(since) || instant(b.createdAt) >= since || instant(b.updatedAt) >= since;
     if (isRecent && !docsByKey.has(`${vk(b.vendor)}|${refKey(b.ref)}`)) {
       addChore("no_invoice_found", b.vendor, b.ref, b.totalCents,
         `QuickBooks has ${label(b.vendor, b.ref, b.totalCents)}, but no invoice was found in the email. Check it.`);
@@ -184,7 +245,7 @@ export function runUnpaidBills(input: RunInput): RunOutput {
     const bill = (row.acctBillId && input.bills.find((b) => b.id === row.acctBillId)) ||
       input.bills.find((b) => sameBill(b.vendor, b.ref, b.totalCents, row.vendor, row.ref, row.amountCents));
     const evidence: string[] = [];
-    const conf = findConfirmation(row.vendor, row.ref);
+    const conf = findConfirmation(row.vendor, row.ref, row.amountCents);
     if (conf) evidence.push(`payment confirmation email ${conf.date.slice(0, 10)}${conf.folder === "trash" || conf.folder === "junk" ? ` (found in ${conf.folder})` : ""}`);
     if (bill) {
       const pays = pm.paymentsForBill(bill.id);
@@ -199,12 +260,13 @@ export function runUnpaidBills(input: RunInput): RunOutput {
       if (stillOpen) continue;
     } else {
       if (!row.acctBillId && !conf) continue; // deliberately not in QuickBooks; nothing to say
-      if (row.acctBillId && !input.bills.some((b) => b.id === row.acctBillId)) evidence.push("the QuickBooks bill was deleted");
+      // "Deleted" only from the provider's change feed — a bill merely missing from this run's data says nothing.
+      if (row.acctBillId && (input.deletedBills ?? []).some((b) => b.id === row.acctBillId)) evidence.push("the QuickBooks bill was deleted");
       if (evidence.length === 0) continue;
     }
     const key = `looks_paid:${row.id}`;
     const evidenceSig = evidence.join(" | ");
-    if (input.suppressions.some((s) => s.cardKey === key && s.evidenceSig === evidenceSig)) continue; // "Keep and stop asking"
+    if (suppressed(key, evidence)) continue; // "Keep and stop asking"
     cards.set(key, {
       key, kind: "looks_paid", vendor: row.vendor, ref: row.ref, amountCents: row.amountCents, invoiced: row.invoiced,
       due: row.due, why: evidence[0], evidence, evidenceSig, sourceDocIds: [], acctBillId: bill?.id ?? row.acctBillId ?? null, rowId: row.id,
@@ -224,7 +286,7 @@ export function runUnpaidBills(input: RunInput): RunOutput {
       ? [`"${d.funded.words}" email ${d.funded.date.slice(0, 10)}`]
       : [`${latest.label} went out ${latest.sentAt.slice(0, 10)}, and you only send a new draw after the last one is paid`];
     const evidenceSig = evidence.join(" | ");
-    if (input.suppressions.some((s) => s.cardKey === key && s.evidenceSig === evidenceSig)) continue;
+    if (suppressed(key, evidence)) continue;
     cards.set(key, {
       key, kind: "draw_funded", vendor: d.project, ref: d.label, amountCents: rows.reduce((a, r) => a + r.amountCents, 0),
       why: `${d.label} on ${d.project} looks funded. Mark its ${rows.length} bill${rows.length > 1 ? "s" : ""} as funded?`,
@@ -233,8 +295,9 @@ export function runUnpaidBills(input: RunInput): RunOutput {
   }
 
   // ---------- 4. Payment integrity and accounting hygiene (R80–R88, R53–R56) ----------
-  for (const c of pm.chores()) if (!ruleSkip(c.vendor)) addChore(c.kind, c.vendor, c.ref, c.amountCents, c.text);
-  for (const c of billHygiene(input, vk, today)) if (!ruleSkip(c.vendor)) addChore(c.kind, c.vendor, c.ref, c.amountCents, c.text);
+  for (const c of pm.chores()) addChore(c.kind, c.vendor, c.ref, c.amountCents, c.text, c.vendors);
+  for (const c of billHygiene({ ...input, bills: acctBills, deletedBills: (input.deletedBills ?? []).filter((b) => !ruleSkip(b.vendor)) }, vk, today))
+    addChore(c.kind, c.vendor, c.ref, c.amountCents, c.text);
 
   const cardList = [...cards.values()].sort((a, b) => (b.amountCents ?? 0) - (a.amountCents ?? 0));
   const choreList = [...chores.values()];
@@ -249,13 +312,20 @@ export function runUnpaidBills(input: RunInput): RunOutput {
       notInAcct: Object.values(outcomes).filter((o) => o === "not_in_acct").length,
       cards: cardList.length, chores: choreList.length,
     },
+    rejected,
   };
+
+  /** Suppressed while the evidence now is no more than what the person already saw (old emails age out of the window). */
+  function suppressed(key: string, evidence: string[]): boolean {
+    return input.suppressions.some((s) => {
+      if (s.cardKey !== key) return false;
+      const seen = new Set(s.evidenceSig.split(" | "));
+      return evidence.every((e) => seen.has(e));
+    });
+  }
 }
 
-function attachDoc(cards: Map<string, Card>, dk: string, docId: string) {
-  const c = cards.get(`new_bill:${dk}`);
-  if (c && !c.sourceDocIds.includes(docId)) c.sourceDocIds.push(docId);
-}
+const isCheckLike = (ref: string | null) => !!ref && /^#?\d{3,6}$/.test(ref.trim());
 
 /** Duplicates, future dates, $0 bills, vanished bills (R38, R53, R55, R56; E6, E26, E27). */
 function billHygiene(input: RunInput, vk: (n: string) => string, today: string): Chore[] {
@@ -275,26 +345,29 @@ function billHygiene(input: RunInput, vk: (n: string) => string, today: string):
         text: `${b.vendor} ${b.ref} ${fmtCents(b.totalCents)} is in QuickBooks ${group.length} times. Delete the extra copy.` });
     }
   }
+  // Same vendor, same amount, different numbers, dated within 10 days of each other → ONE chore per vendor + amount
+  // (monthly rent or a monthly retainer of the same amount, ~30 days apart, is not a duplicate).
   const open = live.filter((b) => (b.status === "open" || b.status === "partial") && b.totalCents > 0);
-  for (let i = 0; i < open.length; i++) for (let j = i + 1; j < open.length; j++) {
-    const a = open[i], b = open[j];
-    if (vk(a.vendor) === vk(b.vendor) && a.totalCents === b.totalCents && refKey(a.ref) !== refKey(b.ref)) {
-      out.push({ key: "", kind: "possible_duplicate", vendor: a.vendor, ref: `${a.ref ?? "?"} / ${b.ref ?? "?"}`, amountCents: a.totalCents,
-        text: `${a.vendor} has two open bills for ${fmtCents(a.totalCents)} (${a.ref ?? "no #"} and ${b.ref ?? "no #"}). Possible duplicate.` });
-    }
+  const byVendorAmt = new Map<string, AcctBill[]>();
+  for (const b of open) { const k = `${vk(b.vendor)}|${b.totalCents}`; byVendorAmt.set(k, [...(byVendorAmt.get(k) ?? []), b]); }
+  for (const group of byVendorAmt.values()) {
+    const close = group.filter((a) => group.some((b) => b !== a && refKey(a.ref) !== refKey(b.ref) && Math.abs(daysBetween(a.txnDate, b.txnDate)) <= 10));
+    if (close.length < 2) continue;
+    const refs = close.map((b) => b.ref ?? "no #").sort();
+    out.push({ key: "", kind: "possible_duplicate", vendor: close[0].vendor, ref: refs.join(" / "), amountCents: close[0].totalCents,
+      text: `${close[0].vendor} has ${close.length} open bills for ${fmtCents(close[0].totalCents)} close together (${refs.join(", ")}). Possible duplicate.` });
   }
+  const futureLimit = addDays(today, 31);
   for (const b of live) {
-    if (b.txnDate.slice(0, 10) > addDays(today, 31)) out.push({ key: "", kind: "future_date", vendor: b.vendor, ref: b.ref, amountCents: b.totalCents,
+    if (futureLimit && b.txnDate.slice(0, 10) > futureLimit) out.push({ key: "", kind: "future_date", vendor: b.vendor, ref: b.ref, amountCents: b.totalCents,
       text: `${b.vendor} ${b.ref ?? ""} is dated ${b.txnDate.slice(0, 10)} in QuickBooks. Probably a typo.` });
     if (b.totalCents === 0) out.push({ key: "", kind: "zero_bill", vendor: b.vendor, ref: b.ref, amountCents: 0,
       text: `${b.vendor} ${b.ref ?? ""} is a $0 bill in QuickBooks. Fix or delete it.` });
   }
-  if (input.previousBillIds) {
-    const now = new Set(input.bills.map((b) => b.id));
-    for (const id of input.previousBillIds) if (!now.has(id)) {
-      out.push({ key: "", kind: "vanished_bill", vendor: "QuickBooks", ref: id, amountCents: null,
-        text: `A bill that was in QuickBooks yesterday (id ${id}) is gone. Check whether it was deleted on purpose.` });
-    }
+  for (const b of input.deletedBills ?? []) {
+    if (b.status === "paid") continue;
+    out.push({ key: "", kind: "vanished_bill", vendor: b.vendor, ref: b.ref, amountCents: b.totalCents,
+      text: `${b.vendor} ${b.ref ?? ""} ${fmtCents(b.totalCents)} was deleted from QuickBooks. Check that was on purpose.` });
   }
   return out;
 }
