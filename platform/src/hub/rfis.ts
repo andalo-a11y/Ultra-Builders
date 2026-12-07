@@ -118,6 +118,8 @@ function open(r){
     if (v === "sent" && !$("#rf-sent").value) $("#rf-sent").value = today();
     if (v === "answered" && !$("#rf-on").value) $("#rf-on").value = today(); });
   var path = "projects/" + pidNow + "/rfis/" + d.id;
+  // photos, marked-up drawings, plan sets… (src/hub/attach.ts); clients/subs see them when a share includes "Photos & files"
+  try { if (window.__ubAttMount) window.__ubAttMount(d, false); } catch(e){}
   $("#rf-save").onclick = async function(){
     if (!db) { toast("Saving isn't available in this view."); return; }
     var v = function(id){ return $("#" + id).value.trim(); };
@@ -138,6 +140,7 @@ function open(r){
     if (errs.length) { var e = $("#rf-err"); e.innerHTML = errs.map(esc).join("<br>"); e.hidden = false; return; }
     var what = isNew ? "Wrote the RFI" : d.status !== out.status ? "Marked it " + ST[out.status].l : "Changed the details";
     if (d.submittedBy) { out.submittedBy = d.submittedBy; out.submittedByName = d.submittedByName; }
+    if (window.__ubAttOut) window.__ubAttOut(out, d);
     out.activity = (d.activity || []).slice(-80).concat([{at:new Date().toISOString(), who:ME || "Someone", what:what}]);
     try { await db.doc(path).set(out); h.closeModal(); toast(isNew ? no(out.number) + " added" : "RFI saved"); }
     catch(err){ var e2 = $("#rf-err"); e2.textContent = "Couldn't save: " + ((err && err.message) || "try again."); e2.hidden = false; }

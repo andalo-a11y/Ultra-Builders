@@ -121,6 +121,22 @@ select pg_temp.blocked($q$select public.hub_new_file('b4000000-0000-0000-0000-00
 select pg_temp.blocked($q$select public.hub_new_file('b4000000-0000-0000-0000-000000000001','x.mp4','video/mp4',600000000)$q$, 'staff upload over 500 MB');
 reset role;
 
+-- money flag: office files on non-money records open for field staff; on money records they don't
+set role authenticated; select pg_temp.login('b3000000-0000-0000-0000-0000000000a2');
+insert into ids select 'om', public.hub_new_file('b4000000-0000-0000-0000-000000000001','inv.pdf','application/pdf',1000);
+insert into ids select 'on', public.hub_new_file('b4000000-0000-0000-0000-000000000001','rfi.pdf','application/pdf',1000, false);
+reset role;
+select pg_temp.check((select money from public.hub_files where id = (select v from ids where k = 'om')), 'office invoice file is not a money file');
+select pg_temp.check(not (select money from public.hub_files where id = (select v from ids where k = 'on')), 'office RFI file is a money file');
+set role authenticated; select pg_temp.login('b3000000-0000-0000-0000-0000000000a3');
+insert into ids select 'fm', public.hub_new_file('b4000000-0000-0000-0000-000000000001','x.jpg','image/jpeg',1000, true);
+reset role;
+select pg_temp.check(not (select money from public.hub_files where id = (select v from ids where k = 'fm')), 'field staff create a money file');
+set role authenticated; select pg_temp.login('b3000000-0000-0000-0000-0000000000a3');
+select pg_temp.check(exists (select 1 from public.hub_files where id = (select v from ids where k = 'on')), 'field staff cannot see the office RFI file');
+select pg_temp.check(not exists (select 1 from public.hub_files where id = (select v from ids where k = 'om')), 'field staff see the office invoice file');
+reset role;
+
 \o
 select case when count(*) = 0 then 'ALL SITE UPLOAD TESTS PASSED' else 'FAILED: ' || string_agg(why, '; ') end from pg_temp.failures;
 do $$ begin if exists (select 1 from pg_temp.failures) then raise exception 'site upload tests failed'; end if; end $$;

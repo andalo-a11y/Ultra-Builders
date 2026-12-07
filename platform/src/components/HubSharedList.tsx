@@ -44,6 +44,7 @@ export default function HubSharedList({ page, rows, empty, projectId }: { page: 
             {(s(r.sentOn) || s(r.needBy) || s(r.answeredOn)) && <div className="faint">{[s(r.sentOn) && `Sent ${fmtDate(s(r.sentOn))}`, s(r.needBy) && `Answer needed by ${fmtDate(s(r.needBy))}`, s(r.answeredOn) && `Answered ${fmtDate(s(r.answeredOn))}`].filter(Boolean).join(" · ")}</div>}
             {s(r.answer) && <p style={{ margin: 0, whiteSpace: "pre-wrap" }}><b>Answer:</b> {s(r.answer)}</p>}
             {(s(r.costImpact) || s(r.timeImpact)) && <div className="faint">Changes cost: {IMPACT[s(r.costImpact)] ?? "—"} · Changes schedule: {IMPACT[s(r.timeImpact)] ?? "—"}</div>}
+            {files(r.files).length > 0 && <SharedPhotos files={files(r.files)} projectId={projectId} label={r.title || "RFI"} />}
           </>}
         </article>
       ))}

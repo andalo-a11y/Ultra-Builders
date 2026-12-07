@@ -35,8 +35,13 @@ begin
   end if;
 end $$;
 
--- staff uploads: the same types and size (was photos/PDF/video up to 50 MB)
-create or replace function public.hub_new_file(p_company uuid, p_name text, p_type text, p_size bigint)
+-- staff uploads: the same types and size (was photos/PDF/video up to 50 MB).
+-- p_money (new): is the file going on a money record (invoice, estimate, change order, draw)? Until now every file the
+-- owner or office uploaded was a money file, so field staff (and clients/subs through a share) couldn't open the photos
+-- and plans the office put on punch items, RFIs or the schedule. Now a file is a money file only when the uploader can
+-- see money AND says it is for a money record; left out, it stays a money file (the old, safe behaviour).
+drop function if exists public.hub_new_file(uuid, text, text, bigint);
+create function public.hub_new_file(p_company uuid, p_name text, p_type text, p_size bigint, p_money boolean default true)
 returns text language plpgsql volatile security definer set search_path = '' as $$
 declare fid text := encode(extensions.gen_random_bytes(16), 'hex');
 begin
@@ -47,9 +52,11 @@ begin
   if p_size is null or p_size <= 0 or p_size > 524288000 then raise exception 'too_large'; end if;
   insert into public.hub_files (company_id, id, name, content_type, size_bytes, money, stored, created_by)
   values (p_company, fid, left(coalesce(nullif(trim(p_name), ''), 'file'), 255), p_type, p_size,
-          private.can_money(p_company), false, (select auth.uid()));
+          private.can_money(p_company) and coalesce(p_money, true), false, (select auth.uid()));
   return fid;
 end $$;
+revoke all on function public.hub_new_file(uuid, text, text, bigint, boolean) from public, anon;
+grant execute on function public.hub_new_file(uuid, text, text, bigint, boolean) to authenticated;
 
 create or replace function private.hub_can_write(cid uuid, p text)
 returns boolean language sql stable security definer set search_path = '' as $$
@@ -272,3 +279,18 @@ returns jsonb language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.guest_office_uploads(uuid) from public, anon;
 grant execute on function public.guest_office_uploads(uuid) to authenticated;
+
+-- One-time fix for files already uploaded: a file the owner or office put on a punch item, RFI, schedule phase,
+-- calendar event, closeout item or document (plans, permits, specs… not change orders or contracts) was marked as a money file, so field staff couldn't open it. Such files become
+-- ordinary files, unless the same file is also on a money record (invoice, estimate, change order, draw…), where it
+-- stays office-only.
+update public.hub_files f set money = false
+ where f.money
+   and exists (select 1 from public.hub_docs d
+                where d.company_id = f.company_id and not d.money
+                  and (d.path ~ '^projects/[^/]+/(punch|rfis|phases|events|closeout)/'
+                       or (d.path ~ '^projects/[^/]+/documents/' and coalesce(d.data->>'type', '') not in ('co', 'contract')
+                           and coalesce(d.data->>'discipline', '') <> 'Loan / Legal'))
+                  and private.hub_att_files(d.data->'attachments') @> jsonb_build_array(jsonb_build_object('id', f.id)))
+   and not exists (select 1 from public.hub_docs m
+                    where m.company_id = f.company_id and m.money and strpos(m.data::text, f.id) > 0);

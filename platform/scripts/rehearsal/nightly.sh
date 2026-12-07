@@ -52,6 +52,7 @@ suite rfis node scripts/rehearsal/rfis.cjs
 suite share node scripts/rehearsal/share.cjs
 suite share-files node scripts/rehearsal/share-files.cjs
 suite picker node scripts/rehearsal/picker.cjs
+suite attachments node scripts/rehearsal/attachments.cjs
 pkill -f fake-claude.mjs 2>/dev/null; pkill -f assistant-host.mjs 2>/dev/null
 stop_site
 python3 - "$WORK" <<PY

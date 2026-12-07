@@ -18,14 +18,19 @@ appear only for the roles listed in `NEXT_PUBLIC_ASSISTANT_ROLES` at deploy time
 
 ## Turn it on (owner, about 15 minutes)
 1. **Database.** Supabase → SQL Editor → paste all of `supabase/migrations/0011_assistant.sql` → Run.
-   Expect "Success. No rows returned".
+   Expect "Success. No rows returned". Run it **once**. It is safe to run now even though 0012–0013 (and later)
+   were run before it: none of them touch the assistant's tables or functions. If it says
+   `relation "assistant_settings" already exists`, it was already run: stop, nothing to fix.
 2. **AI key.** Create an API key in the Anthropic Console (console.anthropic.com → API Keys; set a monthly spend
    limit there too). Supabase → Edge Functions → Secrets → add `ANTHROPIC_API_KEY`. Never paste it anywhere else.
 3. **Function.** Supabase → Edge Functions → Deploy a new function → name `assistant`; upload
    `supabase/functions/assistant/index.ts`, `agent.ts`, `mask.ts` and `supabase/functions/_shared/ai.ts`
    (keep the `_shared` folder name). Leave **Verify JWT ON**.
-   (Or, from a computer with the Supabase CLI: `supabase functions deploy assistant`, which bundles `_shared` itself.
-   If the dashboard won't take the `_shared` folder, ask Claude for a one-folder copy.)
+   (Or, from a computer with the Supabase CLI, inside the `platform` folder:
+   `supabase functions deploy assistant --project-ref owxqtppmlwajfxphromd`, which bundles `_shared` itself and
+   keeps Verify JWT on. If the dashboard won't take the `_shared` folder — `index.ts` and `agent.ts` import
+   `../_shared/ai.ts` — ask Claude for a one-folder copy.)
+   Owner checklist with click-by-click steps: `docs/runbooks/assistant-turn-on-checklist.md`.
 4. **Website.** Deploy with the assistant turned on for owner and admins:
    `NEXT_PUBLIC_ASSISTANT_ROLES=owner,admin bash scripts/deploy.sh`. A plain `bash scripts/deploy.sh` leaves it off.
 5. **Settings.** `/settings/assistant`: set the cap and add standing instructions, e.g.

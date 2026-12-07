@@ -55,6 +55,7 @@ export const SECTIONS: { page: HubPage; label: string; coll: string; title: stri
       { key: "dates", label: "Dates (sent, needed by, answered)", client: true, sub: true },
       { key: "answer", label: "Answer", client: true, sub: true },
       { key: "impact", label: "Changes cost / schedule?", client: false, sub: false },
+      { key: "photos", label: "Photos & files", client: true, sub: true },
     ],
     conds: [{ key: "status", label: "Status", choices: [{ id: "sent", label: "Sent" }, { id: "answered", label: "Answered" }, { id: "closed", label: "Closed" }] }],
   },

@@ -43,7 +43,7 @@ async function openHub(p, tab) {
   if (await dayWithDots.count()) { await dayWithDots.hover(); await sleep(400); const li = await owner.locator(".hc-pop li").count(); check("Calendar hover box lists the day's items", li > 0, li + " bullets"); await owner.screenshot({ path: SHOTS + "home-owner.png", fullPage: true }); }
   else check("Calendar has items this month", false, "no dots in the current month");
   await field.goto(BASE + "/home"); check("Field worker sees Home", (await field.locator(".h-kpi").count()) === 4);
-  await sub.goto(BASE + "/home"); await sub.waitForURL(/\/projects/, { timeout: 10000 }).catch(() => {}); await sleep(500); check("Sub gets its project list, not the company dashboard", (await sub.locator(".h-kpi").count()) === 0 && /\/projects$/.test(sub.url()) && /Rehearsal website project/.test(await sub.locator("main").innerText()), sub.url());
+  await sub.goto(BASE + "/home"); await sub.waitForURL(/\/projects/, { timeout: 10000 }).catch(() => {}); await sleep(500); check("Sub gets its project list, not the company dashboard", (await sub.locator(".h-kpi").count()) === 0 && /\/projects$/.test(sub.url()) && (await (async () => { const t = await sub.locator("main").innerText(); return sql("select p.name from project_guests g join auth.users u on u.id = g.user_id join projects p on p.id = g.project_id where u.email = 'sub@rehearsal.test'").split("\n").filter(Boolean).every((n) => t.includes(n)); })()), sub.url());
 
   // phone layout
   const phone = await login(b, "field", { ...devices["iPhone 14"] });
@@ -121,7 +121,7 @@ async function openHub(p, tab) {
   if (up.ok) {
     await hubCall(field, async (db, a) => db.doc(`projects/${a.P}/punch/${a.id}`).update({ attachments: [{ id: a.f.id, name: "site-photo.png", contentType: "image/png" }] }), { P: PROJ, id: pid, f: up.v });
     const st = await office.evaluate(async (u) => { const r = await fetch(u); return r.status + " " + r.headers.get("content-type"); }, up.v.url);
-    check("Office can open the field photo", /^200 image\/png/.test(st), st);
+    check("Office can open the field photo (re-encoded to JPEG, GPS stripped)", /^200 image\/jpeg/.test(st), st);
     const bad = await field.evaluate(async () => { try { const a = await window.claude.use("assets"); await a.upload(new File(["MZ"], "virus.exe", { type: "application/x-msdownload" })); return "accepted"; } catch (e) { return e.code || e.message; } });
     check("Unsafe file types are refused", bad !== "accepted", bad);
   }

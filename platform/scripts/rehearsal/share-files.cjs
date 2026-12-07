@@ -33,7 +33,7 @@ const clean = () => {
   clean();
   // four stored, non-money files that really are in storage
   const F = sql(`select f.id from hub_files f join storage.objects o on o.bucket_id = 'hub-files' and o.name = f.company_id || '/' || f.id
-                 where f.company_id = '${CO}' and f.stored and not f.money and f.content_type like 'image/%' order by f.id limit 4`).split("\n");
+                 where f.company_id = '${CO}' and f.stored and not f.money and f.content_type in ('image/jpeg', 'image/png', 'image/webp') order by f.id limit 4`).split("\n");
   if (F.length < 4) { console.log("FAIL setup — need 4 stored image files in the rehearsal copy, found " + F.length); process.exit(1); }
   const [PH, PLAN, COF, CONTRACT] = F;
   const att = (id, name) => `{"id":"${id}","name":"${name}","contentType":"image/png","url":"/_blob/${id}"}`;

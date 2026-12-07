@@ -3,8 +3,11 @@
 // who may change what and keeps the previous version), uploads go straight to storage, and every
 // ~10 seconds the page asks /api/hub/changes for what other people changed, then refreshes the
 // screens that show it, so everyone sees the same thing.
+import { PREP_JS } from "@/lib/file-types";
+
 export function hubShim(me: string) {
   return `(function(){
+${PREP_JS}
   var ME = ${JSON.stringify(me).replace(/</g, "\\u003c")};
   try { if (ME && !localStorage.getItem('ubp-me')) localStorage.setItem('ubp-me', ME); } catch (e) {}
   function clone(v){ return v === undefined || v === null ? v : JSON.parse(JSON.stringify(v)); }
@@ -160,17 +163,33 @@ export function hubShim(me: string) {
 
   // ---- files ----
   var assets = {
-    upload: function(file){
-      var type = file.type || 'application/octet-stream';
-      return fetch('/api/hub/upload', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({name: file.name || 'file', type: type, size: file.size})})
-        .then(function(r){ return r.ok ? r.json() : bad(r); })
-        .then(function(j){
-          return fetch(j.url, {method:'PUT', headers:{'content-type': type, 'x-upsert':'false'}, body: file})
-            .then(function(r){ if (!r.ok) throw new Error('the upload failed (' + r.status + ')'); })
-            .then(function(){ return fetch('/api/hub/upload', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({done: j.id})}); })
-            .then(function(r){ return r.ok ? {id: j.id, url: '/_blob/' + j.id, contentType: type, sizeBytes: file.size} : bad(r); });
-        });
+    // Every file goes through ubPrep first: allowed types only, up to 500 MB, photos redrawn so GPS/camera data never leaves the device.
+    // A file is a money file (office only) when it goes on an invoice, estimate, change order, draw or budget, or is
+    // added on a money tab, or is a change-order or contract document; everything else (punch, RFIs, schedule, photos, documents) every staff member can open.
+    upload: function(file, opts){
+      var money = opts && typeof opts.money === 'boolean' ? opts.money
+        : !!document.querySelector('#modal #i-save, #modal #e-save, #modal #co-save, #modal #d-save, #modal #b-save')
+          || /^(co|contract)$/.test((document.querySelector('#modal #x-type') || {}).value || '')   // change-order and contract documents
+          || /^(invoices|estimates|jobcost|budget|draws|changes|changeOrders)$/.test((document.querySelector('.tab[aria-selected="true"]') || {dataset:{}}).dataset.tab || '');
+      return ubPrep(file).then(function(p){
+        return fetch('/api/hub/upload', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({name: p.name, type: p.type, size: p.blob.size, money: money})})
+          .then(function(r){ return r.ok ? r.json() : bad(r); })
+          .then(function(j){
+            // XMLHttpRequest rather than fetch so a big plan set or video can show how far along it is
+            return new Promise(function(res, rej){
+              var x = new XMLHttpRequest();
+              x.open('PUT', j.url); x.setRequestHeader('content-type', p.type); x.setRequestHeader('x-upsert', 'false');
+              if (opts && opts.onProgress) x.upload.onprogress = function(e){ if (e.lengthComputable) opts.onProgress(e.loaded / e.total); };
+              x.onload = function(){ x.status >= 200 && x.status < 300 ? res() : rej(new Error('the upload failed (' + x.status + ')')); };
+              x.onerror = function(){ rej(new Error('the upload was cut off. Check the connection and try again.')); };
+              x.send(p.blob);
+            })
+              .then(function(){ return fetch('/api/hub/upload', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({done: j.id})}); })
+              .then(function(r){ return r.ok ? {id: j.id, url: '/_blob/' + j.id, name: p.name, contentType: p.type, sizeBytes: p.blob.size} : bad(r); });
+          });
+      });
     },
+    prepare: ubPrep,
     delete: function(id){
       return fetch('/api/hub/forget', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({id: id})}).then(function(){});
     }

@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 
 export type SharedFile = { id: string; name?: string; type?: string };
 export const blobUrl = (id: string, projectId: string) => `/_blob/${id}?p=${encodeURIComponent(projectId)}`;
-const isImage = (f: SharedFile) => !f.type || f.type.startsWith("image/");
+// CAD drawings are image/vnd.dwg / image/vnd.dxf: files to download, not pictures
+const isImage = (f: SharedFile) => !f.type || /^image\/(jpeg|png|webp|gif)$/.test(f.type);
 
 export default function SharedPhotos({ files, projectId, label }: { files: SharedFile[]; projectId: string; label: string }) {
   const imgs = files.filter(isImage), docs = files.filter((f) => !isImage(f));
