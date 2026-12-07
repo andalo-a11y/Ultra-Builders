@@ -125,6 +125,16 @@ the old routine off) → Playbook 3 Plans → Playbook 2 Project update → 4 Dr
 - New tables (company_rules, playbook runs, connector tokens) need DATA-MAP rows and the owner's OK before any code.
 - Cost per company per day: Needs measuring on Ultra's real volume (side-by-side run) before we set prices.
 
+## Detailed specs (2026-12-07 night)
+- `spec-playbook-unpaid-bills.md` — Playbook 1 in full, every rule sourced to the research.
+- `spec-playbooks-next.md` — Plans & documents, Draws & payments watch, Project update, Weekly check, Morning brief.
+- `spec-connectors.md` — every service in order (email → accounting → Dropbox → calendars → Drive → Notion → e-sign →
+  Microsoft 365 files → messaging → SMS → CompanyCam → Airtable/Sheets/Box), one framework.
+- Research behind them: `docs/research/playbooks/01`–`05`.
+- Corrections to this plan from the research: "Andalo pays" is not in any source (Needs input); Spam can't be read
+  through the Gmail API (Trash can); new-bill cards need a billing status and a "New project" option; Ignore needs undo
+  and a whole-vendor option; check payments don't need a confirmation email to come off.
+
 ## Owner decisions (2026-12-07)
 - Unpaid bills is the first playbook.
 - The in-app cards replace the markup form (after the side-by-side run matches).
