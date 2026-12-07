@@ -287,6 +287,83 @@
    "target": "a",
    "count": 1,
    "why": "Fixed share icon SVG plus a fixed translated label; no record value."
+  },
+  {
+   "file": "src/app/(app)/portals/PortalsClient.tsx",
+   "sink": "dangerouslySetInnerHTML",
+   "target": "svg",
+   "count": 1,
+   "why": "Icon paths from the fixed constant map P in the same file; no user data. Reviewed 2026-12-07."
+  },
+  {
+   "file": "src/hub/assistant.ts",
+   "sink": "innerHTML",
+   "target": "btn",
+   "count": 1,
+   "why": "Fixed SPARK icon SVG constant; the label is added with textContent. Reviewed 2026-12-07."
+  },
+  {
+   "file": "src/hub/portal.ts",
+   "sink": "innerHTML",
+   "target": "bar",
+   "count": 2,
+   "why": "Viewing-as bar: names via esc(), back link via esc(); action bar: fixed action ids, ic() fixed icons, labels via esc(). Reviewed 2026-12-07."
+  },
+  {
+   "file": "src/hub/portal.ts",
+   "sink": "innerHTML",
+   "target": "chip",
+   "count": 1,
+   "why": "Company initials and name via esc(). Reviewed 2026-12-07."
+  },
+  {
+   "file": "src/hub/portal.ts",
+   "sink": "innerHTML",
+   "target": "c",
+   "count": 1,
+   "why": "Contact card: words via esc(); phone digits filtered to [0-9+] then esc(). Reviewed 2026-12-07."
+  },
+  {
+   "file": "src/hub/portal.ts",
+   "sink": "innerHTML",
+   "target": "top",
+   "count": 1,
+   "why": "Company initials and name via esc(). Reviewed 2026-12-07."
+  },
+  {
+   "file": "src/hub/portal.ts",
+   "sink": "innerHTML",
+   "target": "me",
+   "count": 1,
+   "why": "Person's initials and name via esc(); fixed sign-out form. Reviewed 2026-12-07."
+  },
+  {
+   "file": "src/hub/portal.ts",
+   "sink": "innerHTML",
+   "target": "meBtn",
+   "count": 1,
+   "why": "Initials via esc(). Reviewed 2026-12-07."
+  },
+  {
+   "file": "src/hub/portal.ts",
+   "sink": "innerHTML",
+   "target": "ov",
+   "count": 1,
+   "why": "Overview: every record value (titles, dates, names, tab labels) via esc(); percentages are computed numbers; ic() fixed icons. Reviewed 2026-12-07."
+  },
+  {
+   "file": "src/hub/portal.ts",
+   "sink": "innerHTML",
+   "target": "box",
+   "count": 1,
+   "why": "Estimates/budget subtotals: category titles via esc(); amounts via toLocaleString on numbers. Reviewed 2026-12-07."
+  },
+  {
+   "file": "src/hub/portal.ts",
+   "sink": "innerHTML",
+   "target": "w",
+   "count": 1,
+   "why": "Guest dialogs: title and words via esc(); bodies are fixed form markup built with esc() words (askRfi, leaveNote). Reviewed 2026-12-07."
   }
  ]
 }
