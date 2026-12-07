@@ -1,0 +1,107 @@
+// Rehearsal: the Project Hub's Calendar (events and inspections), every action (owner request 2026-12-07). Add an
+// event (title and date required, end not before start, source link must be https), every status (Scheduled,
+// Tentative, Done, Failed, Cancelled), a failed or past inspection is flagged on Overview, move it to another day, the
+// Company View asks which project, it shows on the Schedule's inspections row, delete. Field staff can add and change
+// events; a sub and another company can't (refused, database unchanged). Made-up data only.
+const H = require("./hub-helpers.cjs");
+const { PROJ, sql, sleep, days, row, waitFor, openTab, login, errText, del } = H;
+const { check, done } = H.suite("calendar");
+const EV = (id) => `projects/${PROJ}/events/${id}`;
+const N = "Rehearsal ";
+const mine = `data->>'title' like '${N}%'`;
+const idOf = (t) => sql(`select doc_id from hub_docs where parent = 'projects/${PROJ}/events' and data->>'title' = ${H.lit(t)} limit 1`);
+async function addEv(p, f) {
+  if (await p.locator("#overlay").isVisible()) { await p.keyboard.press("Escape"); await sleep(300); }
+  await p.locator("[data-cal-add]").first().click(); await sleep(300);
+  if (f.proj) await p.selectOption("#ev-proj", f.proj);
+  if (f.type) await p.selectOption("#ev-type", f.type); if (f.title !== undefined) await p.fill("#ev-title", f.title);
+  if (f.date !== undefined) await p.fill("#ev-date", f.date); if (f.end) await p.fill("#ev-end", f.end); if (f.src) await p.fill("#ev-src", f.src);
+  if (f.who) await p.fill("#ev-who", f.who); if (f.status) await p.selectOption("#ev-status", f.status);
+  await p.locator("#ev-save").click(); await sleep(900);
+}
+async function openEv(p, id) { await waitFor(async () => !(await p.locator("#overlay").isVisible()), 4000); await p.evaluate((id) => { const b = document.querySelector(`[data-cal-open^="event|${id}|"]`); if (b) b.click(); }, id); await sleep(500); }
+
+(async () => {
+  H.wipe("events", mine);
+  const b = await H.chromium.launch();
+  const o = await login(b, "owner");
+  await openTab(o, "calendar");
+
+  await addEv(o, { title: "", date: "" });
+  const e0 = await errText(o, "#ev-err");
+  check("An event needs a title and a date", /title/.test(e0) && /date/.test(e0), e0);
+  await addEv(o, { title: N + "bad", date: days(5), end: days(2), src: "http://example.com" });
+  const e1 = await errText(o, "#ev-err");
+  check("End before start and a non-https source link are refused", /end date is before/.test(e1) && /https/.test(e1), e1);
+  await addEv(o, { type: "inspection", title: N + "framing inspection", date: days(3), who: "Example County inspector" });
+  const ins = await waitFor(() => idOf(N + "Framing Inspection"));
+  const ri = ins && row(EV(ins));
+  check("Owner adds an inspection", !!ri && ri.type === "inspection" && ri.date === days(3) && ri.status === "scheduled", JSON.stringify(ri || {}).slice(0, 160));
+  await sleep(500);
+  check("…it shows on the calendar", (await o.locator(`[data-cal-open^="event|${ins}|"]`).count()) >= 1);
+  await H.tab(o, "overview"); await sleep(600);
+  check("…and in Overview's Coming Up", /Framing Inspection/.test(await o.locator("#v-overview").innerText()));
+  await H.tab(o, "schedule"); await sleep(500);
+  check("…and on the Schedule's inspections row", (await o.locator(`#v-schedule .gmk[data-cal-open^="event|${ins}|"]`).count()) === 1 || H.count("phases") === 0);
+  await H.tab(o, "calendar");
+
+  // ---- statuses ----
+  for (const [st, label] of [["tentative", "Tentative"], ["done", "Done"], ["cancelled", "Cancelled"], ["failed", "Failed"]]) {
+    await openEv(o, ins); await o.selectOption("#ev-status", st); await o.locator("#ev-save").click();
+    const ok = await waitFor(() => (row(EV(ins)) || {}).status === st); await sleep(400);
+    check(`Status → ${label}: saved and shown`, ok && !!(await waitFor(async () => (await o.locator(`[data-cal-open^="event|${ins}|"] .cst`, { hasText: label }).count()) >= 1, 5000)), JSON.stringify(row(EV(ins)) || {}).slice(0, 120));
+  }
+  await H.tab(o, "overview"); await sleep(600);
+  check("A failed inspection is flagged on Overview", /Failed — schedule the re-inspection/.test(await o.locator("#v-overview").innerText()));
+  await H.tab(o, "calendar");
+  // move it
+  await openEv(o, ins); await o.fill("#ev-date", days(-4)); await o.selectOption("#ev-status", "scheduled"); await o.locator("#ev-save").click();
+  check("Move an event to another day", await waitFor(() => (row(EV(ins)) || {}).date === days(-4)));
+  await H.tab(o, "overview"); await sleep(600);
+  check("An inspection whose date passed with no result is flagged", /Date passed with no result recorded/.test(await o.locator("#v-overview").innerText()));
+  await H.tab(o, "calendar");
+  // multi-day
+  await addEv(o, { type: "work", title: N + "crane on site", date: days(1), end: days(3) });
+  const cr = await waitFor(() => idOf(N + "Crane on Site"));
+  await sleep(400);
+  check("A multi-day event shows on each of its days", !!cr && (await o.locator(`[data-cal-open^="event|${cr}|"]`).count()) >= 2, String(await o.locator(`[data-cal-open^="event|${cr}|"]`).count()));
+
+  // ---- Company View asks which project ----
+  await o.evaluate(() => { const s = document.querySelector("#proj-sel"); s.value = "__company"; s.dispatchEvent(new Event("change")); }); await sleep(1500);
+  await H.tab(o, "calendar"); await sleep(600);
+  await addEv(o, { type: "meeting", title: N + "owner meeting", date: days(2) });
+  check("Company View: adding an event asks for the project", /Choose the project/.test(await errText(o, "#ev-err")));
+  await o.selectOption("#ev-proj", PROJ); await o.locator("#ev-save").click();
+  check("…and saves it to that project", !!(await waitFor(() => idOf(N + "Owner Meeting"))));
+  await o.evaluate((p) => { const s = document.querySelector("#proj-sel"); s.value = p; s.dispatchEvent(new Event("change")); }, PROJ); await sleep(1500);
+
+  // ---- field staff ----
+  const f = await login(b, "field"); await openTab(f, "calendar");
+  await addEv(f, { type: "delivery", title: N + "lumber delivery", date: days(2) });
+  const dl = await waitFor(() => idOf(N + "Lumber Delivery"));
+  check("Field adds a delivery", !!dl);
+  await openEv(f, dl); await f.fill("#ev-date", days(4)); await f.locator("#ev-save").click();
+  check("Field moves it", await waitFor(() => (row(EV(dl)) || {}).date === days(4)));
+  check("Field's calendar shows no bills, draws or change orders", (await f.locator('[data-cal-open^="inv|"], [data-cal-open^="draw|"], [data-cal-open^="co|"], [data-cal-open^="est|"]').count()) === 0);
+
+  // ---- sub and another company ----
+  const s = await login(b, "sub");
+  check("Sub: reads no Hub events", H.noRows(await H.apiRead(s, `projects/${PROJ}/events`)));
+  const sw = await H.refusedViaApi(s, EV(ins), "merge", { date: days(30) });
+  check("Sub: can't move an inspection", sw.refused && sw.unchanged, sw.status);
+  const x = await login(b, "outsider");
+  check("Other company: reads none of our events", H.noRows(await H.apiRead(x, `projects/${PROJ}/events`)));
+  const xw = await H.refusedViaApi(x, EV("x_ev"), "set", { title: "x", date: days(0) });
+  check("Other company: can't add an event to our job", xw.refused && H.anyPath(EV("x_ev")) === 0, xw.status);
+
+  // ---- delete ----
+  await openTab(o, "calendar");
+  await openEv(o, cr); await del(o, "#ev-del");
+  check("Delete takes two presses and removes it", await waitFor(() => !row(EV(cr))));
+  await o.screenshot({ path: H.SH + "calendar.png", fullPage: true });
+  check("No page errors", ![o, f].some((p) => p.errs.length), [o, f].map((p) => p.errs.join(" | ")).join(" ").slice(0, 300));
+
+  H.wipe("events", mine);
+  await b.close();
+  done();
+})().catch((e) => { console.error(e); process.exit(1); });
