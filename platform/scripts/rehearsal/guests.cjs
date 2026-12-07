@@ -132,7 +132,7 @@ async function loginCode(b, who, opts) {
   await sub.getByLabel("Date", { exact: true }).fill("2026-12-15");
   await sub.getByRole("button", { name: /^Send to / }).click(); await sleep(1500);
   const subText = await sub.locator(".page").innerText();
-  check("Sub's note is sent", subText.includes("Rough-in electrical"));
+  check("Sub's note is sent", subText.includes("Rough-in electrical"), subText.slice(0, 600));
   check("Sub never sees the client's travel dates", !subText.includes("In town for the walkthrough"));
 
   // ===== staff =====
