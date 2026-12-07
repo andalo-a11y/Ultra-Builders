@@ -66,7 +66,7 @@ const estRow = (p, id) => p.locator(`tr[data-open-est="${id}"]`).innerText();
   for (const [st, label] of [["accepted", "Accepted"], ["superseded", "Superseded"], ["declined", "Declined"], ["open", "Under Review"]]) {
     await openEst(o, e1); await o.selectOption("#e-status", st); await o.locator("#e-save").click();
     const ok = await waitFor(() => (row(E(e1)) || {}).status === st); await sleep(500);
-    check(`Status → ${label}: saved and shown`, ok && (await estRow(o, e1)).includes(label));
+    check(`Status → ${label}: saved and shown`, ok && !!(await waitFor(async () => (await estRow(o, e1)).includes(label), 5000)), (await estRow(o, e1)).replace(/\s+/g, " ").slice(0, 160));
     if (st === "declined") check("…a declined estimate drops out of the active total", /Active estimates\s*\$0\s/i.test(await o.locator("#v-estimates .est-sum").innerText()), await o.locator("#v-estimates .est-sum").innerText());
   }
   await openEst(o, e1); await o.fill("#e-exp", days(-2)); await o.locator("#e-save").click();
@@ -107,7 +107,7 @@ const estRow = (p, id) => p.locator(`tr[data-open-est="${id}"]`).innerText();
   const of = await login(b, "office"); await openTab(of, "estimates");
   await openEst(of, e1); await of.selectOption("#e-status", "accepted"); await of.locator("#e-save").click();
   check("Office accepts an estimate", await waitFor(() => (row(E(e1)) || {}).status === "accepted"));
-  await sleep(1500); await openTab(o, "estimates");
+  await sleep(1500); await o.reload(); await openTab(o, "estimates");
   await openEst(o, e1); await del(o, "#e-del");
   check("Delete takes two presses and removes it", await waitFor(() => !row(E(e1))));
   check("…its invoices stay, unlinked", await waitFor(() => invIds().length === 2 && invIds().every((id) => row(I(id)).estimateId === "")));

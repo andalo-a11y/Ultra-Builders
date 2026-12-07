@@ -37,9 +37,9 @@ const RUN = "runs/run_reh";
 
   // Company View's queue
   H.seed("review", "rv_reh3", { kind: "issue", title: "Rehearsal: company-wide question", status: "open", rank: 2 });
-  await openTab(o, "overview");
+  await openTab(o, "overview"); await o.reload(); await sleep(2500);
   await o.evaluate(() => { const s = document.querySelector("#proj-sel"); s.value = "__company"; s.dispatchEvent(new Event("change")); }); await sleep(2000);
-  check("Company View: Needs Your Call shows the job's question", /Rehearsal: company-wide question/.test(await o.locator("#cb-rv").innerText()));
+  check("Company View: Needs Your Call shows the job's question", !!(await waitFor(async () => /Rehearsal: company-wide question/.test(await o.locator("#cb-rv").innerText().catch(() => "")), 8000)));
   await o.locator("#cb-rv [data-pick-rv]").first().click(); await sleep(1200);
   check("…and opens it on that job", (await o.evaluate(() => window.__hubAPI.pid)) === PROJ && (await o.locator("#v-overview .rvbox [data-rv]").count()) === 1);
 

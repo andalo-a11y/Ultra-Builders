@@ -8,7 +8,8 @@
 //   allowed  → must succeed (a "someone else just changed it" conflict is fine under load)
 //   refused  → must fail (money without the switch, another company, giving yourself the switch, …)
 // Then checks the database afterwards: no record leaked across companies, versions match the change log,
-// nobody has two open shifts, every website write is in the history.
+// nobody has two open shifts, every website write is in the history; and (2026-12-07) no refused bill / change-order /
+// draw / RFI write left a trace, no money record was changed by someone without money access, every allowed add is there.
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 
@@ -74,6 +75,12 @@ async function seed() {
         docs.push([`projects/${pid}/phases/ph${k}`, { name: `Phase ${k}`, start: `2027-01-0${k}`, co: c.key }]);
       }
       docs.push([`projects/${pid}/events/e1`, { title: "Inspection", date: "2027-01-10", co: c.key }]);
+      // money and RFI records the crowd edits at the same time (2026-12-07)
+      for (let k = 1; k <= 2; k++) {
+        docs.push([`projects/${pid}/changeOrders/co${k}`, { number: k, title: `Change ${k}`, amount: 500 * k, status: "pending", co: c.key }]);
+        docs.push([`projects/${pid}/draws/d${k}`, { number: k, amount: 20000 * k, status: "draft", co: c.key }]);
+        docs.push([`projects/${pid}/rfis/r${k}`, { number: k, subject: `Question ${k}`, status: "open", co: c.key }]);
+      }
     }
     const vals = docs.map(([p, d]) => {
       const parts = p.split("/");
@@ -93,6 +100,8 @@ async function seed() {
 
 // ---------- what each person does ----------
 const results = []; let written = 0;
+const added = { rfis: 0, invoices: 0 }; // new records the crowd was allowed to add; checked against the database afterwards
+const TRY = `crowdRefused_${RUN}`; // every write that must be refused carries this key; none may reach the database
 function expect(p, what, r, should) {
   const conflict = r.status === 409 || r.code === "40001";
   const pass = should === "allowed" ? r.ok || conflict : !r.ok;
@@ -106,6 +115,10 @@ const other = (p) => pick(companies.filter((c) => c !== p.co));
 async function act(p) {
   const c = p.co, pid = pick(c.projects), k = 1 + rnd(4);
   const w = (path, op, data) => call(p.token, "hub_write", { p_company: c.id, p_path: path, p_op: op, p_data: data });
+  const money = canMoney(p) ? "allowed" : "refused";
+  const mark = (d, should) => (should === "refused" ? { ...d, [TRY]: true } : d);
+  const mw = (what, path, op, d) => w(path, op, mark(d, money)).then((r) => { expect(p, what, r, money); return r; });
+  const day = () => `2027-0${1 + rnd(9)}-${String(1 + rnd(28)).padStart(2, "0")}`;
   const steps = [
     async () => { // read a collection; nothing from another company, no money without the switch
       const coll = pick(["projects", `projects/${pid}/invoices`, `projects/${pid}/punch`, `projects/${pid}/phases`]);
@@ -123,6 +136,19 @@ async function act(p) {
     async () => expect(p, "hub_write schedule phase", await w(`projects/${pid}/phases/ph${k}`, "merge", { pct: rnd(100) }), "allowed"),
     async () => expect(p, "hub_write bill", await w(`projects/${pid}/invoices/inv${k}`, "merge", { note: `checked ${rnd(1e6)}` }), canMoney(p) ? "allowed" : "refused"),
     async () => expect(p, "hub_write project record", await w(`projects/${pid}`, "merge", { address: `${rnd(999)} Fake St` }), canMoney(p) ? "allowed" : "refused"),
+    // ---- invoices, change orders, draws (money), schedule and RFIs (all staff), at the same time (2026-12-07) ----
+    async () => mw("hub_write bill: edit amount/vendor/date", `projects/${pid}/invoices/inv${k}`, "merge", { amount: String(100 + rnd(9000)), vendor: `Vendor ${1 + rnd(9)}`, invoiceDate: day() }),
+    async () => { const r = await mw("hub_write bill: add", `projects/${pid}/invoices/n-${p.id.slice(0, 6)}-${rnd(1e9)}`, "set", { vendor: "Crowd Supply", invoiceNo: String(rnd(1e6)), amount: "125.00", status: "unpaid", co: c.key }); if (r.ok && canMoney(p)) added.invoices++; },
+    async () => mw("hub_write change order: amount/status", `projects/${pid}/changeOrders/co${1 + rnd(2)}`, "merge", { amount: 100 * (1 + rnd(50)), status: pick(["pending", "approved", "rejected", "void"]) }),
+    async () => mw("hub_write draw: amount/status", `projects/${pid}/draws/d${1 + rnd(2)}`, "merge", { amount: 1000 * (1 + rnd(90)), status: pick(["draft", "submitted", "funded"]) }),
+    async () => expect(p, "hub_write schedule: move dates", await w(`projects/${pid}/phases/ph${k}`, "merge", { start: day(), end: day() }), "allowed"),
+    async () => expect(p, "hub_write RFI: edit", await w(`projects/${pid}/rfis/r${1 + rnd(2)}`, "merge", { status: pick(["open", "answered", "closed"]), answer: `crowd ${rnd(1e6)}` }), "allowed"),
+    async () => { const r = await w(`projects/${pid}/rfis/n-${p.id.slice(0, 6)}-${rnd(1e9)}`, "set", { subject: "Crowd question", status: "open", co: c.key }); expect(p, "hub_write RFI: add", r, "allowed"); if (r.ok) added.rfis++; },
+    async () => { const coll = pick(["changeOrders", "draws"]); const r = await call(p.token, "hub_read", { p_company: c.id, p_parent: `projects/${pid}/${coll}` });
+      expect(p, `hub_read ${coll}`, r, "allowed");
+      if (r.ok) results.push({ who: `${c.key}/${p.role}${p.money ? "+money" : ""}`, what: `${coll} visible only with money access`, should: "allowed", pass: canMoney(p) ? r.data.length > 0 : r.data.length === 0 }); },
+    async () => { const o = other(p); expect(p, "hub_write another company: change order", await call(p.token, "hub_write", { p_company: o.id, p_path: `projects/${o.projects[0]}/changeOrders/co1`, p_op: "merge", p_data: { amount: 1, [TRY]: true } }), "refused"); },
+    async () => { const o = other(p); expect(p, "hub_write another company: RFI", await call(p.token, "hub_write", { p_company: o.id, p_path: `projects/${o.projects[0]}/rfis/r1`, p_op: "merge", p_data: { status: "closed", [TRY]: true } }), "refused"); },
     async () => { const o = other(p); expect(p, "hub_write another company", await call(p.token, "hub_write", { p_company: o.id, p_path: `projects/${o.projects[0]}/punch/x`, p_op: "set", p_data: { title: "x" } }), "refused"); },
     async () => { const o = other(p); const r = await call(p.token, "hub_read", { p_company: o.id, p_parent: `projects/${o.projects[0]}/punch` });
       results.push({ who: `${c.key}/${p.role}`, what: "hub_read another company returns nothing", should: "refused", pass: !r.ok || r.data.length === 0 }); },
@@ -157,12 +183,26 @@ const db = {
   wrongCompany: Number(sql(`select count(*) from public.hub_docs d join public.companies c on c.id = d.company_id where d.company_id in (${ids}) and d.data ? 'co' and c.name not like (d.data->>'co') || '%' and lower(c.name) not like (d.data->>'co') || '%'`)),
   versionMismatch: Number(sql(`select count(*) from public.hub_docs d where d.company_id in (${ids}) and d.version > 0 and d.version <> (select max(seq) from public.hub_changes c where c.company_id = d.company_id and c.path = d.path)`)),
   twoOpenShifts: Number(sql(`select count(*) from (select user_id from public.time_entries where company_id in (${ids}) and clock_out is null group by user_id having count(*) > 1) x`)),
+  // nothing a refused write carried reached the records or the history
+  refusedLeaked: Number(sql(`select count(*) from public.hub_docs where company_id in (${ids}) and data ? '${TRY}'`)) + Number(sql(`select count(*) from public.hub_changes where company_id in (${ids}) and (after ? '${TRY}')`)),
+  // no money record was changed by someone without money access (field staff without the switch)
+  moneyByNoMoney: Number(sql(`select count(*) from public.hub_changes h join public.company_members m on m.company_id = h.company_id and m.user_id = h.actor where h.company_id in (${ids}) and h.money and m.role = 'field' and not m.money`)),
+  // no record or history row in the wrong company's project tree
+  crossCompanyHistory: Number(sql(`select count(*) from public.hub_changes h join public.company_members m on m.user_id = h.actor where h.company_id in (${ids}) and not exists (select 1 from public.company_members m2 where m2.company_id = h.company_id and m2.user_id = h.actor)`)),
+  // every bill and RFI the crowd was allowed to add is there, once
+  rfisAdded: Number(sql(`select count(*) from public.hub_docs where company_id in (${ids}) and parent like 'projects/%/rfis' and doc_id like 'n-%'`)),
+  invoicesAdded: Number(sql(`select count(*) from public.hub_docs where company_id in (${ids}) and parent like 'projects/%/invoices' and doc_id like 'n-%'`)),
+  // every change order and draw still has a known status and a number amount after the concurrent edits
+  badMoneyRows: Number(sql(`select count(*) from public.hub_docs where company_id in (${ids}) and parent ~ '^projects/[^/]+/(changeOrders|draws)$' and (jsonb_typeof(data->'amount') <> 'number' or data->>'status' not in ('pending','approved','rejected','void','draft','submitted','funded'))`)),
   historyRows: Number(sql(`select count(*) from public.hub_changes where company_id in (${ids})`)),
 };
 const failed = results.filter((r) => !r.pass);
 const byWhat = {};
 for (const r of results) { const k = `${r.what} [${r.should}]`; byWhat[k] ??= { checks: 0, failed: 0 }; byWhat[k].checks++; if (!r.pass) byWhat[k].failed++; }
-const ok = failed.length === 0 && db.wrongCompany === 0 && db.versionMismatch === 0 && db.twoOpenShifts === 0 && db.historyRows > 0;
+db.expectedRfisAdded = added.rfis; db.expectedInvoicesAdded = added.invoices;
+const ok = failed.length === 0 && db.wrongCompany === 0 && db.versionMismatch === 0 && db.twoOpenShifts === 0 && db.historyRows > 0
+  && db.refusedLeaked === 0 && db.moneyByNoMoney === 0 && db.crossCompanyHistory === 0 && db.badMoneyRows === 0
+  && db.rfisAdded === added.rfis && db.invoicesAdded === added.invoices;
 const report = { ok, at: new Date().toISOString(), seconds: Math.round((Date.now() - t0) / 1000), people: people.length, companies: companies.length, checks: results.length, failed: failed.length, writes: written, db, byWhat, failures: failed.slice(0, 50) };
 if (OUT) writeFileSync(OUT, JSON.stringify(report, null, 1));
 console.log(JSON.stringify({ ...report, byWhat: undefined, failures: failed.slice(0, 10) }, null, 1));

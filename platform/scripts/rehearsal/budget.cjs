@@ -10,6 +10,8 @@ const PR = `projects/${PROJ}`, I = (id) => `projects/${PROJ}/invoices/${id}`;
 const LINE = "Rehearsal Landscaping";
 
 (async () => {
+  // drop budget lines a crashed earlier run may have left, then remember the record as it is
+  sql(`update hub_docs set data = jsonb_set(data, '{categories}', (select coalesce(jsonb_agg(c), '[]'::jsonb) from jsonb_array_elements(data->'categories') c where c->>'name' not like 'Rehearsal%')) where path = '${PR}' and data ? 'categories'`);
   const orig = sql(`select data::text from hub_docs where path = '${PR}'`);
   H.wipe("invoices", `data->>'vendor' like 'Rehearsal Budget%'`);
   // put the project record back even if a step crashes
@@ -27,19 +29,21 @@ const LINE = "Rehearsal Landscaping";
   await o.locator("#bud-add").click(); await sleep(200);
   await o.fill(`[data-k="${n}"][data-f="code"]`, "32"); await o.fill(`[data-k="${n}"][data-f="name"]`, LINE); await o.fill(`[data-k="${n}"][data-f="budget"]`, "7,500");
   await o.fill(`[data-k="0"][data-f="budget"]`, "61000"); await sleep(200);
+  const changed = await o.locator(`[data-k="0"][data-f="name"]`).inputValue();
   const tot = await o.locator("#bud-total").textContent();
   check("Adding a line updates the running total", /Total \$/.test(tot), tot);
   // remove an unused line, if there is one besides ours; a line with invoices can't be removed
   const usedDisabled = await o.evaluate(() => [...document.querySelectorAll("[data-rmcat]")].filter((b) => b.disabled).length);
   const usedCats = Number(sql(`select count(distinct data->>'category') from hub_docs where parent = 'projects/${PROJ}/invoices' and coalesce(data->>'category','') <> ''`));
   check("Lines with invoices can't be removed (× is disabled)", usedDisabled >= Math.min(usedCats, 1), `${usedDisabled} disabled, ${usedCats} used`);
-  const removable = await o.evaluate((n) => { const b = [...document.querySelectorAll("[data-rmcat]")].find((b) => !b.disabled && +b.dataset.rmcat < n); return b ? { k: +b.dataset.rmcat, name: document.querySelector(`[data-k="${b.dataset.rmcat}"][data-f="name"]`).value } : null; }, n);
+  const removable = await o.evaluate((n) => { const b = [...document.querySelectorAll("[data-rmcat]")].find((b) => !b.disabled && +b.dataset.rmcat > 0 && +b.dataset.rmcat < n); return b ? { k: +b.dataset.rmcat, name: document.querySelector(`[data-k="${b.dataset.rmcat}"][data-f="name"]`).value } : null; }, n);
   if (removable) { await o.locator(`[data-rmcat="${removable.k}"]`).click(); await sleep(200); }
   await o.locator("#b-save").click(); await sleep(1500);
   const cats = await waitFor(() => { const c = (row(PR) || {}).categories || []; return c.some((x) => x.name === LINE) && c; });
   const line = (cats || []).find((x) => x.name === LINE);
   check("Save budget: the new line is stored with its code and amount", !!line && line.code === "32" && line.budget === 7500, JSON.stringify(line));
-  check("…the changed line is stored", !!cats && cats[0].budget === 61000, JSON.stringify(cats && cats[0]));
+  const ch = (cats || []).find((x) => x.name === changed);
+  check("…the changed line is stored", !!ch && ch.budget === 61000, JSON.stringify(ch));
   if (removable) check("…and the removed line is gone", !!cats && !cats.some((x) => x.name === removable.name), removable.name);
   await sleep(500);
   const total = (cats || []).reduce((s, c) => s + (+c.budget || 0), 0);

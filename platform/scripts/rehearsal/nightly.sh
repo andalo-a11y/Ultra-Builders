@@ -55,6 +55,16 @@ suite share-files node scripts/rehearsal/share-files.cjs
 suite picker node scripts/rehearsal/picker.cjs
 suite attachments node scripts/rehearsal/attachments.cjs
 suite uploads node scripts/rehearsal/uploads.cjs
+suite invoices node scripts/rehearsal/invoices.cjs
+suite change-orders node scripts/rehearsal/change-orders.cjs
+suite draws node scripts/rehearsal/draws.cjs
+suite estimates node scripts/rehearsal/estimates.cjs
+suite schedule node scripts/rehearsal/schedule.cjs
+suite closeout node scripts/rehearsal/closeout.cjs
+suite budget node scripts/rehearsal/budget.cjs
+suite documents node scripts/rehearsal/documents.cjs
+suite calendar node scripts/rehearsal/calendar.cjs
+suite overview node scripts/rehearsal/overview.cjs
 pkill -f fake-claude.mjs 2>/dev/null; pkill -f assistant-host.mjs 2>/dev/null
 stop_site
 python3 - "$WORK" <<PY

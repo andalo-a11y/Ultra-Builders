@@ -56,6 +56,27 @@ in `<work dir>/nightly-report.json`, logs in `<work dir>/logs/`, exit 0 only if 
 Scheduled task "Nightly test run" runs it every night; "Weekly AI testers" adds 5 exploratory testers once a week.
 The time test backdates shifts without crossing 6 pm Denver, so the run works at any hour.
 
+## Every Hub action, per role (owner request 2026-12-07)
+One suite per Hub tab, all in the style of `rfis.cjs`: a PASS/FAIL line per check, exit 1 on any FAIL. Each one drives the
+page as owner, office and field staff, and tries the refused paths (field without money access, the sub guest via the API,
+another company via outsider@): the save must be refused **and** rolled back (database unchanged, the page's copy put
+back). Shared helpers are in `hub-helpers.cjs`. Each suite only creates `Rehearsal …` records and removes them at the end.
+What is and isn't covered, per action and role, and the bugs these found: **`COVERAGE.md`**.
+
+| Suite | File | What it does |
+|---|---|---|
+| invoices | `invoices.cjs` | Add (required fields; EAS Framing refused as a vendor, it's our payroll crew), edit amount / vendor / date, pay in full, overdue, attach a screenshot to an existing invoice with no duplicate warning, every duplicate rule (same number written differently, same amount under a new number, different vendor, editing into a duplicate), filters, CSV, office, delete; field: tab hidden, add/edit/delete refused, money switch on → allowed, off → refused; sub and other company refused |
+| change-orders | `change-orders.cjs` | Add / numbering / required fields, edit, every status, attach, Company View, office; field, sub and other company refused; the sub sees only the website change orders shared with them |
+| draws | `draws.cjs` | Add / numbering / duplicates, assign invoices from the invoice form, totals, Use invoice total, draft → submitted → funded with each invoice's billing status, late draws in Company View, attach, CSV, office, delete unassigns invoices; field, sub, other company refused |
+| estimates | `estimates.cjs` | Add with PDF, edit, invoice against an estimate, left to bill / Over, Budget "Quoted", statuses, expired on Overview, CSV, office, delete unlinks invoices; field, sub, other company refused |
+| schedule | `schedule.cjs` | Add phase (validation, date order), late, KPI, Make-Ready, behind schedule on Overview, move dates, reorder, Set Baseline and slip, done, field edits/adds a phase; sub and other company refused |
+| closeout | `closeout.cjs` | Add item / document, overdue (tab, Overview, Company View), edit, done / reopen, attach, office, delete; field saves refused and rolled back; sub, other company refused. One check FAILs on purpose until bug A in COVERAGE.md is fixed |
+| budget | `budget.cjs` | Edit / add / remove budget lines, totals, an over-budget line in red, a line opens its invoices, CSV, Project Settings (lender, loan) in the top bar, office; field: no tab, no budget or loan in their copy, changes refused and rolled back; sub, other company refused |
+| documents | `documents.cjs` | Add with file, change-order document with number / cost / estimate, filters, superseded / current only, approve, CSV, field adds a document, delete; sub, other company refused. Two checks FAIL on purpose until bug B in COVERAGE.md is fixed |
+| calendar | `calendar.cjs` | Add event / inspection (validation), every status, failed and past-date flags on Overview, move, multi-day, Company View asks for the project, field adds and moves; field sees no money items; sub, other company refused; delete |
+| overview | `overview.cjs` | Needs Your Call: Yes, Do It (note required), Ignore; Update Log; KPI tiles; Company View queue opens the job; field never sees or answers the queue; sub, other company refused |
+| crowd | `crowd.mjs` | Now also: the 50 fake people edit bills (amount / vendor / date, add), change orders and draws (amount / status), move schedule dates, and add / edit RFIs at the same time; afterwards the database is checked for leaked refused writes, money changed by someone without money access, cross-company history, and that every allowed add is there once |
+
 ## Bot check on sign-in (not part of the nightly run)
 `REHEARSAL_CAPTCHA=1 bash scripts/rehearsal/setup.sh …`, start the site, then `node scripts/rehearsal/captcha.cjs`.
 Uses Cloudflare's public Turnstile test keys (every check passes). See `docs/runbooks/bot-protection.md`.
