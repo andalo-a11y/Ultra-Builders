@@ -20,11 +20,15 @@ A missing capability is a setup card ("Connect a calendar so tomorrow's inspecti
 [Skip]), never a failure (OTH §4.4). So a company on Outlook + Xero + OneDrive gets the same Unpaid bills playbook as
 Ultra on Gmail + QuickBooks + Dropbox.
 
-**Built so far (code, tested, not connected to anything yet):**
-- `supabase/functions/_shared/connectors/mail/` — Gmail and Microsoft Graph (Outlook) adapters, the sweeps in both query
-  languages, collection with dedupe and coverage gaps.
-- `supabase/functions/_shared/connectors/accounting/` — QuickBooks Online and Xero adapters.
-- `supabase/functions/_shared/playbooks/` — the Unpaid bills engine, AI reading step, pay-link safety.
+**Built so far (code, tested, not connected to anything yet)** — plain-words list of every rule: `docs/playbooks/RULEBOOK.md`:
+- `connectors/mail/` — Gmail and Outlook adapters, sweeps, collection, coverage gaps, sender authentication (DMARC).
+- `connectors/accounting/` — QuickBooks Online and Xero adapters (payment method, bank account, dates validated).
+- `connectors/files/` — Dropbox, Google Drive, OneDrive/SharePoint; jobsite photo day folders.
+- `connectors/calendar/` — Google/Outlook events; inspection lifecycle.
+- `connectors/notes/` — Notion, Airtable, Sheets/Excel import; `connectors/notify/` — Slack/Teams.
+- `connectors/registry.ts`, `oauth.ts` — capabilities, health, signed OAuth state + PKCE.
+- `playbooks/` — Unpaid bills, Plans & documents, Draws & payments, project matching, flags, e-sign, cards, morning
+  brief, reports, run control. Two adversarial security reviews (2026-12-07), all findings fixed with tests.
 
 ## 2. Build order (owner's tools first, then what customers use)
 
