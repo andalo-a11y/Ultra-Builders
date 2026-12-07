@@ -328,6 +328,26 @@ policies and attack tests in the same migration where a table is involved; this 
 
 No new outside service: free-license stock photos (Unsplash/Pexels) are copied once into `public/wallpapers/`, credits in `public/wallpapers/CREDITS.md`; no calls to those sites at runtime.
 
+### 8o. Built-in playbooks and tool connections (PROPOSED 2026-12-07 — waiting for owner OK; nothing built)
+
+Plans: `docs/adr/plan-playbooks.md`, `spec-playbook-unpaid-bills.md` §9, `spec-playbooks-next.md`, `spec-connectors.md` §3.
+Only pure code exists so far (`supabase/functions/_shared/playbooks/`, `_shared/connectors/`, tested, connected to
+nothing). No table below exists until the owner OKs these rows; each then ships with RLS, policies and attack tests
+(company A can never read or change company B's rows) in the same migration.
+
+| Field | Class | Who reads / writes | Stored in | Retention / deletion |
+|---|---|---|---|---|
+| Tool connections: tool, account shown ("ricky@…"), granted scopes, capabilities, health, last success/error, connected by/when. **Token only as a Vault secret id** | C2 (account email) | Owner/admin read; written only by the server worker and the OAuth callback (signed, expiring state + PKCE) | `connections` | Until disconnected; disconnect revokes at the tool, deletes the Vault secret and subscriptions |
+| What was linked: mailbox, folder, calendar, Notion page, base; optional project link | C1 | Owner/admin | `connection_resources` | With the connection |
+| Sync cursors, job queue, verified webhook ids, connector audit events | C1 | Server only (no user access); audit readable by owner/admin | `sync_cursors`, `sync_jobs`, `webhook_inbox`, `connector_events` | Cursors/jobs with the connection; inbox 14 days; audit 7 years like the change history |
+| Mirror of accounting bills and bill payments (vendor, number, dates, amounts, status, check number/method, memo) | C3 (payment amounts) | Managers with the money switch; written by the worker only | `ap_acct_bills`, `ap_acct_payments` | Rolling 400 days + anything still open |
+| Unpaid bills list rows, cards, decisions, ignores, follow-ups, company rules, vendor rules/aliases | C3 (amounts), names C2 | Managers with the money switch decide; staff without it never see amounts | `ap_bills`, `ap_cards`, `ap_decisions`, `ap_ignores`, `ap_chores`, `ap_follow_ups`, `company_rules`, `vendor_rules`, `vendor_aliases` | 7 years (accounting records), decisions kept with who/when |
+| Documents found in email: file hash, sender, subject, date, what was read (vendor, number, amount, dates), outcome; **pay links only from trusted payment sites** (others flagged) | C3 (amounts), C2 (sender) | Managers with the money switch | `ap_documents`, `ap_confirmations` | 7 years; the PDF itself stays in the mailbox unless a person attaches it to a bill. **Email bodies are read in memory and not stored** |
+| Run log: start/end, windows covered, counts, gaps, cost | C1 | Owner/admin | `playbook_runs` | 400 days |
+| Text sent to the AI to read a document | C2/C3 | — (not stored) | Anthropic API, **C3 numbers masked first** (bank/routing/card/IBAN/SSN/EIN) | Per Anthropic API terms (owner to confirm, see Needs input) |
+
+**Never stored:** mail bodies, signed PDFs (e-sign status only), bank/routing/card numbers, passwords.
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |
@@ -342,6 +362,7 @@ No new outside service: free-license stock photos (Unsplash/Pexels) are copied o
 | Supabase Edge Functions | Same data as the database (it runs inside Supabase) | Sends the reminders | Same as Supabase |
 | Anthropic API (api.anthropic.com), the AI provider | When someone uses the assistant: their question, the company's instructions, their name and role, and the Hub records/file text the assistant reads for that answer, **with C3 numbers masked**. How long the provider keeps it and whether it trains on it follow its commercial API terms: **owner to confirm before go-live** (see Needs input) | The assistant (8i) | Built (0011); live once the owner runs the migration, sets `ANTHROPIC_API_KEY` and deploys the function. Swappable: only `supabase/functions/_shared/ai.ts` is provider-specific |
 | Cloudflare Turnstile (challenges.cloudflare.com), bot check on the sign-in page | Only on the sign-in page, from people signing in: IP address, user agent and browser signals Cloudflare uses to tell people from bots. **No email, name, password or code** goes to Cloudflare; the email goes only to Supabase with a one-time pass token that Supabase checks with Cloudflare | Stops bots creating accounts, guessing passwords and spamming sign-in codes (security audit 2026-12-06, owner to-do 3) | **Built, off.** Turns on only when the owner sets a site key at deploy and turns on CAPTCHA protection in Supabase (`docs/runbooks/bot-protection.md`). Privacy policy must name Cloudflare once on |
+| *Proposed (8o), not connected:* Google (Gmail read-only, Calendar, Drive file picker), Microsoft 365 (Outlook mail, calendar, OneDrive/SharePoint), Intuit QuickBooks Online, Xero, Dropbox, Notion, Slack/Teams webhooks, DocuSign/Dropbox Sign status | We **read** from these with the company's permission; we send them only our OAuth requests and API queries (dates, ids). Slack/Teams receive the notice text a company chooses (titles, counts; no amounts unless the company turns that on) | Built-in playbooks | Waiting for owner OK of 8o; Google/Microsoft/Intuit app reviews before other companies can connect |
 | *Not used:* analytics, error tracking (Sentry), maps, payments | — | — | If any is added, it needs a row here first, consent before analytics, and C2 scrubbed from error reports |
 
 ## Deletion gaps (to fix in the deletion step; nothing deletes users or companies yet)
