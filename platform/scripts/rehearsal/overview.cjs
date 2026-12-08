@@ -2,6 +2,7 @@
 // required note, Ignore), the automatic-update line and its Update Log, the KPI tiles opening their tabs, and the
 // Company View's Needs Your Call. Field staff never see the queue or the log (money) and can't answer it (refused,
 // database unchanged); a sub and another company can't either. Made-up data only.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const H = require("./hub-helpers.cjs");
 const { PROJ, CO_ID, sql, sleep, row, waitFor, openTab, login } = H;
 const { check, done } = H.suite("overview");

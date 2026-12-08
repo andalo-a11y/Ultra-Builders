@@ -4,6 +4,7 @@
 // (an office-only money file), Overview and Company View, delete. Money stays hidden from field staff (refused and
 // rolled back); the sub never reads Hub change orders and the share builder won't send them; on the website side a sub
 // sees only the change orders shared with their own company; another company gets nothing. Made-up data only.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const H = require("./hub-helpers.cjs");
 const { PROJ, WEB_PROJ, CO_ID, sql, sleep, days, row, count, waitFor, openTab, login, errText, del } = H;
 const { check, done } = H.suite("change-orders");

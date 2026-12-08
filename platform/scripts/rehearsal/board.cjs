@@ -2,8 +2,9 @@
 // a dashed outline where the card will land, the other cards moving out of the way before letting go. Checks mouse
 // drag (mid-drag state), that a plain click still opens a card, keyboard (move, drop, cancel), touch long-press on a
 // phone, and that the status is saved.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium } = require("playwright");
-const BASE = "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
+const BASE = process.env.REHEARSAL_BASE || "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const res = [];
 const check = (n, ok, d = "") => { res.push(ok); console.log((ok ? "PASS " : "FAIL ") + n + (d ? " — " + d : "")); };
 const PID = "103-granite-ridge";

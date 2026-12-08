@@ -48,7 +48,10 @@ async function rpc(name, body) {
     if (r.ok) return text ? JSON.parse(text) : null;
     const err = new Error(`${name} failed (${r.status}): ${text.slice(0, 300)}`);
     try { err.code = JSON.parse(text).code; } catch {}
-    if (attempt >= 3 || r.status < 500) throw err;
+    err.status = r.status;
+    // 504 = the API gave up waiting: a write refused for a version conflict is retried by the database API itself, endlessly
+    // (rehearsal 2026-12-08); sending it again only starts another such loop, so a gateway timeout is not retried.
+    if (attempt >= 3 || r.status < 500 || r.status === 504) throw err;
     await new Promise((res) => setTimeout(res, 1000 * attempt));
   }
 }

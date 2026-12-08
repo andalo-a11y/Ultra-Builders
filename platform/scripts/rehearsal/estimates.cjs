@@ -3,6 +3,7 @@
 // date, attach the proposal PDF, add an invoice against an estimate and watch Invoiced / Left to bill / Over, the
 // Budget tab's Quoted column, CSV export, delete (its invoices are unlinked, not deleted). Field staff, subs and another
 // company can't see or save estimates (refused and rolled back). Made-up data only.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const H = require("./hub-helpers.cjs");
 const { PROJ, sql, sleep, days, row, waitFor, openTab, login, errText, del } = H;
 const { check, done } = H.suite("estimates");

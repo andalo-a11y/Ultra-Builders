@@ -13,6 +13,7 @@
 //   . $WORK/env.sh && node scripts/rehearsal/attacks14.cjs        (REHEARSAL_BASE for a site not on :3000)
 // The wrong-sign-in-code part runs last (where a code-check limit is enforced it would use up this address's allowance
 // for 5 minutes); A14_SKIP_CODES=1 skips it.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const H = require("./hub-helpers.cjs");
 const fs = require("fs");
 const { BASE, PROJ, CO_ID, WEB_PROJ, sql, lit, sleep, days } = H;

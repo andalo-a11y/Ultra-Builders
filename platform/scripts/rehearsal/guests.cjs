@@ -1,10 +1,11 @@
 // Rehearsal, part 7: clients and subs (owner decisions 2026-12-06).
 // Sign-in by emailed code (read from the local test inbox, nothing leaves this machine), and schedule notes
 // (0013 guest_notes): guests add their own, other guests never see them, our staff see and mark them.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");
-const BASE = "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
-const DB = "postgresql://postgres:postgres@127.0.0.1:54322/postgres", API = "http://127.0.0.1:54321", MAIL = "http://127.0.0.1:54324";
+const BASE = process.env.REHEARSAL_BASE || "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
+const DB = (process.env.REHEARSAL_DB || "postgresql://postgres:postgres@127.0.0.1:54322/postgres"), API = (process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:54321"), MAIL = (process.env.REHEARSAL_INBOX || "http://127.0.0.1:54324");
 const sql = (q) => execSync(`psql ${DB} -Atc "${q.replace(/"/g, '\\"')}"`).toString().trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const res = [];
 const check = (n, ok, d = "") => { res.push(ok); console.log((ok ? "PASS " : "FAIL ") + n + (d ? " — " + d : "")); };

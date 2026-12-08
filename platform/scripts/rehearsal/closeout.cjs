@@ -3,6 +3,7 @@
 // done / reopen (the open count follows), attach a file, delete. Office can do the same. Field staff add and change
 // closeout items too (owner decision 2026-12-07, migration 0023) but still no money. A sub and another company can't
 // read or write it. Made-up data only.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const H = require("./hub-helpers.cjs");
 const { PROJ, sql, sleep, days, row, waitFor, openTab, login, errText, del } = H;
 const { check, done } = H.suite("closeout");

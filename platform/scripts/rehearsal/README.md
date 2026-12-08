@@ -61,6 +61,15 @@ report. It clears the local time tables first.
 in `<work dir>/nightly-report.json`, logs in `<work dir>/logs/`, exit 0 only if everything passed.
 Scheduled task "Nightly test run" runs it every night; "Weekly AI testers" adds 5 exploratory testers once a week.
 The time test backdates shifts without crossing 6 pm Denver, so the run works at any hour.
+Every suite reads the copy's addresses from `env.sh` (`REHEARSAL_BASE`, `REHEARSAL_DB`, `NEXT_PUBLIC_SUPABASE_URL`,
+`REHEARSAL_INBOX`), so `REHEARSAL_STACK=<name> REHEARSAL_PORT=<base> REHEARSAL_SITE_PORT=<port> bash nightly.sh …` runs
+beside another rehearsal without touching it (nightly stops only the site on its own port).
+
+**Files, attachments, notes, health (owner 2026-12-08, after broken photos on the live site):** `sync-files-e2e.mjs`,
+`attach-e2e.mjs`, `notes-e2e.mjs`, `health-e2e.mjs` (Claude's scripts end to end; shared bits in `files-lib.mjs`,
+`race-hook.mjs` makes a person's edit land between a script's read and write), `files-shown.cjs` (every seeded file
+opens per role, pictures load), and `media-guard.cjs`, loaded by every browser suite: any broken picture or failed
+`/_blob/` request on any page a suite opens is a FAIL. Details and bugs found: COVERAGE.md.
 
 ## Every Hub action, per role (owner request 2026-12-07)
 One suite per Hub tab, all in the style of `rfis.cjs`: a PASS/FAIL line per check, exit 1 on any FAIL. Each one drives the

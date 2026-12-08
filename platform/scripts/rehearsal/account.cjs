@@ -2,8 +2,9 @@
 // side menu is not working"; the Hub's top-right circle should take you to settings). The menu used to open inside the
 // side menu, which cut it off, so nothing seemed to happen. Checks it is really visible (on top at its own spot) with
 // the side menu full and icons-only, that both choices work, the Hub circle, and the phone top-bar circle.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium } = require("playwright");
-const BASE = "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
+const BASE = process.env.REHEARSAL_BASE || "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const res = [];
 const check = (n, ok, d = "") => { res.push(ok); console.log((ok ? "PASS " : "FAIL ") + n + (d ? " — " + d : "")); };
 async function login(b, opts = {}) {

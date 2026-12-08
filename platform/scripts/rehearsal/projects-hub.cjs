@@ -2,9 +2,10 @@
 // projects are THE projects: the Projects page lists them and opens the Hub; "+ New project" opens the Hub's Add a
 // Project; a Hub project's website side (items & client sharing) is made on first use; website projects made before
 // are listed until the owner matches them, and matching never deletes anything.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium } = require("playwright");
 const { execFileSync } = require("child_process");
-const BASE = "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
+const BASE = process.env.REHEARSAL_BASE || "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
 const DB = process.env.REHEARSAL_DB || "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const OLD = "33333333-3333-3333-3333-333333333333";
 const sql = (q) => execFileSync("psql", [DB, "-Atc", q]).toString().trim();

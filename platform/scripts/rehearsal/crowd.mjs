@@ -14,7 +14,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 
 const API = process.env.NEXT_PUBLIC_SUPABASE_URL, PUB = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, SECRET = process.env.REHEARSAL_SECRET;
-const DB = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const DB = (process.env.REHEARSAL_DB || "postgresql://postgres:postgres@127.0.0.1:54322/postgres");
 const ROUNDS = Number(process.argv[2] || 6), OUT = process.argv[3];
 if (!API || !PUB || !SECRET) { console.error("run after setup.sh: . $REHEARSAL_DIR/env.sh (needs REHEARSAL_SECRET)"); process.exit(1); }
 const sql = (q) => execFileSync("psql", [DB, "-Atq", "-v", "ON_ERROR_STOP=1", "-c", q], { encoding: "utf8" }).trim();

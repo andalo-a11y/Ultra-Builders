@@ -7,6 +7,7 @@
 // marks its own punch item Done and is refused on Volt's; "Open as them" is read only; field staff, another company
 // and a signed-out visitor get nothing.
 //   . <work dir>/env.sh && node scripts/rehearsal/portals.cjs        (PORTALS_SHOTS=<dir> for the screenshot set)
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium } = require("playwright");
 const { execFileSync } = require("child_process");
 const fs = require("fs");

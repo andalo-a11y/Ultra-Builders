@@ -2,10 +2,11 @@
 // Schedule phases, change orders and RFIs get an Attachments box; photos lose GPS/camera data before they leave the
 // device; Office/CAD files are accepted and download with their own name; HTML is refused; the office's files on
 // non-money records open for field staff, files on money records don't; Cancel doesn't change the record.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium } = require("playwright");
 const { execFileSync } = require("child_process");
 const fs = require("fs");
-const BASE = "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/", FX = DIR + "/fixtures-att/";
+const BASE = process.env.REHEARSAL_BASE || "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/", FX = DIR + "/fixtures-att/";
 const DB = process.env.REHEARSAL_DB || "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const sql = (q) => execFileSync("psql", [DB, "-Atc", q]).toString().trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const res = [];

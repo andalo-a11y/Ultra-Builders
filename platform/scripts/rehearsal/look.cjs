@@ -3,11 +3,12 @@
 // picks and uploads backgrounds (website + Hub follow), a person's own pick only changes their screen, field staff
 // can't change anything (screen and storage), another company can't read our files, and a new company is asked to
 // choose (Skip works).
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium } = require("playwright");
 const { execFileSync } = require("child_process");
 const { createClient } = require("@supabase/supabase-js");
-const BASE = "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
-const DB = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const BASE = process.env.REHEARSAL_BASE || "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
+const DB = (process.env.REHEARSAL_DB || "postgresql://postgres:postgres@127.0.0.1:54322/postgres");
 const sql = (q) => execFileSync("psql", [DB, "-Atc", q]).toString().trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const res = [];
 const check = (n, ok, d = "") => { res.push(ok); console.log((ok ? "PASS " : "FAIL ") + n + (d ? " — " + d : "")); };

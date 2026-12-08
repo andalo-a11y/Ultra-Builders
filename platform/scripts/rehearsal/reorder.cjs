@@ -2,8 +2,9 @@
 // Fields panel of saved views. Owner 2026-12-06: reordering was glitchy; wants a dashed outline where it lands and the
 // others moving out of the way before letting go. Checks mouse drag (mid-drag state), keyboard, ↑/↓ (quick clicks
 // don't close the Fields panel), touch on a phone, and that the new order is saved.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium } = require("playwright");
-const BASE = "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
+const BASE = process.env.REHEARSAL_BASE || "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const res = [];
 const check = (n, ok, d = "") => { res.push(ok); console.log((ok ? "PASS " : "FAIL ") + n + (d ? " — " + d : "")); };
 

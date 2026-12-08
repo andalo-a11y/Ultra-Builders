@@ -1,6 +1,7 @@
 // Shared helpers for the Project Hub "fake staff" suites (invoices, change-orders, draws, estimates, schedule,
 // closeout, budget, documents, calendar, overview). Same style as rfis.cjs: Playwright against the local rehearsal
 // copy (http://localhost:3000) plus psql against its database. Made-up data only; nothing here touches the live site.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium } = require("playwright");
 const { execFileSync } = require("child_process");
 const fs = require("fs");

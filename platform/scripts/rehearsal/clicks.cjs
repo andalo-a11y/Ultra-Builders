@@ -1,4 +1,5 @@
 // Rehearsal, part 2: click-by-click, the way people use the Hub, incl. a slow phone connection (see README.md).
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium } = require("playwright");
 const BASE = process.env.REHEARSAL_BASE || "http://localhost:3000", SH = (process.env.REHEARSAL_DIR || __dirname) + "/shots/";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const res = [];

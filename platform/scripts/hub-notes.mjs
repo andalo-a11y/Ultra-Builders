@@ -46,7 +46,7 @@ export function checkRewrite(oldText, newText, fields = {}) {
   if (new Set(newUrls).size !== newUrls.length) errs.push("same link twice");
   const keep = new Set(money(n).concat(money(JSON.stringify(fields)), nums(JSON.stringify(fields))));
   const dropped = [...new Set(money(oldText))].filter((m) => !keep.has(m) && !keep.has(m + ".00") && !n.includes(m));
-  if (dropped.length > 2) errs.push(`dropped money amounts: ${dropped.slice(0, 4).join(", ")}`);
+  if (dropped.length) errs.push(`dropped money amounts: ${dropped.slice(0, 4).join(", ")}`);
   return errs;
 }
 

@@ -2,6 +2,7 @@
 // function code (assistant-host.mjs). Checks: who sees it; answers stream into the panel; it reads only what the
 // person may see; bank numbers never reach the model; suggestions wait for approval and are applied with history;
 // other companies are refused; the monthly cap stops it; chats are private and can be reopened and deleted.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");
 const fs = require("fs");

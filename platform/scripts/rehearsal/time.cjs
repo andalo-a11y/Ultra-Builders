@@ -3,10 +3,11 @@
 // a second worker clocks in 300 km away; the office makes him foreman and he clocks the first worker in from the crew
 // screen; she disputes it; his own shift from two days ago is closed automatically and he answers "what time did you
 // leave?"; the office checks the list, approves a week and pulls the client hours report.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");
 const BASE = process.env.REHEARSAL_BASE || "http://localhost:3000", SH = (process.env.REHEARSAL_DIR || __dirname) + "/shots/";
-const DB = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const DB = (process.env.REHEARSAL_DB || "postgresql://postgres:postgres@127.0.0.1:54322/postgres");
 const sql = (q) => execSync(`psql ${DB} -Atc "${q.replace(/"/g, '\\"')}"`).toString().trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const res = [];
 const check = (n, ok, d = "") => { res.push(ok); console.log((ok ? "PASS " : "FAIL ") + n + (d ? " — " + d : "")); };
