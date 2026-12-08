@@ -1,19 +1,21 @@
 import Link from "next/link";
 import { getCtx } from "@/lib/context";
-import { GUEST_LABEL, ROLE_LABEL } from "@/lib/roles";
+import { guestL, roleL } from "@/lib/roles";
+import { getT } from "@/lib/i18n/server";
 import PrefsForm from "./PrefsForm";
 import PasswordForm from "./PasswordForm";
 import { MyBackground } from "@/components/LookSettings";
 import { lockedFor, menuItems } from "@/lib/menu";
 import { LangSwitch } from "@/components/I18n";
-export const metadata = { title: "My settings" };
+export async function generateMetadata() { return { title: (await getT())("off.me.title") }; }
 
 export default async function Me() {
   const ctx = await getCtx();
   const locked = lockedFor(ctx.active?.role);
+  const t = await getT();
   return (
     <>
-      <div className="top"><h1 style={{ fontSize: 18 }}>My settings</h1></div>
+      <div className="top"><h1 style={{ fontSize: 18 }}>{t("off.me.title")}</h1></div>
       <div className="page stack" style={{ gap: 22, maxWidth: 760 }}>
         <section id="language">
           {/* first on the page: the "Choose your language" screen sends people here (owner request 2026-12-07) */}
@@ -24,30 +26,30 @@ export default async function Me() {
           </div>
         </section>
         <PrefsForm name={ctx.name} email={ctx.email} prefs={ctx.prefs}
-          menu={menuItems(ctx).map(({ href, label }) => ({ href, label, locked: locked.includes(href) }))} />
+          menu={menuItems(ctx, t.lang).map(({ href, label }) => ({ href, label, locked: locked.includes(href) }))} />
         {(ctx.active || ctx.guestOf[0]) && (
           <section id="background">
-            <div className="section-title"><h2>Background</h2></div>
+            <div className="section-title"><h2>{t("off.me.bg")}</h2></div>
             <div className="card pad stack" style={{ gap: 10 }}>
-              <p className="faint" style={{ margin: 0 }}>Only you see this, on every page of the website and the Project Hub.</p>
+              <p className="faint" style={{ margin: 0 }}>{t("off.me.bgP")}</p>
               <MyBackground current={ctx.prefs.background}
-                branding={ctx.active?.branding ?? ctx.guestOf[0]?.company_branding ?? {}} companyName={ctx.active?.name ?? ctx.guestOf[0]?.company_name ?? "Company"} />
+                branding={ctx.active?.branding ?? ctx.guestOf[0]?.company_branding ?? {}} companyName={ctx.active?.name ?? ctx.guestOf[0]?.company_name ?? t("off.tm.company")} />
             </div>
           </section>
         )}
         <PasswordForm />
         <section>
-          <div className="section-title"><h2>Your access</h2></div>
+          <div className="section-title"><h2>{t("off.me.access")}</h2></div>
           <div className="card">
             <table className="t"><tbody>
-              {ctx.companies.map((c) => <tr key={c.id}><td style={{ fontWeight: 600 }}>{c.name}</td><td className="muted">{ROLE_LABEL[c.role]}</td>
-                <td style={{ textAlign: "right" }}>{(c.role === "owner" || c.role === "admin") && c.id === ctx.active?.id && <Link className="btn sm" href="/settings/company">Rename company</Link>}</td></tr>)}
-              {ctx.guestOf.map((g) => <tr key={g.project_id}><td style={{ fontWeight: 600 }}>{g.project_name}</td><td className="muted">{GUEST_LABEL[g.role]} · invited by {g.company_name}</td><td /></tr>)}
+              {ctx.companies.map((c) => <tr key={c.id}><td style={{ fontWeight: 600 }}>{c.name}</td><td className="muted">{roleL(t, c.role)}</td>
+                <td style={{ textAlign: "right" }}>{(c.role === "owner" || c.role === "admin") && c.id === ctx.active?.id && <Link className="btn sm" href="/settings/company">{t("off.me.rename")}</Link>}</td></tr>)}
+              {ctx.guestOf.map((g) => <tr key={g.project_id}><td style={{ fontWeight: 600 }}>{g.project_name}</td><td className="muted">{guestL(t, g.role)} · {t("off.me.invitedBy", { company: g.company_name })}</td><td /></tr>)}
             </tbody></table>
           </div>
-          <p className="faint" style={{ marginTop: 8 }}>Your name and email are visible only to people you share a company or project with.</p>
+          <p className="faint" style={{ marginTop: 8 }}>{t("off.me.privacy")}</p>
         </section>
-        <form action="/auth/signout" method="post" style={{ alignSelf: "flex-start" }}><button className="btn sm on-photo">Sign out</button></form>
+        <form action="/auth/signout" method="post" style={{ alignSelf: "flex-start" }}><button className="btn sm on-photo">{t("off.me.signOut")}</button></form>
       </div>
     </>
   );

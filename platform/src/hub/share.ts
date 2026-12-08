@@ -10,7 +10,8 @@ border:1px solid rgba(255,255,255,.16);color:#fff;font:600 13px "IBM Plex Sans",
 export const SHARE_BUTTON_SCRIPT = `(function(){
 var cell=document.querySelector(".titleblock .tb-project");if(!cell)return;
 var a=document.createElement("a");a.className="ub-share";a.href="#";a.hidden=true;
-a.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/></svg><span>Share with client &amp; subs</span>';
+a.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/></svg><span></span>';
+a.lastChild.textContent=window.UBL?window.UBL("hub.m.shareBtn"):"Share with client & subs";
 cell.appendChild(a);
 function pid(){var H=window.__hubAPI;return H&&H.pid&&H.pid!==H.COMPANY?H.pid:"";}
 function sync(){a.hidden=!pid();}

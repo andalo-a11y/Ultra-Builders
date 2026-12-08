@@ -10,6 +10,9 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { backgroundCss, fileUrl, WALLPAPERS, type Branding } from "@/lib/branding";
 import { useToast } from "./Toast";
 import { useT } from "./I18n";
+import { labelOf, type T } from "@/lib/i18n";
+// wallpaper names in the person's language (off.wp.<id>); the saved choice stays the id
+const wpL = (t: T, id: string, label: string) => labelOf(t.lang, "off.wp." + id.replace(/\W/g, "_"), label);
 
 const TYPES = ["image/png", "image/jpeg", "image/webp"];
 const rand = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => (b % 36).toString(36)).join("");
@@ -51,39 +54,39 @@ const removeFile = (path: string | null | undefined) => { if (path) void supabas
 const preview = (css: string) => document.documentElement.style.setProperty("--wall", css);
 
 export function LogoPicker({ companyId, name, branding, canEdit }: { companyId: string; name: string; branding: Branding; canEdit: boolean }) {
-  const toast = useToast(); const router = useRouter();
+  const toast = useToast(); const router = useRouter(); const t = useT();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [logo, setLogo] = useState(branding.logo ?? null);
   const letters = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
   const pick = async (f: File | undefined) => {
     if (!f) return;
-    if (!TYPES.includes(f.type)) return toast.show("Use a PNG, JPG or WebP picture.");
-    if (f.size > 2 * 1024 * 1024) return toast.show("That picture is over 2 MB. Use a smaller one.");
+    if (!TYPES.includes(f.type)) return toast.show(t("off.lk.type"));
+    if (f.size > 2 * 1024 * 1024) return toast.show(t("off.lk.big", { mb: 2 }));
     setBusy(true);
     try {
       const { blob, ext } = await squareLogo(f);
       const path = await upload(companyId, "logo", blob, ext);
       const r = await saveBranding(companyId, { logo: path });
       if (!r.ok) { removeFile(path); throw new Error(r.error); }
-      removeFile(logo); setLogo(path); toast.show("Logo saved"); router.refresh();
-    } catch (e) { toast.show((e as Error).message || "Couldn’t use that picture."); }
+      removeFile(logo); setLogo(path); toast.show(t("off.lk.logoSaved")); router.refresh();
+    } catch (e) { toast.show((e as Error).message || t("off.lk.cant")); }
     setBusy(false); if (input.current) input.current.value = "";
   };
   const clear = async () => {
     setBusy(true); const r = await saveBranding(companyId, { logo: null }); setBusy(false);
     if (!r.ok) return toast.show(r.error);
-    removeFile(logo); setLogo(null); toast.show("Logo removed"); router.refresh();
+    removeFile(logo); setLogo(null); toast.show(t("off.lk.logoRemoved")); router.refresh();
   };
   return (
     <div className="look-logo">
       <span className={`look-logo-mark${logo ? " has-logo" : ""}`} aria-hidden="true">{logo ? <img src={fileUrl(logo)} alt="" /> : letters}</span>
       <div className="stack" style={{ gap: 6 }}>
-        <b>Logo</b>
-        <p className="faint" style={{ margin: 0 }}>Shown in the side menu, the Project Hub and to your clients and subs. PNG, JPG or WebP, up to 2 MB. Square logos look best.</p>
+        <b>{t("off.lk.logo")}</b>
+        <p className="faint" style={{ margin: 0 }}>{t("off.lk.logoP")}</p>
         {canEdit && <div className="row wrap" style={{ gap: 8 }}>
-          <button type="button" className="btn sm primary" disabled={busy} onClick={() => input.current?.click()}>{busy ? "Saving…" : logo ? "Change logo" : "Upload logo"}</button>
-          {logo && <button type="button" className="btn sm ghost" disabled={busy} onClick={clear}>Remove</button>}
+          <button type="button" className="btn sm primary" disabled={busy} onClick={() => input.current?.click()}>{busy ? t("off.saving") : logo ? t("off.lk.change") : t("off.lk.upload")}</button>
+          {logo && <button type="button" className="btn sm ghost" disabled={busy} onClick={clear}>{t("off.tm.remove")}</button>}
           <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => pick(e.target.files?.[0])} />
         </div>}
       </div>
@@ -106,45 +109,45 @@ function Tiles({ tiles, current, onPick, busy, label }: { tiles: Tile[]; current
 }
 
 export function CompanyBackground({ companyId, branding, canEdit }: { companyId: string; branding: Branding; canEdit: boolean }) {
-  const toast = useToast(); const router = useRouter();
+  const toast = useToast(); const router = useRouter(); const t = useT();
   const input = useRef<HTMLInputElement>(null);
   const [b, setB] = useState<Branding>(branding);
   const [busy, setBusy] = useState(false);
   const current = b.bg ?? "plain";
   const tiles: Tile[] = [
-    ...WALLPAPERS.map((w) => ({ id: w.id, label: w.label, thumb: w.thumb })),
-    ...(b.bgFile ? [{ id: "upload", label: "Your picture", thumb: `url("${fileUrl(b.bgFile)}") center / cover no-repeat` }] : []),
+    ...WALLPAPERS.map((w) => ({ id: w.id, label: wpL(t, w.id, w.label), thumb: w.thumb })),
+    ...(b.bgFile ? [{ id: "upload", label: t("off.lk.yourPic"), thumb: `url("${fileUrl(b.bgFile)}") center / cover no-repeat` }] : []),
   ];
   const choose = async (id: string) => {
     if (!canEdit || id === current) return;
     const before = b; setB({ ...b, bg: id, chosen: true }); preview(backgroundCss(id, b));
     setBusy(true); const r = await saveBranding(companyId, { bg: id, chosen: true }); setBusy(false);
     if (!r.ok) { setB(before); preview(backgroundCss(before.bg, before)); return toast.show(r.error); }
-    setB(r.data); toast.show("Background saved"); router.refresh();
+    setB(r.data); toast.show(t("off.lk.bgSaved")); router.refresh();
   };
   const pick = async (f: File | undefined) => {
     if (!f) return;
-    if (!TYPES.includes(f.type)) return toast.show("Use a PNG, JPG or WebP picture.");
-    if (f.size > 15 * 1024 * 1024) return toast.show("That picture is over 15 MB. Use a smaller one.");
+    if (!TYPES.includes(f.type)) return toast.show(t("off.lk.type"));
+    if (f.size > 15 * 1024 * 1024) return toast.show(t("off.lk.big", { mb: 15 }));
     setBusy(true);
     try {
       const { blob, ext } = await wallpaper(f);
-      if (blob.size > 5 * 1024 * 1024) throw new Error("That picture is too detailed to use. Try another one.");
+      if (blob.size > 5 * 1024 * 1024) throw new Error(t("off.lk.detailed"));
       const path = await upload(companyId, "bg", blob, ext);
       const r = await saveBranding(companyId, { bgFile: path, bg: "upload", chosen: true });
       if (!r.ok) { removeFile(path); throw new Error(r.error); }
-      removeFile(b.bgFile); setB(r.data); preview(backgroundCss("upload", r.data)); toast.show("Background saved"); router.refresh();
-    } catch (e) { toast.show((e as Error).message || "Couldn’t use that picture."); }
+      removeFile(b.bgFile); setB(r.data); preview(backgroundCss("upload", r.data)); toast.show(t("off.lk.bgSaved")); router.refresh();
+    } catch (e) { toast.show((e as Error).message || t("off.lk.cant")); }
     setBusy(false); if (input.current) input.current.value = "";
   };
   return (
     <div className="stack" style={{ gap: 10 }}>
-      <b>Background</b>
-      <p className="faint" style={{ margin: 0 }}>Behind every page of the website and the Project Hub, for everyone in the company and your clients and subs. Each person can still pick their own in My settings.</p>
-      <Tiles tiles={tiles} current={current} onPick={choose} busy={busy || !canEdit} label="Company background" />
+      <b>{t("off.me.bg")}</b>
+      <p className="faint" style={{ margin: 0 }}>{t("off.lk.bgP")}</p>
+      <Tiles tiles={tiles} current={current} onPick={choose} busy={busy || !canEdit} label={t("off.lk.companyBg")} />
       {canEdit && <div className="row wrap" style={{ gap: 8 }}>
-        <button type="button" className="btn sm" disabled={busy} onClick={() => input.current?.click()}>{busy ? "Saving…" : "Upload your own"}</button>
-        <span className="faint">JPG, PNG or WebP. Wide pictures work best.</span>
+        <button type="button" className="btn sm" disabled={busy} onClick={() => input.current?.click()}>{busy ? t("off.saving") : t("off.lk.uploadOwn")}</button>
+        <span className="faint">{t("off.lk.wide")}</span>
         <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => pick(e.target.files?.[0])} />
       </div>}
     </div>
@@ -152,21 +155,21 @@ export function CompanyBackground({ companyId, branding, canEdit }: { companyId:
 }
 
 export function MyBackground({ current, branding, companyName }: { current: string | undefined; branding: Branding; companyName: string }) {
-  const toast = useToast(); const router = useRouter();
+  const toast = useToast(); const router = useRouter(); const t = useT();
   const [v, setV] = useState(current && current !== "upload" ? current : "company");
   const [busy, setBusy] = useState(false);
   const tiles: Tile[] = [
-    { id: "company", label: `${companyName}’s choice`, thumb: backgroundCss(branding.bg ?? "plain", branding) },
-    ...WALLPAPERS.map((w) => ({ id: w.id, label: w.label, thumb: w.thumb })),
+    { id: "company", label: t("off.lk.choiceOf", { company: companyName }), thumb: backgroundCss(branding.bg ?? "plain", branding) },
+    ...WALLPAPERS.map((w) => ({ id: w.id, label: wpL(t, w.id, w.label), thumb: w.thumb })),
   ];
   const choose = async (id: string) => {
     if (id === v) return;
     const before = v; setV(id); preview(backgroundCss(id === "company" ? branding.bg ?? "plain" : id, branding));
     setBusy(true); const r = await saveMyBackground(id); setBusy(false);
     if (!r.ok) { setV(before); return toast.show(r.error); }
-    toast.show("Background saved"); router.refresh();
+    toast.show(t("off.lk.bgSaved")); router.refresh();
   };
-  return <Tiles tiles={tiles} current={v} onPick={choose} busy={busy} label="Your background" />;
+  return <Tiles tiles={tiles} current={v} onPick={choose} busy={busy} label={t("off.lk.yourBg")} />;
 }
 
 // Shown to owners and admins of a company that hasn't picked a background yet (new companies start plain).

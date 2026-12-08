@@ -4,7 +4,8 @@ import { isManager } from "@/lib/roles";
 import { supabaseServer } from "@/lib/supabase/server";
 import { hubProjects } from "../data";
 import Sites from "./Sites";
-export const metadata = { title: "Job pins" };
+import { getT } from "@/lib/i18n/server";
+export async function generateMetadata() { return { title: (await getT())("off.si.title") }; }
 
 // Where each job is, so clock-ins can be checked against it.
 export default async function SitesPage() {

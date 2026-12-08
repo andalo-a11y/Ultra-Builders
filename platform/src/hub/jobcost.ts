@@ -31,6 +31,9 @@ export const JOBCOST_SCRIPT = `(function(){
 var USD = new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"});
 var m = function(v){ return v == null || v === "" ? "—" : USD.format(v); };
 var m0 = function(v){ return v == null ? "—" : USD.format(Math.round(v)).replace(".00",""); };
+// plan-spanish step 2: fixed words from the Hub word list (window.UBL, keys hub.jc.*); the audit's own text (titles,
+// labels, notes, statuses) is record data and stays as written. {vars} are filled with money or esc()'d text only.
+var J = function(k, v){ var f = window.UBL; return f ? f("hub.jc." + k, v) : k; };
 var esc = function(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); };
 var sum = function(a, f){ return a.reduce(function(t, x){ return t + (Number(f(x)) || 0); }, 0); };
 var cents = function(v){ return Math.round(v * 100); };
@@ -40,7 +43,7 @@ function pill(s){
   return '<span class="pill ' + c + '">' + esc(t) + '</span>';
 }
 function tie(a, b){ return cents(a) === cents(b); }
-function check(ok, label, detail){ return '<li class="jc-chk ' + (ok ? "ok" : "no") + '"><b>' + (ok ? "Ties" : "Check") + '</b> ' + esc(label) + (detail ? ' <span class="faint">' + esc(detail) + '</span>' : '') + '</li>'; }
+function check(ok, label, detail){ return '<li class="jc-chk ' + (ok ? "ok" : "no") + '"><b>' + (ok ? J("ties") : J("check")) + '</b> ' + esc(label) + (detail ? ' <span class="faint">' + esc(detail) + '</span>' : '') + '</li>'; }
 function lines(card){
   return '<div class="panel jc-card"><h3>' + esc(card.title) + '</h3>' + card.lines.map(function(l){
     return '<div class="jc-line' + (l.sum ? ' sum' : '') + '"><span>' + esc(l.label) + '</span><b>' + (l.amount < 0 ? '− ' + m(-l.amount) : m(l.amount)) + '</b></div>'; }).join("") + '</div>';
@@ -48,7 +51,7 @@ function lines(card){
 function render(){
   var el = document.getElementById("v-jobcost"); if (!el) return;
   var a = data.audit;
-  if (!a) { el.innerHTML = '<div class="toolbar"><div class="grow"><h2>Job Cost</h2><span class="muted">No money audit for this project yet. Once one is loaded, this shows where the owner\\'s money went, every sub\\'s estimate, change orders, billed, paid and unpaid, open bills and lien waivers.</span></div></div>'; return; }
+  if (!a) { el.innerHTML = '<div class="toolbar"><div class="grow"><h2>' + J("title") + '</h2><span class="muted">' + J("none") + '</span></div></div>'; return; }
   var subs = a.subs || [], tot = a.subsTotal || {};
   var rows = {billed: sum(subs, function(s){ return s.billed; }), paid: sum(subs, function(s){ return s.paid; })};
   // live checks against the Hub's own records
@@ -61,10 +64,10 @@ function render(){
   var heldAudit = (a.open || []).filter(function(o){ return /held|disputed/i.test(o.status); });
   var heldMissing = heldAudit.filter(function(o){ var n = String(o.invoice).split(/[ (]/)[0].replace(/^#/, ""); return !data.inv.some(function(i){ return String(i.invoiceNo || "").replace(/^#/, "") === n && i.billStatus === "hold"; }); });
   var checks = [
-    ownerPaid == null ? "" : check(tie(drawTot, ownerPaid), "Draws in the Hub add up to what the owner paid", m(drawTot) + " vs " + m(ownerPaid)),
-    agreedCos == null ? "" : check(tie(coLive, agreedCos), "Change orders in the Hub add up to the agreed change orders", m(coLive) + " vs " + m(agreedCos)),
-    check(tie(rows.billed, tot.billed) && tie(rows.paid, tot.paid), "Sub rows add up to the audit's total", tie(rows.billed, tot.billed) ? "" : "rows " + m(rows.billed) + " billed / " + m(rows.paid) + " paid; total says " + m(tot.billed) + " / " + m(tot.paid) + " (" + m(tot.billed - rows.billed) + " not on any row)"),
-    check(!heldMissing.length, "Held and disputed bills are marked Holding in Invoices", heldMissing.length ? heldMissing.map(function(o){ return o.name + " " + o.invoice; }).join(", ") + " not marked" : ""),
+    ownerPaid == null ? "" : check(tie(drawTot, ownerPaid), J("chkDraws"), J("vs", {a: m(drawTot), b: m(ownerPaid)})),
+    agreedCos == null ? "" : check(tie(coLive, agreedCos), J("chkCos"), J("vs", {a: m(coLive), b: m(agreedCos)})),
+    check(tie(rows.billed, tot.billed) && tie(rows.paid, tot.paid), J("chkSubs"), tie(rows.billed, tot.billed) ? "" : J("chkSubsD", {billed: m(rows.billed), paid: m(rows.paid), tb: m(tot.billed), tp: m(tot.paid), gap: m(tot.billed - rows.billed)})),
+    check(!heldMissing.length, J("chkHeld"), heldMissing.length ? J("notMarked", {list: heldMissing.map(function(o){ return o.name + " " + o.invoice; }).join(", ")}) : ""),
   ].join("");
   var stat = (a.stats || []).map(function(s, i){ return '<div class="kpi' + (i === 2 ? ' jc-hot' : '') + '"><span class="faint">' + esc(s.label) + '</span><span class="big">' + esc(s.value) + '</span><span class="faint">' + esc(s.note) + '</span></div>'; }).join("");
   var maxLine = Math.max.apply(null, (a.byLine || []).map(function(l){ return Math.abs(l.delta); }).concat([1]));
@@ -76,21 +79,21 @@ function render(){
   var waiv = (a.waivers || []).map(function(w){ return '<tr><td class="vendor">' + esc(w.name) + '</td><td>' + pill(w.type) + '</td><td class="r amt">' + (w.amount != null ? m(w.amount) : esc(w.amountText)) + '</td></tr>'; }).join("");
   var st = a.story;
   el.innerHTML =
-    '<div class="toolbar"><div class="grow"><h2>Job Cost</h2><span class="muted">' + esc(a.title || "Money audit") + ' · as of ' + esc(a.asOf) + ' · ' + esc(a.source || "") + '</span></div><button class="btn" type="button" id="jc-print">Print</button></div>' +
+    '<div class="toolbar"><div class="grow"><h2>' + J("title") + '</h2><span class="muted">' + esc(a.title || J("audit")) + ' · ' + J("asOf", {d: esc(a.asOf)}) + ' · ' + esc(a.source || "") + '</span></div><button class="btn" type="button" id="jc-print">' + J("print") + '</button></div>' +
     '<div class="kpis jc-kpis">' + stat + '</div>' +
-    '<div class="panel"><h3>Checks</h3><ul class="jc-checks">' + checks + '</ul></div>' +
-    '<h2 class="jc-h">Where the owner\\'s money went</h2><div class="jc-grid2">' + (a.tie || []).map(lines).join("") + '</div>' + (a.tieNote ? '<p class="jc-ok">' + esc(a.tieNote) + '</p>' : '') +
-    '<h2 class="jc-h">Agreed vs. paid</h2><div class="jc-grid3">' + (a.contract || []).map(lines).join("") + '</div>' +
-    (byLine ? '<h2 class="jc-h">Over the estimate, by job line</h2><p class="muted">' + esc(a.byLineLead || "") + '</p><div class="panel">' + byLine + '</div>' : '') +
+    '<div class="panel"><h3>' + J("checks") + '</h3><ul class="jc-checks">' + checks + '</ul></div>' +
+    '<h2 class="jc-h">' + J("where") + '</h2><div class="jc-grid2">' + (a.tie || []).map(lines).join("") + '</div>' + (a.tieNote ? '<p class="jc-ok">' + esc(a.tieNote) + '</p>' : '') +
+    '<h2 class="jc-h">' + J("agreed") + '</h2><div class="jc-grid3">' + (a.contract || []).map(lines).join("") + '</div>' +
+    (byLine ? '<h2 class="jc-h">' + J("byLine") + '</h2><p class="muted">' + esc(a.byLineLead || "") + '</p><div class="panel">' + byLine + '</div>' : '') +
     (st ? '<h2 class="jc-h">' + esc(st.title) + '</h2><p class="muted">' + esc(st.lead) + '</p><div class="panel">' + st.items.map(function(i){ return '<div class="jc-line"><span>' + esc(i.label) + ' <span class="faint">' + esc(i.when) + '</span></span><b>' + m0(i.amount) + '</b></div>'; }).join("") + '</div><div class="jc-grid3">' + st.flags.map(function(f){ return '<div class="panel"><b>' + esc(f.title) + '</b><span class="muted">' + esc(f.text) + '</span></div>'; }).join("") + '</div>' : '') +
-    '<h2 class="jc-h">Every sub: estimate, billed and paid</h2><p class="muted">“Billed” is what we charged the owner. “Paid” is what we paid the sub.</p><div class="table-wrap"><table><thead><tr><th>Sub</th><th class="r">Estimate</th><th class="r">Change orders</th><th class="r">Billed to owner</th><th class="r">Paid by us</th><th class="r">Not paid</th><th>Status</th></tr></thead><tbody>' + subRows + '</tbody><tfoot><tr><td>Total</td><td></td><td></td><td class="r amt">' + m(tot.billed) + '</td><td class="r amt">' + m(tot.paid) + '</td><td class="r amt">' + m(tot.unpaid) + '</td><td></td></tr></tfoot></table></div>' +
-    (over ? '<h2 class="jc-h">Paid more than the estimate</h2><p class="muted">' + esc(a.overLead || "") + '</p><div class="table-wrap"><table style="min-width:760px"><thead><tr><th>Sub</th><th class="r">Estimate + COs</th><th class="r">Paid</th><th class="r">Over</th><th>Why</th></tr></thead><tbody>' + over + '</tbody></table></div>' : '') +
-    (open ? '<h2 class="jc-h">Every open bill, and why</h2><div class="table-wrap"><table style="min-width:760px"><thead><tr><th>Sub</th><th>Invoice</th><th class="r">Amount</th><th>Owner paid us on</th><th>Status</th><th>Reason</th></tr></thead><tbody>' + open + '</tbody></table></div>' : '') +
-    (cos ? '<h2 class="jc-h">' + esc(a.coTitle || "Change orders") + '</h2><p class="muted">' + esc(a.coLead || "") + '</p><div class="kpis jc-kpis">' + (a.coSplit || []).map(function(s){ return '<div class="kpi"><span class="faint">' + esc(s.label) + '</span><span class="big">' + m(s.amount) + '</span></div>'; }).join("") + '</div><div class="table-wrap"><table style="min-width:760px"><thead><tr><th>CO</th><th>What</th><th class="r">Amount</th><th>Status</th><th>Sent / signed</th></tr></thead><tbody>' + cos + '</tbody></table></div>' : '') +
-    ((a.unpriced || []).length ? '<h2 class="jc-h">Not priced yet</h2><div class="table-wrap"><table style="min-width:700px"><thead><tr><th>Date</th><th>Change</th><th>Owner\\'s rep wrote</th><th>Cost</th></tr></thead><tbody>' + a.unpriced.map(function(u){ return '<tr><td>' + esc(u.date) + '</td><td>' + esc(u.change) + '</td><td><i>' + esc(u.words) + '</i></td><td>' + esc(u.cost) + '</td></tr>'; }).join("") + '</tbody></table></div>' : '') +
-    ((a.facts || []).length ? '<h2 class="jc-h">Facts to have ready</h2><div class="panel"><ul class="jc-facts">' + a.facts.map(function(f){ return '<li>' + esc(f) + '</li>'; }).join("") + '</ul></div>' : '') +
-    (waiv ? '<h2 class="jc-h">Lien waivers to collect</h2><p class="muted">' + esc(a.waiverLead || "") + '</p><div class="table-wrap"><table style="min-width:600px"><thead><tr><th>Sub</th><th>Waiver</th><th class="r">Amount on waiver</th></tr></thead><tbody>' + waiv + '</tbody></table></div>' : '') +
-    (a.sources ? '<p class="faint jc-src">Sources: ' + esc(a.sources) + '</p>' : '');
+    '<h2 class="jc-h">' + J("subsH") + '</h2><p class="muted">' + J("subsP") + '</p><div class="table-wrap"><table><thead><tr><th>' + J("sub") + '</th><th class="r">' + J("estimate") + '</th><th class="r">' + J("cos") + '</th><th class="r">' + J("billed") + '</th><th class="r">' + J("paidUs") + '</th><th class="r">' + J("notPaid") + '</th><th>' + J("status") + '</th></tr></thead><tbody>' + subRows + '</tbody><tfoot><tr><td>' + J("total") + '</td><td></td><td></td><td class="r amt">' + m(tot.billed) + '</td><td class="r amt">' + m(tot.paid) + '</td><td class="r amt">' + m(tot.unpaid) + '</td><td></td></tr></tfoot></table></div>' +
+    (over ? '<h2 class="jc-h">' + J("overH") + '</h2><p class="muted">' + esc(a.overLead || "") + '</p><div class="table-wrap"><table style="min-width:760px"><thead><tr><th>' + J("sub") + '</th><th class="r">' + J("estCos") + '</th><th class="r">' + J("paid") + '</th><th class="r">' + J("over") + '</th><th>' + J("why") + '</th></tr></thead><tbody>' + over + '</tbody></table></div>' : '') +
+    (open ? '<h2 class="jc-h">' + J("openH") + '</h2><div class="table-wrap"><table style="min-width:760px"><thead><tr><th>' + J("sub") + '</th><th>' + J("invoice") + '</th><th class="r">' + J("amount") + '</th><th>' + J("ownerPaidOn") + '</th><th>' + J("status") + '</th><th>' + J("reason") + '</th></tr></thead><tbody>' + open + '</tbody></table></div>' : '') +
+    (cos ? '<h2 class="jc-h">' + esc(a.coTitle || J("cos")) + '</h2><p class="muted">' + esc(a.coLead || "") + '</p><div class="kpis jc-kpis">' + (a.coSplit || []).map(function(s){ return '<div class="kpi"><span class="faint">' + esc(s.label) + '</span><span class="big">' + m(s.amount) + '</span></div>'; }).join("") + '</div><div class="table-wrap"><table style="min-width:760px"><thead><tr><th>CO</th><th>' + J("what") + '</th><th class="r">' + J("amount") + '</th><th>' + J("status") + '</th><th>' + J("sent") + '</th></tr></thead><tbody>' + cos + '</tbody></table></div>' : '') +
+    ((a.unpriced || []).length ? '<h2 class="jc-h">' + J("unpriced") + '</h2><div class="table-wrap"><table style="min-width:700px"><thead><tr><th>' + J("date") + '</th><th>' + J("change") + '</th><th>' + J("repWrote") + '</th><th>' + J("cost") + '</th></tr></thead><tbody>' + a.unpriced.map(function(u){ return '<tr><td>' + esc(u.date) + '</td><td>' + esc(u.change) + '</td><td><i>' + esc(u.words) + '</i></td><td>' + esc(u.cost) + '</td></tr>'; }).join("") + '</tbody></table></div>' : '') +
+    ((a.facts || []).length ? '<h2 class="jc-h">' + J("facts") + '</h2><div class="panel"><ul class="jc-facts">' + a.facts.map(function(f){ return '<li>' + esc(f) + '</li>'; }).join("") + '</ul></div>' : '') +
+    (waiv ? '<h2 class="jc-h">' + J("waivers") + '</h2><p class="muted">' + esc(a.waiverLead || "") + '</p><div class="table-wrap"><table style="min-width:600px"><thead><tr><th>' + J("sub") + '</th><th>' + J("waiver") + '</th><th class="r">' + J("waiverAmt") + '</th></tr></thead><tbody>' + waiv + '</tbody></table></div>' : '') +
+    (a.sources ? '<p class="faint jc-src">' + J("sources") + ' ' + esc(a.sources) + '</p>' : '');
   var p = document.getElementById("jc-print"); if (p) p.addEventListener("click", function(){ window.print(); });
 }
 function watch(pid){

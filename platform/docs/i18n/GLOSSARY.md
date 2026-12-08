@@ -92,8 +92,43 @@ If a foreman or crew lead says "nobody says that, we say X", change it in `es.ts
 | Draft / Submitted / Sent / Answered / Closed (RFI) | Borrador / Recibida / Enviada / Contestada / Cerrada |
 | Overdue | Vencido / Vencida |
 
-## Still English after step 1
-- Project Hub Overview and the money tabs (invoices, estimates, budget, draws, change orders, job cost): plan step 2.
-- Share builder and client/sub views: plan step 3 (needs the guest language field).
+## Office & money (step 2, 2026-12-08) — new words for crew review
+
+| English | Spanish | Note |
+|---|---|---|
+| Invoice / bill | Factura | |
+| Vendor | Proveedor | |
+| Paid / Partially paid / Unpaid / Overdue | Pagada / Pago parcial / Sin pagar / Vencida | invoice statuses (feminine: la factura) |
+| Lien waiver (conditional / unconditional) | Renuncia de gravamen (condicional / incondicional) | |
+| Retainage | Retención | |
+| Draw / loan draw | Estimación de pago (short: Estimación) | "Estimación 3" = Draw #3 |
+| Funded | Desembolsada | a draw the lender paid |
+| Estimate type: proposal / estimate / quote / bid / contract | Propuesta / Estimado / Cotización / Oferta / Contrato | the tab is "Cotizaciones"; "Presupuesto" is kept for Budget |
+| Change order | Orden de cambio; "CO #" stays CO | like RFI, the letters stay English |
+| Budget vs. actual | Presupuesto vs. real | |
+| Job cost | Costo de obra | |
+| Job line (budget line) | Partida | |
+| Closeout | Cierre de obra | |
+| Punch item | Pendiente | |
+| Discipline (drawings) | Especialidad | Arquitectura, Estructural, Civil / terreno, Mecánica / plomería… |
+| Superseded / Void | Reemplazado / Anulado | documents |
+| Assistant suggestions (website inbox) | Sugerencias del asistente | Aprobar / Rechazar; the Hub box "Needs Your Call" stays "Necesita tu decisión" (step 1) |
+| Role (owner / admin / office / field) | Puesto (Dueño / Administrador / Oficina / Campo) | |
+| Can handle money | Puede manejar dinero | |
+| Foreman / foremen | Capataz / capataces | |
+| Job pins / No job pin | Ubicación de obras / Obra sin ubicación | |
+| Off site / On site | Fuera de la obra / En la obra | clock-in location flags |
+| Client & sub views | Vistas de cliente y subcontratista | |
+| My settings | Mi configuración | |
+
+Stored values stay English (payment method, funding source, discipline, estimate type, project type, statuses): only the
+word shown changes, so saved records, the nightly copy and CSV files are unchanged.
+
+## Still English after step 2
+- CSV exports from the Hub and the payroll / client-hours CSVs keep English column names (they go to QuickBooks,
+  payroll and the client). Status words inside a Hub CSV follow the person's language.
+- Error messages that come back from the server (e.g. "Couldn't save: …" details) and phone location errors.
+- The Hub's "From clients & subs" tab (another change is in progress there).
+- Money audit text on Job Cost (titles, notes, statuses written in the audit itself): it is record data.
 - Emails, push reminders and the assistant's longer answers: later steps.
 - Screen-reader announcements in the Hub's drag-and-drop boards, and history notes saved before or after.

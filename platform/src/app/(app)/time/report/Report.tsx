@@ -1,12 +1,15 @@
 "use client";
 import { WORK_LABEL, csv, dayOf, download, fmtDay, fmtTime, hrs, workedMin, type TimeEntry } from "@/lib/time";
-const did = (e: TimeEntry) => [(e.work ?? []).map((k) => WORK_LABEL.en[k] ?? k).join(", "), e.notes].filter(Boolean).join(" · ");
+import { useT } from "@/components/I18n";
+// the CSV stays English (payroll / client files); the page uses the person's language
+const did = (e: TimeEntry, lang: "en" | "es" = "en") => [(e.work ?? []).map((k) => WORK_LABEL[lang][k] ?? k).join(", "), e.notes].filter(Boolean).join(" · ");
 
 export default function Report({ projects, project, from, to, approvedOnly, entries, names, company }: {
   projects: { id: string; name: string }[]; project: { id: string; name: string; address: string } | null; from: string; to: string;
   approvedOnly: boolean; entries: TimeEntry[]; names: Record<string, string>; company: string;
 }) {
-  const who = (id: string) => names[id] ?? "Former member";
+  const t = useT();
+  const who = (id: string) => names[id] ?? t("off.rv.former");
   const total = entries.reduce((s, e) => s + workedMin(e), 0);
   const per = Object.entries(entries.reduce<Record<string, number>>((m, e) => ({ ...m, [who(e.user_id)]: (m[who(e.user_id)] ?? 0) + workedMin(e) }), {})).sort();
   const file = () => download(`${project?.name.replace(/[^\w.-]+/g, "-") ?? "job"}-hours-${from}-to-${to}.csv`, csv([
@@ -17,26 +20,26 @@ export default function Report({ projects, project, from, to, approvedOnly, entr
   return (
     <>
       <form className="h-panel t-form no-print" method="get">
-        <label className="t-wide">Job<select className="input" name="p" defaultValue={project?.id ?? ""} required><option value="">Pick the job…</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        <label>From<input className="input" type="date" name="from" defaultValue={from} /></label>
-        <label>To<input className="input" type="date" name="to" defaultValue={to} /></label>
-        <label className="t-check"><input type="checkbox" name="all" value="1" defaultChecked={!approvedOnly} /> Include hours not yet approved</label>
-        <div className="t-wide t-row"><button className="btn primary sm">Show hours</button>
-          {project && entries.length > 0 && <><button type="button" className="btn sm" onClick={() => window.print()}>Print / PDF</button><button type="button" className="btn sm" onClick={file}>Download CSV</button></>}</div>
+        <label className="t-wide">{t("off.rv.job")}<select className="input" name="p" defaultValue={project?.id ?? ""} required><option value="">{t("off.rp.pickJob")}</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label>{t("off.rp.from")}<input className="input" type="date" name="from" defaultValue={from} /></label>
+        <label>{t("off.rp.to")}<input className="input" type="date" name="to" defaultValue={to} /></label>
+        <label className="t-check"><input type="checkbox" name="all" value="1" defaultChecked={!approvedOnly} /> {t("off.rp.includeUn")}</label>
+        <div className="t-wide t-row"><button className="btn primary sm">{t("off.rp.show")}</button>
+          {project && entries.length > 0 && <><button type="button" className="btn sm" onClick={() => window.print()}>{t("off.rp.print")}</button><button type="button" className="btn sm" onClick={file}>{t("off.rv.csv")}</button></>}</div>
       </form>
       {project && (
         <div className="h-panel t-print">
-          <h2>{project.name} — labor hours</h2>
-          <p className="muted">{company} · {fmtDay(from)} – {fmtDay(to)}{approvedOnly ? "" : " · includes hours not yet approved"}</p>
-          {!entries.length ? <p className="muted" style={{ marginTop: 10 }}>No {approvedOnly ? "approved " : ""}hours on this job in these dates.</p> : (
+          <h2>{project.name} — {t("off.rp.labor")}</h2>
+          <p className="muted">{company} · {fmtDay(from, t.lang)} – {fmtDay(to, t.lang)}{approvedOnly ? "" : " · " + t("off.rp.includesUn")}</p>
+          {!entries.length ? <p className="muted" style={{ marginTop: 10 }}>{approvedOnly ? t("off.rp.noneApproved") : t("off.rp.none")}</p> : (
             <>
               <table className="t-rep">
-                <thead><tr><th>Date</th><th>Person</th><th>Time</th><th className="n">Hours</th><th>Work done</th></tr></thead>
+                <thead><tr><th>{t("off.rp.date")}</th><th>{t("off.rv.person")}</th><th>{t("off.rp.time")}</th><th className="n">{t("off.rv.hours")}</th><th>{t("off.rv.workDone")}</th></tr></thead>
                 <tbody>{entries.map((e) => (
-                  <tr key={e.id}><td>{fmtDay(dayOf(e.clock_in))}</td><td>{who(e.user_id)}</td><td>{fmtTime(e.clock_in)}–{fmtTime(e.clock_out!)}{e.break_min ? ` (${e.break_min}m break)` : ""}</td><td className="n">{hrs(workedMin(e))}</td><td>{did(e)}</td></tr>
+                  <tr key={e.id}><td>{fmtDay(dayOf(e.clock_in), t.lang)}</td><td>{who(e.user_id)}</td><td>{fmtTime(e.clock_in, t.lang)}–{fmtTime(e.clock_out!, t.lang)}{e.break_min ? " (" + t("off.rv.breakMin", { n: e.break_min }) + ")" : ""}</td><td className="n">{hrs(workedMin(e))}</td><td>{did(e, t.lang)}</td></tr>
                 ))}</tbody>
                 <tfoot>{per.map(([n, m]) => <tr key={n}><td /><td>{n}</td><td /><td className="n">{hrs(m)}</td><td /></tr>)}
-                  <tr><td /><td><b>Total</b></td><td /><td className="n"><b>{hrs(total)}</b></td><td /></tr></tfoot>
+                  <tr><td /><td><b>{t("off.rp.total")}</b></td><td /><td className="n"><b>{hrs(total)}</b></td><td /></tr></tfoot>
               </table>
             </>
           )}

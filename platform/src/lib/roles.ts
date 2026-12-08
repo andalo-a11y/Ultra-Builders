@@ -1,4 +1,5 @@
 import type { CompanyRole, GuestRole, Visibility, ItemKind } from "./types";
+import type { Key } from "./i18n";
 
 // These mirror the database rules. The database is the real guard; this only decides what to show.
 export const ROLE_LABEL: Record<CompanyRole, string> = { owner: "Owner", admin: "Admin", office: "Office / PM", field: "Field" };
@@ -17,7 +18,15 @@ export const GUEST_HELP: Record<GuestRole, string> = {
 export const VIS_LABEL: Record<Visibility, string> = { internal: "Internal only", client: "Client can see", subs: "Assigned sub can see", everyone: "Client + assigned sub" };
 export const VIS_SHORT: Record<Visibility, string> = { internal: "Internal", client: "Client", subs: "Sub", everyone: "Client + Sub" };
 
-export const isManager = (r?: CompanyRole | null) => r === "owner" || r === "admin" || r === "office";
+// plan-spanish step 2: the same labels in the person's language (keys off.role.* / off.guest.* in src/lib/i18n).
+// The English maps above stay for code that has no language (exports, emails).
+type Tr = (k: Key) => string;
+export const roleL = (t: Tr, r: CompanyRole) => t(`off.role.${r}`);
+export const roleHelpL = (t: Tr, r: CompanyRole) => t(`off.roleHelp.${r}`);
+export const guestL = (t: Tr, r: GuestRole) => t(`off.guest.${r}`);
+export const guestHelpL = (t: Tr, r: GuestRole) => t(`off.guestHelp.${r}`);
+
+export const isManager =(r?: CompanyRole | null) => r === "owner" || r === "admin" || r === "office";
 export const isAdmin = (r?: CompanyRole | null) => r === "owner" || r === "admin";
 
 export const KIND_LABEL: Record<ItemKind, string> = { punch: "Punch item", task: "Task", change_order: "Change order", rfi: "RFI" };

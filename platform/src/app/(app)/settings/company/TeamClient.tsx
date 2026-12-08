@@ -2,13 +2,17 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CompanyRole } from "@/lib/types";
-import { ROLE_HELP, ROLE_LABEL } from "@/lib/roles";
+import { roleHelpL, roleL, ROLE_LABEL } from "@/lib/roles";
+import { useT } from "@/components/I18n";
+import { Rich } from "@/lib/i18n/rich";
+import { fmtDate } from "@/lib/i18n";
 import { changeRole, setMoney, inviteStaff, newHubSyncKey, removeMember, renameCompany, revokeInvite, setCompanyDomain } from "@/app/actions";
 import { useToast } from "@/components/Toast";
 
 export function CompanyName({ id, name, canEdit }: { id: string; name: string; canEdit: boolean }) {
   const toast = useToast();
   const router = useRouter();
+  const t = useT();
   const [v, setV] = useState(name);
   const [busy, setBusy] = useState(false);
   const changed = v.trim() !== name && !!v.trim();
@@ -16,17 +20,17 @@ export function CompanyName({ id, name, canEdit }: { id: string; name: string; c
     e.preventDefault();
     if (!changed) return;
     setBusy(true); const r = await renameCompany(id, v.trim()); setBusy(false);
-    toast.show(r.ok ? "Company name saved" : r.error); router.refresh();
+    toast.show(r.ok ? t("off.tm.nameSaved") : r.error); router.refresh();
   };
   return (
     <form className="card pad stack" onSubmit={save}>
-      <label className="field">Company name
+      <label className="field">{t("off.tm.companyName")}
         <div className="row wrap">
           <input className="input" maxLength={120} value={v} readOnly={!canEdit} style={{ maxWidth: 420 }} onChange={(e) => setV(e.target.value)} />
-          {canEdit && <button className="btn primary" disabled={!changed || busy}>{busy ? "Saving…" : "Save"}</button>}
+          {canEdit && <button className="btn primary" disabled={!changed || busy}>{busy ? t("off.saving") : t("off.save")}</button>}
         </div>
       </label>
-      <p className="faint">{canEdit ? "Shown on the website, the Project Hub and to clients and subs (“Handled by …”). " : ""}Only people you invite can see anything in this company.</p>
+      <p className="faint">{canEdit ? t("off.tm.nameShown") + " " : ""}{t("off.tm.onlyInvited")}</p>
     </form>
   );
 }
@@ -34,36 +38,37 @@ export function CompanyName({ id, name, canEdit }: { id: string; name: string; c
 export function MemberRow({ member, me, canEdit, viewerIsOwner }: { member: { id: string; role: CompanyRole; money: boolean; name: string; email: string | null }; me: string; canEdit: boolean; viewerIsOwner: boolean }) {
   const toast = useToast();
   const router = useRouter();
+  const t = useT();
   const [confirm, setConfirm] = useState(false);
   const roles = (Object.keys(ROLE_LABEL) as CompanyRole[]).filter((r) => r !== "owner" || viewerIsOwner);
   const self = member.id === me;
   return (
     <tr>
-      <td><div style={{ fontWeight: 600 }}>{member.name}{self && <span className="faint"> (you)</span>}</div><div className="faint">{member.email}</div></td>
+      <td><div style={{ fontWeight: 600 }}>{member.name}{self && <span className="faint"> {t("off.tm.you")}</span>}</div><div className="faint">{member.email}</div></td>
       <td>
         {canEdit && (member.role !== "owner" || viewerIsOwner) ? (
-          <select className="input" style={{ maxWidth: 180 }} value={member.role} title={ROLE_HELP[member.role]}
-            onChange={async (e) => { const r = await changeRole(member.id, e.target.value as CompanyRole); toast.show(r.ok ? "Role changed" : r.error); router.refresh(); }}>
-            {roles.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+          <select className="input" style={{ maxWidth: 180 }} value={member.role} title={roleHelpL(t, member.role)}
+            onChange={async (e) => { const r = await changeRole(member.id, e.target.value as CompanyRole); toast.show(r.ok ? t("off.tm.roleChanged") : r.error); router.refresh(); }}>
+            {roles.map((r) => <option key={r} value={r}>{roleL(t, r)}</option>)}
           </select>
-        ) : ROLE_LABEL[member.role]}
+        ) : roleL(t, member.role)}
       </td>
       <td>
-        {member.role !== "field" ? <span className="faint">Always</span>
+        {member.role !== "field" ? <span className="faint">{t("off.tm.always")}</span>
           : canEdit ? (
-            <label className="t-check" title="Can see and change bills, invoices, draws, budget and job cost">
-              <input type="checkbox" checked={member.money} onChange={async (e) => { const r = await setMoney(member.id, e.target.checked); toast.show(r.ok ? (e.target.checked ? "Can handle money now" : "Money turned off") : r.error); router.refresh(); }} /> Can handle money
+            <label className="t-check" title={t("off.tm.moneyTip")}>
+              <input type="checkbox" checked={member.money} onChange={async (e) => { const r = await setMoney(member.id, e.target.checked); toast.show(r.ok ? (e.target.checked ? t("off.tm.moneyOn") : t("off.tm.moneyOff")) : r.error); router.refresh(); }} /> {t("off.tm.canMoney")}
             </label>
-          ) : member.money ? "Yes" : <span className="faint">No</span>}
+          ) : member.money ? t("off.yes") : <span className="faint">{t("off.no")}</span>}
       </td>
       <td style={{ textAlign: "right" }}>
         {(canEdit || self) && (
           <button className="btn ghost sm danger" onClick={async () => {
             if (!confirm) { setConfirm(true); setTimeout(() => setConfirm(false), 4000); return; }
             const r = await removeMember(member.id);
-            toast.show(r.ok ? (self ? "You left the company" : "Removed") : r.error);
+            toast.show(r.ok ? (self ? t("off.tm.left") : t("off.tm.removed")) : r.error);
             router.refresh();
-          }}>{confirm ? "Click again" : self ? "Leave" : "Remove"}</button>
+          }}>{confirm ? t("off.tm.again") : self ? t("off.tm.leave") : t("off.tm.remove")}</button>
         )}
       </td>
     </tr>
@@ -73,12 +78,13 @@ export function MemberRow({ member, me, canEdit, viewerIsOwner }: { member: { id
 export function PendingInvite({ invite }: { invite: { id: string; email: string; role: CompanyRole; expires_at: string } }) {
   const toast = useToast();
   const router = useRouter();
+  const t = useT();
   return (
     <tr>
-      <td><div style={{ fontWeight: 600 }}>{invite.email}</div><div className="faint">Invite pending · expires {new Date(invite.expires_at).toLocaleDateString()}</div></td>
-      <td>{ROLE_LABEL[invite.role]}</td>
+      <td><div style={{ fontWeight: 600 }}>{invite.email}</div><div className="faint">{t("off.tm.pending", { date: fmtDate(t.lang, invite.expires_at) })}</div></td>
+      <td>{roleL(t, invite.role)}</td>
       <td />
-      <td style={{ textAlign: "right" }}><button className="btn ghost sm" onClick={async () => { const r = await revokeInvite(invite.id); toast.show(r.ok ? "Invite cancelled" : r.error); router.refresh(); }}>Cancel invite</button></td>
+      <td style={{ textAlign: "right" }}><button className="btn ghost sm" onClick={async () => { const r = await revokeInvite(invite.id); toast.show(r.ok ? t("off.tm.inviteCancelled") : r.error); router.refresh(); }}>{t("off.tm.cancelInvite")}</button></td>
     </tr>
   );
 }
@@ -86,6 +92,7 @@ export function PendingInvite({ invite }: { invite: { id: string; email: string;
 export function InviteStaff() {
   const toast = useToast();
   const router = useRouter();
+  const t = useT();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<CompanyRole>("field");
   const [link, setLink] = useState<string | null>(null);
@@ -98,22 +105,22 @@ export function InviteStaff() {
       if (!r.ok) return toast.show(r.error);
       setLink(r.data); setEmail(""); router.refresh();
     }}>
-      <h3>Invite an employee</h3>
+      <h3>{t("off.tm.invite")}</h3>
       <div className="row wrap">
-        <label className="field grow">Email<input className="input" type="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-        <label className="field">Role
+        <label className="field grow">{t("off.tm.email")}<input className="input" type="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+        <label className="field">{t("off.tm.role")}
           <select className="input" value={role} onChange={(e) => setRole(e.target.value as CompanyRole)}>
-            {(["admin", "office", "field"] as CompanyRole[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+            {(["admin", "office", "field"] as CompanyRole[]).map((r) => <option key={r} value={r}>{roleL(t, r)}</option>)}
           </select>
         </label>
       </div>
-      <p className="faint">{ROLE_HELP[role]}</p>
-      <div><button className="btn primary" disabled={busy}>{busy ? "Creating…" : "Create invite link"}</button></div>
+      <p className="faint">{roleHelpL(t, role)}</p>
+      <div><button className="btn primary" disabled={busy}>{busy ? t("off.tm.creating") : t("off.tm.createLink")}</button></div>
       {link && (
         <div className="notice ok stack" style={{ gap: 8 }}>
-          <div>Send this link to them. It works once, only for that email, and expires in 14 days.</div>
+          <div>{t("off.tm.sendLink")}</div>
           <div className="row"><input className="input" readOnly value={link} onFocus={(e) => e.target.select()} />
-            <button type="button" className="btn sm" onClick={() => { navigator.clipboard?.writeText(link); toast.show("Link copied"); }}>Copy</button></div>
+            <button type="button" className="btn sm" onClick={() => { navigator.clipboard?.writeText(link); toast.show(t("off.tm.linkCopied")); }}>{t("off.tm.copy")}</button></div>
         </div>
       )}
     </form>
@@ -126,8 +133,9 @@ export function HubSyncKey({ companyId, since }: { companyId: string; since: str
   const [key, setKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const t = useT();
   async function make() {
-    if (since && !confirm("Make a new key? The old one stops working right away, so the nightly copy needs the new one.")) return;
+    if (since && !confirm(t("off.tm.keyConfirm"))) return;
     setBusy(true); setErr(null);
     const r = await newHubSyncKey(companyId);
     setBusy(false);
@@ -135,14 +143,14 @@ export function HubSyncKey({ companyId, since }: { companyId: string; since: str
   }
   return (
     <div className="card pad stack">
-      <p className="muted">The nightly copy of the Projects app needs this key to update the Project Hub. {since ? `A key was made ${new Date(since).toLocaleDateString()}.` : "No key yet."}</p>
+      <p className="muted">{t("off.tm.keyP")} {since ? t("off.tm.keyMade", { date: fmtDate(t.lang, since) }) : t("off.tm.noKey")}</p>
       {key ? (
         <div className="stack">
-          <div className="notice ok">Copy this key now and paste it into the secure form Claude opens (not into the chat). It won’t be shown again.</div>
+          <div className="notice ok">{t("off.tm.keyCopy")}</div>
           <input className="input mono" readOnly value={key} onFocus={(e) => e.currentTarget.select()} />
         </div>
       ) : (
-        <div><button type="button" className="btn" disabled={busy} onClick={make}>{busy ? "One moment…" : since ? "Make a new key" : "Make the key"}</button></div>
+        <div><button type="button" className="btn" disabled={busy} onClick={make}>{busy ? t("off.tm.moment") : since ? t("off.tm.newKey") : t("off.tm.makeKey")}</button></div>
       )}
       {err && <div className="notice bad">{err}</div>}
     </div>
@@ -153,6 +161,7 @@ export function HubSyncKey({ companyId, since }: { companyId: string; since: str
 export function DomainAccess({ companyId, current, suggested, isOwner }: { companyId: string; current: { domain: string; role: CompanyRole } | null; suggested: string; isOwner: boolean }) {
   const toast = useToast();
   const router = useRouter();
+  const t = useT();
   const [role, setRole] = useState<CompanyRole>(current?.role ?? "field");
   const [busy, setBusy] = useState(false);
   const domain = current?.domain ?? suggested;
@@ -160,28 +169,28 @@ export function DomainAccess({ companyId, current, suggested, isOwner }: { compa
     setBusy(true);
     const res = await setCompanyDomain(companyId, on ? domain : null, r);
     setBusy(false);
-    toast.show(res.ok ? (on ? "Automatic access is on" : "Automatic access is off") : res.error);
+    toast.show(res.ok ? (on ? t("off.tm.autoOn") : t("off.tm.autoOff")) : res.error);
     router.refresh();
   };
   if (!domain) return null;
   return (
     <div className="card pad stack">
       <p>{current
-        ? <>Anyone who signs in with a <b>@{current.domain}</b> Google account joins automatically as <b>{ROLE_LABEL[current.role]}</b> and goes straight to the Project Hub.</>
-        : <>Let anyone who signs in with a <b>@{domain}</b> Google account join automatically (no invite needed) and go straight to the Project Hub.</>}</p>
-      <p className="faint">Only Google sign-in counts, because Google proves they own that work account. People you remove don’t get back in automatically. Change anyone’s role in the list above.</p>
+        ? <Rich text={t("off.tm.autoIs", { domain: current.domain, role: roleL(t, current.role) })} />
+        : <Rich text={t("off.tm.autoLet", { domain })} />}</p>
+      <p className="faint">{t("off.tm.autoP")}</p>
       {isOwner ? (
         <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-          <label className="row" style={{ gap: 6, alignItems: "center" }}>New people start as
+          <label className="row" style={{ gap: 6, alignItems: "center" }}>{t("off.tm.startAs")}
             <select className="input" style={{ maxWidth: 160 }} value={role} disabled={busy}
               onChange={(e) => { const r = e.target.value as CompanyRole; setRole(r); if (current) save(true, r); }}>
-              <option value="field">{ROLE_LABEL.field}</option>
-              <option value="office">{ROLE_LABEL.office}</option>
+              <option value="field">{roleL(t, "field")}</option>
+              <option value="office">{roleL(t, "office")}</option>
             </select>
           </label>
-          <button className={`btn ${current ? "" : "primary"}`} disabled={busy} onClick={() => save(!current)}>{current ? "Turn off" : "Turn on"}</button>
+          <button className={`btn ${current ? "" : "primary"}`} disabled={busy} onClick={() => save(!current)}>{current ? t("off.tm.turnOff") : t("off.tm.turnOn")}</button>
         </div>
-      ) : <p className="faint">Only the owner can change this.</p>}
+      ) : <p className="faint">{t("off.tm.onlyOwner")}</p>}
     </div>
   );
 }

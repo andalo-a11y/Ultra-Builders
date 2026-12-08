@@ -54,6 +54,7 @@ suite look node scripts/rehearsal/look.cjs
 suite projects-hub node scripts/rehearsal/projects-hub.cjs
 suite rfis node scripts/rehearsal/rfis.cjs
 suite spanish node scripts/rehearsal/spanish.cjs
+suite spanish-office node scripts/rehearsal/spanish-office.cjs
 suite portals node scripts/rehearsal/portals.cjs
 suite language-first node scripts/rehearsal/language-first.cjs
 suite picker node scripts/rehearsal/picker.cjs
