@@ -64,8 +64,8 @@ Counts at the bottom.
 | Attach a file (money file) | draws | — | — | — | — |
 | Backup CSV / invoices filter by draw | draws | — | n/a | n/a | n/a |
 | Delete (invoices stay, unassigned) | draws | — | ✗ draws | — | — |
-| Prepare next draw (2026-12-09): cutoff, EAS Framing billed as labor, statement/hold/retainage/duplicates left off, draft only | draw-draft | draw-draft (Spanish panel) | ✗ draw-draft (no button, writes refused, crew-hours API 403); field + money switch: button, crew-hours API 403 | ✗ draw-draft | — |
-| Draft: remove/add bills, own lines, crew hours from the time clock (trade, rates, unapproved), fee % project/one-off (default 12%), totals, cumulative Excel/PDF, backup PDF (LABOR SUPPORT, EAS divider), ready, delete; never submitted/funded | draw-draft | — | n/a | n/a | n/a |
+| Prepare next draw (2026-12-09): cutoff, EAS Framing billed as labor, statement/hold/retainage/duplicates left off, draft only | draw-draft | draw-draft (Spanish panel) | ✗ draw-draft (no button, writes refused, crew-hours API 403); field + money switch: button, crew-hours API 403, reads crew totals only (no names/hours), no crew table or LABOR SUPPORT page | ✗ draw-draft | — |
+| Draft: remove/add bills, own lines, crew hours from the time clock (this project only; trade, rates, unapproved; office-only per-person lines), fee % project/one-off (default 12%), totals, cumulative Excel/PDF, "Framing / GC Labor" section, backup PDF (FRAMING / GC LABOR divider, LABOR SUPPORT, EAS divider), ready, delete; never submitted/funded | draw-draft | — | n/a | n/a | n/a |
 
 ## Estimates
 

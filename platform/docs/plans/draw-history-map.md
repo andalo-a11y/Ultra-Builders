@@ -3,7 +3,8 @@
 > **Flags first**
 > - **Rules.** RULES.md §1.8 now lets the app prepare a draft draw for Nicole (owner 12/09, commit `f5b3152`). Building the final draw, changing amounts and sending stay with Nicole. The app never sets a draw to Submitted or Funded.
 > - **Late-fee language is on our own draw sheets.** The footer reads "PAYMENT TERMS: DUE IN 7 DAYS" (Peaks 617) or "DUE IN 14 DAYS" (306 N Willow), plus a 3%-per-week late charge. The app does not pre-fill terms. Nicole types or keeps her own.
-> - **EAS Framing.** Owner 12/09: EAS invoices are billed to the client on draws as labor, in their own "Labor — EAS Framing" section. They remain Ultra payroll, never a sub, in A/P and audits. Those rules are unchanged.
+> - **EAS Framing.** Owner 12/09: EAS invoices are billed to the client on draws as labor, in the **"Framing / GC Labor"** section like the past 225 sheets, together with our crew's time-clock lines. They remain Ultra payroll, never a sub, in A/P and audits. Those rules are unchanged.
+> - **Crew hours are office-only.** Owner 12/09: per-person crew lines and hours are seen only by owner, admin and office. They are never stored on the draft (totals only); field staff with the money switch see one "Crew labor (office only)" total and no LABOR SUPPORT page.
 > - **Waiting on the owner:** OK on DATA-MAP §8t (new fields on draw and project records, no new table). Not deployed.
 
 Sources: the Gmail threads named below (read only), the Projects artifact export (slug `CbGCrJyg6LQGHgRQB3JH6a`, read only) and the QuickBooks bills list (read only). No bank, loan or check numbers are copied here.
@@ -54,12 +55,13 @@ Cross-checks against the cover sheets:
 - **Bills.**
   - The cutoff is the last submitted/funded draw's date sent. Bills dated after it, not on any draw, go on the draft. Earlier never-billed bills come along marked **Earlier**.
   - Left off, with the reason shown: statement vendors (Builders FirstSource, Ace), our own company, owner-direct, retainage, hold, personal, other-sub, possible duplicates of a bill on a sent draw, bills listed twice, and bills already on another draft.
-- **EAS Framing (owner 12/09).** Their invoices are lines on the draw in a **"Labor — EAS Framing"** section. In the supporting-invoices PDF they get a "LABOR - EAS FRAMING" divider and their invoice pages.
+- **EAS Framing (owner 12/09).** Their invoices are lines on the draw in the **"Framing / GC Labor"** section (a project category named "GC Labor" or "Framing / GC Labor" is used as that section; the standard list's "GC Labor" is now "Framing / GC Labor"). In the supporting-invoices PDF the section starts with a "FRAMING / GC LABOR" divider, then the LABOR SUPPORT page, then a "LABOR - EAS FRAMING" divider and their invoice pages.
 - **Our crew's labor (owner 12/09).**
-  - Hours come from the time clock: approved shifts on the project from the day after the cutoff through the billing date.
+  - Hours come from the time clock: approved shifts on **this project** (`project_ref`) from the day after the cutoff through the billing date. One line per person for the whole period, in "Framing / GC Labor".
   - One line per person: hours × the project's hourly rate for the trade Nicole picks for that person. Company defaults are framing $40, general $50 and trim $60 (owner-confirmed). Each project can change them in the panel, and the trade picked for a person is remembered for the project.
   - No trade picked means no amount and a **Needs input** item. Unapproved shifts are listed under Needs input and left out until they are approved in Time review.
-  - Only owner, admin and office can load the hours (`/api/hub/draw-labor`). The backup PDF gets a **LABOR SUPPORT** page listing every time entry (date, hours, work type) and the hours × rate total per person.
+  - Only owner, admin and office can load the hours (`/api/hub/draw-labor`, 403 for anyone else). The backup PDF gets a **LABOR SUPPORT** page listing every time entry (date, hours, work type) and the hours × rate total per person.
+  - **Office-only (owner 12/09).** Per-person lines are fetched live for owner/admin/office and never written to the draft. The draft keeps only `laborTotal`, `laborHours`, `laborPeople` and `laborOpen`. Field staff with the money switch see a single "Crew labor (office only)" line with the total, cannot change trades or rates, and get no LABOR SUPPORT page.
 - **Fee % (owner 12/09).** The project's fee %, else the company default 12%. Changing it in the panel saves it on the project, so the next draft reuses it. "Only this draw" makes a one-off, like 225's 10%. The panel always shows which % is used and where it comes from.
 - **Cumulative sheet (owner 12/09).** The Excel and PDF sheet lists every earlier draw's lines (bills on sent draws, and the lines of earlier app drafts that went out), marked with their draw in Comments. Only this draw's lines carry amounts. Earlier lines with no known section are grouped under "Earlier draws (section not set)". A checkbox turns this off.
 - **Languages.** The panel is in English and Spanish, following the person's language. The sheet and backup PDF stay in English because they go to the client.
@@ -70,9 +72,9 @@ Cross-checks against the cover sheets:
 ## 4. Needs input / owner questions
 
 1. OK on DATA-MAP §8t: new fields on draw records, `drawSettings` on the project record, crew hours read from the time clock, no new table.
-2. Field staff with the money switch can open the draft and see the per-person crew hours on it, though they can't load the time clock. Keep that, or hide the crew lines from them?
-3. Should crew labor be one line per person (built), or per person per week?
-4. EAS amounts in the history: the 225 covers listed EAS under Framing / GC Labor. From now on EAS goes in "Labor — EAS Framing". Is that the right name for the client?
+2. ~~Per-person crew hours for field staff with the money switch~~ — answered 12/09: office only (built, enforced server-side).
+3. ~~One line per person or per week~~ — answered 12/09: one line per person, per project, for the whole draw period (built).
+4. ~~EAS section name~~ — answered 12/09: "Framing / GC Labor", with crew lines in the same section (built).
 5. Earlier draws' bills with no section show under "Earlier draws (section not set)" on the cumulative sheet. Should someone set categories on old invoices (306 D1–D23 have no linked bills at all)?
 6. 103's "Carpet … Invoice" records are kept as draws. If one is ever the latest sent, it becomes the cutoff. Should they move out of Loan Draws?
 7. Hub data to fix before relying on cutoffs:

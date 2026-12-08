@@ -9,12 +9,15 @@
 //   - which bills go on the next draw: every bill not on any draw, dated after the cutoff ("new"), plus
 //     earlier bills that never made it onto a draw ("earlier", flagged so Nicole looks at them);
 //   - EAS Framing: Ultra payroll (never a sub in A/P or audits), but their invoices ARE billed to the client on
-//     draws, as lines in their own "Labor - EAS Framing" section (owner 2026-12-09);
+//     draws, in the "Framing / GC Labor" section like the past 225 N Willow sheets (owner 2026-12-09);
 //   - which bills are left off and why: statement vendors, our own company, owner-direct, on hold, personal,
 //     already billed, retainage, a possible duplicate of a bill already on a sent draw, listed twice, or already
 //     on another draft;
-//   - our own crew's labor from the time clock (approved entries, cutoff -> billing date): one line per person,
-//     hours x the project's rate for the trade Nicole picks for that person (company defaults framing $40,
+//   - our own crew's labor from the time clock (approved entries of THIS project, cutoff -> billing date): one line
+//     per person, in the same "Framing / GC Labor" section. Per-person lines and hours are office-only (owner,
+//     admin, office): they come live from /api/hub/draw-labor and are never stored on the draft, which keeps
+//     only totals (laborTotal, laborHours, laborPeople, laborOpen) that field staff with the money switch may see;
+//     a line is hours x the project's rate for the trade Nicole picks for that person (company defaults framing $40,
 //     general $50, trim $60 an hour; owner-confirmed 2026-12-09). No trade picked = Needs input, never guessed;
 //   - the contractor's fee %: the project's setting, else the company default 12% (owner 2026-12-09);
 //   - the cumulative sheet like our past sheets: every past draw's lines listed, only this draw's lines with amounts;
@@ -25,15 +28,19 @@ var DD = (function(){
   "use strict";
   // Sections of our draw sheet, in order (306 N Willow Draw 25 and 225 N Willow Draw 23 cover sheets, Nov-Dec 2026).
   var STANDARD_SECTIONS = ["Operating Expenses","Plans, Permits, Fees, Testing & Inspections","Demolition, Site Preparation, Earthwork & Utilities",
-    "Foundation, Flatwork, Waterproofing & Paving","Timber & Framing","GC Labor","Roofing, Waterproofing & Snow Regulation","Stone Work/Masonry",
+    "Foundation, Flatwork, Waterproofing & Paving","Timber & Framing","Framing / GC Labor","Roofing, Waterproofing & Snow Regulation","Stone Work/Masonry",
     "Steelwork","Insulation","Cabinetry, Vanities & Hardware","Tile","Flooring, Stairs & Woodwork","Countertops & Backsplash",
     "Exterior Doors, Windows & Hardware","Exterior Siding, Soffit & Facia","Interior Doors & Hardware","Interior Trim","Fireplaces","Glass",
     "Appliances","Mechanical HVAC","Plumbing & Heating","Electrical","Low Voltage Wiring/Automated Systems","Fire Suppression",
     "Interior Finishes, Paint, Stain & Final Clean","Equipment Rentals","Landscaping & Amenities","Materials","Change Orders"];
   var TO_PLACE = "To place (pick a section)";
   var PAST_UNPLACED = "Earlier draws (section not set)";
-  var LABOR_CREW = {id:"labor:crew", name:"GC Labor (our crew)"};
-  var LABOR_EAS = {id:"labor:eas", name:"Labor — EAS Framing"};
+  // EAS Framing bills and our crew's time-clock lines share one section, named like the past 225 N Willow sheets
+  // (owner 2026-12-09). A project category called "GC Labor" or "Framing / GC Labor" is that section.
+  var LABOR = {id:"labor", name:"Framing / GC Labor"};
+  var LABOR_RE = /^(framing\s*\/\s*)?gc\s*labor$/i;
+  var OLD_LABOR_IDS = ["labor:crew", "labor:eas", "std:GC Labor"];
+  var CREW_TOTAL = "Crew labor (office only)";
   // Company defaults (owner-confirmed 2026-12-09). Each project can change them (project.drawSettings).
   var DEFAULTS = {feePct:12, rates:{framing:40, general:50, trim:60}};
   var TRADES = ["framing","general","trim"];
@@ -61,7 +68,7 @@ var DD = (function(){
       "w.hand":"{draw} is a draft someone started by hand; its bills are left off this one.",
       "q.date":"Invoice / billing date", "q.client":"Client block (name and address as on the sheet)", "q.terms":"Payment terms line",
       "q.section":"Section for {what}", "q.amount":"Amount for {what}", "q.line":"At least one line", "q.fee":"Contractor's fee %",
-      "q.trade":"Trade (framing / general / trim) for {name}: sets the hourly rate", "q.rate":"Hourly rate for {trade} on this project",
+      "q.trade":"Trade (framing / general / trim) for {name}: sets the hourly rate", "q.tradeN":"Crew: {n} person(s) still need a trade (office)", "q.rate":"Hourly rate for {trade} on this project",
       "q.unapproved":"{n} time entries ({h} h) in this period are not approved yet: approve them in Time review, then reload the hours (they stay off until then)",
       "q.office":"Crew hours: only owner, admin or office can load them from the time clock", "q.labor":"Crew hours not loaded yet (press Load crew hours)",
       "t.framing":"Framing", "t.general":"General", "t.trim":"Trim",
@@ -90,7 +97,7 @@ var DD = (function(){
       "ui.crew":"Crew labor from the time clock", "ui.crewHint":"approved hours {from} → {to}, one line per person: hours × the rate for the trade you pick",
       "ui.loadCrew":"Load crew hours", "ui.person":"Person", "ui.hours":"Hours", "ui.trade":"Trade", "ui.rate":"Rate", "ui.pickTrade":"Pick a trade…",
       "ui.noCrew":"No approved crew hours in this period.", "ui.rates":"This project's hourly rates", "ui.cumulative":"Sheet lists every earlier draw's lines (amounts only on this draw)",
-      "ui.easSec":"Labor — EAS Framing",
+      "ui.crewOffice":"Crew labor (office only)", "ui.crewOfficeHint":"per-person hours are seen only by owner, admin and office; the total is on the sheet",
       "toast.removed":"Removed from the draft. The bill is unchanged.", "toast.added":"Added to the draft.", "toast.onOther":"That bill is already on {draw}.",
       "toast.enter":"Enter a description and an amount.", "toast.ready":"Marked ready. Send it yourself, then set it to Submitted in Loan Draws.",
       "toast.deleted":"Draft deleted. Its bills are unchanged and off any draw again.", "toast.made":"Draft {draw} prepared with {n} bill(s). Nothing was sent.",
@@ -113,7 +120,7 @@ var DD = (function(){
       "w.hand":"{draw} es un borrador que alguien empezó a mano; sus facturas quedan fuera de este.",
       "q.date":"Fecha de la factura / del cobro", "q.client":"Datos del cliente (nombre y dirección como en la hoja)", "q.terms":"Línea de condiciones de pago",
       "q.section":"Sección para {what}", "q.amount":"Monto para {what}", "q.line":"Al menos una línea", "q.fee":"% de honorarios del contratista",
-      "q.trade":"Oficio (estructura / general / acabados) de {name}: define la tarifa por hora", "q.rate":"Tarifa por hora de {trade} en este proyecto",
+      "q.trade":"Oficio (estructura / general / acabados) de {name}: define la tarifa por hora", "q.tradeN":"Cuadrilla: falta el oficio de {n} persona(s) (oficina)", "q.rate":"Tarifa por hora de {trade} en este proyecto",
       "q.unapproved":"{n} registros de horas ({h} h) de este periodo no están aprobados: apruébelos en Revisión de horas y vuelva a cargar las horas (hasta entonces quedan fuera)",
       "q.office":"Horas de la cuadrilla: solo el dueño, administración u oficina pueden cargarlas del reloj", "q.labor":"Horas de la cuadrilla sin cargar (pulse Cargar horas)",
       "t.framing":"Estructura", "t.general":"General", "t.trim":"Acabados",
@@ -142,7 +149,7 @@ var DD = (function(){
       "ui.crew":"Mano de obra de la cuadrilla (reloj de horas)", "ui.crewHint":"horas aprobadas {from} → {to}, una línea por persona: horas × la tarifa del oficio que elija",
       "ui.loadCrew":"Cargar horas", "ui.person":"Persona", "ui.hours":"Horas", "ui.trade":"Oficio", "ui.rate":"Tarifa", "ui.pickTrade":"Elija un oficio…",
       "ui.noCrew":"No hay horas aprobadas de la cuadrilla en este periodo.", "ui.rates":"Tarifas por hora de este proyecto", "ui.cumulative":"La hoja lista las líneas de todos los cobros anteriores (montos solo en este cobro)",
-      "ui.easSec":"Mano de obra — EAS Framing",
+      "ui.crewOffice":"Mano de obra de la cuadrilla (solo oficina)", "ui.crewOfficeHint":"las horas por persona solo las ven el dueño, administración y oficina; el total va en la hoja",
       "toast.removed":"Se quitó del borrador. La factura no cambia.", "toast.added":"Se agregó al borrador.", "toast.onOther":"Esa factura ya está en {draw}.",
       "toast.enter":"Escriba una descripción y un monto.", "toast.ready":"Marcado como listo. Envíelo usted y luego póngalo como Enviado en Cobros del préstamo.",
       "toast.deleted":"Borrador borrado. Sus facturas no cambian y quedan fuera de todo cobro.", "toast.made":"Borrador {draw} preparado con {n} factura(s). No se envió nada.",
@@ -236,12 +243,13 @@ var DD = (function(){
     var c = (project && project.categories) || [];
     var list = c.length ? c.map(function(x){ return {id:x.id, name:x.name}; }) : STANDARD_SECTIONS.map(function(n){ return {id:"std:" + n, name:n}; });
     var at = -1;
-    list.forEach(function(s, k){ if (at < 0 && /^gc labor$/i.test(s.name)) at = k + 1; });
-    if (at < 0) at = list.length;
-    return list.slice(0, at).concat([LABOR_CREW, LABOR_EAS]).concat(list.slice(at));
+    list.forEach(function(s, k){ if (at < 0 && LABOR_RE.test(String(s.name).trim())) at = k; });
+    if (at >= 0) { list[at] = {id:list[at].id, name:LABOR.name}; return list; }
+    return list.concat([LABOR]);
   }
+  function laborId(project){ var secs = sections(project); for (var i = 0; i < secs.length; i++) if (secs[i].name === LABOR.name) return secs[i].id; return LABOR.id; }
   function sectionOf(inv, project, learned){
-    if (isEas(inv.vendor)) return LABOR_EAS.id;
+    if (isEas(inv.vendor)) return laborId(project);
     var secs = sections(project);
     if (inv.category) for (var i = 0; i < secs.length; i++) if (secs[i].id === inv.category) return secs[i].id;
     var k = vkey(inv.vendor);
@@ -338,6 +346,14 @@ var DD = (function(){
       amount:rate === null || rate === undefined ? null : Math.round(hours * rate * 100) / 100};
     return out;
   }
+  // What the draft may keep about the crew (field staff with the money switch can read drafts): totals only.
+  function laborSummary(people){
+    var total = 0, minutes = 0, open = 0;
+    (people || []).forEach(function(p){ minutes += Number(p.minutes) || 0; if (p.amount === null || p.amount === undefined) open++; else total += cents(p.amount); });
+    return {laborTotal:total / 100, laborHours:Math.round(minutes / 60 * 100) / 100, laborPeople:(people || []).length, laborOpen:open};
+  }
+  // The single line non-office staff see in place of the per-person lines.
+  function crewTotalLine(draft){ var t = num(draft && draft.laborTotal); return t ? [{name:CREW_TOTAL, amount:t, total:true}] : []; }
   function reprice(labor, project){ var st = settings(project); return (labor || []).map(function(p){ return priced(p, st); }); }
   function laborLabel(p){ return p.name + " — " + p.hours.toFixed(2) + " h × $" + (p.rate === null ? "?" : Number(p.rate).toFixed(2)) + "/h" + (p.trade ? " (" + T("en", "t." + p.trade) + ")" : ""); }
 
@@ -358,7 +374,7 @@ var DD = (function(){
     sentDraws.forEach(function(d){
       if (!d.prepared) return;
       (d.extra || []).forEach(function(x){ out.push({kind:"past", rank:rank[d.id], line:{label:x.label, section:x.section || "", draw:drawLabel(d)}}); });
-      (d.labor || []).forEach(function(p){ if (p.amount !== null) out.push({kind:"past", rank:rank[d.id], line:{label:laborLabel(p), section:LABOR_CREW.id, draw:drawLabel(d)}}); });
+      if (num(d.laborTotal)) out.push({kind:"past", rank:rank[d.id], line:{label:"Crew labor (time clock)", section:laborId(project), draw:drawLabel(d)}});
     });
     return out;
   }
@@ -369,11 +385,14 @@ var DD = (function(){
     var secs = sections(project), order = {}, names = {};
     secs.forEach(function(s, k){ order[s.id] = k; names[s.id] = s.name; });
     var mat = secs.filter(function(s){ return /^materials$/i.test(s.name); })[0];
-    var buckets = {};
-    function add(id, item, isPast){ var key = id && order[id] != null ? id : (isPast ? "past:" : ""); (buckets[key] = buckets[key] || []).push(item); }
+    var lab = laborId(project), buckets = {};
+    function add(id, item, isPast){
+      if (OLD_LABOR_IDS.indexOf(id) >= 0) id = lab;
+      var key = id && order[id] != null ? id : (isPast ? "past:" : ""); (buckets[key] = buckets[key] || []).push(item);
+    }
     (past || []).forEach(function(p){ add(p.line.section, p, true); });
     (lines || []).forEach(function(l){ add(l.section, {kind:"bill", line:l}); });
-    (labor || []).forEach(function(p){ add(LABOR_CREW.id, {kind:"labor", line:p}); });
+    (labor || []).forEach(function(p){ add(lab, {kind:"labor", line:p}); });
     (extra || []).forEach(function(x){ add(x.section, {kind:"extra", line:x}); });
     var KR = {past:0, bill:1, labor:2, extra:3};
     var keys = Object.keys(buckets).sort(function(a, b){
@@ -388,7 +407,8 @@ var DD = (function(){
         if (a.kind === "labor") return String(a.line.name).localeCompare(String(b.line.name));
         return 0;
       });
-      return {id:k, name:k === "past:" ? PAST_UNPLACED : k ? names[k] : TO_PLACE, materials:!!(mat && k === mat.id), eas:k === LABOR_EAS.id, crew:k === LABOR_CREW.id, items:items};
+      return {id:k, name:k === "past:" ? PAST_UNPLACED : k ? names[k] : TO_PLACE, materials:!!(mat && k === mat.id), labor:k === lab,
+        eas:k === lab && items.some(function(it){ return it.kind === "bill" && isEas(it.line.vendor); }), crew:k === lab && items.some(function(it){ return it.kind === "labor"; }), items:items};
     });
   }
   function totals(lines, extra, feePct, retainer, labor){
@@ -402,7 +422,8 @@ var DD = (function(){
     return {hard:hard / 100, fee:fee === null ? null : fee / 100, retainer:ret / 100, total:fee === null ? null : (hard + fee - ret) / 100};
   }
   // What Nicole still has to fill in before the draft can be marked ready (codes; say() turns them into words).
-  function needCodes(draft, project){
+  // labor: the live per-person lines (office only); without them the draft's counts are used (laborOpen, laborPeople).
+  function needCodes(draft, project, labor){
     var n = [];
     if (feeOf(draft, project) === null) n.push({k:"q.fee"});
     if (!draft.billingDate) n.push({k:"q.date"});
@@ -410,14 +431,15 @@ var DD = (function(){
     if (!String(draft.terms || "").trim()) n.push({k:"q.terms"});
     (draft.lines || []).forEach(function(l){ if (!l.section) n.push({k:"q.section", v:{what:l.vendor + (l.invoiceNo ? " #" + l.invoiceNo : "")}}); });
     (draft.extra || []).forEach(function(x){ if (!(cents(x.amount) !== 0)) n.push({k:"q.amount", v:{what:x.label || "a line you added"}}); });
-    (draft.labor || []).forEach(function(p){ if (!p.trade) n.push({k:"q.trade", v:{name:p.name}}); else if (p.rate === null || p.rate === undefined) n.push({k:"q.rate", v:{trade:p.trade}}); });
+    if (labor) labor.forEach(function(p){ if (!p.trade) n.push({k:"q.trade", v:{name:p.name}}); else if (p.rate === null || p.rate === undefined) n.push({k:"q.rate", v:{trade:p.trade}}); });
+    else if (num(draft.laborOpen)) n.push({k:"q.tradeN", v:{n:num(draft.laborOpen)}});
     if (draft.laborState === "office") n.push({k:"q.office"});
     else if (draft.laborState !== "loaded") n.push({k:"q.labor"});
     if (draft.laborUnapproved && draft.laborUnapproved.n > 0) n.push({k:"q.unapproved", v:{n:draft.laborUnapproved.n, h:draft.laborUnapproved.hours}});
-    if (!(draft.lines || []).length && !(draft.extra || []).length && !(draft.labor || []).length) n.push({k:"q.line"});
+    if (!(draft.lines || []).length && !(draft.extra || []).length && !(labor ? labor.length : num(draft.laborPeople))) n.push({k:"q.line"});
     return n;
   }
-  function needs(draft, project, lang){ return needCodes(draft, project).map(function(c){ return say(lang || "en", c); }); }
+  function needs(draft, project, lang, labor){ return needCodes(draft, project, labor).map(function(c){ return say(lang || "en", c); }); }
   function mmddyyyy(iso){ var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""); return m ? m[2] + m[3] + m[1] : ""; }
   function lineLabel(l){ return String(l.vendor || "").trim() + (l.invoiceDate ? " " + mmddyyyy(l.invoiceDate) : ""); }
   function safeName(s){ return String(s == null ? "" : s).replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim(); }
@@ -429,7 +451,8 @@ var DD = (function(){
   function addDays(day, n){ var d = new Date(day + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
   // The labor period: the day after the last draw went out, through the billing date.
   function laborPeriod(cutoff, billingDate){ return {from:cutoff ? addDays(cutoff, 1) : "", to:billingDate || ""}; }
-  return {STANDARD_SECTIONS:STANDARD_SECTIONS, TO_PLACE:TO_PLACE, PAST_UNPLACED:PAST_UNPLACED, LABOR_CREW:LABOR_CREW, LABOR_EAS:LABOR_EAS, DEFAULTS:DEFAULTS, TRADES:TRADES, WORDS:WORDS,
+  return {STANDARD_SECTIONS:STANDARD_SECTIONS, TO_PLACE:TO_PLACE, PAST_UNPLACED:PAST_UNPLACED, LABOR:LABOR, CREW_TOTAL:CREW_TOTAL, laborId:laborId,
+    laborSummary:laborSummary, crewTotalLine:crewTotalLine, DEFAULTS:DEFAULTS, TRADES:TRADES, WORDS:WORDS,
     T:T, say:say, vkey:vkey, ref:ref, cents:cents, isEas:isEas, leftOff:leftOff, isOwn:isOwn, sent:sent,
     lastSent:lastSent, cutoffOf:cutoffOf, nextNumber:nextNumber, settings:settings, feeOf:feeOf, sections:sections, plan:plan, history:history,
     laborLines:laborLines, reprice:reprice, laborLabel:laborLabel, laborPeriod:laborPeriod, group:group, totals:totals, needs:needs, needCodes:needCodes,

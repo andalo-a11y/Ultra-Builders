@@ -6,11 +6,16 @@
 // saves a DRAFT draw ("Draft — for Nicole") with those bills linked to it. Owner answers 2026-12-09:
 //   - fee %: the project's setting (saved on the project, reused by the next draft), else the company default 12%;
 //     Nicole can make a one-off % for one draw;
-//   - EAS Framing invoices are billed on the draw as labor ("Labor — EAS Framing"), with their invoice pages in the
-//     supporting-invoices PDF; they stay Ultra payroll everywhere else (A/P, audits);
-//   - our crew's labor comes from the time clock (approved hours, cutoff → billing date), one line per person at the
-//     project's hourly rate for the trade Nicole picks (company defaults framing $40, general $50, trim $60), with a
-//     LABOR SUPPORT page listing the time entries in the backup PDF (owner/admin/office only: they see everyone's hours);
+//   - EAS Framing invoices are billed on the draw as labor in the "Framing / GC Labor" section (like the past 225
+//     sheets), with their invoice pages in the supporting-invoices PDF under a "FRAMING / GC LABOR" divider and a
+//     "LABOR - EAS FRAMING" divider; they stay Ultra payroll everywhere else (A/P, audits);
+//   - our crew's labor comes from the time clock (approved hours of THIS project, cutoff → billing date), one line per
+//     person in the same section, at the project's hourly rate for the trade Nicole picks (company defaults framing
+//     $40, general $50, trim $60), with a LABOR SUPPORT page listing the time entries in the backup PDF;
+//   - per-person crew lines and hours are office-only (owner, admin, office): they come live from /api/hub/draw-labor
+//     (403 for anyone else) and are never stored on the draft, which keeps only totals (laborTotal, laborHours,
+//     laborPeople, laborOpen). Field staff with the money switch see one "Crew labor (office only)" total line and no
+//     LABOR SUPPORT page;
 //   - the sheet is cumulative like our past sheets: every earlier draw's lines, amounts only on this draw.
 // Nicole removes/adds lines, enters her own lines, downloads the sheet (Excel or PDF) and the supporting-invoices PDF,
 // and marks it ready. The app never sends a draw and never sets a draw to submitted or funded.
@@ -80,6 +85,9 @@ var $ = function(s, r){ return (r || document).querySelector(s); };
 var db = null, downloads = null, cur = null, unsub = [], data = {project:null, draws:[], invoices:[]}, openId = null, busy = false, preview = null, crew = {};
 var company = (document.title || "").replace(/\s*Projects\s*$/, "").trim();
 var me = (window.__ubMe || "");
+// Per-person crew lines and hours are office-only (owner/admin/office; owner 2026-12-09). The server enforces it:
+// /api/hub/draw-labor answers 403 to anyone else and the draft never stores them. This flag only shapes the panel.
+var office = window.__ubOffice === true, crewBusy = {};
 function today(){ var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
 function fdate(iso){ var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""); return m ? m[2] + "/" + m[3] + "/" + m[1] : ""; }
 function uid(){ return "draw_" + Date.now().toString(36) + Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(5)), function(b){ return ("0" + b.toString(16)).slice(-2); }).join(""); }
@@ -126,7 +134,7 @@ document.addEventListener("click", function(e){
   e.preventDefault(); start();
 });
 
-// ---- crew hours from the time clock (owner/admin/office; nothing stored but per-person totals) ----
+// ---- crew hours from the time clock (owner/admin/office only; the draft keeps only totals) ----
 function period(d){ return DD.laborPeriod(d.cutoff, d.billingDate || today()); }
 function fetchCrew(d){
   var pr = period(d);
@@ -134,14 +142,23 @@ function fetchCrew(d){
     .then(function(r){ if (r.status === 403) return {office:true}; if (!r.ok) throw new Error("the server answered " + r.status); return r.json(); })
     .then(function(j){ if (!j.office) crew[d.id] = {from:pr.from, to:pr.to, entries:j.entries || []}; return j; });
 }
+// What the draft keeps: totals and counts only (no names, no per-person hours); "labor" is cleared.
+function crewSummary(id, people, extra){ return saveDraft(id, Object.assign({labor:null}, DD.laborSummary(people), extra || {})); }
 function loadCrew(id, quiet){
   var d = drawById(id); if (!d) return Promise.resolve();
   return fetchCrew(d).then(function(j){
     if (j.office) return saveDraft(id, {laborState:"office"});
-    var r = DD.laborLines(j.entries, proj(), d.labor);
-    return saveDraft(id, {labor:r.people, laborUnapproved:r.unapproved, laborState:"loaded", laborFrom:j.from || "", laborTo:j.to || ""})
+    var r = DD.laborLines(j.entries, proj());
+    return crewSummary(id, r.people, {laborUnapproved:r.unapproved, laborState:"loaded", laborFrom:j.from || "", laborTo:j.to || ""})
       .then(function(){ if (!quiet) toast(W("toast.crew", {n:r.people.length})); });
   }).catch(function(err){ toast(W("toast.crewFail", {msg:errMsg(err)})); });
+}
+// Office: the live per-person lines (fetched once per open draft). Everyone else: one total line, or none.
+function crewPeople(d, project){ var c = crew[d.id]; return c ? DD.laborLines(c.entries, project || proj()).people : []; }
+function ensureCrew(d){
+  if (!office || crew[d.id] || crewBusy[d.id] || d.laborState !== "loaded") return;
+  crewBusy[d.id] = true;
+  fetchCrew(d).catch(function(){ return null; }).then(function(){ crewBusy[d.id] = false; if (crew[d.id] && openId === d.id) paint(); });
 }
 
 // ---- the button: open the app's draft, or show what the next draft would hold ----
@@ -161,7 +178,7 @@ function create(){
     notes:"Prepared by the app " + today() + (me ? " for " + me : "") + ": bills after " + (p.last ? p.last.label + " (sent " + fdate(p.cutoff) + ")" : "the start of the job") + ". Draft — for Nicole to check. Not sent.",
     prepared:{by:"app", byName:me, at:new Date().toISOString(), label:"Draft — for Nicole"}, review:"draft",
     basedOn:p.last ? {drawId:p.last.id, number:p.last.number, sentDate:p.last.sentDate} : null, cutoff:p.cutoff,
-    lines:p.lines, extra:[], removed:[], labor:[], laborState:"", billingDate:today(), cumulative:true,
+    lines:p.lines, extra:[], removed:[], laborState:"", billingDate:today(), cumulative:true,
     // the fee % is the project's (or 12%); a one-off % is set on the draft by Nicole. Her own entries on the last app
     // draft of this job (client block, scope, terms) are offered again for her to check; nothing else is pre-filled.
     feePct:null, client:prevApp.client || "", scope:prevApp.scope || "", terms:prevApp.terms || ""};
@@ -187,7 +204,7 @@ function shell(inner){
   if (keep && document.getElementById(keep)) document.getElementById(keep).focus();
 }
 function secOptions(sel){
-  return '<option value="">' + esc(W("ui.pick")) + '</option>' + DD.sections(proj()).map(function(s){ return '<option value="' + esc(s.id) + '"' + (s.id === sel ? " selected" : "") + '>' + esc(s.id === DD.LABOR_EAS.id ? W("ui.easSec") : s.name) + '</option>'; }).join("");
+  return '<option value="">' + esc(W("ui.pick")) + '</option>' + DD.sections(proj()).map(function(s){ return '<option value="' + esc(s.id) + '"' + (s.id === sel ? " selected" : "") + '>' + esc(s.name) + '</option>'; }).join("");
 }
 function tradeOptions(sel){ return '<option value="">' + esc(W("ui.pickTrade")) + '</option>' + DD.TRADES.map(function(t){ return '<option value="' + t + '"' + (t === sel ? " selected" : "") + '>' + esc(W("t." + t)) + '</option>'; }).join(""); }
 function noteHtml(l){
@@ -206,7 +223,9 @@ function skippedHtml(list, addable){
 function liveLines(d){
   return (d.lines || []).map(function(l){ var i = invById(l.invoiceId); return i ? Object.assign({}, l, {vendor:i.vendor || l.vendor, invoiceNo:i.invoiceNo || l.invoiceNo, invoiceDate:i.invoiceDate || l.invoiceDate, amount:DD.cents(i.amount) / 100, gone:i.drawId !== d.id}) : Object.assign({}, l, {gone:true}); });
 }
-function labor(d){ return DD.reprice(d.labor || [], proj()); }
+function labor(d){ return office ? crewPeople(d) : DD.crewTotalLine(d); }
+// The live lines only when the office has them; otherwise needCodes uses the draft's counts.
+function laborForNeeds(d){ return office && crew[d.id] ? crewPeople(d) : undefined; }
 function paint(){
   if (!openId && !preview) return;
   if (preview) return paintPreview();
@@ -214,9 +233,10 @@ function paint(){
   if (!d) { close(); return; }
   var X = '<button class="btn btn-ghost" type="button" data-dd-close aria-label="' + esc(W("ui.close")) + '">✕</button>';
   if (d.status !== "draft") { shell('<div class="dd-head"><h2>' + esc(DD.drawLabel(d)) + '</h2>' + X + '</div><p>' + esc(W("ui.nowStatus", {status:d.status})) + '</p>'); return; }
+  ensureCrew(d);
   var st = DD.settings(proj()), lines = liveLines(d), lab = labor(d), fee = DD.feeOf(d, proj()), oneOff = d.feePct !== null && d.feePct !== undefined && d.feePct !== "";
   var t = DD.totals(lines.filter(function(l){ return !l.gone; }), d.extra, fee, d.retainerCredit, lab);
-  var need = DD.needCodes(Object.assign({}, d, {lines:lines, labor:lab}), proj());
+  var need = DD.needCodes(Object.assign({}, d, {lines:lines}), proj(), laborForNeeds(d));
   var groups = DD.group(lines, d.extra || [], proj(), [], []);
   var fresh = DD.plan({draws:data.draws, invoices:data.invoices, project:proj(), company:company, draftId:d.id});
   var onIds = {}; lines.forEach(function(l){ onIds[l.invoiceId] = 1; });
@@ -224,7 +244,7 @@ function paint(){
   var arrived = fresh.lines.filter(function(l){ return !onIds[l.invoiceId]; });
   var ready = d.review === "ready", dis = ready ? " disabled" : "";
   var rows = groups.map(function(g){
-    return '<tr class="dd-sec"><td colspan="5">' + esc(g.eas ? W("ui.easSec") : g.name) + '</td></tr>' + g.items.map(function(it){
+    return '<tr class="dd-sec"><td colspan="5">' + esc(g.name) + '</td></tr>' + g.items.map(function(it){
       var l = it.line;
       if (it.kind === "extra") return '<tr><td><span class="dd-ind">' + esc(l.label) + '</span> <span class="faint">' + esc(W("ui.entered")) + '</span></td><td></td><td class="r">' + money(l.amount) + '</td><td><select class="input dd-sel" data-dd-xsec="' + esc(l.id) + '" aria-label="' + esc(W("ui.section")) + '"' + dis + '>' + secOptions(l.section) + '</select></td><td><button class="btn btn-sm" type="button" data-dd-xdel="' + esc(l.id) + '"' + dis + '>' + esc(W("ui.remove")) + '</button></td></tr>';
       return '<tr class="' + (l.gone ? "dd-gone" : "") + '"><td><span class="dd-ind">' + esc(DD.lineLabel(l)) + '</span>' + (l.flag === "earlier" ? ' <span class="pill partial">' + esc(W("ui.earlier")) + '</span>' : '') +
@@ -233,9 +253,10 @@ function paint(){
     }).join("");
   }).join("");
   var pr = period(d);
-  var crewHtml = '<div class="dd-crew"><div class="dd-crewh"><b>' + esc(W("ui.crew")) + '</b> <span class="faint">' + esc(W("ui.crewHint", {from:pr.from ? fdate(pr.from) : "…", to:fdate(pr.to)})) + '</span>' +
+  var crewHtml = !office ? '<div class="dd-crew"><div class="dd-crewh"><b>' + esc(W("ui.crewOffice")) + '</b> <span class="faint">' + esc(W("ui.crewOfficeHint")) + '</span>' +
+      (d.laborTotal ? ' <b>' + money(d.laborTotal) + '</b>' : '') + '</div></div>' : '<div class="dd-crew"><div class="dd-crewh"><b>' + esc(W("ui.crew")) + '</b> <span class="faint">' + esc(W("ui.crewHint", {from:pr.from ? fdate(pr.from) : "…", to:fdate(pr.to)})) + '</span>' +
       (ready ? '' : ' <button class="btn btn-sm" type="button" data-dd-crew>' + esc(W("ui.loadCrew")) + '</button>') + '</div>' +
-    (lab.length ? '<table class="dd-t"><thead><tr><th>' + esc(W("ui.person")) + '</th><th class="r">' + esc(W("ui.hours")) + '</th><th>' + esc(W("ui.trade")) + '</th><th class="r">' + esc(W("ui.rate")) + '</th><th class="r">' + esc(W("ui.amount")) + '</th></tr></thead><tbody>' +
+    (lab.length ? '<table class="dd-t" id="dd-crew-t"><thead><tr><th>' + esc(W("ui.person")) + '</th><th class="r">' + esc(W("ui.hours")) + '</th><th>' + esc(W("ui.trade")) + '</th><th class="r">' + esc(W("ui.rate")) + '</th><th class="r">' + esc(W("ui.amount")) + '</th></tr></thead><tbody>' +
       lab.map(function(p){ return '<tr><td>' + esc(p.name) + '</td><td class="r">' + esc(p.hours.toFixed(2)) + '</td><td><select class="input dd-sel" data-dd-trade="' + esc(p.userId) + '" aria-label="' + esc(W("ui.trade")) + '"' + dis + '>' + tradeOptions(p.trade) + '</select></td><td class="r">' + (p.rate === null ? '' : money(p.rate)) + '</td><td class="r">' + (p.amount === null ? '<span class="dd-needs">' + esc(W("ui.needs")) + '</span>' : money(p.amount)) + '</td></tr>'; }).join("") +
       '</tbody></table>' : (d.laborState === "loaded" ? '<div class="faint">' + esc(W("ui.noCrew")) + '</div>' : '')) +
     '<div class="dd-rates"><span>' + esc(W("ui.rates")) + ':</span>' + DD.TRADES.map(function(tr){ return '<label>' + esc(W("t." + tr)) + ' $<input class="input num" id="dd-rate-' + tr + '" inputmode="decimal" value="' + esc(st.rates[tr]) + '"' + dis + '></label>'; }).join("") + '</div></div>';
@@ -308,7 +329,7 @@ function onClick(e){
     var l = fresh.lines.filter(function(x){ return x.invoiceId === aid; })[0], sk = fresh.skipped.filter(function(x){ return x.invoiceId === aid; })[0];
     if (sk && sk.code && sk.code.k === "r.statement") { toast(DD.say(LANG, sk.code) + "."); return; }
     if (!l) { var hand = sk ? {k:"r.hand", v:{why:sk.reason}} : {k:"r.handOnly"};
-      l = {invoiceId:aid, vendor:inv.vendor || "", invoiceNo:inv.invoiceNo || "", invoiceDate:inv.invoiceDate || "", amount:DD.cents(inv.amount) / 100, section:DD.isEas(inv.vendor) ? DD.LABOR_EAS.id : (inv.category || ""), flag:"added", eas:DD.isEas(inv.vendor), notes:[hand], note:DD.say("en", hand)}; }
+      l = {invoiceId:aid, vendor:inv.vendor || "", invoiceNo:inv.invoiceNo || "", invoiceDate:inv.invoiceDate || "", amount:DD.cents(inv.amount) / 100, section:DD.isEas(inv.vendor) ? DD.laborId(proj()) : (inv.category || ""), flag:"added", eas:DD.isEas(inv.vendor), notes:[hand], note:DD.say("en", hand)}; }
     setLines(function(ls, rm){ return [ls.filter(function(x){ return x.invoiceId !== aid; }).concat([l]), rm.filter(function(x){ return x !== aid; })]; })
       .then(function(){ return link(aid, d.id); }).then(function(){ toast(W("toast.added")); });
     return;
@@ -324,9 +345,12 @@ function onClick(e){
   if (ds.ddReady !== undefined) {
     var lines = (d.lines || []).filter(function(l){ var i = invById(l.invoiceId); return i && i.drawId === d.id; }).map(function(l){ var i = invById(l.invoiceId); return Object.assign({}, l, {amount:DD.cents(i.amount) / 100}); });
     var lab = labor(d), fee = DD.feeOf(d, proj()), tt = DD.totals(lines, d.extra, fee, d.retainerCredit, lab);
-    if (DD.needCodes(Object.assign({}, d, {lines:lines, labor:lab}), proj()).length || tt.total === null) return;
+    if (DD.needCodes(Object.assign({}, d, {lines:lines}), proj(), laborForNeeds(d)).length || tt.total === null) return;
     // Nicole's own press: the requested amount and date are filled from her sheet. The status stays Draft.
-    saveDraft(d.id, {review:"ready", readyAt:new Date().toISOString(), readyBy:me, lines:lines, labor:lab, feePctUsed:fee, requestedAmount:tt.total, requestedDate:d.billingDate, totals:tt}).then(function(){ toast(W("toast.ready")); });
+    // The crew stays totals only (office: the live lines' totals; others: the totals already on the draft).
+    var rp = Object.assign({review:"ready", readyAt:new Date().toISOString(), readyBy:me, lines:lines, labor:null, feePctUsed:fee, requestedAmount:tt.total, requestedDate:d.billingDate, totals:tt},
+      office && crew[d.id] ? DD.laborSummary(lab) : {});
+    saveDraft(d.id, rp).then(function(){ toast(W("toast.ready")); });
     return;
   }
   if (ds.ddUnready !== undefined) { saveDraft(d.id, {review:"draft", readyAt:"", readyBy:"", requestedAmount:"", requestedDate:""}); return; }
@@ -348,17 +372,20 @@ function onChange(e){
   if (t.dataset.ddSec) { var id = t.dataset.ddSec, v = t.value; setLines(function(ls, rm){ return [ls.map(function(l){ return l.invoiceId === id ? Object.assign({}, l, {section:v}) : l; }), rm]; }); return; }
   if (t.dataset.ddXsec) { var xid = t.dataset.ddXsec, xv = t.value; saveDraft(d.id, {extra:(d.extra || []).map(function(x){ return x.id === xid ? Object.assign({}, x, {section:xv}) : x; })}); return; }
   if (t.dataset.ddTrade) {
+    if (!office) return;
     // the trade sets the rate; it is remembered for this person on this project (next drafts reuse it)
     var who = t.dataset.ddTrade, tr = t.value, ct = Object.assign({}, (proj().drawSettings || {}).crewTrade || {});
     if (tr) ct[who] = tr; else delete ct[who];
-    saveDraft(d.id, {labor:DD.reprice((d.labor || []).map(function(p){ return p.userId === who ? Object.assign({}, p, {trade:tr}) : p; }), proj())}).then(function(){ return saveSettings({crewTrade:ct}); });
+    var pj = Object.assign({}, proj(), {drawSettings:Object.assign({}, proj().drawSettings || {}, {crewTrade:ct})});
+    saveSettings({crewTrade:ct}).then(function(){ return crewSummary(d.id, crewPeople(d, pj)); });
     return;
   }
   var rm = /^dd-rate-(\w+)$/.exec(t.id || "");
   if (rm) {
     var r = numIn(t.value); if (r === null || r < 0) { paint(); return; }
     var rates = Object.assign({}, DD.settings(proj()).rates); rates[rm[1]] = r;
-    saveSettings({laborRates:rates}).then(function(){ var d2 = cur$(); if (d2) return saveDraft(d2.id, {labor:DD.reprice(d2.labor || [], Object.assign({}, proj(), {drawSettings:Object.assign({}, proj().drawSettings || {}, {laborRates:rates})}))}); });
+    if (!office) { paint(); return; }
+    saveSettings({laborRates:rates}).then(function(){ var d2 = cur$(); if (d2 && crew[d2.id]) return crewSummary(d2.id, crewPeople(d2, Object.assign({}, proj(), {drawSettings:Object.assign({}, proj().drawSettings || {}, {laborRates:rates})}))); });
     return;
   }
   if (t.id === "dd-fee") {
@@ -391,7 +418,7 @@ function sheet(d){
       var l = it.line;
       if (it.kind === "past") rows.push({kind:"line", text:l.label || DD.lineLabel(l), amount:null, comment:l.draw});
       else if (it.kind === "bill") rows.push({kind:"line", text:DD.lineLabel(l), amount:l.amount, comment:l.eas ? "Labor (EAS Framing)" : l.flag === "earlier" ? "Earlier bill" : ""});
-      else if (it.kind === "labor") rows.push({kind:"line", text:DD.laborLabel(l), amount:l.amount, comment:"Time clock"});
+      else if (it.kind === "labor") rows.push({kind:"line", text:l.total ? l.name : DD.laborLabel(l), amount:l.amount, comment:"Time clock"});
       else rows.push({kind:"line", text:l.label, amount:l.amount, comment:""});
     });
   });
@@ -516,13 +543,15 @@ function downloadCoverPdf(d, btn){
     .catch(function(err){ toast(W("toast.pdfFail", {msg:errMsg(err)})); })
     .then(function(){ btn.disabled = false; });
 }
-// Supporting invoices: cover page; in sheet order, a LABOR SUPPORT page for our crew (time entries), a
-// "LABOR - EAS FRAMING" divider before EAS Framing's invoices, a MATERIALS divider before the materials.
+// Supporting invoices: cover page; in sheet order, a "FRAMING / GC LABOR" divider, then (office only) a LABOR
+// SUPPORT page for our crew (time entries), then a "LABOR - EAS FRAMING" divider before EAS Framing's invoices;
+// a MATERIALS divider before the materials.
 function invoiceFile(i){
   var a = (i.attachments || []).filter(function(a){ return a && a.url && a.kind !== "payment" && a.kind !== "waiver"; });
   return a.filter(function(f){ return f.kind === "invoice"; })[0] || a[0] || null;
 }
 function laborSupport(doc, L, font, bold, d, s){
+  if (!office) return;
   var c = crew[d.id], lab = s.labor, byUser = {};
   lab.forEach(function(p){ byUser[p.userId] = p; });
   var rows = [];
@@ -544,7 +573,7 @@ function laborSupport(doc, L, font, bold, d, s){
 }
 function downloadBackup(d, btn){
   btn.disabled = true; var orig = btn.textContent, missing = [];
-  var ready = d.labor && d.labor.length && !crew[d.id] && d.laborState !== "office" ? fetchCrew(d).catch(function(){ return null; }) : Promise.resolve();
+  var ready = office && !crew[d.id] && d.laborState === "loaded" ? fetchCrew(d).catch(function(){ return null; }) : Promise.resolve();
   ready.then(function(){ return pdfLib(); }).then(function(L){
     var s = sheet(d);
     return L.PDFDocument.create().then(function(doc){
@@ -554,14 +583,16 @@ function downloadBackup(d, btn){
           {t:"BILLING DATE: " + fdate(d.billingDate || today()), bold:true, size:20}, {t:"RE: SUPPORTING INVOICES", bold:true, size:20}]);
         var order = [];
         s.groups.forEach(function(g){
-          if (g.crew && s.labor.length) order.push({labor:true});
-          g.items.forEach(function(it){ if (it.kind === "bill") order.push({line:it.line, materials:g.materials, eas:g.eas}); });
+          if (g.labor) order.push({divider:"FRAMING / GC LABOR"});
+          if (g.crew && office && s.labor.length) order.push({labor:true});
+          g.items.forEach(function(it){ if (it.kind === "bill") order.push({line:it.line, materials:g.materials, eas:g.labor && DD.isEas(it.line.vendor)}); });
         });
         var mat = false, eas = false, k = 0;
         function next(){
           if (k >= order.length) return Promise.resolve();
           var o = order[k++];
           btn.textContent = W("toast.adding", {k:k, n:order.length});
+          if (o.divider) { textPage(doc, L, font, bold, [{t:o.divider, bold:true, size:28}]); return next(); }
           if (o.labor) { laborSupport(doc, L, font, bold, d, s); return next(); }
           if (o.eas && !eas) { eas = true; textPage(doc, L, font, bold, [{t:"LABOR - EAS FRAMING", bold:true, size:28}]); }
           if (o.materials && !mat) { mat = true; textPage(doc, L, font, bold, [{t:"MATERIALS", bold:true, size:28}]); }
