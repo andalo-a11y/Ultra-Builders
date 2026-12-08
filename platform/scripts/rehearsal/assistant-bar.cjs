@@ -7,6 +7,7 @@
 // office (not in NEXT_PUBLIC_ASSISTANT_ROLES) and guests don't get it; /assistant/embed needs sign-in, can be framed
 // only by this website, and every other page still refuses to be framed.
 // Screenshots: $REHEARSAL_DIR/shots/assistant-bar/ (or $AI_BAR_SHOTS).
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium } = require("playwright");
 const { execFileSync } = require("child_process");
 const http = require("http");

@@ -1,10 +1,11 @@
 // Rehearsal, part 8: views shared with clients and subs (0014 view_shares, DATA-MAP §8l).
 // Guests read items only through guest_items(): only the fields shared with them, never our crew's names.
 // Office publishes a view; the client sees only it; the sub never sees it; unpublishing restores the default.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");
-const BASE = "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
-const DB = "postgresql://postgres:postgres@127.0.0.1:54322/postgres", API = "http://127.0.0.1:54321";
+const BASE = process.env.REHEARSAL_BASE || "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
+const DB = (process.env.REHEARSAL_DB || "postgresql://postgres:postgres@127.0.0.1:54322/postgres"), API = (process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:54321");
 const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, SECRET = process.env.REHEARSAL_SECRET;
 const sql = (q) => execSync(`psql ${DB} -Atc "${q.replace(/"/g, '\\"')}"`).toString().trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const res = [];

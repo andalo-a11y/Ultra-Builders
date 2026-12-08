@@ -3,6 +3,7 @@
 // reordered), Set Baseline and the slip shown against it, overdue / behind-schedule display (tab, KPI, Overview), mark
 // done, % complete kept between 0 and 100, constraints and the Make-Ready list, delete. Field staff can add and change
 // phases (non-money); a sub and another company can't (refused, database unchanged). Made-up data only.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const H = require("./hub-helpers.cjs");
 const { PROJ, sql, sleep, days, row, waitFor, openTab, login, errText, del } = H;
 const { check, done } = H.suite("schedule");

@@ -5,6 +5,7 @@
 // "INV-0042" vs "42" = flagged; same number at another vendor = not flagged), left-off vendors, filters, CSV export,
 // delete; field staff can't see or save money (refused and rolled back), a field worker with the money switch can;
 // subs and another company get nothing and can't write. Made-up vendors only (never EAS Framing as a vendor).
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const H = require("./hub-helpers.cjs");
 const { PROJ, sql, sleep, days, row, rows, count, waitFor, openTab, login, errText, del } = H;
 const { check, done } = H.suite("invoices");
@@ -89,7 +90,8 @@ const idOf = (where) => sql(`select doc_id from hub_docs where parent = 'project
   const warnAttach = await errText(o, "#i-err");
   check("Saving the attachment raises NO duplicate warning or error", warnAttach === "" && await closed(o), warnAttach);
   const att = (await waitFor(() => ((row(P(lumberId)) || {}).attachments || []).length && row(P(lumberId)).attachments)) || [];
-  check("…the invoice now has its invoice copy", att.length === 1 && att[0].kind === "invoice" && att[0].name === "invoice-screenshot.png", JSON.stringify(att).slice(0, 160));
+  // the seeded invoice already carries its PDF (fake-seed.py): the screenshot is added next to it, once
+  check("…the invoice now has its invoice copy", att.filter((a) => a.kind === "invoice" && a.name === "invoice-screenshot.png").length === 1, JSON.stringify(att).slice(0, 160));
   await sleep(500);
   check("…and the INV chip turns green", (await o.locator(`#inv-body tr[data-open="${lumberId}"] .dchip.ok`, { hasText: "INV" }).count()) === 1);
 

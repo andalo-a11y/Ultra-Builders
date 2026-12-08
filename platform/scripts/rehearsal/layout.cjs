@@ -2,8 +2,9 @@
 // wants a dashed outline where the box will land and the other boxes moving out of the way before letting go, plus
 // show/hide per page. Checks mouse drag (mid-drag state), touch drag on a phone, keyboard (move, drop, cancel),
 // Customize layout → Hide / Show / Done, kept after reload, and Reset to default.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium } = require("playwright");
-const BASE = "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
+const BASE = process.env.REHEARSAL_BASE || "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const res = [];
 const check = (n, ok, d = "") => { res.push(ok); console.log((ok ? "PASS " : "FAIL ") + n + (d ? " — " + d : "")); };
 const PID = "103-granite-ridge";

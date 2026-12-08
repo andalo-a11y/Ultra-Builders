@@ -1,11 +1,12 @@
 // Rehearsal, part 1: every role in its own browser against the local copy (see README.md).
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium, devices } = require("playwright");
 const { execSync } = require("child_process");
 const BASE = process.env.REHEARSAL_BASE || "http://localhost:3000", PW = "Rehearsal-Pass-2026", SHOTS = (process.env.REHEARSAL_DIR || __dirname) + "/shots/";
 const PROJ = "103-granite-ridge";
 const results = []; const errs = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok: !!ok, detail }); console.log((ok ? "PASS " : "FAIL ") + name + (detail ? " — " + detail : "")); };
-const sql = (q) => execSync(`psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -Atc "${q.replace(/"/g, '\\"')}"`).toString().trim();
+const sql = (q) => execSync(`psql ${process.env.REHEARSAL_DB || "postgresql://postgres:postgres@127.0.0.1:54322/postgres"} -Atc "${q.replace(/"/g, '\\"')}"`).toString().trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function login(browser, who, opts = {}) {
@@ -137,9 +138,9 @@ async function openHub(p, tab) {
   check("History records who changed it", /Fiona Field/.test(hist) && /Oscar Office/.test(hist), hist);
   const TOKEN = process.env.REHEARSAL_SYNC_TOKEN;
   const H = { apikey: "sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH", "content-type": "application/json", "x-hub-sync-token": TOKEN };
-  const feed = await (await fetch("http://127.0.0.1:54321/rest/v1/rpc/hub_sync_changes", { method: "POST", headers: H, body: JSON.stringify({ p_after: 0, p_limit: 500 }) })).json();
+  const feed = await (await fetch((process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:54321") + "/rest/v1/rpc/hub_sync_changes", { method: "POST", headers: H, body: JSON.stringify({ p_after: 0, p_limit: 500 }) })).json();
   check("Claude's sync can see the website changes", Array.isArray(feed) ? feed.length > 0 : JSON.stringify(feed).includes(pid), JSON.stringify(feed).slice(0, 140));
-  const lock = await fetch("http://127.0.0.1:54321/rest/v1/rpc/hub_sync_docs", { method: "POST", headers: H, body: JSON.stringify({ p_docs: [] }) });
+  const lock = await fetch((process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:54321") + "/rest/v1/rpc/hub_sync_docs", { method: "POST", headers: H, body: JSON.stringify({ p_docs: [] }) });
   check("Old nightly full copy is locked out after switch-over", !lock.ok, "status " + lock.status);
 
   // 12. click through every Hub tab as field and office, watch for crashes

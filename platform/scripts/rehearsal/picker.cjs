@@ -1,9 +1,10 @@
 // Rehearsal: the Hub's project picker (owner request 2026-12-07). Our menu replaces the browser's gray one; the
 // Hub's real <select> keeps doing the work. Search by name or address, keyboard, Company View, Add a project,
 // recent projects, phone sheet, and the field crew gets it too.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium } = require("playwright");
 const { execFileSync } = require("child_process");
-const BASE = "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
+const BASE = process.env.REHEARSAL_BASE || "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
 const DB = process.env.REHEARSAL_DB || "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const sql = (q) => execFileSync("psql", [DB, "-Atc", q]).toString().trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const res = [];

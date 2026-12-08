@@ -4,6 +4,7 @@
 // staff can add plans (non-money) and open change-order documents but never see or change their cost (0023: the
 // database cuts coAmount out for them; the totals panel and cost input are hidden); a sub and another company can't
 // read or write. Made-up data only.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const H = require("./hub-helpers.cjs");
 const { PROJ, sql, sleep, days, row, waitFor, openTab, login, errText, del } = H;
 const { check, done } = H.suite("documents");

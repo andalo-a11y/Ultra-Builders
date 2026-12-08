@@ -1,6 +1,7 @@
 // Rehearsal: the Project Hub's RFIs tab (owner OK 2026-12-07; plan docs/adr/plan-hub-main.md §3; migration 0017).
 // Writes an RFI, checks the required parts, sending, overdue, the CSV log, that field staff can use it too, and that
 // the top bar's hover labels sit above the project title box (owner 2026-12-07 screenshot).
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium } = require("playwright");
 const { execFileSync } = require("child_process");
 const fs = require("fs");

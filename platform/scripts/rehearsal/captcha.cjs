@@ -2,8 +2,9 @@
 // Needs a rehearsal built with REHEARSAL_CAPTCHA=1 (Cloudflare's public test keys: every check passes).
 // Checks: password sign-in and "email me a code" work through the widget; a second attempt gets a fresh pass;
 // the API refuses sign-in without a pass (so a bot skipping the page gets nowhere).
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium } = require("playwright");
-const BASE = "http://localhost:3000", API = "http://127.0.0.1:54321", ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const BASE = process.env.REHEARSAL_BASE || "http://localhost:3000", API = (process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:54321"), ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const PASS = "Rehearsal-Pass-2026", res = [];
 const check = (n, ok, d = "") => { res.push(ok); console.log((ok ? "PASS " : "FAIL ") + n + (d ? " — " + d : "")); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -46,8 +47,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check("“Email me a code” works with the bot check on", /emailed a 6-digit code/.test(sent), sent);
   const code = await (async () => {
     for (let i = 0; i < 10; i++) {
-      const m = await fetch(`http://127.0.0.1:54324/api/v1/search?query=${encodeURIComponent("to:owner@rehearsal.test")}`).then((r) => r.json()).catch(() => null);
-      const id = m?.messages?.[0]?.ID; if (id) { const full = await fetch(`http://127.0.0.1:54324/api/v1/message/${id}`).then((r) => r.json()); const k = (full.Text || full.HTML || "").match(/\b(\d{6})\b/); if (k) return k[1]; }
+      const m = await fetch(`${process.env.REHEARSAL_INBOX || "http://127.0.0.1:54324"}/api/v1/search?query=${encodeURIComponent("to:owner@rehearsal.test")}`).then((r) => r.json()).catch(() => null);
+      const id = m?.messages?.[0]?.ID; if (id) { const full = await fetch(`${process.env.REHEARSAL_INBOX || "http://127.0.0.1:54324"}/api/v1/message/${id}`).then((r) => r.json()); const k = (full.Text || full.HTML || "").match(/\b(\d{6})\b/); if (k) return k[1]; }
       await sleep(1000);
     }
     return null;

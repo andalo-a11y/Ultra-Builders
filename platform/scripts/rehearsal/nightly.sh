@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Nightly test run (owner decision 2026-12-06): a private throwaway copy of the site on this machine with
 # MADE-UP data only (scripts/rehearsal/fake-export — never real company data), then every automated test:
-# database attack tests, 50 fake users (crowd), the two-way sync end to end, and the browser tests per role.
+# database attack tests, 50 fake users (crowd), the two-way sync end to end (records and files), the email-attachment,
+# note-rewrite and health-check scripts, and the browser tests per role (each fails on any broken picture or file link).
 # Writes $WORK/nightly-report.json and prints one summary line per suite. Exit code 0 only if all passed.
 #   bash scripts/rehearsal/nightly.sh [work dir] [crowd rounds]
 set -uo pipefail
 REPO=$(cd "$(dirname "$0")/../.." && pwd); WORK=${1:-$(mktemp -d)}; ROUNDS=${2:-10}
-stop_site() { pkill -f "next start -p 3000" 2>/dev/null; pkill -f "next-server" 2>/dev/null; for i in $(seq 1 20); do curl -s --noproxy '*' -o /dev/null http://localhost:3000/ || return 0; sleep 1; done; }
+# REHEARSAL_STACK / REHEARSAL_PORT / REHEARSAL_SITE_PORT (see setup.sh) run it beside another rehearsal on this machine;
+# only this run's own site (whatever listens on its port) is stopped.
+SP=${REHEARSAL_SITE_PORT:-3000}
+stop_site() { pkill -f "next start -p $SP " 2>/dev/null; fuser -k "$SP/tcp" >/dev/null 2>&1; for i in $(seq 1 20); do curl -s --noproxy '*' -o /dev/null http://localhost:$SP/ || return 0; sleep 1; done; }
 stop_site
 cd "$REPO"; [ -d node_modules ] || npm ci --no-audit --no-fund >/dev/null
 declare -A RES; LOG="$WORK/logs"; mkdir -p "$LOG"
@@ -14,6 +18,8 @@ suite() { local name=$1; shift; local t=$SECONDS; "$@" >"$LOG/$name.log" 2>&1; l
   RES[$name]="$rc"; echo "$([ $rc = 0 ] && echo PASS || echo FAIL) $name ($((SECONDS-t))s) — $(grep -E 'PASSED|FAILED|checks passed|passed|failed' "$LOG/$name.log" | tail -1 | cut -c1-160)"; }
 suite database bash scripts/test-db.sh
 suite units bash -c 'node --no-warnings --experimental-strip-types src/lib/views.test.mjs && (cd supabase/functions/assistant && node --no-warnings --experimental-strip-types agent.test.mjs)'
+# the Claude scripts' own rules (owner 2026-12-08): sync decisions + file references, note-rewrite guards
+suite script-units bash -c 'node scripts/hub-twoway.test.mjs && node scripts/hub-notes.test.mjs'
 suite playbooks bash -c 'node --no-warnings --experimental-strip-types --test supabase/functions/_shared/playbooks/*.test.ts supabase/functions/_shared/connectors/*/*.test.ts'
 # made-up data + one event dated today (the calendar test looks for something this month)
 rm -rf "$WORK/export" && mkdir -p "$WORK" && cp -r "$REPO/scripts/rehearsal/fake-export" "$WORK/export"
@@ -21,20 +27,28 @@ echo "{\"title\":\"Walkthrough (made up)\",\"date\":\"$(TZ=America/Denver date +
 export REHEARSAL_MIN_PROJECTS=1
 bash scripts/rehearsal/setup.sh "$WORK/export" "$REPO/scripts/rehearsal/fake-files" "$WORK" >"$LOG/setup.log" 2>&1 || { echo "FAIL setup — see $LOG/setup.log"; tail -20 "$LOG/setup.log"; exit 2; }
 . "$WORK/env.sh"
-(cd "$WORK/app" && npx next start -p 3000 -H 127.0.0.1 >"$LOG/site.log" 2>&1 &)
-for i in $(seq 1 60); do curl -sf --noproxy '*' -o /dev/null http://localhost:3000/login && break; sleep 1; done
-grep -q EADDRINUSE "$LOG/site.log" && { echo "FAIL site — port 3000 already in use"; exit 2; }
+(cd "$WORK/app" && npx next start -p $SP -H 127.0.0.1 >"$LOG/site.log" 2>&1 &)
+for i in $(seq 1 60); do curl -sf --noproxy '*' -o /dev/null http://localhost:$SP/login && break; sleep 1; done
+grep -q EADDRINUSE "$LOG/site.log" && { echo "FAIL site — port $SP already in use"; exit 2; }
 # the assistant: real function code under Node + the scripted fake model (no AI key, no cost)
 [ -d "$WORK/ai-deps/node_modules/@anthropic-ai/sdk" ] || npm i --prefix "$WORK/ai-deps" --no-audit --no-fund @anthropic-ai/sdk@1.17.0 unpdf@2.2.3 >"$LOG/ai-deps.log" 2>&1
 pkill -f fake-claude.mjs 2>/dev/null; pkill -f assistant-host.mjs 2>/dev/null
 (node scripts/rehearsal/fake-claude.mjs 54398 >"$LOG/fake-claude.log" 2>&1 &)
 (SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL SUPABASE_ANON_KEY=$NEXT_PUBLIC_SUPABASE_ANON_KEY ANTHROPIC_API_KEY=rehearsal-fake ANTHROPIC_BASE_URL=http://127.0.0.1:54398 \
-  ASSISTANT_ORIGINS=http://localhost:3000 node --no-warnings --experimental-strip-types scripts/rehearsal/assistant-host.mjs 54399 >"$LOG/assistant-host.log" 2>&1 &)
+  ASSISTANT_ORIGINS=http://localhost:$SP node --no-warnings --experimental-strip-types scripts/rehearsal/assistant-host.mjs 54399 >"$LOG/assistant-host.log" 2>&1 &)
 for i in $(seq 1 30); do curl -s --noproxy '*' -o /dev/null -X OPTIONS http://127.0.0.1:54399/ && break; sleep 1; done
 # the 14-attacks repo/bundle scan (secrets in git history and in the built browser code of this copy, raw-HTML sinks)
 suite security-scan node scripts/security-scan.mjs
 suite crowd node scripts/rehearsal/crowd.mjs "$ROUNDS" "$WORK/crowd-report.json"
 suite sync node scripts/rehearsal/sync-e2e.mjs
+# owner 2026-12-08 (broken photos on the live site): files travel with synced records, email attachments onto records,
+# note rewrites, the daily health check, every seeded file shown and opened per role. Before the browser suites, which
+# add records of their own; every browser suite also fails on any broken picture or /_blob link (media-guard.cjs).
+suite sync-files node scripts/rehearsal/sync-files-e2e.mjs
+suite attach node scripts/rehearsal/attach-e2e.mjs
+suite notes node scripts/rehearsal/notes-e2e.mjs
+suite health node scripts/rehearsal/health-e2e.mjs
+suite files-shown node scripts/rehearsal/files-shown.cjs
 suite roles node scripts/rehearsal/roles.cjs
 suite clicks node scripts/rehearsal/clicks.cjs
 suite time node scripts/rehearsal/time.cjs

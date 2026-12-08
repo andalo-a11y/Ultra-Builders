@@ -1,10 +1,11 @@
 // Rehearsal, part 6: saved views on a project's items (views plan steps 3–4, lib/views.ts, 0012 saved_views).
 // Personal: hide/reorder fields, filter, sort, group, named views, saved per person; bad stored data can't break the page.
 // Company: a manager shares a view, field crew use it but can't change it for everyone, guests never see it.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");
-const BASE = "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
-const DB = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const BASE = process.env.REHEARSAL_BASE || "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname, SH = DIR + "/shots/";
+const DB = (process.env.REHEARSAL_DB || "postgresql://postgres:postgres@127.0.0.1:54322/postgres");
 const sql = (q) => execSync(`psql ${DB} -Atc "${q.replace(/"/g, '\\"')}"`).toString().trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const res = [];
 const check = (n, ok, d = "") => { res.push(ok); console.log((ok ? "PASS " : "FAIL ") + n + (d ? " — " + d : "")); };

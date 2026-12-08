@@ -201,6 +201,41 @@ Counts at the bottom.
 | Account menu, My settings, rename company | account, fixes | — | — | — | — |
 | Saves from another website refused | ✗ roles | — | — | — | — |
 
+## Files, email attachments, notes, health check (owner request 2026-12-08)
+
+Added after photos broke on the live site (the two-way sync copied records but not their files). These test Claude's
+scripts (`hub-twoway.mjs`, `hub-attach.mjs`, `hub-notes.mjs`, `hub-health.mjs`) end to end on the rehearsal copy with
+the copy's sync key, and check what people get through the real website's `/_blob/<id>` route with the rehearsal logins.
+Not part of the 545-cell matrix above (the scripts are not a person's role); roles are named where the website is used.
+
+| Check | Suite | Roles through the website |
+|---|---|---|
+| Record made in the Projects app with an attachment `{id,name,…}` and a photo thumb `/_blob/<id>`: after `plan` + `files` (read_asset simulated from the stand-in artifact's files on disk) both files are in website storage | sync-files | field opens both, byte for byte |
+| A bill's file synced the same way stays money-only | sync-files | owner opens it; ✗ field |
+| Nothing uploaded twice (next full and hourly runs need and copy nothing; storage objects untouched) | sync-files | — |
+| A file in neither place: `files` exits non-zero and lists it in `files-missing.json`; still listed next run | sync-files | — |
+| `check-files` finds a file deleted from storage afterwards (with its record), and the next run puts it back | sync-files | field opens it again |
+| hub-attach: PDF / JPG / DOCX onto a document, an invoice, a draw and a change order; `plan` writes nothing; only `attachments` changes | attach | — |
+| hub-attach reruns are no-ops (applied.json; and with applied.json deleted, the sha already on the record); same file twice → once | attach | — |
+| hub-attach skips bad paths, path tricks, missing records, non-https sources (http, javascript:), unsupported types, files over 50 MB, missing files | attach | — |
+| Files attached to a document can be opened by field staff; on invoices, draws, change orders only with money access | attach | owner, office open; ✗ field (field opens the document's) |
+| A write with an old version is answered at once, and leaves no retry loop on the database | ✗ attach, ✗ notes (Bug D) | — |
+| A person changes the record between the script's read and its write: retried from the new version, their change kept; twice → FAILED, exit 2, next run adds it | attach | office (the person) |
+| hub-notes: rewrite written; only the field changes; the old text is the `before` in hub_changes; a rerun writes nothing | notes | — |
+| hub-notes: record changed before / during the run → skipped, the person's text kept | notes | office, field (the people) |
+| hub-notes guards: invented number, invented date, invented link, dropped money amount → not written; `check` writes nothing | notes, script-units | — |
+| hub-health: healthy → exit 0; no sync state → exit 2 (not "healthy") | health | — |
+| hub-health: a stored file deleted → listed, exit 3; `javascript:` / `http:` attachment link → bad link, exit 3 | health | — |
+| hub-health: Gmail-only document made now (after the last sync run) → newAttach, exit 3; an old one is backlog only | health | — |
+| hub-health: long note written now → newNotes, exit 3 | health | — |
+| Seeded files on every record type (invoice, punch, phase, event, photo day, document, change order, draw, estimate, closeout, RFI) open through `/_blob`, byte for byte | files-shown | owner all; office money files; field all non-money; ✗ field money files |
+| Site Photos and punch-card pictures really load (naturalWidth > 0) | files-shown | owner, field |
+| Every browser suite fails on a broken picture (img error / naturalWidth 0) or a `/_blob` request that answers 400+ on any page it opens (`media-guard.cjs`); checked by breaking one on purpose | files-shown + all browser suites | every login the suites use |
+
+Seed data: `fake-seed.py` writes small real JPG / PDF / DOCX files into `fake-files/` and puts them on every record
+type in `fake-export/` (photo day `photos/d20261201` with two thumbs, punch `p3`, document `doc1`, change order `co1`,
+draw `dr1`, estimate `est1`, closeout `cl1`, RFI `rfi1`, and on the existing invoice, phase and event).
+
 ## Bugs found
 
 ### Bug A: field staff are shown "+ Add item" on Closeout, but every save is refused — FIXED (0023)
@@ -248,6 +283,47 @@ money totals on their Documents tab" FAIL on purpose.
 - **Rule this breaks:** money (change orders included) is hidden from field staff without the money switch. The
   Change Orders tab itself is hidden and refused correctly; only this side door leaks.
 
+### Bug C: photos and files synced from the Projects app were money-only, so field staff saw broken pictures — FIXED (hub-twoway.mjs)
+- **Found by:** sync-files ("field opens the synced photo thumb", and the broken-file guard on field's Home page).
+- **Cause:** `plan` wrote the record first and registered its files afterwards. The database makes a file visible to
+  field staff when a non-money record that uses it is written, but only for files already registered; files registered
+  later keep the default (money-only). Owner and office saw the photos; field staff got a broken picture.
+- **Fix:** `plan` now registers the files before it writes any record. Files of records synced before this fix stay
+  money-only on the live site until something rewrites those records: see the report of 2026-12-08.
+
+### Bug D: a version conflict makes the database API retry the write forever — OPEN (needs the owner's OK: database change)
+- **Found by:** attach-e2e ("a write with an old version is refused at once", the race checks) and notes-e2e.
+- **What happens:** `hub_sync_write` refuses a stale write with SQLSTATE 40001. The database API (PostgREST) retries
+  40001 by itself, without end: the script gets no answer (a 504 after 60 s), and the database keeps failing the same
+  write about a thousand times a second until the API restarts. Affects the two-way sync, hub-attach, hub-notes and
+  hub-add-files whenever a person edits a record while a script writes it.
+- **Fix proposed (tried on the rehearsal copy: answered 409 in 33 ms):** in `private.hub_apply`, raise the conflict with
+  `errcode = 'PT409'` instead of `'40001'` (a new migration), and catch `PT409` where `40001` is caught today
+  (0011 / 0023 functions, `src/lib/hub-api.ts`). The scripts already accept `PT409`, and no longer resend a write the
+  API timed out on (each resend started another endless loop). The 8 checks for it (6 in attach, 2 in notes) FAIL on purpose until then.
+
+### Bug E: the daily health check missed records made after the last sync run — FIXED (hub-health.mjs)
+- **Found by:** health-e2e ("new Gmail-only document (made after the last sync)").
+- **Cause:** it checked only the records on the sync's list as of its last run; with no sync state at all it checked
+  nothing and said healthy. **Fix:** it adds every record changed since then from the change log, and exits 2 when there
+  is no sync state.
+
+### Bug F: the note-rewrite guard let up to two money amounts drop out — FIXED (hub-notes.mjs)
+- The script's own rule is "every money amount of the old text is still in the new text or in one of the record's
+  fields"; the code only refused a rewrite that dropped three or more. Now any dropped amount is refused
+  (`hub-notes.test.mjs` and notes-e2e check it).
+
+### Bug G: the nightly run stopped other rehearsals' sites, and suites ignored the copy's ports — FIXED (nightly.sh, suites)
+- `nightly.sh` killed every `next-server` on the machine (a site of another rehearsal running beside it went down
+  mid-run), and most suites had the default ports written in, so a copy on its own ports (`REHEARSAL_STACK`) could not
+  be tested. `nightly.sh` now stops only its own port; suites read `REHEARSAL_BASE` / `REHEARSAL_DB` /
+  `NEXT_PUBLIC_SUPABASE_URL` / `REHEARSAL_INBOX` from `env.sh` (which now also exports `REHEARSAL_BASE`).
+
+### Observation (not a fixed bug): a punch item with an old status is counted but not shown
+The made-up punch item `p2` has status `open` (an old status). The Punch List header counts it ("6 items"), but no board
+column shows it. Real records with old statuses would be invisible on the board the same way. Not changed here (the Hub
+page comes from the Projects artifact).
+
 ### Observation (not a bug)
 The fake-export invoice "Example Lumber #1001" has no invoice date. The form requires one, so it can't be saved again
 until a date is added. `invoices.cjs` gives it a date for the run and puts the record back afterwards. Real imported
@@ -289,3 +365,6 @@ The `—` cells above fall into these groups:
 - Not applicable: 115 (`n/a`: the role has no such action, e.g. a sub has no time clock).
 - Rows covered for every role that has the action: 22. Rows with no coverage at all: 0.
 - Bugs found: 2 (A, B); the 3 checks that show them FAIL on purpose until they are fixed.
+- Files / attachments / notes / health (2026-12-08, outside the matrix): 21 rows above, 6 new suites
+  (script-units, sync-files, attach, notes, health, files-shown) plus the broken-file guard in every browser suite.
+  Bugs C–G; C, E, F, G fixed, D open (its 6 checks in attach and 2 in notes FAIL on purpose until the database change).

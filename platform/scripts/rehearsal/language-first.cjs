@@ -4,6 +4,7 @@
 // find it; choosing saves it on the profile and takes them on to where they were going (/home, /hub#tab), in that
 // language; the picker never shows again; a person who already chose never sees it; My settings has the switch.
 // Fake data only. Screenshots: $REHEARSAL_DIR/shots/language-first/ (or LANG_SHOTS). Leaves everyone on English.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium } = require("playwright");
 const { execFileSync } = require("child_process");
 const fs = require("fs");

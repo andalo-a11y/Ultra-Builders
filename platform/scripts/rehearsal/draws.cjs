@@ -4,6 +4,7 @@
 // client-billing status follows the draw, Company View's "Draws awaiting funding", attach a file, the backup CSV,
 // delete (its invoices are unassigned, not deleted). Field staff, subs and another company can't see or save draws
 // (refused and rolled back). Made-up data only.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const H = require("./hub-helpers.cjs");
 const { PROJ, sql, sleep, days, row, waitFor, openTab, login, errText, del } = H;
 const { check, done } = H.suite("draws");

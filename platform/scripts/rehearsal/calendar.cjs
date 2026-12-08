@@ -3,6 +3,7 @@
 // Tentative, Done, Failed, Cancelled), a failed or past inspection is flagged on Overview, move it to another day, the
 // Company View asks which project, it shows on the Schedule's inspections row, delete. Field staff can add and change
 // events; a sub and another company can't (refused, database unchanged). Made-up data only.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const H = require("./hub-helpers.cjs");
 const { PROJ, sql, sleep, days, row, waitFor, openTab, login, errText, del } = H;
 const { check, done } = H.suite("calendar");

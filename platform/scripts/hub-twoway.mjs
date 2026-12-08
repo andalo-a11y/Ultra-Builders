@@ -99,10 +99,16 @@ async function rpc(name, body) {
     if (r.ok) return text ? JSON.parse(text) : null;
     const err = new Error(`${name} failed (${r.status}): ${text.slice(0, 300)}`);
     try { err.code = JSON.parse(text).code; } catch {}
-    if (attempt >= 3 || r.status < 500) throw err;
+    err.status = r.status;
+    // 504 = the API gave up waiting: a write refused for a version conflict is retried by the database API itself, endlessly
+    // (rehearsal 2026-12-08); sending it again only starts another such loop, so a gateway timeout is not retried.
+    if (attempt >= 3 || r.status < 500 || r.status === 504) throw err;
     await new Promise((res) => setTimeout(res, 1000 * attempt));
   }
 }
+// a write refused because the record changed meanwhile: 40001 today; PT409 once the database answers conflicts with a
+// code its API does not retry (proposed fix); 504 = the API timed out on such a write (it retries 40001 itself, endlessly)
+const conflict = (e) => e.code === "40001" || e.code === "PT409" || e.status === 504;
 async function webGet(paths) {
   const out = new Map();
   for (let i = 0; i < paths.length; i += 400) {
@@ -261,6 +267,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       toArt.push({ op: "set", path, data, ...(a ? { ifVersion: a.version } : {}) });
       agreed[path] = fp(data);
     }
+    // 0. register the files BEFORE any record is written: the write is what makes a file on a non-money record (punch,
+    //    photos, documents…) visible to field staff, and it only does that for files already registered. Registering after
+    //    the write left synced photos money-only: field staff saw broken pictures (found by the nightly sync-files rehearsal).
+    const refs = new Map();
+    for (const p of [...scope, ...asks.keys()]) {
+      const a = art.get(p);
+      if (a && (full || asks.has(p) || decide(p, a, web.get(p) || null, state.h[p]).act === "toWeb")) fileRefs(a.data, refs);
+    }
+    const need = await filesNeeded(W, refs);
     // 1. apply answers (Yes = "accepted", No = "ignored"), from whichever side was answered
     const handled = new Set();
     for (const [path, x] of asks) {
@@ -282,7 +297,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         else if (!yes && a) { await rpc("hub_sync_write", { p_path: path, p_op: "set", p_data: a.data, p_base: w ? w.version : -1 }); agreed[path] = fp(a.data); }
         await both(x.id, { ...q, status: "applied", appliedAt: now });
         log.answered.push(path);
-      } catch (e) { needs.push({ path, why: `Answer not applied yet (${e.code === "40001" ? "changed again meanwhile" : e.message.slice(0, 120)}); will retry`, transient: true }); }
+      } catch (e) { needs.push({ path, why: `Answer not applied yet (${conflict(e) ? "changed again meanwhile" : e.message.slice(0, 120)}); will retry`, transient: true }); }
       scope.delete(path);
     }
     for (const id of handled) scope.delete(id);
@@ -300,7 +315,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
           await rpc("hub_sync_write", { p_path: d.path, p_op: "set", p_data: a.data, p_base: w ? w.version : -1 });
           agreed[d.path] = d.fp; log.toWeb.push(d.path);
         } catch (e) {
-          if (e.code === "40001") needs.push({ path: d.path, why: "Changed on the website while the sync ran; will retry next run", transient: true });
+          if (conflict(e)) needs.push({ path: d.path, why: "Changed on the website while the sync ran; will retry next run", transient: true });
           else needs.push({ path: d.path, why: `Website refused the copy: ${e.message.slice(0, 160)}` });
         }
       } else { needs.push({ path: d.path, why: d.why, artifact: art.get(d.path)?.data ?? null, website: web.get(d.path)?.data ?? null }); }
@@ -312,9 +327,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       if (cur && cur.status !== "applied") continue;
       try { await both(id, askDoc(n, projName(n.path), now)); log.ask.push(n.path); if (process.env.SYNC_DEBUG) console.log("asked", n.path, n.why); } catch (e) { n.why += ` (question not posted: ${e.message.slice(0, 80)})`; }
     }
-    const refs = new Map();
-    for (const p of (full ? [...scope] : log.toWeb)) { const a = art.get(p); if (a) fileRefs(a.data, refs); }
-    const need = await filesNeeded(W, refs);
     log.same = Object.keys(agreed).length - log.toArt.length - log.toWeb.length - log.ask.length - log.answered.length;
     for (const p of tooLarge) needs.push({ path: p, why: "Too large to read from the Projects app; not synced" });
     const batches = []; for (let i = 0; i < toArt.length; i += 25) batches.push(toArt.slice(i, i + 25));

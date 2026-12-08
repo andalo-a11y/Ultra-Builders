@@ -1,1 +1,1 @@
-{"vendor":"Example Lumber","invoiceNo":"1001","amount":"4200.00","status":"unpaid"}
+{"vendor": "Example Lumber", "invoiceNo": "1001", "amount": "4200.00", "status": "unpaid", "attachments": [{"id": "ab8fc8e849e526a9730674bd55fac5e8", "url": "/_blob/ab8fc8e849e526a9730674bd55fac5e8", "name": "example-lumber-1001.pdf", "contentType": "application/pdf", "size": 612, "added": "2026-12-01", "by": "Olivia Owner", "kind": "invoice"}]}

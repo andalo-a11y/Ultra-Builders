@@ -6,7 +6,8 @@ const good = "Owner-direct: Nicole told BCE 10/7/2026 to bill the Hendricks dire
 assert.deepEqual(checkRewrite(old, good, { amount: 6250 }), []);
 assert.match(checkRewrite(old, good.replace("10/7/2026", "10/9/2026"), {}).join(), /dates not in the old text: 10\/9/);         // invented date
 assert.match(checkRewrite(old, good + "\nOther: https://evil.example/x", {}).join(), /links not in the old text/);              // invented link
-assert.match(checkRewrite(old, "Owner-direct: yes", {}).join(), /dropped money|^$/);                                             // amount kept in fields? not here
+assert.match(checkRewrite(old, "Owner-direct: yes", {}).join(), /dropped money amounts: 6250/);                                   // the $6,250 is gone and not in a field
+assert.deepEqual(checkRewrite(old, "Owner-direct: yes", { amount: 6250 }), []);                                                // …unless the record keeps it in a field
 assert.match(checkRewrite(old, "just a sentence without label", {}).join(), /without "Label: "/);
 assert.match(checkRewrite(old, Array.from({ length: 10 }, (_, i) => `L${i}: x`).join("\n"), {}).join(), /10 lines/);
 assert.match(checkRewrite(old, `Source: https://mail.google.com/mail/?authuser=r#all/thread-f:1|msg-f:1\nAgain: https://mail.google.com/mail/?authuser=r#all/thread-f:1|msg-f:1`, {}).join(), /same link twice/);

@@ -33,7 +33,18 @@ async function rpc(name, body) {
 const who = await rpc("hub_sync_whoami", {});
 if (!who) { console.error("sync key not accepted"); process.exit(1); }
 const state = (await rpc("hub_sync_get", { p_paths: ["ops/hubsync"] }))[0];
-const paths = Object.keys(state?.data?.h || {});
+// No sync state = no list of records: say so (exit 2) instead of reporting "0 records, healthy".
+if (!state || state.version === -1 || !state.data) { console.error("health: no two-way sync state (ops/hubsync) yet, so no list of records to check; nothing checked"); process.exit(2); }
+// The sync's list holds the records as of its last run; records people added or changed since then are added from the
+// change log (found by the rehearsal 2026-12-08: a Gmail-only document made after the last sync run was never reported).
+const since = new Set();
+for (let seq = Number(state.data.seq) || 0; ;) {
+  const rows = await rpc("hub_sync_changes", { p_after: seq, p_limit: 1000 });
+  if (!rows.length) break;
+  for (const c of rows) if (c.op !== "delete" && c.path !== "ops/hubsync") since.add(c.path);
+  seq = rows[rows.length - 1].seq;
+}
+const paths = [...new Set(Object.keys(state.data.h || {}).concat([...since]))];
 const recs = new Map();
 for (let i = 0; i < paths.length; i += 400) for (const r of await rpc("hub_sync_get", { p_paths: paths.slice(i, i + 400) })) if (r.version !== -1) recs.set(r.path, r.data);
 

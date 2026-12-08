@@ -4,6 +4,7 @@
 // different in Spanish, shown as a whole text or label), raw word keys (a missing word), page errors, and buttons whose
 // words don't fit. Then the owner switches back to English from the account menu and the app is English again.
 // Fake data only. Screenshots: $REHEARSAL_DIR/shots/spanish/.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium } = require("playwright");
 const { execFileSync } = require("child_process");
 const fs = require("fs");

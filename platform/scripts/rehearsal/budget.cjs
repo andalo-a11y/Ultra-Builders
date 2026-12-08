@@ -3,6 +3,7 @@
 // total; invoiced vs. budget and "Over" in red; CSV export; Project Settings (lender, loan number, loan amount) shown in
 // the top bar. Field staff never see the budget or loan details and can't change them (refused, database unchanged);
 // a sub and another company can't either. The project record is put back as it was. Made-up data only.
+require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const H = require("./hub-helpers.cjs");
 const { PROJ, sql, sleep, row, waitFor, openTab, login } = H;
 const { check, done } = H.suite("budget");
