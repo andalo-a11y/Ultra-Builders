@@ -18,4 +18,4 @@ Supabase → SQL Editor → New query → open `platform/supabase/migrations/002
 paste, Run. Expect "Success". If it shows a red error, stop and send Claude the message.
 
 Then the website needs a publish (Claude, `bash scripts/deploy.sh`, with your OK) so it shows the 409 message.
-The website keeps working before the publish (it already understands the old code).
+Until that publish, a save that collides shows a general error instead of that message (nothing is lost; refresh and save again), so publish soon after running the file.
