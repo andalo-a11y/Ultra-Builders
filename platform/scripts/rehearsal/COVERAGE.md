@@ -154,7 +154,7 @@ Counts at the bottom.
 
 | Action | owner | office | field | sub | outsider |
 |---|---|---|---|---|---|
-| Punch: add / edit / status / comment / photo | clicks, crowd | clicks, roles, crowd | clicks, roles, crowd | share, uploads (shared items, adds a photo) | ✗ roles, ✗ crowd |
+| Punch: add / edit / status / comment / photo | clicks, crowd | clicks, roles, crowd | clicks, roles, crowd | uploads (through their portal: a photo for a punch item shared with them, API; Sam opens it once office adds it) | ✗ roles, ✗ crowd |
 | Punch: board drag (mouse, keyboard, touch) | board | — | — | n/a | n/a |
 | Punch: delete | crowd | roles | roles | — | — |
 | RFIs: write / required / send / answer / overdue / CSV | rfis | crowd | rfis, crowd | share (client/sub see shared RFIs, ask a question) | ✗ crowd |
@@ -170,7 +170,7 @@ Counts at the bottom.
 |---|---|---|---|---|---|
 | Share builder: share punch / RFIs, preview, publish, unpublish | share | share | — | share | — |
 | Share files (photos, documents) | portals | — | — | portals | — |
-| Guest uploads land in "From clients & subs" | uploads | uploads | — | uploads | — |
+| Guest uploads land in "From clients & subs" (portal Site Photos "Add photos", Send files to us; uploads.cjs rewritten for Portals 2026-12-08) | uploads | uploads | — | uploads | — |
 | Guest sign-in by emailed code; schedule notes | guests | guests | — | guests | — |
 | Shared views (published to clients) | shares | shares | — | shares | — |
 | Saved views (personal / company) | views | views | views | views (never sees) | — |

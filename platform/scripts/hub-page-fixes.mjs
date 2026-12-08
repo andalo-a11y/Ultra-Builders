@@ -238,6 +238,16 @@ $("#f-payon").onclick = () => { const s = $("#f-status"); s.value = s.value === 
   // plan-spanish step 2 (2026-12-08): office & money words (invoices, estimates, budget, draws, documents, changes,
   // closeout, settings, Overview). Region fixes ({name, apply}): each region must match exactly or the copy stops.
   ...HUB_I18N_OFFICE_FIXES,
+  {
+    // Punch items with a status the page doesn't know (e.g. "open" from an older record or another source) were
+    // counted in the "N of M done" line but shown in no board column, and their status button did nothing.
+    // "punch-unknown-status" already labels them To Do; now they are treated as To Do everywhere on the page
+    // (board column, counts, list, status button). Only the page's copy; the record keeps its value until someone
+    // changes the status. Found by the nightly test copy 2026-12-08 (fake-export punch/p2.json has "open").
+    name: "punch-unknown-status-on-board",
+    find: 'sub("punch", v => { punch = v;',
+    replace: 'sub("punch", v => { punch = v.map(x => x.status && !(x.status in {todo:1, doing:1, done:1}) ? {...x, status:"todo"} : x);',
+  },
 ];
 export function applyPageFixes(html) {
   for (const f of PAGE_FIXES) {

@@ -13,7 +13,7 @@ cd /path/to/workdir/app && . ../env.sh && npx next start -p 3000 -H 127.0.0.1   
 ```
 
 Several rehearsals can run side by side: `REHEARSAL_STACK=<name> REHEARSAL_PORT=<base> REHEARSAL_SITE_PORT=<port>`
-on `setup.sh` gives the copy its own Docker stack (API on base+21, database on base+22, test inbox on base+24) and
+on `setup.sh` gives the copy its own Docker stack (API on base+21, database on base+22, test inbox on base+24; the local assistant and its fake model on base+99 / base+98) and
 only ever removes that stack's own containers. Defaults: no name, base 54300, site 3000. `env.sh` then exports
 `REHEARSAL_SITE`, `REHEARSAL_DB` and `REHEARSAL_INBOX`, which the suites read.
 

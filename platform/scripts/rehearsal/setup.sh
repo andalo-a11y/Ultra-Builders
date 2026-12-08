@@ -59,7 +59,7 @@ $CLI start -x imgproxy,vector,supavisor,postgres-meta >/dev/null
 # captcha rehearsal on a machine whose outbound HTTPS goes through an inspecting proxy: the local sign-in server must
 # trust that proxy to reach Cloudflare's check (throwaway container only; nothing else changes)
 if [ "${REHEARSAL_CAPTCHA:-}" = 1 ] && [ -f /root/.ccr/ca-bundle.crt ]; then
-  AUTHC=$(docker ps --format '{{.Names}}' | grep '^supabase_auth_' | head -1)
+  AUTHC=$(docker ps --format '{{.Names}}' | grep "^supabase_auth_${STACK:-}" | head -1)
   docker exec -i -u 0 "$AUTHC" sh -c 'cat >> /etc/ssl/certs/ca-certificates.crt' < /root/.ccr/ca-bundle.crt && docker restart "$AUTHC" >/dev/null
   for i in $(seq 1 30); do [ "$(docker inspect -f '{{.State.Health.Status}}' "$AUTHC")" = healthy ] && break; sleep 1; done
 fi
@@ -97,8 +97,9 @@ cat > env.sh <<ENV
 export NO_PROXY=127.0.0.1,localhost REHEARSAL_DIR=$WORK REHEARSAL_SYNC_TOKEN=$TOKEN REHEARSAL_SECRET=$SECRET
 export NEXT_PUBLIC_SUPABASE_URL=$API NEXT_PUBLIC_SUPABASE_ANON_KEY=$PUB NEXT_PUBLIC_SITE_URL=http://localhost:$SITE_PORT
 export REHEARSAL_SITE=http://localhost:$SITE_PORT REHEARSAL_BASE=http://localhost:$SITE_PORT REHEARSAL_DB=$DB REHEARSAL_INBOX=http://127.0.0.1:$((PB+24)) NEXT_PUBLIC_ASSISTANT_ROLES=owner,admin
-# the assistant function runs on this machine (assistant-host.mjs) and answers with the scripted fake model
-export NEXT_PUBLIC_ASSISTANT_URL=http://127.0.0.1:54399 AI_DEPS=$WORK/ai-deps/node_modules
+# the assistant function runs on this machine (assistant-host.mjs, port base+99) and answers with the scripted fake
+# model (fake-claude.mjs, port base+98); per stack, so two rehearsals side by side never share or stop each other's
+export NEXT_PUBLIC_ASSISTANT_URL=http://127.0.0.1:$((PB+99)) REHEARSAL_AI_PORT=$((PB+99)) REHEARSAL_FAKE_MODEL_PORT=$((PB+98)) AI_DEPS=$WORK/ai-deps/node_modules
 ENV
 [ "${REHEARSAL_CAPTCHA:-}" = 1 ] && echo "export NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA REHEARSAL_CAPTCHA=1  # Cloudflare test key" >> env.sh
 . ./env.sh && (cd app && npx next build >/dev/null)

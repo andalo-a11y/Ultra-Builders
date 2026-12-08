@@ -35,6 +35,12 @@ const card = (p, T) => p.locator(".pboard .pcard").filter({ has: p.locator(".pca
   const A = "Board drag test A " + tag, K = "Board key test K " + tag, F = "Board phone test F " + tag;
   await addItem(p, A, "todo"); await addItem(p, K, "todo"); await addItem(p, F, "todo");
   check("Test cards show in To Do", await waitCol(p, A, "todo") && await waitCol(p, K, "todo"));
+  // an item with a status the page doesn't know ("open", fake-export punch/p2.json) shows in To Do, and every item the
+  // "N of M done" line counts is on the board (it used to be counted but shown in no column)
+  const OLD = "Status from an old record (made up)";
+  check("An item with an old status (\"open\") shows in To Do", await waitCol(p, OLD, "todo"), await statusOf(p, OLD));
+  const tally = await p.evaluate(() => { const m = document.body.innerText.match(/(\d+) of (\d+) done/); return { all: m ? +m[2] : -1, cards: document.querySelectorAll(".pboard .pcard").length }; });
+  check("Every counted item is on the board", tally.all === tally.cards, JSON.stringify(tally));
 
   // ---- a plain click still opens the card ----
   await card(p, A).click(); await sleep(700);
@@ -104,6 +110,13 @@ const card = (p, T) => p.locator(".pboard .pcard").filter({ has: p.locator(".pca
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: sx, y: sy }] }); await sleep(400);
   const ty = Math.min(dz.y + 60, 800);
   for (let i = 1; i <= 20; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: sx, y: sy + (ty - sy) * i / 20 }] }); await sleep(30); }
+  // the In Progress column can be below the screen (cards with photos make To Do tall): the finger rests at the bottom
+  // edge, the page scrolls itself, and once In Progress is on screen the finger moves onto it, as a person would
+  for (let i = 0; i < 80; i++) {
+    const top = await ph.evaluate(() => document.querySelector('.pboard [data-p-col="doing"]').getBoundingClientRect().top);
+    if (top < 700) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: sx, y: Math.max(top + 60, 80) }] }); break; }
+    await sleep(100);
+  }
   await sleep(500);
   const pm = await ph.evaluate(() => ({ ph: (document.querySelector(".pcard-ph") || {}).closest?.call(document.querySelector(".pcard-ph"), "[data-p-col]")?.dataset.pCol, lifted: !!document.querySelector(".pdrag-lifted") }));
   await ph.screenshot({ path: SH + "board-3-phone.png" });

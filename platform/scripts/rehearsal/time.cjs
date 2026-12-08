@@ -134,8 +134,14 @@ const tap = async (p, name, wait = 1500) => { await btn(p, name).first().click()
   check("Foreman clocks the worker out", sql(`select count(*) from time_entries where user_id='${F}' and clock_out is null`) === "0");
 
   // ---- office ----
-  await owner.goto(BASE + "/time/review"); await sleep(1500);
-  const rev = await owner.locator("body").innerText();
+  // the review page shows one week (Mon–Sun). Early in the morning the backdated shifts land on the evening before, and
+  // the missed shift two days ago is in last week on a Monday or Tuesday: open each entry's own week, as the office would
+  const wk = (who, dir) => sql(`select to_char(${dir}(clock_in) at time zone 'America/Denver', 'YYYY-MM-DD') from time_entries where user_id='${who}'`);
+  const fWeek = wk(F, "min"), f2Week = wk(F2, "max");
+  await owner.goto(BASE + "/time/review?w=" + f2Week); await sleep(1500);
+  let rev = await owner.locator("body").innerText();
+  await owner.goto(BASE + "/time/review?w=" + fWeek); await sleep(1500);
+  rev += "\n" + await owner.locator("body").innerText();
   check("Needs a look lists the dispute, worker-reported time and off-site punch",
     rev.includes("Needs a look") && rev.includes("Disputed") && rev.includes("Worker said when they left") && rev.includes("away from the job pin"));
   await owner.screenshot({ path: SH + "t2-review.png", fullPage: true });

@@ -140,6 +140,9 @@ const apiFrom = (p, url, init) => p.evaluate(async ([url, init]) => { const r = 
     return path === u && !(await p.getByText(/Page not found|couldn.t find that project/).count()); };
   const staffOnly = ["/settings/assistant", "/settings/push-keys", "/time/review", "/time/report", "/time/sites", `/projects/${WEB_PROJ}/share`, `/projects/${WEB_PROJ}/client-view`, "/projects/match", "/inbox"];
   const people = {};
+  // the checks read English page text ("Page not found"); time.cjs leaves field@ in Spanish, where a refused page says
+  // it in Spanish and looked "open" (same fix as look.cjs)
+  sql(`update profiles set lang = 'en' where email in ('owner@rehearsal.test','office@rehearsal.test','field@rehearsal.test','sub@rehearsal.test','client@rehearsal.test','outsider@rehearsal.test')`);
   for (const who of ["owner", "office", "field", "sub", "client", "outsider"]) {
     const ctx = await b.newContext({ viewport: { width: 1300, height: 900 } }); await hook(ctx);
     await ctx.addInitScript((p) => { try { localStorage.setItem("ubp-project", p); } catch (e) {} }, PROJ);
@@ -205,6 +208,9 @@ const apiFrom = (p, url, init) => p.evaluate(async ([url, init]) => { const r = 
 
   // ======================================================== 8. mass assignment through the database API
   const fieldId = sql(`select id from auth.users where email = 'field@rehearsal.test'`), subId = sql(`select id from auth.users where email = 'sub@rehearsal.test'`);
+  // the sub's own guest row (setup.sh) must be there for "sub turns self into a client" to mean anything: an earlier
+  // suite that stopped half-way once left it deleted, and the (correct) 403 then failed the "row unchanged" half
+  sql(`insert into project_guests (project_id, user_id, company_id, role, org_name) values ('${WEB_PROJ}', '${subId}', '${CO_ID}', 'sub', 'Sam''s Electric') on conflict (project_id, user_id) do nothing`);
   const ma = [
     ["field makes self owner", "field", "PATCH", `/rest/v1/company_members?company_id=eq.${CO_ID}&user_id=eq.${fieldId}`, { role: "owner" }, () => sql(`select role from company_members where company_id = '${CO_ID}' and user_id = '${fieldId}'`) === "field"],
     ["field turns on own money switch", "field", "PATCH", `/rest/v1/company_members?company_id=eq.${CO_ID}&user_id=eq.${fieldId}`, { money: true }, () => sql(`select coalesce(money, false)::text from company_members where company_id = '${CO_ID}' and user_id = '${fieldId}'`) === "false"],

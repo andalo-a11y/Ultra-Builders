@@ -19,7 +19,11 @@ const sql = (q) => execFileSync("psql", [DB, "-v", "ON_ERROR_STOP=1", "-Atc", q]
 const lit = (s) => "'" + String(s).replace(/'/g, "''") + "'";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const res = [];
 const check = (n, ok, d = "") => { res.push(!!ok); console.log((ok ? "PASS " : "FAIL ") + n + (d !== "" && d !== undefined ? " — " + String(d).slice(0, 300) : "")); return !!ok; };
-const CO = "11111111-1111-1111-1111-111111111111", P = "33333333-3333-3333-3333-333333333333", K = "44444444-4444-4444-4444-444444444444";
+const CO = "11111111-1111-1111-1111-111111111111", P = "33333333-3333-3333-3333-333333333333";
+// 150 Fox Farm is in the made-up export, so the website row for it may already exist (project_for_hub, 0016, makes it
+// the first time owner/office opens that Hub project, e.g. files-shown.cjs earlier in the nightly run): use that row
+// then and only put its cost-plus switch back at the end; otherwise make one with a fixed id and remove it afterwards.
+let K = "44444444-4444-4444-4444-444444444444", kExisted = false, kCostPlus = "false";
 const REF = "103-granite-ridge", KREF = "150-fox-farm";
 // things that must never reach a guest
 const NEVER = ["CHK-99117", "MARKUP-SECRET", "LOAN-4471", "Draft draw", "Fee 12%", "Bobby Crewmember", "dropbox.com", "PROOF-IMG", "CREW-NOTE"];
@@ -64,13 +68,19 @@ async function ensureUser(email, name) {
   sql(`insert into profiles(id, full_name, email) values ('${id}', ${lit(name)}, ${lit(email)}) on conflict (id) do update set full_name = excluded.full_name`);
   return id;
 }
-let oldProject = "", oldGuests = "";
+let oldProject = "", oldGuests = "", restored = false;
+// the sub/client guest rows other suites rely on (setup.sh) are put back however this suite ends, even if it stops
+// during its own setup (a crash there used to leave Sam and Vera with no project, failing later suites)
+function restoreGuests() {
+  for (const g of JSON.parse(oldGuests || "[]")) sql(`insert into project_guests (project_id, user_id, company_id, role, org_name, invited_by) values ('${g.project_id}', '${g.user_id}', '${g.company_id}', '${g.role}', ${g.org_name ? lit(g.org_name) : "null"}, ${g.invited_by ? `'${g.invited_by}'` : "null"}) on conflict (project_id, user_id) do update set portal_id = null`);
+}
 function clean() {
   sql(`delete from portals where company_id = '${CO}'`);
   sql(`delete from contacts where company_id = '${CO}'`);
   sql(`delete from hub_item_tags where company_id = '${CO}' and doc_id like 'pt_%'`);
   sql(`delete from hub_docs where company_id = '${CO}' and doc_id like 'pt_%'`);
-  sql(`delete from projects where id = '${K}'`);
+  if (kExisted) sql(`update projects set cost_plus = ${kCostPlus} where id = '${K}'`);
+  else sql(`delete from projects where id = '${K}'`);
   sql(`update projects set cost_plus = false where id = '${P}'`);
   sql(`update companies set contact_phone = null where id = '${CO}'`);
   if (oldProject) sql(`update hub_docs set data = ${lit(oldProject)}::jsonb where path = 'projects/${REF}'`);
@@ -82,13 +92,16 @@ function clean() {
   const client = await ensureUser("client@rehearsal.test", "Carla Client");
   // the old one-off guest rows (sub@, sub2@ on the website project, setup.sh) are put back at the end
   oldGuests = sql(`select coalesce(json_agg(g), '[]') from (select project_id, user_id, company_id, role, org_name, invited_by from project_guests where company_id = '${CO}' and portal_id is null) g`);
+  process.on("exit", (code) => { if (code !== 0 && !restored) { try { clean(); restoreGuests(); } catch (e) {} } });
   sql(`delete from project_guests where company_id = '${CO}' and user_id in (select id from auth.users where email in ('sub@rehearsal.test','sub2@rehearsal.test','client@rehearsal.test'))`);
   sql(`delete from projects where hub_ref = '${REF}' and id <> '${P}'`);
   sql(`update projects set hub_ref = '${REF}' where id = '${P}'`);
   oldProject = sql(`select data::text from hub_docs where path = 'projects/${REF}'`);
   clean();
   // a second Hub project, cost-plus, for Sam's Electric only
-  sql(`insert into projects (id, company_id, name, address, hub_ref, cost_plus, created_by) values ('${K}', '${CO}', '150 Fox Farm', '2 Example Ln, Telluride, CO 81435', '${KREF}', true, '${owner}')`);
+  const kRow = sql(`select id || '|' || cost_plus from projects where company_id = '${CO}' and hub_ref = '${KREF}'`);
+  if (kRow) { [K, kCostPlus] = kRow.split("|"); kCostPlus = kCostPlus === "t" ? "true" : "false"; kExisted = true; sql(`update projects set cost_plus = true where id = '${K}'`); }
+  else sql(`insert into projects (id, company_id, name, address, hub_ref, cost_plus, created_by) values ('${K}', '${CO}', '150 Fox Farm', '2 Example Ln, Telluride, CO 81435', '${KREF}', true, '${owner}')`);
   sql(`update hub_docs set data = data || '{"loanNumber":"LOAN-4471","lender":"Example Bank","markup":"Fee 12%"}' where path = 'projects/${REF}'`);
   sql(`insert into hub_docs (company_id, path, parent, doc_id, data, money) values
     ${DOC(REF, "punch", "pt_p1", { title: "Panel cover missing (Sam)", status: "todo", location: "Garage", assignee: "Bobby Crewmember", comments: [{ by: "Bobby Crewmember", text: "CREW-NOTE inside" }] })},
@@ -171,7 +184,8 @@ function clean() {
     const cli = sql(`select coalesce((select p.id::text from portals p join contacts c on c.id = p.contact_id where c.email = 'client@rehearsal.test'), '')`);
     check("Existing contacts get portals (Volt, client)", !!volt && !!cli);
     check("Client starts with Overview, Schedule, Site photos", sql(`select string_agg(screen, ',' order by screen) from portal_screens where portal_id = '${cli}'`) === "overview,photos,schedule");
-    check("One tab per portal + New portal", (await o.locator(".ptab").count()) === 4);
+    for (let i = 0; i < 20 && (await o.locator(".ptab").count()) !== 4; i++) await sleep(300);   // the list refreshes after the save
+    check("One tab per portal + New portal", (await o.locator(".ptab").count()) === 4, await o.locator(".ptab").count());
     check("Directory row for someone with a portal opens their tab", await (async () => {
       await o.locator(".ptab.new").click(); await sleep(300);
       const has = (await o.locator(".dlg .crow", { hasText: "Volt Plumbing" }).innerText()).includes("Has a portal");
@@ -394,7 +408,7 @@ function clean() {
   } finally {
     await b.close();
     clean();
-    for (const g of JSON.parse(oldGuests || "[]")) sql(`insert into project_guests (project_id, user_id, company_id, role, org_name, invited_by) values ('${g.project_id}', '${g.user_id}', '${g.company_id}', '${g.role}', ${g.org_name ? lit(g.org_name) : "null"}, ${g.invited_by ? `'${g.invited_by}'` : "null"}) on conflict (project_id, user_id) do update set portal_id = null`);
+    restoreGuests(); restored = true;
   }
   const n = res.filter(Boolean).length;
   console.log(`\nportals: ${n}/${res.length} passed`);

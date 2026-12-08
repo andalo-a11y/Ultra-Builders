@@ -118,7 +118,8 @@ export default function TimeClock(props: {
 
   const open = entries.find((e) => !e.clock_out) ?? null;
   const missed = entries.filter((e) => e.out_status === "auto_closed" && !e.approved_at).sort((a, b) => a.clock_in.localeCompare(b.clock_in))[0] ?? null;
-  const day = today();
+  // the work day is the open shift's day: an evening shift still open after midnight lists its jobs at clock-out
+  const day = open ? dayOf(open.clock_in) : today();
   const todays = useMemo(() => entries.filter((e) => dayOf(e.clock_in) === day && e.out_status !== "auto_closed").sort((a, b) => a.clock_in.localeCompare(b.clock_in)), [entries, day]);
   const hadLunch = todays.some((e) => e.lunch_start || e.lunch_answer);
   const dayMin = todays.reduce((s, e) => s + (e.clock_out ? new Date(e.clock_out).getTime() : now) / 60000 - new Date(e.clock_in).getTime() / 60000, 0);
