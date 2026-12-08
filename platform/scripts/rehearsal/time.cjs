@@ -30,6 +30,8 @@ const tap = async (p, name, wait = 1500) => { await btn(p, name).first().click()
   sql("delete from public.time_entries; delete from public.time_entry_changes; delete from public.time_consents; delete from public.job_sites; update public.company_members set foreman = false; update public.profiles set lang = 'en';");
   // worker 1 picked Spanish (first-visit picker); the others English
   sql("update public.profiles set lang = 'es' where id = (select id from auth.users where email = 'field@rehearsal.test')");
+  // put field back in English however this suite ends, so the suites after it see English labels (2026-12-08)
+  process.on("exit", () => { try { sql("update public.profiles set lang = 'en' where id = (select id from auth.users where email = 'field@rehearsal.test')"); } catch {} });
   const F = uid("field"), F2 = uid("field2");
   const b = await chromium.launch();
   const owner = await login(b, "owner", SITE);

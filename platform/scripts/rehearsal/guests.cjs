@@ -131,7 +131,9 @@ async function loginCode(b, who, opts) {
   await sub.getByRole("button", { name: "We’ll be on site" }).click();
   await sub.getByLabel("Title").fill("Rough-in electrical");
   await sub.getByLabel("Date", { exact: true }).fill("2026-12-15");
-  await sub.getByRole("button", { name: /^Send to / }).click(); await sleep(1500);
+  await sub.getByRole("button", { name: /^Send to / }).click();
+  // wait for the result, not a fixed time (a busy machine left it at "Sending…", 2026-12-08)
+  await sub.locator(".page").getByText("Rough-in electrical").first().waitFor({ timeout: 15000 }).catch(() => {});
   const subText = await sub.locator(".page").innerText();
   check("Sub's note is sent", subText.includes("Rough-in electrical"), subText.slice(0, 600));
   check("Sub never sees the client's travel dates", !subText.includes("In town for the walkthrough"));
@@ -145,7 +147,9 @@ async function loginCode(b, who, opts) {
   const offText = await office.locator(".page").innerText();
   check("Office sees both notes with who sent them", offText.includes("Carla Client · Client") && offText.includes("Sam's Electric"), offText.slice(0, 300));
   const clientRow = office.locator(".gn-item", { hasText: "In town for the walkthrough" });
-  await clientRow.getByRole("button", { name: "Added to schedule" }).click(); await sleep(1200);
+  await clientRow.getByRole("button", { name: "Added to schedule" }).click();
+  for (let i = 0; i < 30 && sql(`select status from guest_notes where project_id='${P}' and kind='visit'`) !== "scheduled"; i++) await sleep(500);
+  await office.locator(".gn-list").first().getByText("In town for the walkthrough").waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
   check("Office marks it added to the schedule", sql(`select status from guest_notes where project_id='${P}' and kind='visit'`) === "scheduled"
     && !(await office.locator(".gn-list").first().innerText()).includes("In town for the walkthrough"));
   await office.screenshot({ path: SH + "guests-2-office-notes.png" });

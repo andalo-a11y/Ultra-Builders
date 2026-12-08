@@ -61,6 +61,8 @@ async function openBoard(p, P) {
   check("While dragging: nothing saved yet", statusOf("WB Mouse card") === "todo");
   await p.mouse.up(); await sleep(900);
   check("Drop: saved as In Progress", await waitStatus("WB Mouse card", "doing"));
+  // the drop animation finishes before the list settles; on a busy machine 900 ms wasn't enough (2026-12-08)
+  await p.locator(".icard-ph, .icard-lifted").first().waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
   const after = await p.evaluate(() => [...document.querySelectorAll('.board [data-col="doing"] .icard .title')].map((x) => x.textContent.trim()));
   check("Drop: card is where the outline was", after.indexOf("WB Early doing") < after.indexOf("WB Mouse card") && after.indexOf("WB Mouse card") < after.indexOf("WB Late doing"), after.join(" | "));
   check("Drop: no outline or copy left, item not opened", !(await p.locator(".icard-ph, .icard-lifted").count()) && !/item=/.test(p.url()));
