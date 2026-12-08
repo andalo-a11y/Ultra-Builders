@@ -230,7 +230,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (cmd === "feed") {
     const rows = []; let seq = state.seq;
     for (;;) { const r = await rpc("hub_sync_changes", { p_after: seq, p_limit: 1000 }); if (!r.length) break; rows.push(...r); seq = r[r.length - 1].seq; }
-    const people = rows.filter((r) => r.source !== "sync" && r.path !== STATE_PATH && okPath(r.path) && !webOnly(r.path));
+    // people's changes, plus records another script wrote through the sync door that this sync doesn't track yet
+    // (e.g. a records-fix run, 12/09): those never reach the Projects app otherwise
+    const people = rows.filter((r) => (r.source !== "sync" || (r.op !== "delete" && !(r.path in state.h))) && r.path !== STATE_PATH && okPath(r.path) && !webOnly(r.path));
     // also re-check records left over from the last run (refused writes, open "Needs your call" items)
     const paths = [...new Set(people.map((r) => r.path).concat(state.pending.filter((p) => !webOnly(p))))];
     write("feed.json", { from: state.seq, to: seq, paths, who: people.map((r) => ({ path: r.path, op: r.op, by: r.actor_name, at: r.at })) });
