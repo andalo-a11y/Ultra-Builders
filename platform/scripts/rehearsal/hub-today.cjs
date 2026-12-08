@@ -42,8 +42,16 @@ const alpha = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c || ""); if (!m) retur
     const ob = await barItems(o);
     check("Top bar (desktop): only the project picker, the clock and Ask", ob === "ub-ask ub-clock ubp-btn", ob);
     const tools = await o.evaluate(() => [...document.querySelectorAll(".ub-nav .ub-tool")].filter((b) => !b.hidden).map((b) => b.id));
-    check("Side menu: Tools has Needs Your Call, the lookahead, the update log, all projects, settings, search, my settings",
-      ["ub-t-bell", "ub-t-dates", "ub-t-log", "ub-t-home", "ub-t-settings", "ub-t-search", "ub-t-me"].every((x) => tools.includes(x)) && (await o.locator(".ub-tools-h").isVisible()), tools.join(" "));
+    // owner 2026-12-08: Tools = Search Invoices, Assistant, Needs Your Call, Update Log, More Tools (in that order); the rest
+    // in the More Tools pop-up; Project Settings is a button at the top of the project
+    check("Side menu: Tools in the owner's order, the rest under More Tools",
+      JSON.stringify(tools.filter((x) => x !== "ub-t-tools")) === JSON.stringify(["ub-t-search", "ub-t-assistant", "ub-t-bell", "ub-t-log", "ub-t-moretools"]) && (await o.locator(".ub-tools-h").isVisible()), tools.join(" "));
+    await o.locator("#ub-t-moretools").click(); await sleep(400);
+    const popItems = await o.evaluate(() => [...document.querySelectorAll("#ub-tpop .ub-tool")].filter((b) => !b.hidden && b.getClientRects().length).map((b) => b.id));
+    check("More Tools opens a pop-up with All Projects, the lookahead and My Settings", ["ub-t-home", "ub-t-dates", "ub-t-me"].every((x) => popItems.includes(x)), popItems.join(" "));
+    await o.keyboard.press("Escape"); await sleep(250);
+    check("…Escape closes it", await o.locator("#ub-tpop").isHidden());
+    check("Project Settings button at the top of the project", await o.locator("#ub-projset").isVisible());
     const bellN = await H.waitFor(async () => { const a = (await o.locator("#top-bell-n").textContent().catch(() => "")).trim(), h = await o.locator("#top-bell-n").isHidden().catch(() => true);
       const m = (await o.locator("#ub-t-bell .ub-tn").textContent()).trim(); return !h && a && a === m ? m : ""; }, 8000);
     check("Needs Your Call's number shows on its menu entry", Number(bellN) >= 2, String(bellN));
@@ -99,11 +107,15 @@ const alpha = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c || ""); if (!m) retur
     check("Phone bottom bar: at most 5 items", bottom <= 5, String(bottom));
     check("Phone: Needs Your Call's number shows on More", Number((await op.locator(".ub-more .ub-more-n").textContent()).trim()) >= 2 && (await op.locator(".ub-more .ub-more-n").isVisible()));
     await op.locator(".ub-more").tap(); await sleep(600);
-    check("Phone: More lists the tools (with the number on Needs Your Call)", (await op.locator("#ub-t-bell").isVisible()) && (await op.locator("#ub-t-me").isVisible()) &&
+    check("Phone: More lists the tools (with the number on Needs Your Call)", (await op.locator("#ub-t-bell").isVisible()) && (await op.locator("#ub-t-moretools").isVisible()) &&
       Number((await op.locator("#ub-t-bell .ub-tn").textContent()).trim()) >= 2);
     await op.screenshot({ path: SH + "topbar-phone-more.png" });
-    await op.locator("#ub-t-settings").tap(); await sleep(800);
-    check("Phone: a tool opens from More (project settings)", await op.evaluate(() => !!document.querySelector("#s-lender") && document.querySelector("#s-lender").getClientRects().length > 0));
+    await op.locator("#ub-t-moretools").tap(); await sleep(500);
+    check("Phone: More Tools pop-up shows My Settings", await op.locator("#ub-t-me").isVisible());
+    await op.mouse.click(5, 5); await sleep(300);
+    if (await op.locator("nav.side.ub-open").count()) { await op.locator(".ub-shrink").tap().catch(() => {}); await sleep(400); }
+    await op.locator("#ub-projset").tap(); await sleep(800);
+    check("Phone: Project Settings opens from the button at the top of the project", await op.evaluate(() => !!document.querySelector("#s-lender") && document.querySelector("#s-lender").getClientRects().length > 0));
     await op.keyboard.press("Escape").catch(() => {}); await sleep(300);
 
     // ---- the clock inside the Hub (field worker on a phone) ----

@@ -11,7 +11,7 @@ import { useLang, useT } from "@/components/I18n";
 import { saveMsgPrefs } from "@/app/actions";
 import { fmtDate, fmtTimeOf, type Key } from "@/lib/i18n";
 import {
-  EDIT_MINUTES, MAX_BODY, clientKey, convHref, errKey, fileType, linkHref, looksLikeC3, mentionsIn, rpc, uploadFile,
+  EDIT_MINUTES, MAX_BODY, MAX_FILE, clientKey, convHref, errKey, fileType, linkHref, looksLikeC3, mentionsIn, rpc, uploadFile,
   type ConvRow, type Msg, type MsgProject, type Opened, type Person,
 } from "@/lib/messages";
 import PushCard from "./PushCard";
@@ -24,6 +24,15 @@ type Out = { key: string; conv: string; body: string; reply: string | null; ment
 const OUTBOX = "ub-msg-outbox";
 const readOut = (): Out[] => { try { const v = JSON.parse(localStorage.getItem(OUTBOX) || "[]"); return Array.isArray(v) ? v.slice(0, 200) : []; } catch { return []; } };
 const writeOut = (v: Out[]) => { try { localStorage.setItem(OUTBOX, JSON.stringify(v.slice(0, 200))); } catch { /* full or private mode */ } };
+
+// ---------- attachments waiting in the composer (owner request 2026-12-08: picking a file must never send) ----------
+// A picked photo, file, pasted picture, dropped file or recorded voice note becomes a chip here, kept only in this
+// page's memory. Nothing is uploaded until Send: removing a chip or leaving the chat leaves nothing on the server
+// (0029 lets nobody but the office delete a stored file, so uploading early would leave files no one can clear).
+// On Send each chip is uploaded (msg_new_file -> storage -> msg_file_done) and then one msg_send carries the text and
+// every file. A chip that uploaded keeps its id, so pressing Send again after a failure doesn't upload it twice.
+const MAX_FILES = 10;   // msg_send: up to 10 files per message
+type Pending = { key: string; file: File; type: string; seconds: number | null; url: string | null; state: "ready" | "uploading" | "done" | "failed"; id?: string };
 
 const ICON = {
   back: "M15 18l-6-6 6-6", send: "M4 12l16-8-6 16-2-7z", clip: "M20 11.5l-8.2 8.2a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8",
@@ -184,6 +193,11 @@ function Chat({ id, me, byId, onChange }: { id: string; me: string; byId: Map<st
   const [out, setOut] = useState<Out[]>([]);
   const [busy, setBusy] = useState(false);
   const [rec, setRec] = useState<{ r: MediaRecorder; start: number; chunks: Blob[] } | null>(null);
+  const [pending, setPending] = useState<Pending[]>([]);
+  const [drag, setDrag] = useState(false);
+  const pendingRef = useRef<Pending[]>([]);
+  pendingRef.current = pending;
+  const sendKey = useRef<string | null>(null);   // same outbox id on every retry of one message with files
   const [recSec, setRecSec] = useState(0);
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -226,10 +240,38 @@ function Chat({ id, me, byId, onChange }: { id: string; me: string; byId: Map<st
   const canPost = conv && !(conv.access === "oversight" && conv.kind === "direct");
   const manager = !!proj?.manager;
 
+  // add picked / pasted / dropped / recorded files to the composer as chips; never sends
+  function addFiles(list: FileList | File[], seconds?: number) {
+    setErr(null);
+    const room = MAX_FILES - pendingRef.current.length;
+    const all = Array.from(list);
+    if (all.length > room) setErr("msg.err.tooMany");
+    const add: Pending[] = [];
+    for (const f of all.slice(0, Math.max(0, room))) {
+      const type = fileType(f);
+      if (!type) { setErr("msg.err.type"); continue; }
+      if (!type.startsWith("image/") && f.size > MAX_FILE) { setErr("msg.err.big"); continue; }
+      const url = /^image\/(jpeg|png|webp|gif)$/.test(type) ? URL.createObjectURL(f) : null;
+      add.push({ key: clientKey(), file: f, type, seconds: seconds ?? null, url, state: "ready" });
+    }
+    if (add.length) { pendingRef.current = [...pendingRef.current, ...add]; setPending(pendingRef.current); sendKey.current = null; }
+  }
+  function removeFile(key: string) {
+    const x = pendingRef.current.find((p) => p.key === key);
+    if (x?.url) URL.revokeObjectURL(x.url);
+    pendingRef.current = pendingRef.current.filter((p) => p.key !== key);
+    setPending(pendingRef.current); sendKey.current = null;
+  }
+  // leaving the chat: drop the local previews (nothing was uploaded)
+  useEffect(() => () => { for (const p of pendingRef.current) if (p.url) URL.revokeObjectURL(p.url); }, []);
+  const mark = (key: string, v: Partial<Pending>) => { pendingRef.current = pendingRef.current.map((x) => x.key === key ? { ...x, ...v } : x); setPending(pendingRef.current); };
+
   async function send() {
     setErr(null);
+    if (busy) return;
     const body = text.trim();
-    if (!body) return;
+    const files = pendingRef.current;
+    if (!body && !files.length) return;
     if (body.length > MAX_BODY) return setErr("msg.err.long");
     if (looksLikeC3(body)) return setErr("msg.err.c3");
     if (editing) {
@@ -239,29 +281,33 @@ function Chat({ id, me, byId, onChange }: { id: string; me: string; byId: Map<st
       if (r.error) return setErr(errKey(r.error));
       setEditing(null); setText(""); load(); return;
     }
-    const o: Out = { key: clientKey(), conv: id, body, reply: reply?.id ?? null, mentions: mentionsIn(body, members.filter((m) => m.id !== me)), at: new Date().toISOString() };
-    writeOut([...readOut(), o]); setOut(readOut().filter((x) => x.conv === id));
-    setText(""); setReply(null);
-    flush();
-  }
-  async function sendFiles(list: FileList | File[], seconds?: number) {
-    setErr(null); setBusy(true);
+    const mentions = mentionsIn(body, members.filter((m) => m.id !== me));
+    if (!files.length) {
+      const o: Out = { key: clientKey(), conv: id, body, reply: reply?.id ?? null, mentions, at: new Date().toISOString() };
+      writeOut([...readOut(), o]); setOut(readOut().filter((x) => x.conv === id));
+      setText(""); setReply(null);
+      flush(); return;
+    }
+    // text + files: upload each chip (once), then one message with all of them
+    setBusy(true);
     try {
       const ids: string[] = [];
-      for (const f of Array.from(list).slice(0, 10)) {
-        const type = fileType(f);
-        if (!type) { setErr("msg.err.type"); continue; }
-        const r = await uploadFile(sb, id, f, f.name, type, seconds);
-        if ("error" in r) { setErr(r.error); continue; }
+      for (const p of files) {
+        if (p.id) { ids.push(p.id); continue; }
+        mark(p.key, { state: "uploading" });
+        const r = await uploadFile(sb, id, p.file, p.file.name, p.type, p.seconds);
+        if ("error" in r) { mark(p.key, { state: "failed" }); setErr(r.error); return; }   // keep everything; Send again retries, the x drops it
+        mark(p.key, { state: "done", id: r.id });
         ids.push(r.id);
       }
-      if (ids.length) {
-        const r = await rpc(sb, "msg_send", { p_conversation: id, p_body: text.trim(), p_files: ids, p_link: null, p_mentions: [], p_reply_to: reply?.id ?? null, p_client_key: clientKey() });
-        if (r.error) setErr(errKey(r.error)); else { setText(""); setReply(null); load(); }
-      }
-    } finally { setBusy(false); if (fileRef.current) fileRef.current.value = ""; }
+      sendKey.current ??= clientKey();
+      const r = await rpc(sb, "msg_send", { p_conversation: id, p_body: body, p_files: ids, p_link: null, p_mentions: mentions, p_reply_to: reply?.id ?? null, p_client_key: sendKey.current });
+      if (r.error) { setErr(errKey(r.error)); return; }
+      for (const p of files) if (p.url) URL.revokeObjectURL(p.url);
+      pendingRef.current = []; setPending([]); sendKey.current = null; setText(""); setReply(null); load();
+    } finally { setBusy(false); }
   }
-  // voice note: tap to record, tap again to send (up to 10 minutes)
+  // voice note: tap to record, tap again to stop; it waits in the composer as a chip until Send (up to 10 minutes)
   async function voice() {
     if (rec) { rec.r.stop(); return; }
     try {
@@ -275,7 +321,7 @@ function Chat({ id, me, byId, onChange }: { id: string; me: string; byId: Map<st
         const type = (r.mimeType || mime || "audio/webm").split(";")[0];
         const secs = Math.max(1, Math.min(600, Math.round((Date.now() - st.start) / 1000)));
         const f = new File(st.chunks, `voice-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.${type === "audio/mp4" ? "m4a" : "webm"}`, { type: type === "audio/mp4" ? "audio/x-m4a" : type });
-        sendFiles([f], secs);
+        addFiles([f], secs);
       };
       r.start(); setRec(st);
     } catch { setErr("msg.err.mic"); }
@@ -315,7 +361,10 @@ function Chat({ id, me, byId, onChange }: { id: string; me: string; byId: Map<st
   const readers = (m: Msg) => (data?.reads ?? []).filter((r) => r.at >= m.at && r.user !== m.author);
   let lastDay = "";
   return (
-    <div className="mg-chat">
+    <div className={`mg-chat ${drag ? "mg-drag" : ""}`}
+      onDragOver={(e) => { if (canPost && !editing && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDrag(true); } }}
+      onDragLeave={(e) => { if (e.currentTarget === e.target) setDrag(false); }}
+      onDrop={(e) => { setDrag(false); if (!canPost || editing || !e.dataTransfer.files.length) return; e.preventDefault(); addFiles(e.dataTransfer.files); }}>
       <header className="mg-chat-head">
         <Link href="/messages" className="mg-ib mg-back" aria-label={t("msg.back")}><Svg d={ICON.back} /></Link>
         <button type="button" className="mg-chat-title" onClick={() => setInfo(true)}>
@@ -393,16 +442,35 @@ function Chat({ id, me, byId, onChange }: { id: string; me: string; byId: Map<st
           )}
           {err && <p className={`mg-error ${err === "msg.reported" ? "ok" : ""}`} role="alert">{t(err)}</p>}
           <p className="mg-hint">{t("msg.noBank")}</p>
+          {pending.length > 0 && (
+            <ul className="mg-chips" aria-label={t("msg.pendingFiles")}>
+              {pending.map((p) => (
+                <li key={p.key} className={`mg-chip ${p.state}`} data-chip={p.state}>
+                  {p.url ? <img src={p.url} alt="" /> : <span className="mg-chip-ic" aria-hidden>{p.type.startsWith("audio/") ? "🎙" : p.type.startsWith("video/") ? "🎬" : "📄"}</span>}
+                  <span className="mg-chip-name" title={p.file.name}>{p.seconds ? `${t("msg.voiceNote")} ${Math.floor(p.seconds / 60)}:${String(p.seconds % 60).padStart(2, "0")}` : p.file.name}</span>
+                  {p.state === "uploading" && <span className="mg-spin" role="status" aria-label={t("msg.uploading")} />}
+                  {p.state === "done" && <span className="mg-chip-ok" aria-label={t("msg.uploaded")}>✓</span>}
+                  {p.state === "failed" && <span className="mg-chip-bad" aria-label={t("msg.err.upload")}>!</span>}
+                  <button type="button" className="mg-chip-x" disabled={busy} aria-label={t("msg.removeFile", { name: p.file.name })} onClick={() => removeFile(p.key)}><Svg d={ICON.x} size={14} /></button>
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="mg-row-in">
-            <input ref={fileRef} type="file" multiple hidden accept="image/*,application/pdf,audio/*,video/mp4,video/quicktime,.doc,.docx,.xls,.xlsx,.csv,.txt" onChange={(e) => e.target.files && sendFiles(e.target.files)} />
-            <button type="button" className="mg-ib" disabled={busy || !!editing} aria-label={t("msg.attach")} onClick={() => fileRef.current?.click()}><Svg d={ICON.clip} /></button>
+            <input ref={fileRef} type="file" multiple hidden accept="image/*,application/pdf,audio/*,video/mp4,video/quicktime,.doc,.docx,.xls,.xlsx,.csv,.txt"
+              onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
+            <button type="button" className="mg-ib mg-attach" disabled={busy || !!editing || pending.length >= MAX_FILES} aria-label={t("msg.attach")} onClick={() => fileRef.current?.click()}><Svg d={ICON.clip} /></button>
             <textarea className="input mg-input" rows={1} value={text} maxLength={MAX_BODY} placeholder={t("msg.type")} aria-label={t("msg.type")}
               onChange={(e) => setText(e.target.value)}
+              onPaste={(e) => { const fs = Array.from(e.clipboardData?.files ?? []); if (fs.length && !editing) { e.preventDefault(); addFiles(fs); } }}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !("ontouchstart" in window)) { e.preventDefault(); send(); } }} />
-            {text.trim() || editing
-              ? <button type="button" className="mg-ib primary" disabled={busy} aria-label={t("msg.send")} onClick={send}><Svg d={ICON.send} /></button>
-              : <button type="button" className={`mg-ib ${rec ? "rec" : ""}`} disabled={busy} aria-label={rec ? t("msg.voiceStop") : t("msg.voice")} onClick={voice}>
-                  {rec ? <span className="mg-rec">{Math.floor(recSec / 60)}:{String(recSec % 60).padStart(2, "0")}</span> : <Svg d={ICON.mic} />}</button>}
+            {!editing && (
+              <button type="button" className={`mg-ib mg-mic ${rec ? "rec" : ""}`} disabled={busy || (!rec && pending.length >= MAX_FILES)} aria-label={rec ? t("msg.voiceStop") : t("msg.voice")} onClick={voice}>
+                {rec ? <span className="mg-rec">{Math.floor(recSec / 60)}:{String(recSec % 60).padStart(2, "0")}</span> : <Svg d={ICON.mic} />}</button>
+            )}
+            {(text.trim() || pending.length > 0 || editing) && (
+              <button type="button" className="mg-ib primary" disabled={busy || !!rec} aria-label={t("msg.send")} onClick={send}><Svg d={ICON.send} /></button>
+            )}
           </div>
         </footer>
       ) : conv ? <footer className="mg-compose"><p className="faint">{t("msg.readOnly")}</p></footer> : null}
@@ -479,28 +547,58 @@ function ChatInfo({ conv, msgs, me, project, onClose, onChanged, onLeft }: {
 }
 
 // ---------- new chat ----------
+// Owner request 2026-12-08: "when I go to create a message, their name is there". With more than one project the list
+// starts as everyone this person may message on ANY of their projects (msg_people per project, merged by person, so
+// each name appears once), searchable by name. Each chat still belongs to one project (0029): with one shared project
+// it is used; with several the person picks which job; with none the database rule stays and a note says so.
+// The database checks every start again (msg_start); this only shapes the list.
+type PickPerson = Person & { projects: string[] };
 function NewChat({ projects, start }: { projects: MsgProject[]; start: string | null }) {
   const t = useT(); const router = useRouter();
   const [sb] = useState(supabaseBrowser);
   const [project, setProject] = useState(start && projects.some((p) => p.id === start) ? start : projects.length === 1 ? projects[0].id : "");
-  const [people, setPeople] = useState<Person[] | null>(null);
+  const [people, setPeople] = useState<PickPerson[] | null>(null);
+  const [q, setQ] = useState("");
   const [pick, setPick] = useState<string[]>([]);
+  const [job, setJob] = useState("");
   const [name, setName] = useState("");
   const [err, setErr] = useState<Key | null>(null);
   const [busy, setBusy] = useState(false);
+  const projKey = projects.map((p) => p.id).join(",");
   useEffect(() => {
-    setPeople(null); setPick([]);
-    if (project) rpc<Person[]>(sb, "msg_people", { p_project: project }).then((r) => setPeople(r.data ?? []));
-  }, [sb, project]);
+    let live = true;
+    setPeople(null); setPick([]); setJob("");
+    const ids = project ? [project] : projKey ? projKey.split(",") : [];
+    (async () => {
+      const merged = new Map<string, PickPerson>();
+      for (let i = 0; i < ids.length; i += 6) {   // a few at a time
+        const part = await Promise.all(ids.slice(i, i + 6).map((pid) => rpc<Person[]>(sb, "msg_people", { p_project: pid }).then((r) => [pid, r.data ?? []] as const)));
+        for (const [pid, list] of part) for (const x of list) {
+          const m = merged.get(x.id);
+          if (m) m.projects.push(pid); else merged.set(x.id, { ...x, projects: [pid] });
+        }
+      }
+      if (live) setPeople([...merged.values()].sort((a, b) => a.name.localeCompare(b.name)));
+    })();
+    return () => { live = false; };
+  }, [sb, project, projKey]);
+  const nameOfProject = (id: string) => projects.find((p) => p.id === id)?.name ?? "";
+  // the projects every picked person is on (a chat lives in one project)
+  const chosen = (people ?? []).filter((p) => pick.includes(p.id));
+  const shared = project ? [project] : chosen.length ? chosen.reduce<string[]>((acc, p) => acc.filter((x) => p.projects.includes(x)), chosen[0].projects) : [];
+  const target = project || (shared.length === 1 ? shared[0] : shared.includes(job) ? job : "");
   async function go(kind: "everyone" | "direct" | "group") {
+    if (!target) return;
     setErr(null); setBusy(true);
-    const r = kind === "everyone" ? await rpc<string>(sb, "msg_everyone", { p_project: project })
-      : await rpc<string>(sb, "msg_start", { p_project: project, p_kind: kind, p_people: pick, p_title: kind === "group" ? name : null, p_topic: null });
+    const r = kind === "everyone" ? await rpc<string>(sb, "msg_everyone", { p_project: target })
+      : await rpc<string>(sb, "msg_start", { p_project: target, p_kind: kind, p_people: pick, p_title: kind === "group" ? name : null, p_topic: null });
     setBusy(false);
     if (r.error || !r.data) return setErr(errKey(r.error));
     router.push(convHref(r.data));
   }
   const groups: [Key, Person["kind"][]][] = [["msg.grpStaff", ["manager", "field"]], ["msg.grpClient", ["client", "architect"]], ["msg.grpSubs", ["sub"]]];
+  const needle = q.trim().toLowerCase();
+  const shown = (people ?? []).filter((p) => !needle || p.name.toLowerCase().includes(needle) || pick.includes(p.id));
   return (
     <div className="mg-chat">
       <header className="mg-chat-head">
@@ -510,33 +608,44 @@ function NewChat({ projects, start }: { projects: MsgProject[]; start: string | 
       <div className="mg-new">
         {projects.length === 0 && <p className="faint">{t("msg.noProjects")}</p>}
         {projects.length > 1 && (
-          <label className="mg-field"><span>{t("msg.project")}</span>
+          <label className="mg-field" data-new-project><span>{t("msg.project")}</span>
             <Select value={project} onChange={setProject} aria-label={t("msg.project")}
-              options={[{ value: "", label: t("msg.chooseProject") }, ...projects.map((p) => ({ value: p.id, label: p.name + (p.staff ? "" : ` · ${p.companyName}`) }))]} />
+              options={[{ value: "", label: t("msg.allProjects") }, ...projects.map((p) => ({ value: p.id, label: p.name + (p.staff ? "" : ` · ${p.companyName}`) }))]} />
           </label>
         )}
         {project && <button type="button" className="mg-everyone" disabled={busy} onClick={() => go("everyone")}>
-          <span className="mg-av k-everyone" aria-hidden>#</span><span><b>{t("msg.everyoneOn", { project: projects.find((p) => p.id === project)?.name ?? "" })}</b><small>{t("msg.everyoneHelp")}</small></span></button>}
-        {project && people === null && <p className="faint">{t("msg.loading")}</p>}
+          <span className="mg-av k-everyone" aria-hidden>#</span><span><b>{t("msg.everyoneOn", { project: nameOfProject(project) })}</b><small>{t("msg.everyoneHelp")}</small></span></button>}
+        {projects.length > 0 && people === null && <p className="faint">{t("msg.loading")}</p>}
+        {people && people.length > 0 && (
+          <label className="mg-search"><Svg d={ICON.search} size={16} /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("msg.findPerson")} aria-label={t("msg.findPerson")} /></label>
+        )}
         {people && groups.map(([g, kinds]) => {
-          const list = people.filter((p) => kinds.includes(p.kind));
+          const list = shown.filter((p) => kinds.includes(p.kind));
           return list.length ? (
             <div key={g} className="mg-pick">
               <h3>{t(g)}</h3>
               {list.map((p) => (
-                <label key={p.id}><input type="checkbox" checked={pick.includes(p.id)} onChange={(e) => setPick(e.target.checked ? [...pick, p.id] : pick.filter((x) => x !== p.id))} />
-                  <span>{p.name}</span><small className="faint">{t(`msg.kind.${p.kind}` as Key)}</small></label>
+                <label key={p.id} data-person={p.id}><input type="checkbox" checked={pick.includes(p.id)} onChange={(e) => { setErr(null); setPick(e.target.checked ? [...pick, p.id] : pick.filter((x) => x !== p.id)); }} />
+                  <span>{p.name}</span><small className="faint">{t(`msg.kind.${p.kind}` as Key)}{!project && projects.length > 1 ? ` · ${p.projects.slice(0, 2).map(nameOfProject).join(", ")}${p.projects.length > 2 ? ` +${p.projects.length - 2}` : ""}` : ""}</small></label>
               ))}
             </div>
           ) : null;
         })}
-        {people && people.length === 0 && <p className="faint">{t("msg.nobody")}</p>}
+        {people && people.length === 0 && <p className="faint">{project ? t("msg.nobody") : t("msg.nobodyAll")}</p>}
+        {people && people.length > 0 && shown.length === 0 && <p className="faint">{t("msg.noMatch")}</p>}
         {people && <p className="faint">{t("msg.mixHelp")}</p>}
-        {pick.length === 1 && <button type="button" className="btn primary block" disabled={busy} onClick={() => go("direct")}>{t("msg.startDirect")}</button>}
+        {!project && pick.length > 0 && shared.length === 0 && <p className="mg-error" role="alert">{t("msg.noSharedJob")}</p>}
+        {!project && shared.length > 1 && (
+          <label className="mg-field" data-which-job><span>{t("msg.whichJob")}</span>
+            <Select value={job} onChange={setJob} aria-label={t("msg.whichJob")}
+              options={[{ value: "", label: t("msg.chooseProject") }, ...shared.map((id) => ({ value: id, label: nameOfProject(id) }))]} />
+          </label>
+        )}
+        {pick.length === 1 && <button type="button" className="btn primary block" disabled={busy || !target} onClick={() => go("direct")}>{t("msg.startDirect")}</button>}
         {pick.length > 1 && (
           <div className="stack">
             <label className="mg-field"><span>{t("msg.groupName")}</span><input className="input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder={t("msg.groupNameHint")} /></label>
-            <button type="button" className="btn primary block" disabled={busy || !name.trim()} onClick={() => go("group")}>{t("msg.startGroup", { n: pick.length + 1 })}</button>
+            <button type="button" className="btn primary block" disabled={busy || !name.trim() || !target} onClick={() => go("group")}>{t("msg.startGroup", { n: pick.length + 1 })}</button>
           </div>
         )}
         {err && <p className="mg-error" role="alert">{t(err)}</p>}

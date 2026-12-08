@@ -84,6 +84,16 @@ body{background:#1c1a19;color:var(--t1);font:14px/1.45 var(--font);-webkit-font-
 .act{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:56px;border-radius:14px;background:rgba(255,255,255,.07);
   color:#fff;text-decoration:none;font:500 11.5px var(--font);border:1px solid transparent}
 .act svg{width:20px;height:20px}
+.acts.two{grid-template-columns:repeat(2,1fr)}
+.cls{display:grid;gap:6px;margin-top:12px}
+.cl{display:flex;align-items:center;gap:8px;min-height:40px;padding:6px 10px;border-radius:12px;background:rgba(255,255,255,.07);font-size:15px;overflow:hidden}
+.cl svg{width:18px;height:18px;flex:none;opacity:.8}
+.cl a,.cl>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;text-decoration:none;user-select:all}
+.cl a:hover{text-decoration:underline}
+.cl.none{opacity:.4}
+.cp{flex:none;border:0;border-radius:9px;padding:4px 10px;background:rgba(255,255,255,.12);color:inherit;font:inherit;font-size:12px;cursor:pointer}
+.cp:hover{background:rgba(255,255,255,.2)}
+.cp:focus-visible,.cl a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .act:hover{background:rgba(255,255,255,.13)}
 .act[aria-disabled="true"]{opacity:.32;pointer-events:none}
 .act:focus-visible,.btn:focus-visible,.shows button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -208,9 +218,15 @@ function card(r){
   var s=r.data,g=groupOf(s),ph=list(s.phones),em=list(s.emails),ad=list(s.addresses),ct=list(s.contacts),web=s.website&&webHref(s.website.url);
   var meta=h("div",{cls:"meta"},[s.trade?h("span",{cls:"chip",text:str(s.trade)}):null,h("span",{cls:"chip"+(g==="crew"?" crew":""),text:L("one."+g)})]);
   var miss=missing(s);
-  var acts=h("div",{cls:"acts"},[
-    act("call",ph.length?telHref(ph[0].number):null,ph.length?L("a.callAria",{name:s.name,num:ph[0].number}):L("a.none")),
-    act("mail",em.length?mailHref(em[0].address):null,em.length?L("a.mailAria",{name:s.name,mail:em[0].address}):L("a.none")),
+  // owner 2026-12-09: show the number and the email themselves (on a computer a "Call" button does nothing), each
+  // clickable plus a copy button; Map and Website stay as buttons.
+  var line=function(kind,text,href,aria){return h("div",{cls:"cl"},[icon(kind),
+    href?h("a",{href:href,text:text,"aria-label":aria}):h("span",{text:text}),
+    h("button",{type:"button",cls:"cp","aria-label":L("a.copy")+": "+text,title:L("a.copy"),text:L("a.copy"),"data-copy":text})]);};
+  var lines=h("div",{cls:"cls"},[
+    ph.length?line("call",str(ph[0].number),telHref(ph[0].number),L("a.callAria",{name:s.name,num:ph[0].number})):h("div",{cls:"cl none"},[icon("call"),h("span",{text:L("m.phone")})]),
+    em.length?line("mail",str(em[0].address),mailHref(em[0].address),L("a.mailAria",{name:s.name,mail:em[0].address})):h("div",{cls:"cl none"},[icon("mail"),h("span",{text:L("m.email")})])]);
+  var acts=h("div",{cls:"acts two"},[
     act("map",ad.length?mapHref(ad[0].text):null,ad.length?L("a.mapAria",{name:s.name}):L("a.none")),
     act("web",web,web?L("a.webAria",{name:s.name}):L("a.none"))]);
   var dl=h("div",{cls:"dl"});
@@ -225,7 +241,7 @@ function card(r){
   if(s.notes)item("notes",[h("div",{cls:"note",text:str(s.notes)})]);
   if(miss.length)item("needs",[h("div",{cls:"meta"},miss.map(function(m){return h("span",{cls:"chip need",text:L("m."+m)});}))]);
   var who=ct.length?h("div",{cls:"who",text:str(ct[0].name)+(ct[0].role?" · "+ct[0].role:"")}):null;
-  var kids=[h("h2",{text:str(s.name)}),meta,who,acts,h("details",null,[h("summary",{text:miss.length?L("detailsNeeds",{n:miss.length}):L("details")}),dl])];
+  var kids=[h("h2",{text:str(s.name)}),meta,who,lines,acts,h("details",null,[h("summary",{text:miss.length?L("detailsNeeds",{n:miss.length}):L("details")}),dl])];
   if(D.canEdit)kids.push(h("div",{cls:"edit"},[h("button",{type:"button",cls:"btn","data-edit":r.id,text:L("edit"),onclick:function(){openForm(r);}})]));
   return h("article",{cls:"box card","data-id":r.id,"data-group":g},kids);
 }
@@ -282,6 +298,10 @@ form.addEventListener("submit",function(e){e.preventDefault();var data=collect()
   send({id:editing?editing.id:null,base:editing?Number(editing.data.rev)||0:null,data:data}).then(function(j){dlg.close();apply(j);toast(L("saved"));},function(){});});
 function del(){if(!editing||!confirm(L("f.deleteConfirm",{name:editing.data.name})))return;
   send({id:editing.id,base:Number(editing.data.rev)||0,op:"delete"}).then(function(j){dlg.close();apply({id:editing.id,deleted:true});toast(L("deleted"));},function(){});}
+// copy a number or email (works on a computer where tel: does nothing); textContent only
+document.addEventListener("click",function(e){var b=e.target&&e.target.closest&&e.target.closest("button.cp");if(!b)return;var v=b.getAttribute("data-copy")||"";
+  var ok=function(){b.textContent=L("a.copied");setTimeout(function(){b.textContent=L("a.copy");},1500);};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(v).then(ok,function(){});});
 var addBtn=document.getElementById("add");if(addBtn)addBtn.addEventListener("click",function(){openForm(null);});
 // ---- filters ----
 var sp=new URLSearchParams(location.search);

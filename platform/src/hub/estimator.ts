@@ -1,5 +1,6 @@
 // The estimator inside the app (owner decisions 2026-12-09; plan docs/plans/estimator.md, rules = the owner's playbook):
-//  - an "Estimate" tab in each Hub project (money people only) listing that project's estimates, with links to
+//  - "Takeoff" in the Hub menu (money people only) opens /hub/estimate: every estimate, a project filter, and
+//    "New estimate" with a project dropdown (owner 2026-12-08); one estimate opens at
 //  - /hub/estimate: one estimate — totals, markups, the line grid by trade package (§5/§6), notes, and the three exports
 //    (workbook §13, Line Item Detail PDF, Client Summary PDF);
 //  - /hub/costbook: the cost book — items with low / median / high / latest and the trend, each item's price history with
@@ -27,7 +28,7 @@ export const ESTIMATOR_FIXES = [
   {
     name: "estimator-tab-button",
     find: '<button class="tab side-btn" role="tab" data-tab="estimates"',
-    replace: '<button class="tab side-btn" role="tab" data-tab="estimator" aria-selected="false" aria-label="Estimate" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h8"/></svg><span class="side-lbl">Estimate</span></button>\n    <button class="tab side-btn" role="tab" data-tab="estimates"',
+    replace: '<button class="tab side-btn" role="tab" data-tab="estimator" aria-selected="false" aria-label="Takeoff" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h8"/></svg><span class="side-lbl">Takeoff</span></button>\n    <button class="tab side-btn" role="tab" data-tab="estimates"',
   },
   { name: "estimator-section", find: '<section id="v-estimates" class="stack" hidden></section>', replace: '<section id="v-estimator" class="stack" hidden></section><section id="v-estimates" class="stack" hidden></section>' },
   { name: "estimator-render-hook", find: "function render(){\n  try { topSync(); } catch(e){}", replace: "function render(){\n  try { topSync(); } catch(e){}\n  try { if (window.__ubEstimator) window.__ubEstimator(pid, view); } catch(e){}" },
@@ -59,7 +60,31 @@ function paint(el, list){
       '<a class="btn" href="/hub/estimate?id=' + encodeURIComponent(e.id) + '">' + esc(W("open")) + '</a></div>';
   }).join("");
 }
+// Owner 2026-12-08: "Takeoff" in the menu opens the general page (no project needed); an open project is
+// preselected in its "New estimate" form. The in-project panel below stays for the #estimator link.
+document.addEventListener("click", function(e){
+  var b = e.target && e.target.closest && e.target.closest('[data-tab="estimator"]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  var pid = window.__ubPid || "";
+  location.assign("/hub/estimate" + (pid && pid.indexOf("__") !== 0 ? "?project=" + encodeURIComponent(pid) : ""));
+}, true);
+// one menu entry: the Estimates & Proposals button is labeled "Estimate / Takeoff"; the Takeoff button itself is hidden
+(function(){ var b = document.querySelector('.side-btn[data-tab="estimates"]'); if (!b) return; var l = W("menu");
+  b.setAttribute("aria-label", l); if (b.hasAttribute("data-tip")) b.setAttribute("data-tip", l);
+  var sl = b.querySelector(".side-lbl"), n = sl && sl.firstChild; if (n && n.nodeType === 3) n.nodeValue = l; })();
+// the switch at the top of Estimates & Proposals: "Sub Proposals" (this tab) | "Takeoff" (the takeoff page)
+function estSwitch(){
+  var sec = document.getElementById("v-estimates"); if (!sec || sec.querySelector(".ub-estsw")) return;
+  var bar = document.createElement("div"); bar.className = "ub-estsw"; bar.setAttribute("role", "navigation"); bar.setAttribute("aria-label", W("menu"));
+  var cur = document.createElement("span"); cur.textContent = W("swProposals"); cur.setAttribute("aria-current", "page");
+  var go = document.createElement("a"); go.textContent = W("swTakeoff"); go.id = "ub-sw-takeoff";
+  go.href = "/hub/estimate" + (window.__ubPid && window.__ubPid.indexOf("__") !== 0 ? "?project=" + encodeURIComponent(window.__ubPid) : "");
+  bar.appendChild(go); bar.insertBefore(cur, go); sec.insertBefore(bar, sec.firstChild);
+}
+(function(){ var sec = document.getElementById("v-estimates"); if (!sec) return; estSwitch();
+  new MutationObserver(function(){ estSwitch(); var a = document.getElementById("ub-sw-takeoff"); if (a) a.href = "/hub/estimate" + (window.__ubPid && window.__ubPid.indexOf("__") !== 0 ? "?project=" + encodeURIComponent(window.__ubPid) : ""); }).observe(sec, {childList: true}); })();
 window.__ubEstimator = function(pid, view){
+  window.__ubPid = pid;
   if (view !== "estimator" || !pid || pid.indexOf("__") === 0) return;
   var el = document.getElementById("v-estimator"); if (!el) return;
   if (pid === cur && el.getAttribute("data-loaded") === pid) return;
@@ -74,6 +99,13 @@ export const ESTIMATOR_TAB_STYLE = `<style>
 .est-row{display:flex;align-items:center;gap:14px}.est-row .grow{flex:1;min-width:0}
 .est-tot{display:flex;flex-direction:column;align-items:flex-end;font-variant-numeric:tabular-nums}
 @media (max-width:760px){.est-row{flex-wrap:wrap}}
+/* owner 2026-12-08: one menu entry "Estimate / Takeoff" (the Estimates & Proposals tab) with a switch on top */
+.side-btn[data-tab="estimator"]{display:none!important}
+.ub-estsw{display:inline-flex;gap:4px;padding:4px;margin:0 0 12px;border-radius:999px;background:rgba(14,14,16,.95);border:1px solid rgba(255,255,255,.14)}
+.ub-estsw a,.ub-estsw span{display:inline-flex;align-items:center;height:34px;padding:0 16px;border-radius:999px;font:500 13.5px "IBM Plex Sans",system-ui,sans-serif;text-decoration:none;color:rgba(255,255,255,.8);
+  transition:background-color 120ms cubic-bezier(0.23,1,0.32,1),color 120ms cubic-bezier(0.23,1,0.32,1)}
+.ub-estsw a:hover{background:rgba(255,255,255,.1);color:#fff}.ub-estsw [aria-current]{background:#f4f1ec;color:#141316}
+@media print{.ub-estsw{display:none!important}}
 </style>`;
 
 // ---------------------------------------------------------------- page shell
@@ -118,6 +150,9 @@ dialog::backdrop{background:rgba(0,0,0,.55)}.grid2{display:grid;grid-template-co
 background:rgba(14,14,16,.95);border:1px solid rgba(255,255,255,.12);color:#fff;font:500 14px var(--font);text-decoration:none}#ub-hub svg{width:16px;height:16px}
 .spark{display:block;width:100%;max-width:640px;height:auto}
 @media (max-width:760px){#ub-hub{left:12px;height:40px;width:40px;padding:0;justify-content:center}#ub-hub span{display:none}}
+.estsw{display:inline-flex;gap:4px;padding:4px;margin:0 0 12px;border-radius:999px;background:rgba(14,14,16,.95);border:1px solid rgba(255,255,255,.14)}
+.estsw a,.estsw span{display:inline-flex;align-items:center;height:34px;padding:0 16px;border-radius:999px;font-weight:500;text-decoration:none;color:rgba(255,255,255,.8)}
+.estsw a:hover{background:rgba(255,255,255,.1);color:#fff}.estsw [aria-current]{background:#f4f1ec;color:#141316}
 @media print{.btn,#ub-hub,dialog,.noprint{display:none!important}.wrap{border:0;box-shadow:none}}
 </style>`;
 
@@ -141,20 +176,33 @@ function done(){ toast(WORDS.saved); setTimeout(function(){ location.reload(); }
 function fail(e){ toast(e && e.message ? e.message : WORDS.err); }
 function formObj(f){ var o = {}; new FormData(f).forEach(function(v, k){ o[k] = v; }); return o; }`;
 
-// ---------------------------------------------------------------- the project's estimates + "start an estimate"
-export function projectPage(o: { nonce: string; lang: Lang; wall: string; project: { ref: string; name: string }; list: { id: string; name: string; status: string; lines: number; total_cents: number; updated_at: string }[]; defaults: Settings }) {
+// ---------------------------------------------------------------- Takeoff: every estimate + "New estimate"
+// Owner 2026-12-08: a general page, not tied to an open project. The filter lists the projects that have an estimate;
+// "New estimate" picks its project from the Hub's project list (an estimate always belongs to one project).
+type ListRow = { id: string; project: string; project_name: string; name: string; status: string; lines: number; total_cents: number; updated_at: string };
+export function estimatesPage(o: { nonce: string; lang: Lang; wall: string; projects: { ref: string; name: string }[]; list: ListRow[]; defaults: Settings; pick: string }) {
   const { lang } = o;
-  const rows = o.list.map((e) => `<div class="panel row" style="align-items:center"><div style="flex:1;min-width:200px"><b>${escHtml(e.name)}</b><div class="faint">${L(lang, `est.st.${e.status}` as Key)} · ${L(lang, "hub.est.lines", { n: e.lines })} · ${escHtml(e.updated_at.slice(0, 10))}</div></div><b class="nowrap">${usd(e.total_cents)}</b><a class="btn" href="/hub/estimate?id=${encodeURIComponent(e.id)}">${L(lang, "hub.est.open")}</a></div>`).join("");
-  const body = `<div class="wrap"><h1>${L(lang, "est.list", { project: o.project.name })}</h1><p class="sub">${L(lang, "hub.est.lead")} <a href="/hub/costbook">${L(lang, "est.costbook")}</a></p>
-${rows || `<div class="panel muted">${L(lang, "hub.est.none")}</div>`}
+  const withEst = [...new Map(o.list.map((e) => [e.project, e.project_name])).entries()].sort((x, y) => x[1].localeCompare(y[1]));
+  const opt = (v: string, label: string, sel: boolean) => `<option value="${escHtml(v)}"${sel ? " selected" : ""}>${escHtml(label)}</option>`;
+  const filterSel = o.pick && withEst.some(([r]) => r === o.pick) ? o.pick : "";
+  const rows = o.list.map((e) => `<div class="panel row est-item" data-project="${escHtml(e.project)}" style="align-items:center"${filterSel && e.project !== filterSel ? " hidden" : ""}><div style="flex:1;min-width:200px"><b>${escHtml(e.name)}</b><div class="faint">${escHtml(e.project_name)} · ${L(lang, `est.st.${e.status}` as Key)} · ${L(lang, "hub.est.lines", { n: e.lines })} · ${escHtml(e.updated_at.slice(0, 10))}</div></div><b class="nowrap">${usd(e.total_cents)}</b><a class="btn" href="/hub/estimate?id=${encodeURIComponent(e.id)}">${L(lang, "hub.est.open")}</a></div>`).join("");
+  const sw = `<nav class="estsw noprint" aria-label="${L(lang, "hub.est.menu")}"><span aria-current="page">${L(lang, "hub.est.swTakeoff")}</span><a href="/hub#estimates">${L(lang, "hub.est.swProposals")}</a></nav>`;
+  const body = `<div class="wrap">${sw}<h1>${L(lang, "est.allTitle")}</h1><p class="sub">${L(lang, "est.allLead")} <a href="/hub/costbook">${L(lang, "est.costbook")}</a></p>
+<div class="row noprint" style="align-items:center;margin:6px 0 4px"><label>${L(lang, "est.f.filter")}<select id="pf">${opt("", t(lang, "est.f.allProjects"), !filterSel)}${withEst.map(([r, n]) => opt(r, n, r === filterSel)).join("")}</select></label></div>
+<div id="est-list">${rows || `<div class="panel muted">${L(lang, "est.noneAll")}</div>`}</div>
 <h2>${L(lang, "est.newTitle")}</h2><p class="note">${L(lang, "est.newLead")} (${L(lang, "cb.set.fee")} ${o.defaults.fee_pct} · ${L(lang, "cb.set.cont")} ${o.defaults.contingency_pct})</p>
-<form id="new" class="panel row"><input type="hidden" name="project" value="${escHtml(o.project.ref)}"><label>${L(lang, "est.f.name")}<input name="name" required maxlength="160" size="34"></label>
-<label>${L(lang, "est.f.planSet")}<input name="plan_set_label" maxlength="160" size="30"></label><button class="btn primary" type="submit">${L(lang, "est.f.create")}</button></form></div>`;
+<form id="new" class="panel row"><label>${L(lang, "est.f.project")}<select name="project" required>${opt("", t(lang, "est.f.pickProject"), !o.pick)}${o.projects.map((x) => opt(x.ref, x.name, x.ref === o.pick)).join("")}</select></label>
+<label>${L(lang, "est.f.name")}<input name="name" required maxlength="160" size="34"></label>
+<label>${L(lang, "est.f.planSet")}<input name="plan_set_label" maxlength="160" size="30"></label><button class="btn primary" type="submit">${L(lang, "est.f.create")}</button></form>
+<p class="note">${L(lang, "est.f.noProject")}</p></div>`;
   const script = `<script nonce="${o.nonce}">(function(){${CLIENT_BASE}
+var pf = document.getElementById("pf");
+pf.addEventListener("change", function(){ var v = pf.value; document.querySelectorAll(".est-item").forEach(function(r){ r.hidden = !!v && r.getAttribute("data-project") !== v; });
+  var nf = document.querySelector('#new select[name="project"]'); if (v && nf) nf.value = v; });
 document.getElementById("new").addEventListener("submit", function(e){ e.preventDefault(); var b = formObj(e.target); b.action = "takeoff_create";
   post(b).then(function(j){ location.assign("/hub/estimate?id=" + encodeURIComponent(j.id)); }).catch(fail); });
 })();</script>`;
-  return shell(lang, t(lang, "est.list", { project: o.project.name }), o.wall, body, toast(lang) + script);
+  return shell(lang, t(lang, "est.allTitle"), o.wall, body, toast(lang) + script);
 }
 
 // ---------------------------------------------------------------- one estimate

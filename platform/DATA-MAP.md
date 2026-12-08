@@ -150,7 +150,7 @@ Owner decisions 2026-12-03: the website becomes the main record at switch-over; 
 | Plan sets / drawings imported by Claude from Gmail attachments and Dropbox (2026-12-06 owner request), plus page extracts attached to punch items | Bucket `hub-files`, listed in `hub_files` (money = false); records in `projects/<id>/documents` and punch `attachments` | C1 (drawings; may show owner names/addresses already in the Hub) | All staff (plans are not money records) | Written by `scripts/hub-add-files.mjs` with the sync key: add-only, version-checked, reviewed manifest first | Kept |
 
 - Who can change what (enforced in the database, tested in `supabase/tests/hub_edit.sql`): owner/admin/office any Hub record; field staff only `projects/<id>/punch|events|photos|documents/<id>`; guests and other companies nothing. Later additions: `phases` (0009), `rfis` (0017), `guestphotos` (0020) and `closeout` (0023, owner decision 2026-12-07: "field staff should be able to add closeout items, as well as punch list items, RFIs… they just can't do anything with invoices / money"; closeout items carry no money; tested in `supabase/tests/documents_money.sql`: field adds/edits/deletes closeout but still can't write invoices, estimates, draws, change orders, job cost or the budget; subs, clients and other companies can't write closeout). Field staff never write a change-order cost on a document (0023, §8g).
-- Hub files (`/_blob/<id>`): after the database check, the browser gets a storage link valid 1 hour and may reuse that answer for 50 minutes (private browser cache only, never shared caches), so photos don't re-load on every screen. On a shared device, sign out and close the browser.
+- Hub files (`/_blob/<id>`): after the database check, the browser gets a storage link valid 1 hour and may reuse that answer for 50 minutes (private browser cache only, never shared caches), so photos don't re-load on every screen. On a shared device, sign out and close the browser. Since 2026-12-09 (§8x) `/_blob/<id>?s=t` sends the photo's small preview instead, after the same check on the photo itself; signing out also clears this browser cache (`Clear-Site-Data`).
 - Website saves are last-save-wins per record (most edits are merges that only touch the fields changed); every earlier version is kept in `hub_changes` for 1 year so nothing is lost. The Claude sync is stricter: it writes only if the record is still at the version it read, otherwise it files a "Needs your call" item.
 
 ### 8c. Automatic access by Google Workspace domain — `0005_domain_join.sql`
@@ -529,7 +529,7 @@ in-app for everyone, email digest opt-in (**not built yet**).
 | Message: text, author and author name, time, reply-to, @mentions, link, edited/deleted marks, hash chain | "Cleanout at grid B5" | **C2** (personal communications); C3 refused | Members; office (logged); export | Author through `msg_send`; edit/delete own for 15 minutes (`msg_edit`, `msg_delete`) | `messages` | With the project (7-year hold) |
 | Earlier versions of edited/deleted messages | "Cleanout at grid B4" | C2 | Owner/admin/office only (in the chat: "Earlier versions"; in the export) — never the author or other members | Database only | `message_revisions` | With the message; wiped by Remove |
 | Removal (office "Remove"): who, when, why; the text, earlier versions and files are erased | "Bank number posted" | C1 | Owner/admin/office, export | Owner/admin/office (`msg_redact`, reason required) | `messages.redacted_*`, `message_access_log` | Life of the company |
-| Attachments: photos (redrawn on the phone: GPS/camera data dropped, max 2560 px), PDFs, voice notes (≤10 min), videos, Office/text/CSV; up to 100 MB; never HTML or SVG | IMG_2041.jpg, voice 0:12 | C2 (homes, people, voices) | Members of that chat; office; served as 1-hour links through `/_msg/<id>` | Uploader (`msg_new_file` → storage rule → `msg_file_done`) | Bucket `message-files` (private), `message_files` | With the project; Remove deletes; unfinished uploads 1 day |
+| Attachments: photos (redrawn on the phone: GPS/camera data dropped, max 2560 px), PDFs, voice notes (≤10 min), videos, Office/text/CSV; up to 100 MB; never HTML or SVG | IMG_2041.jpg, voice 0:12 | C2 (homes, people, voices) | Members of that chat; office; served as 1-hour links through `/_msg/<id>` | Uploader (`msg_new_file` → storage rule → `msg_file_done`), **only when Send is pressed** (owner 2026-12-08: a picked, pasted, dropped or recorded file first waits in the composer as a chip in the page's memory; removing it or leaving the chat uploads nothing) | Bucket `message-files` (private), `message_files` | With the project; Remove deletes; unfinished uploads 1 day. **Gap:** a file uploaded by a Send that then failed, whose chip is removed, stays stored-but-unsent (clean-up proposed in `docs/plans/messaging-people.md` §3C) |
 | Read receipts and mute | Seen 10:42; muted 1 week | C2 | Chat members (seen times); the person (mute) | The person (`msg_mark_read`, `msg_mute`) | `conversation_reads` | With the chat |
 | Push notices (who, which message, when sent) | — | C1 | Nobody through the app | Database (on send), the `message-push` function (service role, marks sent) | `message_notifications` | 30 days after sending |
 | Lock-screen preview switch and "first-open notice seen" | `msgPreview: off` | C1 | The person | The person (Messages → ⋯) | `user_preferences.prefs` (`msgPreview`, `msgNotice`) | With the preferences |
@@ -547,6 +547,10 @@ in-app for everyone, email digest opt-in (**not built yet**).
   from `/_next/static`). Realtime pings (ids only, no content) go through Supabase Realtime, part of Supabase.
 - **Not built yet:** email digest (opt-in), "Keep on this phone" offline sets, markups offline, retention job beyond
   the 30-day / 1-day clean-ups in `msg_push_claim`.
+- **New chat by name (owner request 2026-12-08), no new data:** the list shows everyone the person may message on any
+  of their projects (`msg_people` per project, merged in the browser), each once, by name; nothing is stored. A name
+  typed when inviting, company chats outside a job and the unsent-upload clean-up need a migration and are
+  **proposed, awaiting owner OK** in `docs/plans/messaging-people.md` (with their DATA-MAP rows).
 
 ### 8v. Estimator: cost book, invoice prices, estimates, 3D walkthrough — `0030_estimator_costbook.sql`
 
@@ -579,7 +583,19 @@ Worker names and per-person hours are never stored; labor is kept by role and ra
   estimates, imports) and `scripts/rehearsal/estimator.cjs` (pages, API, exports and the database API as owner, office,
   field with and without the money switch, a sub guest, another company and signed out).
 
-### 8x. Time clock "Other location" — `0032_time_other_location.sql` (owner request 2026-12-09, **schema rows awaiting owner OK**)
+### 8x. Speed: browser copy of Hub lists, photo previews, cached page code (2026-12-09, owner complaint "way too slow") — `0031_hub_photo_previews.sql` (functions only; **owner OK 2026-12-09**)
+
+| Data | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Browser copy of the Hub lists the person opened (the same answers `/api/hub/read` gave them: projects, invoices, punch… with field staff's money already removed by the database), shown at once on the next visit and then replaced by fresh data from the server | `projects/200-aspen/punch` → 22 items | The person's own browser: IndexedDB `ub-hub`, key `<user>:<company>:<role>:<money switch>|<list>` (`src/hub/shim.ts`) | Up to **C1-financial** for owner/office (what they already see); **loan numbers are never kept** (removed before saving); no C3 payment images (files are not copied, only their ids) | Only that browser profile; a copy kept for another person, company, role or money setting is never shown and is deleted 4 s after the Hub opens | The Hub page in that browser | 14 days unused; **deleted when the sign-in page shows (sign-out or session ended)**. Guests and portals: never kept |
+| Which lists to ask for first | `projects/{p}/invoices` (names only, no data) | `localStorage` `ubh-pre:<scope>` | Internal | That browser | The Hub page | Deleted with the copy above |
+| Photo previews (≤ 512 px JPEG, no camera/GPS data) of Hub photos | `<photo id>.thumb.jpg` | Bucket `hub-files`, listed in `hub_files` with **the photo's own money setting** | Same as the photo (C1 / C2 people in photos; previews of money photos stay office-only) | Anyone who may open the photo: `/_blob/<photo>?s=t` checks the photo, then sends the preview if that person may also see the preview (else the photo). Guests and portals always get the photo itself through their own checks | New uploads: the uploader's browser (same upload rules as the photo). Photos already stored: `scripts/hub-thumbs.mjs` with the sync key (`hub_sync_thumb_todo`, `hub_sync_thumb_add`; attack tests `supabase/tests/thumbs.sql`) | Kept with the photo |
+| Hub page code | `/hub/a/hub-office.<hash>.js` | Browser HTTP cache (`private, immutable`) | Code only, no data (names and company come with the page) | Signed-in staff | Built with the site | 1 year or until sign-out (`Clear-Site-Data: "cache"`) |
+| Next.js code files | `/_next/static/*` | Browser and Netlify cache (`public, immutable`, `scripts/deploy.sh`) | Public code | Anyone | Built with the site | 1 year |
+
+- On a shared device the Hub copy stays until someone signs out there or 14 days pass; sign out on shared devices.
+
+### 8y. Time clock "Other location" — `0032_time_other_location.sql` (owner request 2026-12-09, **schema rows awaiting owner OK**)
 
 Owner: "sometimes they might be somewhere that is not a project … type in the location they're at." In the job picker
 (Time page and the Hub clock panel) a person can choose **Other location…** and type where they are (2–120 characters,

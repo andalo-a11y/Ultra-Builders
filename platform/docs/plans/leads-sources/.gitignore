@@ -1,0 +1,2 @@
+# Lead inventory holds prospect personal data (names, emails, phones). Never commit it.
+private/

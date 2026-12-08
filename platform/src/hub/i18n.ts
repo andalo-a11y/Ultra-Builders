@@ -37,13 +37,15 @@ const STATIC: [string, "text" | "aria" | "tip" | "title", string][] = [
 const TB_LABELS: [string, string][] = [["#tb-lender", "hub.tb.lender"], ["#tb-loanno", "hub.tb.loanNo"], ["#tb-loan", "hub.tb.loanAmt"], ["#tb-asof", "hub.tb.asOf"]];
 
 export const HUB_I18N_SCRIPT = `(function(){
-var L=window.UBL;if(!L||window.UB_LANG==="en")return;
+var L=window.UBL;if(!L)return;
 function set(el,how,s){if(!el)return;if(how==="aria")el.setAttribute("aria-label",s);else if(how==="tip")el.setAttribute("data-tip",s);else if(how==="title")el.title=s;
   else{var n=el.firstChild;if(n&&n.nodeType===3)n.nodeValue=s;else el.insertBefore(document.createTextNode(s),el.firstChild);}}
-${json(STATIC)}.forEach(function(x){document.querySelectorAll(x[0]).forEach(function(el){set(el,x[1],L(x[2]));});});
-${json(TB_LABELS)}.forEach(function(x){var v=document.querySelector(x[0]);var l=v&&v.parentNode.querySelector(".label");if(l)l.textContent=L(x[1]);});
+// side menu names in every language (owner 2026-12-08 renamed some: "Draws", "Takeoff", "From Clients & Subs")
 document.querySelectorAll(".side-btn[data-tab]").forEach(function(b){var k="hub.tab."+b.dataset.tab,s=L(k);if(s===k)return;
   b.setAttribute("aria-label",s);if(b.hasAttribute("data-tip"))b.setAttribute("data-tip",s);set(b.querySelector(".side-lbl"),"text",s);});
+if(window.UB_LANG==="en")return;
+${json(STATIC)}.forEach(function(x){document.querySelectorAll(x[0]).forEach(function(el){set(el,x[1],L(x[2]));});});
+${json(TB_LABELS)}.forEach(function(x){var v=document.querySelector(x[0]);var l=v&&v.parentNode.querySelector(".label");if(l)l.textContent=L(x[1]);});
 // plan-spanish step 2: static HTML marked by scripts/hub-i18n-office.mjs (data-l = first text, keeping a trailing
 // space before a badge; data-l-ph / -aria / -title = that attribute). Plain text and attributes only, never HTML.
 document.querySelectorAll("[data-l]").forEach(function(el){var n=el.firstChild,s=L(el.getAttribute("data-l"));

@@ -1253,6 +1253,20 @@ html.ub-big .gs-a .gbadge { position: static; margin-left: auto; }
 .mg-replying span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mg-error { color: var(--bad); font-size: 13px; padding: 2px 4px; }
 .mg-error.ok { color: var(--ok); }
+/* attachments waiting in the composer (owner 2026-12-08: picking a file never sends) */
+.mg-chips { list-style: none; margin: 0; padding: 0 2px; display: flex; gap: 8px; overflow-x: auto; }
+.mg-chip { flex: none; display: flex; align-items: center; gap: 8px; max-width: 240px; padding: 4px 4px 4px 4px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel-2); font-size: 13px; animation: mg-pop var(--dur-pop) var(--ease-out); }
+.mg-chip img, .mg-chip-ic { flex: none; width: 40px; height: 40px; border-radius: 10px; object-fit: cover; display: grid; place-items: center; background: var(--panel); font-size: 20px; }
+.mg-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mg-chip.failed { border-color: var(--bad); }
+.mg-chip-ok { color: var(--ok); font-weight: 700; }
+.mg-chip-bad { color: var(--bad); font-weight: 700; }
+.mg-chip-x { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; border: 0; background: transparent; color: var(--ink-2); cursor: pointer; transition: background-color var(--dur-press) ease, transform var(--dur-press) var(--ease-out); }
+.mg-chip-x:hover, .mg-chip-x:focus-visible { background: var(--panel); color: var(--ink); }
+.mg-chip-x:active { transform: scale(.97); }
+.mg-chip-x:disabled { opacity: .4; cursor: default; }
+.mg-spin { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: lpspin var(--dur-spin) linear infinite; }
+.mg-chat.mg-drag .mg-compose { outline: 2px dashed var(--accent); outline-offset: -4px; }
 
 .mg-sheet-scrim, .mg-modal-scrim { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .5); display: flex; animation: mg-fade var(--dur-pop) var(--ease-out); }
 .mg-sheet-scrim { justify-content: flex-end; }
@@ -1310,7 +1324,8 @@ html.ub-big .gs-a .gbadge { position: static; margin-left: auto; }
   .mg-print .faint, .mg-hash { color: #444; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mg-menu-card, .mg-pop, .mg-modal, .mg-sheet, .mg-sheet-scrim, .mg-modal-scrim, .pl-panel { animation: none !important; }
+  .mg-menu-card, .mg-pop, .mg-modal, .mg-sheet, .mg-sheet-scrim, .mg-modal-scrim, .pl-panel, .mg-chip { animation: none !important; }
+  .mg-spin { animation: none !important; border-top-color: var(--line); border-right-color: var(--accent); }
 }
 
 /* ---------- Plans ---------- */

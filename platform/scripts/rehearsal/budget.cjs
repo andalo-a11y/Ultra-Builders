@@ -65,7 +65,7 @@ const LINE = "Rehearsal Landscaping";
   check("Export gives the budget-vs-actual CSV", /Division,Code,Line Item/.test(csv.text) && new RegExp(`32,${LINE},,7500\\.00,0\\.00,8000\\.00`).test(csv.text) && /budget-vs-actual/.test(csv.name), csv.text.split("\n").find((l) => l.includes(LINE)));
 
   // ---- project settings ----
-  await o.locator("#ub-t-settings").click(); await sleep(300);   // Project settings: side menu, Tools (2026-12-09)
+  await o.locator("#ub-projset").click(); await sleep(300);   // Project Settings: button at the top of the project (2026-12-08)
   await o.fill("#s-lender", "Example Mountain Bank"); await o.fill("#s-loanno", "RH-0042"); await o.fill("#s-loan", "850,000"); await o.locator("#s-save").click();
   check("Project Settings: lender, loan # and amount saved", await waitFor(() => { const r = row(PR) || {}; return r.lender === "Example Mountain Bank" && r.loanNumber === "RH-0042" && r.loanAmount === 850000; }));
   await sleep(500);
