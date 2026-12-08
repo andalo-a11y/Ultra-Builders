@@ -529,7 +529,7 @@ in-app for everyone, email digest opt-in (**not built yet**).
 | Message: text, author and author name, time, reply-to, @mentions, link, edited/deleted marks, hash chain | "Cleanout at grid B5" | **C2** (personal communications); C3 refused | Members; office (logged); export | Author through `msg_send`; edit/delete own for 15 minutes (`msg_edit`, `msg_delete`) | `messages` | With the project (7-year hold) |
 | Earlier versions of edited/deleted messages | "Cleanout at grid B4" | C2 | Owner/admin/office only (in the chat: "Earlier versions"; in the export) — never the author or other members | Database only | `message_revisions` | With the message; wiped by Remove |
 | Removal (office "Remove"): who, when, why; the text, earlier versions and files are erased | "Bank number posted" | C1 | Owner/admin/office, export | Owner/admin/office (`msg_redact`, reason required) | `messages.redacted_*`, `message_access_log` | Life of the company |
-| Attachments: photos (redrawn on the phone: GPS/camera data dropped, max 2560 px), PDFs, voice notes (≤10 min), videos, Office/text/CSV; up to 100 MB; never HTML or SVG | IMG_2041.jpg, voice 0:12 | C2 (homes, people, voices) | Members of that chat; office; served as 1-hour links through `/_msg/<id>` | Uploader (`msg_new_file` → storage rule → `msg_file_done`) | Bucket `message-files` (private), `message_files` | With the project; Remove deletes; unfinished uploads 1 day |
+| Attachments: photos (redrawn on the phone: GPS/camera data dropped, max 2560 px), PDFs, voice notes (≤10 min), videos, Office/text/CSV; up to 100 MB; never HTML or SVG | IMG_2041.jpg, voice 0:12 | C2 (homes, people, voices) | Members of that chat; office; served as 1-hour links through `/_msg/<id>` | Uploader (`msg_new_file` → storage rule → `msg_file_done`), **only when Send is pressed** (owner 2026-12-08: a picked, pasted, dropped or recorded file first waits in the composer as a chip in the page's memory; removing it or leaving the chat uploads nothing) | Bucket `message-files` (private), `message_files` | With the project; Remove deletes; unfinished uploads 1 day. **Gap:** a file uploaded by a Send that then failed, whose chip is removed, stays stored-but-unsent (clean-up proposed in `docs/plans/messaging-people.md` §3C) |
 | Read receipts and mute | Seen 10:42; muted 1 week | C2 | Chat members (seen times); the person (mute) | The person (`msg_mark_read`, `msg_mute`) | `conversation_reads` | With the chat |
 | Push notices (who, which message, when sent) | — | C1 | Nobody through the app | Database (on send), the `message-push` function (service role, marks sent) | `message_notifications` | 30 days after sending |
 | Lock-screen preview switch and "first-open notice seen" | `msgPreview: off` | C1 | The person | The person (Messages → ⋯) | `user_preferences.prefs` (`msgPreview`, `msgNotice`) | With the preferences |
@@ -547,6 +547,10 @@ in-app for everyone, email digest opt-in (**not built yet**).
   from `/_next/static`). Realtime pings (ids only, no content) go through Supabase Realtime, part of Supabase.
 - **Not built yet:** email digest (opt-in), "Keep on this phone" offline sets, markups offline, retention job beyond
   the 30-day / 1-day clean-ups in `msg_push_claim`.
+- **New chat by name (owner request 2026-12-08), no new data:** the list shows everyone the person may message on any
+  of their projects (`msg_people` per project, merged in the browser), each once, by name; nothing is stored. A name
+  typed when inviting, company chats outside a job and the unsent-upload clean-up need a migration and are
+  **proposed, awaiting owner OK** in `docs/plans/messaging-people.md` (with their DATA-MAP rows).
 
 ### 8v. Estimator: cost book, invoice prices, estimates, 3D walkthrough — `0030_estimator_costbook.sql`
 
