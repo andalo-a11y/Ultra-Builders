@@ -88,7 +88,9 @@ Skip Builders First Source and Ace Hardware senders (count them in one line), an
   - **Draw sent or funded:** create or update the draw and link its listed invoices (subcontractor invoices before the MATERIALS page only).
   - **Change order:** update or create it (approved only if signed). Billed but unsigned, or work done without a CO → `change_order` item.
   - **Payment confirmation:** record the payment on that exact invoice.
-  - **Plans, permit or report:** add the document (attach the PDF if it is 15 MB or less), and mark the older revision superseded.
+  - **Plans, permit or report:** add the document **with the file attached** (RULES §8), and mark the older revision superseded.
+  - **Every type above:** the attachment itself goes on the record (RULES §8) — download it, add it to the run's
+    manifest, and run `node scripts/hub-attach.mjs apply` before §5. A Gmail link alone is never enough.
   - **Notice with a date, or a contract with LDs, pay-when-paid, no-damage-for-delay or waiver language:** `deadline` item, rank 0.
   - **Anything about a job not in the app:** a company-level `new_project` item (only once; check `ops/state.checked`).
 

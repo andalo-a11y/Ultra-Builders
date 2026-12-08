@@ -1,6 +1,6 @@
 // node scripts/hub-twoway.test.mjs — decision rules of the two-way sync
 import assert from "node:assert/strict";
-import { decide, fp } from "./hub-twoway.mjs";
+import { decide, fp, fileRefs } from "./hub-twoway.mjs";
 const A = { data: { t: "a", n: 1 }, version: 3 }, B = { data: { n: 2, t: "b" }, version: 9 }, A2 = { data: { n: 1, t: "a" }, version: 7 };
 assert.equal(fp({ x: 1, y: [1, { b: 2, a: 1 }] }), fp({ y: [1, { a: 1, b: 2 }], x: 1 }), "key order must not matter");
 assert.equal(decide("p/1", A, A2, fp(A.data)).act, "same");
@@ -15,3 +15,15 @@ assert.equal(decide("p/1", A, B, undefined).act, "ask", "never synced and differ
 assert.equal(decide("p/1", null, null, fp(A.data)).act, "gone", "deleted on both → forget");
 assert.equal(decide("p/1", B, null, fp(A.data)).act, "ask", "artifact changed, website deleted → ask");
 console.log("hub-twoway decision tests passed");
+
+// files a record points to (owner 2026-12-08: photos/files copied with their record, never broken)
+{
+  const id1 = "a".repeat(32), id2 = "b".repeat(32), id3 = "c".repeat(32);
+  const refs = fileRefs({ thumbs: [{ f: `/_blob/${id1}`, name: "x.jpg" }], attachments: [{ id: id2, name: "Plans.pdf", contentType: "application/pdf", size: 5 }],
+    notes: `see /_blob/${id3}`, other: { id: "not-a-file", name: "n" } });
+  assert.deepEqual([...refs.keys()].sort(), [id1, id2, id3]);
+  assert.equal(refs.get(id2).name, "Plans.pdf");
+  assert.equal(refs.get(id1).contentType, "image/jpeg");
+  assert.equal(fileRefs(null).size, 0);
+  console.log("ok fileRefs");
+}

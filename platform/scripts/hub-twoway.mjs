@@ -15,6 +15,9 @@
 //   node scripts/hub-twoway.mjs plan  <W> [--full]   reads <W>/art/*.jsonl (db_list as_file of each collection),
 //                                                    copies artifact → website, writes <W>/to-artifact.json
 //                                                    (db_write ops) and <W>/needs.json (Needs your call)
+//   node scripts/hub-twoway.mjs files <W>            uploads <W>/files/<id>.<ext> for every id in files-needed.json
+//                                                    (saved from the Projects app with read_asset), then re-checks storage
+//   node scripts/hub-twoway.mjs check-files <W>      every website record: lists files it points to that storage lacks
 //   node scripts/hub-twoway.mjs commit <W>           after Claude applied to-artifact.json (and listed any
 //                                                    refused paths in <W>/failed.json): saves the new state
 //   node scripts/hub-twoway.mjs todir <W>            <W>/art → <W>/export (for scripts/hub-sync.mjs, the final full copy)
@@ -140,6 +143,45 @@ function readArt(W) {
   return { art, listed, tooLarge };
 }
 const collOf = (p) => p.split("/").slice(0, -1).join("/");
+// Every file a record points to: {id (32 hex), name, …} objects and /_blob/<id> links (photo thumbnails).
+// Owner 2026-12-08 ("photos ... can never happen"): a record is only useful if its files are on the website too.
+export function fileRefs(data, into = new Map()) {
+  const visit = (x) => {
+    if (Array.isArray(x)) return x.forEach(visit);
+    if (!x || typeof x !== "object") return;
+    if (typeof x.id === "string" && /^[0-9a-f]{32}$/.test(x.id) && typeof x.name === "string" && !into.has(x.id)) {
+      into.set(x.id, { id: x.id, name: x.name || "file", contentType: x.contentType || x.type || "", size: Number(x.size) || Number(x.sizeBytes) || 0 });
+    }
+    Object.values(x).forEach(visit);
+  };
+  visit(data);
+  for (const m of JSON.stringify(data ?? null).matchAll(/\/_blob\/([0-9a-f]{32})/g)) {
+    if (!into.has(m[1])) into.set(m[1], { id: m[1], name: "photo.jpg", contentType: "image/jpeg", size: 0 });
+  }
+  return into;
+}
+const EXT_TYPES = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif",
+  heic: "image/heic", mp4: "video/mp4", mov: "video/quicktime" };
+// Which of these files the website's storage really has (asks storage itself, not the file list).
+async function storedOnWebsite(ids) {
+  const who = await rpc("hub_sync_whoami", {}), out = new Set(), list = [...ids];
+  for (let i = 0; i < list.length; i += 10) {
+    await Promise.all(list.slice(i, i + 10).map(async (id) => {
+      const r = await fetch(`${URL_}/storage/v1/object/info/hub-files/${who}/${id}`, { headers: { apikey: KEY, "x-hub-sync-token": headers["x-hub-sync-token"] } });
+      if (r.ok) out.add(id);
+    }));
+  }
+  return out;
+}
+// Registers the files and writes <W>/files-needed.json: the ones storage doesn't have yet.
+async function filesNeeded(W, refs) {
+  if (!refs.size) { writeFileSync(join(W, "files-needed.json"), "[]"); return []; }
+  const have = await storedOnWebsite(refs.keys());
+  const need = [...refs.values()].filter((f) => !have.has(f.id));
+  for (let i = 0; i < need.length; i += 400) await rpc("hub_sync_files", { p_files: need.slice(i, i + 400).map((f) => ({ ...f, contentType: f.contentType || EXT_TYPES[(f.name.split(".").pop() || "").toLowerCase()] || "application/octet-stream" })) });
+  writeFileSync(join(W, "files-needed.json"), JSON.stringify(need, null, 1));
+  return need;
+}
 const SUBS = ["invoices", "estimates", "draws", "changeOrders", "review", "jobcost", "punch", "events", "photos", "documents", "phases", "closeout", "rfis"];
 
 // ---- commands ----
@@ -270,13 +312,16 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       if (cur && cur.status !== "applied") continue;
       try { await both(id, askDoc(n, projName(n.path), now)); log.ask.push(n.path); if (process.env.SYNC_DEBUG) console.log("asked", n.path, n.why); } catch (e) { n.why += ` (question not posted: ${e.message.slice(0, 80)})`; }
     }
+    const refs = new Map();
+    for (const p of (full ? [...scope] : log.toWeb)) { const a = art.get(p); if (a) fileRefs(a.data, refs); }
+    const need = await filesNeeded(W, refs);
     log.same = Object.keys(agreed).length - log.toArt.length - log.toWeb.length - log.ask.length - log.answered.length;
     for (const p of tooLarge) needs.push({ path: p, why: "Too large to read from the Projects app; not synced" });
     const batches = []; for (let i = 0; i < toArt.length; i += 25) batches.push(toArt.slice(i, i + 25));
     write("to-artifact.json", batches);
     write("needs.json", needs);
     write("agreed.json", { from: state.seq, to: feed.to, agreed, pending: needs.map((n) => n.path).filter(okPath) });
-    console.log(`plan${full ? " (full)" : ""}: ${log.toWeb.length} copied to the website, ${log.toArt.length} to copy to the Projects app (${batches.length} db_write calls), ${log.answered.length} answers applied, ${log.ask.length} new questions, ${needs.length} need a call, ${Math.max(0, log.same)} already in step`);
+    console.log(`plan${full ? " (full)" : ""}: ${log.toWeb.length} copied to the website, ${log.toArt.length} to copy to the Projects app (${batches.length} db_write calls), ${log.answered.length} answers applied, ${log.ask.length} new questions, ${needs.length} need a call, ${Math.max(0, log.same)} already in step; ${need.length} file(s) to copy (files-needed.json)`);
     process.exit(0);
   }
 
@@ -293,6 +338,39 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     await saveState(state, ag.to, h, { pending });
     console.log(`commit: state saved at change ${ag.to}; ${Object.keys(h).length} records tracked; ${failed.size} left for next run`);
     process.exit(0);
+  }
+  if (cmd === "files") {   // upload <W>/files/<id>.<ext> (saved with read_asset from the Projects app) for files-needed.json
+    const need = read("files-needed.json", []), who = await rpc("hub_sync_whoami", {});
+    const local = new Map();
+    if (existsSync(join(W, "files"))) for (const n of readdirSync(join(W, "files"))) { const m = n.match(/^([0-9a-f]{32})(\.|$)/); if (m) local.set(m[1], join(W, "files", n)); }
+    const done = [], still = [];
+    for (const f of need) {
+      const p = local.get(f.id);
+      if (!p) { still.push(f.id); continue; }
+      const type = f.contentType || EXT_TYPES[(p.split(".").pop() || "").toLowerCase()] || "application/octet-stream";
+      const r = await fetch(`${URL_}/storage/v1/object/hub-files/${who}/${f.id}`, { method: "POST",
+        headers: { apikey: KEY, "x-hub-sync-token": headers["x-hub-sync-token"], "content-type": type, "x-upsert": "false" }, body: readFileSync(p) });
+      const t = r.ok ? "" : await r.text();
+      if (r.ok || /already exists|Duplicate/i.test(t)) done.push(f.id); else { console.error(`upload failed for ${f.id}: ${r.status} ${t.slice(0, 160)}`); still.push(f.id); }
+    }
+    if (done.length) await rpc("hub_mark_stored", { p_ids: done });
+    const left = await storedOnWebsite(need.map((f) => f.id));
+    const missing = need.filter((f) => !left.has(f.id)).map((f) => f.id);
+    write("files-missing.json", missing);
+    console.log(`files: ${done.length} copied to the website; ${missing.length} still missing${missing.length ? ": " + missing.join(",") : ""}`);
+    if (missing.length) process.exitCode = 3;
+    process.exit();
+  }
+
+  if (cmd === "check-files") {   // every record on the website: does storage have every file it points to?
+    const paths = Object.keys(state.h).filter(okPath), refs = new Map(), where = new Map();
+    const web = await webGet(paths);
+    for (const [p, v] of web) if (v) { const r = fileRefs(v.data); for (const [id, f] of r) { if (!refs.has(id)) refs.set(id, f); if (!where.has(id)) where.set(id, p); } }
+    const need = await filesNeeded(W, refs);
+    write("files-needed.json", need.map((f) => ({ ...f, record: where.get(f.id) })));
+    console.log(`check-files: ${refs.size} files on ${web.size} records; ${need.length} missing from website storage${need.length ? " → files-needed.json" : ""}`);
+    if (need.length) process.exitCode = 3;
+    process.exit();
   }
   console.error(`unknown command ${cmd}`); process.exit(1);
 }

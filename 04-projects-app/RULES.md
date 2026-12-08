@@ -13,7 +13,7 @@ Owner of every judgement call: **Nick**. The app's **Needs Your Call** list is h
 3. **Never delete a record automatically.** Removals, merges and re-assignments go to Needs Your Call. The one exception is applying Nick's own "Yes, Do It" on a removal item.
 4. **Never overwrite a human edit.** A record's `updatedAt` may be newer than its `autoAt` (the last time a run wrote it). If so, a person changed it. Do not overwrite the fields they touched. If the new source disagrees, raise a `conflict` item instead.
 5. **Read-only outside the app.** Gmail is Ricky's mailbox: never send, reply, draft, forward, label or trash. QuickBooks: never create, edit, pay or void. Dropbox and Notion: read only (photo thumbnails are copied into the app's asset store — that is the only Dropbox-derived upload allowed). Never publish the app page or delete an artifact. The only allowed exceptions:
-   - uploading a document file into the app's asset store;
+   - uploading files onto project records (§8: every email attachment for a project goes on its record);
    - the `ops/` files, when Nick changes a rule.
 6. **The Unpaid Bills sheet** (https://claude.ai/artifact/VMeh5h9nuMeq6pdD48jhYB) belongs to the Daily A/P update. Read it; never write to it.
 7. **Owner-facing text** must be professional and non-adversarial. Anything drafted for outside the company ends with `DRAFT — review before sending`. Runs draft nothing outside the app unless Nick asks.
@@ -108,7 +108,7 @@ Owner of every judgement call: **Nick**. The app's **Needs Your Call** list is h
 - **Documents** (`documents`):
   - fields: title, type (plans|co|report|permit|contract|spec|submittal|photo|other), discipline (Architectural, Structural, Civil / Site, Mechanical / Plumbing, Electrical, Energy / HERS, Interiors, Survey, Landscape, Loan / Legal, General), status (current|review|approved|superseded|void), date, rev, from, notes, attachments;
   - a new plan-set revision marks the older one `superseded`;
-  - attach the PDF when it is 15 MB or less (upload to the app's asset store, then reference it); otherwise put the Gmail link in notes and say the file is too large.
+  - the file itself always goes on the record (§8). Never leave a plan, drawing, permit or report as only a Gmail link.
 - **Draws** (`draws`):
   - fields: number, status (draft|submitted|funded), requestedDate, requestedAmount, fundedDate, fundedAmount, notes;
   - a draw email that Ultra sent to the owner or lender → submitted;
@@ -182,12 +182,38 @@ Review item fields:
 - Use the ArtifactData tool on the app URL.
 - `batch` up to 50 writes. Pin `if_version` to the version you read.
 - On a version mismatch, re-read; never force.
-- Every auto-write sets `autoAt` = now and appends one dated line to `notes`: `AUTO <YYYY-MM-DD>: <what> (source <url>)`.
+- Every auto-write sets `autoAt` = now and keeps `notes` in the short labeled form of §8 (update the line that changed; add `Updated <YYYY-MM-DD>: <what>` only for a real change; `Source:` lines for links).
 - `updatedAt` stays as it was. It is the human-edit marker.
 - Collections: `projects/<id>`, `projects/<id>/{invoices,estimates,documents,draws,changeOrders,closeout,review}`, `review` (company-level), `runs` (log), `ops/state`.
 - Do not change field names or the shape the app expects (see app code: invoice form fields include vendor, invoiceNo, invoiceDate, dueDate, retainage, dueOverride, termsNote, amount, category, description, paidAmount, paidDate, method, reference, source, drawId, estimateId, waiver, billStatus, link, payOnline, payLink, isNew, notes, attachments, createdAt, updatedAt).
 - `method` is one of: Check, ACH, Online, Wire, Credit Card, Paid by Lender (Draw), Cash, Other.
 - `waiver` is one of: none, conditional, unconditional, na.
+
+## 8. Files and notes (owner, 2026-12-08 — standing rule)
+
+**Every attachment goes into the project.** Most staff can't open Ricky's mailbox, so a Gmail link alone is useless to them.
+- Whenever a run sees an email (or Drive/Dropbox link) with a file for a project — plans, drawings, permits, reports,
+  contracts, specs, submittals, change orders, bids/estimates, invoices, pay apps, lien waivers, draw packages — it
+  **uploads the actual file onto the record** (`attachments`), the same run. The Gmail link stays only as the source.
+- Upload to the **website Project Hub** (the main record) with `node scripts/hub-attach.mjs apply <manifest.json>`
+  (platform repo; manifest = `[{path, file, name, source, kind}]`; add-only, version-checked, no duplicates).
+  Files on invoices, draws, estimates and COs stay office-only automatically.
+- Gmail's download limit is 12 MB. Bigger → look for the same file as a Google Drive link in the email, then in the
+  project's Dropbox folder (temporary download link only; never a shared link). Still not found → a `review` item
+  "Large file not attached: <name> (<size>)", rank 2, with the source.
+- Skip signature logos and inline images. Word/Excel files are attached as they are.
+- A run is not done until every file it found is on its record (`hub-attach` prints "0 failed").
+
+**Notes are short and labeled.** People read them on a phone.
+- Write `Label: value` lines, one fact per line, most important first, e.g.
+  `Missing: Baja's Drywall INV089 · $495 · 11/25`
+  `Fee: 10% ($24,993.72) — contract says 12%; draw marked "Discounted"`
+- At most ~5 lines / 400 characters in a record's notes; `detail` of a review item at most ~6 lines. Keep
+  Facts / Assumptions / Opinion as labels (`Facts:` …) rather than paragraphs.
+- Put URLs on their own line as `Source: <url>` (the website turns them into buttons). Never paste the same URL twice.
+- Don't repeat what the record's own fields already show (vendor, amount, date, status).
+- Long history (older AUTO lines) is kept in the record's change history, not in notes: when a run updates a note it
+  rewrites it to the current short facts instead of appending another paragraph.
 
 ## 7. Mailbox facts
 

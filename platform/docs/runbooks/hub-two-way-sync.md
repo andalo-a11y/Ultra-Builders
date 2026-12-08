@@ -19,8 +19,12 @@ For every record it keeps a fingerprint of the version both sides last agreed on
   The next run applies the answer and marks the item applied.
 - Records that couldn't be copied, or are waiting on an answer, are re-checked every run.
 - Files: records keep their attachment lists both ways. Files uploaded on the website stay in the
-  website's storage (the Projects app shows the name); files uploaded in the Projects app are copied to
-  the website by the full copy script when needed (`scripts/hub-sync.mjs` lists MISSING_FILES).
+  website's storage (the Projects app shows the name). Files uploaded in the Projects app (photo thumbnails,
+  documents the evening update attaches) are copied to the website **in the same run** that copies their
+  record (step 4b), and every full run re-checks all files (step 4c).
+  - Why (2026-12-08): until then the hourly/full sync copied records but not their files, so the Dec 7 site
+    photos on 122 Adams Way and three 306 N Willow PDFs showed as broken on the website. Fixed and backfilled
+    the same day; `check-files` now proves every file is there.
 
 ## Every run
 Scheduled runs start in an empty folder: clone first (`git clone https://github.com/andalo-a11y/Ultra-Builders.git`,
@@ -41,6 +45,14 @@ node scripts/hub-twoway.mjs feed $W
 4. Apply each batch in `to-artifact.json` with one `db_write` call (send the ops exactly as given,
    ifVersion included; wait 2 s between calls). If a call is refused, do not retry it with another
    version: add every path of that batch to `$W/failed.json` (a JSON array) — the next run decides again.
+4b. **Files (owner 2026-12-08: photos and files must always open).** `plan` lists every file the copied records
+   point to that the website's storage doesn't have yet in `$W/files-needed.json`. For each entry: read it from
+   the Projects app with `read_asset` (slug CbGCrJyg6LQGHgRQB3JH6a, id = the entry's id; files over 4 MB in parts
+   with byte_offset) and save it as `$W/files/<id>.<ext>`. Then `node scripts/hub-twoway.mjs files $W`. It uploads
+   them and re-checks storage; anything still missing is in `$W/files-missing.json` and goes in the report and the
+   notification ("N files didn't copy").
+4c. **Full runs only:** `node scripts/hub-twoway.mjs check-files $W` checks every file on every website record
+   against storage (catches anything missed earlier). If it lists any, do 4b again for them.
 5. `node scripts/hub-twoway.mjs commit $W` (always, even if nothing changed: it advances the change log).
 6. Report: the `plan` line, and every `needs.json` entry. No push notification unless a new
    Needs Your Call item was posted or something failed.
