@@ -1,0 +1,30 @@
+{
+ "project": {"name": "Rehearsal Estimate House (made up)", "address": "1 Test Way (made up)"},
+ "estimate": {
+  "name": "Rehearsal Estimate House — Bid Set (made up)", "status": "delivered", "plan_set_label": "Bid Set 11/1/2026 (made up)",
+  "tax_rate": 0.0315, "contingency_pct": 10, "fee_pct": 15, "escalation_pct": 4, "show_markup": true, "livable_sf": 2000, "gross_sf": 2400,
+  "pricing_basis": "Made-up prices for the rehearsal",
+  "facts": {"name": "Rehearsal Estimate House (made up)", "address": "1 Test Way (made up)", "plan_set": "Bid Set 11/1/2026 (made up)",
+    "summary_notes": ["Made-up estimate for the rehearsal."], "general_exclusions": ["Pool (made up)"], "prior_label": "REV 2", "prior_fee_pct": 12, "prior_contingency_pct": 10},
+  "lines": [
+   {"line_id": "P01-001", "csi": "01 31 13", "category": "GC Supervision/PM", "description": "Supervision (made up)", "qty": 12, "unit": "MO", "rate_cents": 1000000, "basis": "labor", "cost_source": "BENCHMARK", "confidence": "med", "plan_ref": "A0.0", "ref_section": 1, "sort": 10, "takeoff_math": "12 mo × $10,000", "source_note": "BENCHMARK | Test House A | supervision"},
+   {"line_id": "P05-001", "csi": "06 11 00", "category": "Lumber", "description": "2x6 studs (made up)", "qty": 1000, "unit": "EA", "rate_cents": 975, "basis": "material", "cost_source": "DB INVOICE", "confidence": "high", "plan_ref": "A2.1", "ref_section": 2, "sort": 20, "source_note": "Lumber Yard (made up) | Test House B | 2x6 SPF | $9.75/EA (2026-06)", "trace": {"match": "EXACT", "vendor": "Lumber Yard (made up)", "md": 9.25, "n": 3}},
+   {"line_id": "P05-002", "csi": "06 11 00", "category": "Framing", "description": "Framing labor <img src=x onerror=alert(1)>", "qty": 400, "unit": "HR", "rate_cents": 4000, "basis": "labor", "cost_source": "DB INVOICE", "confidence": "med", "plan_ref": "A2.1", "ref_section": 2, "sort": 30},
+   {"line_id": "P08-001", "csi": "09 29 00", "category": "Drywall", "description": "Drywall hang and finish (made up)", "qty": 6000, "unit": "SF", "rate_cents": 240, "basis": "sub", "cost_source": "DB INVOICE", "confidence": "med", "plan_ref": "A3.1", "ref_section": 3, "sort": 40},
+   {"line_id": "P08-002", "csi": "09 91 00", "category": "Paint", "description": "Paint allowance (made up)", "qty": 1, "unit": "LS", "rate_cents": 1500000, "basis": "allowance", "cost_source": "ALLOWANCE", "confidence": "low", "sort": 50},
+   {"line_id": "P08-003", "csi": "09 91 00", "category": "Paint", "description": "Duplicate paint line (made up)", "qty": 1, "unit": "LS", "rate_cents": 300000, "basis": "allowance", "cost_source": "ALLOWANCE", "confidence": "low", "sort": 60, "removed_reason": "PM: duplicate of P08-002"}
+  ],
+  "notes": [
+   {"kind": "pm_note", "pkg": "PM", "body": "Made-up PM note.", "sort": 0, "extra": {"type": "PM NOTE"}},
+   {"kind": "assumption", "pkg": "P05", "body": "Framing per made-up plans.", "sort": 1, "extra": {"type": "ASSUMPTION"}},
+   {"kind": "rfi", "pkg": "P08", "body": "Confirm paint finish (made up).", "sort": 2, "extra": {"type": "RFI / GAP"}},
+   {"kind": "exclusion", "pkg": "P08", "body": "Wallpaper (made up).", "sort": 3},
+   {"kind": "alternate", "pkg": "P08", "label": "D-1", "body": "Skip the paint allowance (made up)", "low_cents": -1500000, "line_ids": ["P08-002"], "extra": {"lines": [["P08-002", 1]]}, "sort": 4},
+   {"kind": "risk", "pkg": "P05", "label": "1", "body": "Lumber price swing (made up)", "low_cents": 500000, "high_cents": 1500000, "sort": 5},
+   {"kind": "plan_sheet", "label": "1", "body": "Cover (made up)", "extra": {"sheet": "A0.0", "scope": "In scope"}, "sort": 6},
+   {"kind": "rev2", "label": "1", "body": "General conditions", "low_cents": 10000000, "sort": 7},
+   {"kind": "rev2", "label": "2", "body": "Framing", "low_cents": 2000000, "sort": 8},
+   {"kind": "rev2", "label": "3", "body": "Finishes", "low_cents": 3000000, "sort": 9}
+  ]
+ }
+}

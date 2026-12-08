@@ -500,6 +500,37 @@ the save and the import (`src/lib/subs-core.ts` `c3Reason`); no money is stored 
   guests / other company / signed out get nothing from page or API, field without the switch can't change it, stale
   version → 409, search and filters, phone layout); hostile `subs/*` record in `scripts/rehearsal/attacks14.cjs`.
 
+### 8v. Estimator: cost book, invoice prices, estimates, 3D walkthrough — `0030_estimator_costbook.sql`
+
+**Built (phases 1–2), migration not applied yet** (plan `docs/plans/estimator.md`; owner decisions 2026-12-09; runbook
+`docs/runbooks/estimator.md`). Every row below is money data except the walkthrough. Readable only by people with the
+money switch (`can_money`: owner, admin, office, or field with "Can handle money"). Clients and subs never read these
+tables. No C3: card, bank, routing and tax-ID numbers are refused by the database (`private.no_c3` on every text column).
+Worker names and per-person hours are never stored; labor is kept by role and rate. **EAS Framing** is our payroll crew
+(`own_crew`), never a sub.
+
+| Data | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Estimate defaults and company facts for exports: fee %, contingency %, escalation %/yr, comparable-home naming (anonymous / address), company facts (name, office, phone, email, mailing address for checks, payment terms, team names and phones, website and project-page links), observed tax rates, labor rates by role, source-document list | 15 % · 12 % · 4 % · anonymous · "P.O. Box 1084" | `estimator_settings` | **C1-financial**; C2 only as business contact details | Money people | Office/admin (`estimator_settings_save`); the cost-book import (sync key) for the reference tables and the first company facts | With the company |
+| Cost items (catalog): CSI division/section, category, name, unit, notes, retired | 2x6x16 SPF #2 · EA · 06 11 00 | `cost_items` | **C1-financial** | Money people | Office/admin (`cost_item_save`); the cost-book import | Until removed; with the company |
+| Price history: vendor, own-crew flag, project, date, line text, qty, unit, unit cost, line total, tax rate, confidence, review status, who decided and when | vendor · month · item text · qty @ unit cost | `cost_observations` | **C1-financial** (vendor pricing); C2 only as business names | Money people | Cost-book import (accepted, sync key); invoice worker (pending, later phase); office/admin add prices (`cost_price_add`) and accept/reject (`cost_observation_decide`) | Accepted: with the company. Rejected: 400 days |
+| Unit aliases | "bx/50" → EA ×50 | `cost_unit_aliases` | C1 | Money people | Office/admin (`cost_unit_alias_save`) | With the company |
+| Estimates: project, plan set, status, tax %, contingency %, fee %, escalation %, livable and gross SF, pricing basis, project facts for the cover (owner, architect, plan set, notes, comparable-home figures) | Project A · PM review · 3.15 % · 10 % · 15 % | `takeoffs` | **C1-financial** | Money people | Money people (column grants; stamped); the estimate import (sync key, `source = import`) | Archived: 7 years |
+| Estimate lines: Line ID, CSI, category, description, qty, unit, unit cost, extended (computed), basis, cost source, confidence, plan ref, takeoff math, source as carried, note, prior-estimate section, cost trace (matched cost-book record), PM removal reason | P05-014 · Wall framing · qty SF | `takeoff_lines` | **C1-financial** | Money people | Money people; the estimate import; frozen when delivered | With the estimate |
+| Estimate notes: assumptions, RFIs, PM notes, exclusions, alternates, risks, plan index, prior-estimate sections | RFI: no structural sheets → framing allowance | `takeoff_notes` | **C1-financial** | Money people | Same as lines | With the estimate |
+| 3D walkthrough model (walls, rooms, fixtures JSON ≤ 4 MB) and warnings | levels, walls, rooms, fixtures | `walkthrough_models` | **C1** (the client's house layout) | Our staff (`is_staff`) | Worker only (later phase) | 3 years |
+
+- **Exports** (workbook, Line Item Detail PDF, Client Summary PDF) are built on request from these rows with the
+  person's own session and downloaded; they are never stored. Owner decision 2026-12-09: **clients see the full
+  estimate, including fee and contingency %**. Comparable homes are named anonymously (type, size, year) unless the
+  company switches to addresses. The workbook's cost-database tabs (vendor prices) are in the full workbook only; the
+  "estimate tabs only" workbook and the two PDFs leave the rows out. Review every export before it goes out.
+- **Sent to the AI provider**: nothing yet. Later phases (AI takeoff, invoice reading) will send plan page images, spec
+  text, invoice pages and cost-book excerpts (see §7).
+- **Tested** in `supabase/tests/estimator.sql` (RLS, column grants, office/admin-only functions, no-C3, frozen
+  estimates, imports) and `scripts/rehearsal/estimator.cjs` (pages, API, exports and the database API as owner, office,
+  field with and without the money switch, a sub guest, another company and signed out).
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |
@@ -512,7 +543,7 @@ the save and the import (`src/lib/subs-core.ts` `c3Reason`); no money is stored 
 | Google Fonts (fonts.googleapis.com, fonts.gstatic.com) | Visitors' IP address and user agent when the Project Hub page loads its fonts | The hub page is the artifact's page unchanged, and it uses Google Fonts | Live with the hub. Could be self-hosted later to remove this |
 | Browser push services: Google (FCM, Chrome/Android), Apple (iPhone/Mac Safari), Mozilla (Firefox), Microsoft (Edge) | Only for people who turn reminders on: an encrypted message they can't read, the device address, and our public key. They learn that a message was sent to that device at that time (and its size) | Clock-out reminder at 5:30 pm (8h) | Built (0010); live once the owner runs the migration, sets the keys and deploys the function |
 | Supabase Edge Functions | Same data as the database (it runs inside Supabase) | Sends the reminders (5:30 pm clock-out, 8h; morning clock-in, 8s) | Same as Supabase |
-| Anthropic API (api.anthropic.com), the AI provider | When someone uses the assistant: their question, the company's instructions, their name and role, and the Hub records/file text the assistant reads for that answer, **with C3 numbers masked**. How long the provider keeps it and whether it trains on it follow its commercial API terms: **owner to confirm before go-live** (see Needs input) | The assistant (8i) | Built (0011); live once the owner runs the migration, sets `ANTHROPIC_API_KEY` and deploys the function. Swappable: only `supabase/functions/_shared/ai.ts` is provider-specific |
+| Anthropic API (api.anthropic.com), the AI provider | When someone uses the assistant: their question, the company's instructions, their name and role, and the Hub records/file text the assistant reads for that answer, **with C3 numbers masked**. How long the provider keeps it and whether it trains on it follow its commercial API terms: **owner to confirm before go-live** (see Needs input) | The assistant (8i) *Later estimator phases (8v):* also plan page images, spec text, invoice pages and cost-book excerpts for the estimator | Built (0011); live once the owner runs the migration, sets `ANTHROPIC_API_KEY` and deploys the function. Swappable: only `supabase/functions/_shared/ai.ts` is provider-specific |
 | Cloudflare Turnstile (challenges.cloudflare.com), bot check on the sign-in page | Only on the sign-in page, from people signing in: IP address, user agent and browser signals Cloudflare uses to tell people from bots. **No email, name, password or code** goes to Cloudflare; the email goes only to Supabase with a one-time pass token that Supabase checks with Cloudflare | Stops bots creating accounts, guessing passwords and spamming sign-in codes (security audit 2026-12-06, owner to-do 3) | **Built, off.** Turns on only when the owner sets a site key at deploy and turns on CAPTCHA protection in Supabase (`docs/runbooks/bot-protection.md`). Privacy policy must name Cloudflare once on |
 | *Planned (8o), not connected:* Google (Gmail read-only, Calendar, Drive file picker), Microsoft 365 (Outlook mail, calendar, OneDrive/SharePoint), Intuit QuickBooks Online, Xero, Dropbox, Notion, Slack/Teams webhooks, DocuSign/Dropbox Sign status | We **read** from these with the company's permission; we send them only our OAuth requests and API queries (dates, ids). Slack/Teams receive the notice text a company chooses (titles, counts; no amounts unless the company turns that on) | Built-in playbooks | 8o approved 2026-12-07; tables built (0021, not deployed); **nothing connected yet**. Google/Microsoft/Intuit app reviews before other companies can connect |
 | *Not used:* analytics, error tracking (Sentry), maps, payments | — | — | If any is added, it needs a row here first, consent before analytics, and C2 scrubbed from error reports |
