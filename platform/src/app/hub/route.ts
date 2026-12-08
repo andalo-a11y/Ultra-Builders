@@ -26,6 +26,7 @@ import { langPickerUrl, needsLangChoice } from "@/lib/i18n/server";
 import { assistantOn } from "@/lib/menu";
 import { ASSISTANT_SCRIPT, ASSISTANT_STYLE } from "@/hub/assistant";
 import { NOTES_SCRIPT, NOTES_STYLE, withNotes } from "@/hub/notes";
+import { DRAWDRAFT_SCRIPT, DRAWDRAFT_STYLE, withDrawDraft } from "@/hub/drawdraft";
 
 // The Hub page with the Job Cost tab added (office roles only). null if the artifact changed the
 // text the tab hooks into; the Hub then loads without the tab.
@@ -36,6 +37,9 @@ const HUB_WITH_GUESTS = withGuests(HUB_WITH_RFIS);
 // Readable notes, link chips, photo fallback and "Open ↗" on files (src/hub/notes.ts); its hooks are skipped if their text changed.
 const HUB_BASE = withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE));
 const HUB_WITH_JOBCOST = withJobCost(HUB_BASE);
+// "Prepare next draw" (money staff only): a draft for Nicole to check; the app never sends a draw.
+const HUB_DD_BASE = withDrawDraft(HUB_BASE);
+const HUB_DD_JOBCOST = withDrawDraft(HUB_WITH_JOBCOST);
 
 export const dynamic = "force-dynamic";
 
@@ -110,10 +114,12 @@ export async function GET(req: NextRequest) {
   const branding = ctx.active.branding ?? {};
   const wall = effectiveBackground(branding, ctx.prefs.background).replace(/[<>]/g, "");
   const look = `<style>.glass-bg{background:${isPhoto(wall) ? "linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3))," : ""}${wall}!important}a.me.has-logo{background:#fff!important;overflow:hidden;padding:0}a.me.has-logo img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}</style>`;
-  const html = withCompanyName(jobCost ? HUB_WITH_JOBCOST! : HUB_BASE, ctx.active.name, logoUrl(branding), lang)
+  const drawDraftHtml = money ? (jobCost ? HUB_DD_JOBCOST : HUB_DD_BASE) : null;
+  const drawDraft = drawDraftHtml !== null;
+  const html = withCompanyName(drawDraftHtml ?? (jobCost ? HUB_WITH_JOBCOST! : HUB_BASE), ctx.active.name, logoUrl(branding), lang)
     .replace("<script>", () => `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">${hubI18nHead(lang)}${ADD_PROJECT_FLAG}${hubShim(ctx.name)}</script><script nonce="${nonce}">`)
-    .replace("</body>", () => `${homeButton(lang)}<script nonce="${nonce}">${HUB_I18N_SCRIPT}</script>${jobCost ? `<script nonce="${nonce}">${JOBCOST_SCRIPT}</script>` : ""}<script nonce="${nonce}">${NAV_SCRIPT}</script><script nonce="${nonce}">${SORTABLE_JS}</script><script nonce="${nonce}">${LAYOUT_SCRIPT}</script><script nonce="${nonce}">${BOARD_SCRIPT}</script><script nonce="${nonce}">${ADD_PROJECT_SCRIPT}</script><script nonce="${nonce}">${PICKER_SCRIPT}</script><script nonce="${nonce}">${ATTACH_SCRIPT}</script><script nonce="${nonce}">${NOTES_SCRIPT}</script>${HUB_WITH_RFIS ? `<script nonce="${nonce}">${rfiScript(ctx.name ?? "")}</script>` : ""}${HUB_WITH_GUESTS ? `<script nonce="${nonce}">${guestsScript(ctx.name ?? "")}</script>` : ""}${manager ? `<script nonce="${nonce}">${SHARE_BUTTON_SCRIPT}</script>` : ""}</body>`)
-    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${PICKER_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${HUB_WITH_GUESTS ? GUESTS_STYLE : ""}${manager ? SHARE_BUTTON_STYLE : ""}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}</head>`);
+    .replace("</body>", () => `${homeButton(lang)}<script nonce="${nonce}">${HUB_I18N_SCRIPT}</script>${jobCost ? `<script nonce="${nonce}">${JOBCOST_SCRIPT}</script>` : ""}${drawDraft ? `<script nonce="${nonce}">window.__ubMe=${JSON.stringify(ctx.name ?? "").replace(/</g, "\\u003c")};${DRAWDRAFT_SCRIPT}</script>` : ""}<script nonce="${nonce}">${NAV_SCRIPT}</script><script nonce="${nonce}">${SORTABLE_JS}</script><script nonce="${nonce}">${LAYOUT_SCRIPT}</script><script nonce="${nonce}">${BOARD_SCRIPT}</script><script nonce="${nonce}">${ADD_PROJECT_SCRIPT}</script><script nonce="${nonce}">${PICKER_SCRIPT}</script><script nonce="${nonce}">${ATTACH_SCRIPT}</script><script nonce="${nonce}">${NOTES_SCRIPT}</script>${HUB_WITH_RFIS ? `<script nonce="${nonce}">${rfiScript(ctx.name ?? "")}</script>` : ""}${HUB_WITH_GUESTS ? `<script nonce="${nonce}">${guestsScript(ctx.name ?? "")}</script>` : ""}${manager ? `<script nonce="${nonce}">${SHARE_BUTTON_SCRIPT}</script>` : ""}</body>`)
+    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${PICKER_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${HUB_WITH_GUESTS ? GUESTS_STYLE : ""}${manager ? SHARE_BUTTON_STYLE : ""}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}${drawDraft ? DRAWDRAFT_STYLE : ""}</head>`);
   // The assistant's "✦ Ask" in the top bar (src/hub/assistant.ts), only for roles that have it (NEXT_PUBLIC_ASSISTANT_ROLES).
   const page = assistantOn(ctx.active.role)
     ? html.replace("</head>", () => `${ASSISTANT_STYLE}</head>`).replace("</body>", () => `<script nonce="${nonce}">${ASSISTANT_SCRIPT}</script></body>`)

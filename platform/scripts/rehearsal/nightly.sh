@@ -19,7 +19,7 @@ suite() { local name=$1; shift; local t=$SECONDS; "$@" >"$LOG/$name.log" 2>&1; l
 suite database bash scripts/test-db.sh
 suite units bash -c 'node --no-warnings --experimental-strip-types src/lib/views.test.mjs && (cd supabase/functions/assistant && node --no-warnings --experimental-strip-types agent.test.mjs)'
 # the Claude scripts' own rules (owner 2026-12-08): sync decisions + file references, note-rewrite guards
-suite script-units bash -c 'node scripts/hub-twoway.test.mjs && node scripts/hub-notes.test.mjs'
+suite script-units bash -c 'node scripts/hub-twoway.test.mjs && node scripts/hub-notes.test.mjs && node --no-warnings scripts/drawdraft.test.mjs'
 suite playbooks bash -c 'node --no-warnings --experimental-strip-types --test supabase/functions/_shared/playbooks/*.test.ts supabase/functions/_shared/connectors/*/*.test.ts'
 # made-up data + one event dated today (the calendar test looks for something this month)
 rm -rf "$WORK/export" && mkdir -p "$WORK" && cp -r "$REPO/scripts/rehearsal/fake-export" "$WORK/export"
@@ -81,6 +81,8 @@ suite uploads node scripts/rehearsal/uploads.cjs
 suite invoices node scripts/rehearsal/invoices.cjs
 suite change-orders node scripts/rehearsal/change-orders.cjs
 suite draws node scripts/rehearsal/draws.cjs
+# owner 2026-12-09: Prepare next draw (a draft for Nicole; never sent)
+suite draw-draft node scripts/rehearsal/draw-draft.cjs
 suite estimates node scripts/rehearsal/estimates.cjs
 suite schedule node scripts/rehearsal/schedule.cjs
 suite closeout node scripts/rehearsal/closeout.cjs

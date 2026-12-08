@@ -64,6 +64,8 @@ Counts at the bottom.
 | Attach a file (money file) | draws | — | — | — | — |
 | Backup CSV / invoices filter by draw | draws | — | n/a | n/a | n/a |
 | Delete (invoices stay, unassigned) | draws | — | ✗ draws | — | — |
+| Prepare next draw (2026-12-09): cutoff, EAS/statement/hold/retainage/duplicates left off, draft only | draw-draft | — | ✗ draw-draft (no button, writes refused); field + money switch: draw-draft | ✗ draw-draft | — |
+| Draft: remove/add bills, own lines, fee %, totals, Excel/PDF/backup PDF, ready, delete; never submitted/funded | draw-draft | — | n/a | n/a | n/a |
 
 ## Estimates
 

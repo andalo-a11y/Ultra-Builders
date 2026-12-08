@@ -364,6 +364,13 @@
    "target": "w",
    "count": 1,
    "why": "Guest dialogs: title and words via esc(); bodies are fixed form markup built with esc() words (askRfi, leaveNote). Reviewed 2026-12-07."
+  },
+  {
+   "file": "src/hub/drawdraft.ts",
+   "sink": "innerHTML",
+   "target": "o",
+   "count": 1,
+   "why": "Prepare next draw panel (shell()): every stored value (vendor, invoice #, dates, notes, skip reasons, draw number, client/scope/terms, section names, ids in data- attributes) goes through esc(); amounts through Intl money(); the rest is fixed markup. Reviewed 2026-12-09."
   }
  ]
 }
