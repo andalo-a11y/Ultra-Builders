@@ -82,7 +82,9 @@ for (const [p, d] of recs) {
     out.mailOnly.push({ path: p, why: "field-visible record whose only link is Ricky's mailbox" });
   }
   // shape
-  const need = { documents: ["title"], invoices: ["vendor", "amount"], events: ["title", "date"], draws: ["number"], estimates: ["vendor"], changeOrders: ["number"], punch: ["title"] }[col];
+  const need = ({ documents: ["title"], invoices: ["vendor", "amount"], events: ["title", "date"], draws: ["number"], estimates: ["vendor"], changeOrders: ["number"], punch: ["title"] })[col]?.slice();
+  // a change order only gets a number once it is written up; "identified" ones are potential COs
+  if (col === "changeOrders" && ["identified", "potential", ""].includes(String(d.status || ""))) need.splice(need.indexOf("number"), 1);
   if (need) { const miss = need.filter((k) => d[k] === undefined || d[k] === null || d[k] === ""); if (miss.length) out.shape.push({ path: p, missing: miss }); }
   // dupes
   const seen = new Set();
