@@ -16,7 +16,7 @@ export const GUEST_FIXES: Fix[] = [
   {
     name: "guests-tab-button",
     find: '<button class="tab side-btn" role="tab" data-tab="documents"',
-    replace: '<button class="tab side-btn" role="tab" data-tab="guests" aria-selected="false" aria-label="From clients &amp; subs" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13.5V18a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 18v-4.5"/><path d="M4 13.5l2.2-7A1.5 1.5 0 0 1 7.6 5.5h8.8a1.5 1.5 0 0 1 1.4 1l2.2 7"/><path d="M4 13.5h4.5l1 2h5l1-2H20"/></svg><span class="side-lbl">From clients &amp; subs<span class="side-n" id="c-gst">0</span></span></button><button class="tab side-btn" role="tab" data-tab="documents"',
+    replace: '<button class="tab side-btn" role="tab" data-tab="guests" aria-selected="false" aria-label="From Clients &amp; Subs" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13.5V18a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 18v-4.5"/><path d="M4 13.5l2.2-7A1.5 1.5 0 0 1 7.6 5.5h8.8a1.5 1.5 0 0 1 1.4 1l2.2 7"/><path d="M4 13.5h4.5l1 2h5l1-2H20"/></svg><span class="side-lbl">From Clients &amp; Subs<span class="side-n" id="c-gst">0</span></span></button><button class="tab side-btn" role="tab" data-tab="documents"',
   },
   { name: "guests-section", find: '<section id="v-rfis" class="stack" hidden></section>', replace: '<section id="v-rfis" class="stack" hidden></section><section id="v-guests" class="stack" hidden></section>' },
   {

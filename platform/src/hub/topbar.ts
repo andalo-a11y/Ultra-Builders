@@ -12,18 +12,22 @@
 // hub.top.* (src/lib/i18n). Motion: the press/hover values of the globals.css tokens (--dur-press 120ms, --ease-out
 // cubic-bezier(0.23,1,0.32,1)); the Hub has no tokens of its own.
 
-// [page element id or selector, entry id, word key, English fallback]
-const MOVE: [string, string, string, string][] = [
-  ["#top-home", "home", "hub.tools.allProjects", "All projects"],
-  ["#top-bell", "bell", "hub.top.bell", "Needs Your Call"],
-  ["#top-dates", "dates", "hub.top.lookahead", "3-Week Lookahead"],
-  ["#top-log", "log", "hub.top.log", "Update Log"],
-  ["#btn-settings", "settings", "hub.tools.projectSettings", "Project settings"],
-  ["#top-search", "search", "hub.top.search", "Search Invoices"],
-  ["header.topbar a.me", "me", "hub.top.mySettings", "My settings"],
+// [page element id or selector, entry id, word key, English fallback, where]
+// Owner 2026-12-08: Tools shows Search Invoices, Assistant, Needs Your Call, Update Log; "More Tools" opens a pop-up with
+// the rest. Project Settings left Tools: it is a button at the top of each project (PROJECT_SETTINGS below).
+const MOVE: [string, string, string, string, "main" | "more"][] = [
+  ["#top-search", "search", "hub.top.search", "Search Invoices", "main"],
+  ["", "assistant", "hub.tools.assistant", "Assistant", "main"],
+  ["#top-bell", "bell", "hub.top.bell", "Needs Your Call", "main"],
+  ["#top-log", "log", "hub.top.log", "Update Log", "main"],
+  ["#top-home", "home", "hub.tools.allProjects", "All Projects", "more"],
+  ["#top-dates", "dates", "hub.top.lookahead", "3-Week Lookahead", "more"],
+  ["header.topbar a.me", "me", "hub.top.mySettings", "My Settings", "more"],
 ];
+const ASSIST_ICON = '<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>';
+const DOTS_ICON = '<circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/>';
 // already in the menu as tabs
-const HIDE = ["#top-cal", "#top-inv"];
+const HIDE = ["#top-cal", "#top-inv", "#btn-settings"];
 
 export const TOPBAR_STYLE = `<style>
 /* the page's own buttons, moved to the menu: hidden but still laid out */
@@ -75,11 +79,31 @@ html body header.topbar .tb-l{min-width:0}
   html body header.topbar .tb-c{flex:1 1 auto;min-width:0}
 }
 @media (prefers-reduced-motion:reduce){.ub-nav .ub-tool:active{transform:none}}
-@media print{.ub-tool,.ub-tools-h{display:none!important}}
+/* "More Tools" pop-up (owner 2026-12-08): a dark 95% box beside the button; on phones a sheet at the bottom */
+.ub-tpop{position:fixed;z-index:80;min-width:230px;max-width:calc(100vw - 24px);padding:6px;border-radius:16px;background:rgba(20,19,21,.95);border:1px solid rgba(255,255,255,.14);
+  box-shadow:0 18px 40px -12px rgba(0,0,0,.7);display:flex;flex-direction:column;gap:2px;transform-origin:left top;
+  transition:opacity 160ms cubic-bezier(0.23,1,0.32,1),transform 160ms cubic-bezier(0.23,1,0.32,1)}
+.ub-tpop[hidden]{display:none}
+.ub-tpop .ub-tool{width:100%;height:42px;border-radius:12px;display:flex;align-items:center;gap:12px;padding:0 12px;justify-content:flex-start;position:relative;border:0;background:transparent;
+  color:rgba(255,255,255,.85);font:500 14px "IBM Plex Sans",system-ui,sans-serif;cursor:pointer;text-align:left}
+.ub-tpop .ub-tool[hidden]{display:none}
+.ub-tpop .ub-tool .ub-ti{display:grid;place-items:center;width:20px;height:20px;flex:none}.ub-tpop .ub-tool .ub-ti svg{width:19px;height:19px}
+.ub-tpop .ub-tool .ub-ti img{width:20px;height:20px;border-radius:50%;object-fit:cover;display:block}
+.ub-tpop .ub-tool .ub-tl{display:block;flex:1}
+.ub-tpop .ub-tool:hover,.ub-tpop .ub-tool:focus-visible{background:rgba(255,255,255,.1);color:#fff;outline:none}
+@media (max-width:760px){.ub-tpop{left:12px!important;right:12px;top:auto!important;bottom:calc(12px + env(safe-area-inset-bottom,0px));transform-origin:center bottom}
+  .ub-tpop .ub-tool{height:48px;font-size:15px}}
+@media (prefers-reduced-motion:reduce){.ub-tpop{transition:none}}
+/* Project Settings: a button at the top of each project (owner 2026-12-08) */
+.ub-projbar{display:flex;justify-content:flex-end;margin:0 0 10px}.ub-projbar[hidden]{display:none}
+.ub-projset{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:999px;background:rgba(14,14,16,.95);border:1px solid rgba(255,255,255,.18);
+  color:#fff;font:500 13.5px "IBM Plex Sans",system-ui,sans-serif;cursor:pointer;transition:background-color 120ms cubic-bezier(0.23,1,0.32,1),transform 120ms cubic-bezier(0.23,1,0.32,1)}
+.ub-projset:hover{background:rgba(40,38,42,.95)}.ub-projset:active{transform:scale(.97)}.ub-projset svg{width:16px;height:16px}
+@media print{.ub-tool,.ub-tools-h,.ub-tpop,.ub-projbar{display:none!important}}
 </style>`;
 
-export const TOPBAR_SCRIPT = `(function(){
-var MOVE=${JSON.stringify(MOVE)},HIDE=${JSON.stringify(HIDE)};
+export const topbarScript = (assistant: boolean) => `(function(){
+var MOVE=${JSON.stringify(MOVE)},HIDE=${JSON.stringify(HIDE)},ASSIST=${assistant ? "true" : "false"};
 var bar=document.querySelector("header.topbar"),nav=document.querySelector("nav.side.ub-nav");if(!bar||!nav)return;
 function L(k,en){var s=window.UBL?window.UBL(k):k;return s===k?en:s;}
 function hideEl(el){if(!el||el.classList.contains("ub-moved"))return;el.classList.add("ub-moved");el.setAttribute("tabindex","-1");el.setAttribute("aria-hidden","true");}
@@ -98,21 +122,55 @@ var grow=nav.querySelector(".ub-tog.ub-small");
 mini.appendChild(mi);mini.appendChild(miN);nav.insertBefore(mini,grow?grow.nextSibling:site);
 mini.addEventListener("click",function(){if(grow)grow.click();});
 var items=[];
-MOVE.forEach(function(m){
+var pop=document.createElement("div");pop.className="ub-tpop";pop.id="ub-tpop";pop.hidden=true;pop.setAttribute("role","menu");document.body.appendChild(pop);
+// fixed icons only (constants in this file), parsed as SVG, not HTML
+function svgOf(d){var x=new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>',"image/svg+xml");return document.importNode(x.documentElement,true);}
+function closePop(){if(pop.hidden)return;pop.hidden=true;moreBtn.setAttribute("aria-expanded","false");}
+function make(m){
   var b=document.createElement("button");b.type="button";b.className="ub-tool";b.id="ub-t-"+m[1];b.hidden=true;
   var ic=document.createElement("span");ic.className="ub-ti";ic.setAttribute("aria-hidden","true");
   var lb=document.createElement("span");lb.className="ub-tl";lb.textContent=L(m[2],m[3]);
   var n=document.createElement("span");n.className="ub-tn";n.hidden=true;n.setAttribute("aria-hidden","true");
   b.appendChild(ic);b.appendChild(lb);b.appendChild(n);b.title=lb.textContent;b.setAttribute("aria-label",lb.textContent);
-  nav.insertBefore(b,site);
-  var it={sel:m[0],key:m[1],btn:b,icon:ic,num:n,label:lb.textContent,el:null};items.push(it);
+  if(m[4]==="more"){b.setAttribute("role","menuitem");pop.appendChild(b);}else nav.insertBefore(b,site);
+  return b;
+}
+MOVE.forEach(function(m){
+  if(m[1]==="assistant"){
+    if(!ASSIST)return;
+    var ab=make(m);ab.hidden=false;ab.querySelector(".ub-ti").appendChild(svgOf(${JSON.stringify(ASSIST_ICON)}));
+    ab.addEventListener("click",function(){location.href="/assistant";});return;
+  }
+  var b=make(m),ic=b.querySelector(".ub-ti"),n=b.querySelector(".ub-tn");
+  var it={sel:m[0],key:m[1],btn:b,icon:ic,num:n,label:b.title,el:null};items.push(it);
   b.addEventListener("click",function(){
+    closePop();
     if(nav.classList.contains("ub-open")){nav.classList.remove("ub-open");document.body.classList.remove("ub-sheet");}
     var el=it.el;if(!el)return;
     if(el.tagName==="A"){location.href=el.href;return;}
     el.click();
   });
 });
+// "More Tools": opens the pop-up with the rest
+var moreBtn=make(["","moretools","hub.tools.more","More Tools","main"]);moreBtn.hidden=false;
+moreBtn.querySelector(".ub-ti").appendChild(svgOf(${JSON.stringify(DOTS_ICON)}));
+moreBtn.setAttribute("aria-haspopup","menu");moreBtn.setAttribute("aria-expanded","false");moreBtn.setAttribute("aria-controls","ub-tpop");
+moreBtn.addEventListener("click",function(e){e.stopPropagation();
+  if(!pop.hidden){closePop();return;}
+  var r=moreBtn.getBoundingClientRect();pop.hidden=false;moreBtn.setAttribute("aria-expanded","true");
+  var h=pop.offsetHeight,top=Math.max(12,Math.min(r.top,innerHeight-h-12));
+  pop.style.left=Math.min(r.right+8,innerWidth-pop.offsetWidth-12)+"px";pop.style.top=top+"px";
+  var f=pop.querySelector(".ub-tool:not([hidden])");if(f)f.focus();});
+document.addEventListener("click",function(e){if(!pop.hidden&&!pop.contains(e.target))closePop();});
+addEventListener("keydown",function(e){if(e.key==="Escape"&&!pop.hidden){closePop();moreBtn.focus();}});
+addEventListener("resize",closePop);
+// Project Settings: a button at the top of each project; shown while the page would show its own settings button
+var projBar=document.createElement("div");projBar.className="ub-projbar";projBar.hidden=true;
+var projSet=document.createElement("button");projSet.type="button";projSet.className="ub-projset";projSet.id="ub-projset";
+projSet.appendChild(svgOf('<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M6 18l1.4-1.4M16.6 7.4 18 6"/>'));
+var psl=document.createElement("span");psl.textContent=L("hub.tools.projectSettings","Project Settings");projSet.appendChild(psl);projBar.appendChild(projSet);
+var mainEl=document.querySelector("main");if(mainEl)mainEl.insertBefore(projBar,mainEl.firstChild);
+projSet.addEventListener("click",function(){var el=document.getElementById("btn-settings");if(el)el.click();});
 function icon(it){
   var el=it.el;while(it.icon.firstChild)it.icon.removeChild(it.icon.firstChild);
   var svg=el.querySelector("svg"),img=el.querySelector("img");
@@ -127,6 +185,7 @@ function sync(){
   if(busy)return;busy=true;
   try{
     HIDE.forEach(function(s){hideEl(bar.querySelector(s));});
+    var bs=document.getElementById("btn-settings"),ps=!!bs&&!bs.hidden&&getComputedStyle(bs).display!=="none";if(projBar.hidden===ps)projBar.hidden=!ps;
     items.forEach(function(it){
       var el=document.querySelector(it.sel);
       if(el!==it.el){it.el=el;if(el){hideEl(el);icon(it);}}

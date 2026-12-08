@@ -45,6 +45,7 @@ const menuShows = (p) => p.evaluate(() => { const items = [...document.querySele
   await p.goto(BASE + "/hub"); await sleep(2500);
   // icon-only menu: its one Tools button opens the menu with words first
   if (!(await p.evaluate(() => document.body.classList.contains("ub-big")))) { await p.locator("#ub-t-tools").click(); await sleep(500); }
+  await p.locator("#ub-t-moretools").click(); await sleep(400);   // owner 2026-12-08: under More Tools
   const me = p.locator("#ub-t-me");
   check("Hub: My settings is in the side menu", await me.count() === 1 && await me.isVisible());
   await Promise.all([p.waitForURL(/settings\/me/, { timeout: 8000 }).catch(() => {}), me.click()]);

@@ -188,9 +188,9 @@ const EST_PROJ = "rehearsal-estimate-house-made-up";
     await o.goto(BASE + "/hub#estimator"); await sleep(2500);
     const tabTxt = await o.locator("#v-estimator").textContent().catch(() => "");
     check("Hub: Estimate tab lists the project's estimate with a link", /Rehearsal Estimate House/.test(tabTxt) && (await o.locator('#v-estimator a[href*="/hub/estimate?id="]').count()) === 1, tabTxt.slice(0, 200));
-    // owner 2026-12-08: "Estimate / takeoff" in the menu opens the general page (no project needed)
+    // owner 2026-12-08: "Takeoff" in the menu opens the general page (no project needed)
     const sideBtn = o.locator('.side-btn[data-tab="estimator"]');
-    check("Hub menu says Estimate / takeoff", /Estimate \/ takeoff/.test((await sideBtn.textContent().catch(() => "")) || ""));
+    check("Hub menu says Takeoff", /Takeoff/.test((await sideBtn.textContent().catch(() => "")) || ""));
     await sideBtn.click().catch(() => {}); await o.waitForURL(/\/hub\/estimate/, { timeout: 8000 }).catch(() => {});
     check("menu opens the general estimate page", /\/hub\/estimate(\?|$)/.test(o.url()), o.url());
     await o.goto(BASE + "/hub/estimate"); await sleep(800);

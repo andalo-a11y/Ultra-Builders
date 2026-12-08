@@ -1,5 +1,5 @@
 // The estimator inside the app (owner decisions 2026-12-09; plan docs/plans/estimator.md, rules = the owner's playbook):
-//  - "Estimate / takeoff" in the Hub menu (money people only) opens /hub/estimate: every estimate, a project filter, and
+//  - "Takeoff" in the Hub menu (money people only) opens /hub/estimate: every estimate, a project filter, and
 //    "New estimate" with a project dropdown (owner 2026-12-08); one estimate opens at
 //  - /hub/estimate: one estimate — totals, markups, the line grid by trade package (§5/§6), notes, and the three exports
 //    (workbook §13, Line Item Detail PDF, Client Summary PDF);
@@ -28,7 +28,7 @@ export const ESTIMATOR_FIXES = [
   {
     name: "estimator-tab-button",
     find: '<button class="tab side-btn" role="tab" data-tab="estimates"',
-    replace: '<button class="tab side-btn" role="tab" data-tab="estimator" aria-selected="false" aria-label="Estimate / takeoff" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h8"/></svg><span class="side-lbl">Estimate / takeoff</span></button>\n    <button class="tab side-btn" role="tab" data-tab="estimates"',
+    replace: '<button class="tab side-btn" role="tab" data-tab="estimator" aria-selected="false" aria-label="Takeoff" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h8"/></svg><span class="side-lbl">Takeoff</span></button>\n    <button class="tab side-btn" role="tab" data-tab="estimates"',
   },
   { name: "estimator-section", find: '<section id="v-estimates" class="stack" hidden></section>', replace: '<section id="v-estimator" class="stack" hidden></section><section id="v-estimates" class="stack" hidden></section>' },
   { name: "estimator-render-hook", find: "function render(){\n  try { topSync(); } catch(e){}", replace: "function render(){\n  try { topSync(); } catch(e){}\n  try { if (window.__ubEstimator) window.__ubEstimator(pid, view); } catch(e){}" },
@@ -60,7 +60,7 @@ function paint(el, list){
       '<a class="btn" href="/hub/estimate?id=' + encodeURIComponent(e.id) + '">' + esc(W("open")) + '</a></div>';
   }).join("");
 }
-// Owner 2026-12-08: "Estimate / takeoff" in the menu opens the general page (no project needed); an open project is
+// Owner 2026-12-08: "Takeoff" in the menu opens the general page (no project needed); an open project is
 // preselected in its "New estimate" form. The in-project panel below stays for the #estimator link.
 document.addEventListener("click", function(e){
   var b = e.target && e.target.closest && e.target.closest('[data-tab="estimator"]'); if (!b) return;
@@ -151,7 +151,7 @@ function done(){ toast(WORDS.saved); setTimeout(function(){ location.reload(); }
 function fail(e){ toast(e && e.message ? e.message : WORDS.err); }
 function formObj(f){ var o = {}; new FormData(f).forEach(function(v, k){ o[k] = v; }); return o; }`;
 
-// ---------------------------------------------------------------- Estimate / takeoff: every estimate + "New estimate"
+// ---------------------------------------------------------------- Takeoff: every estimate + "New estimate"
 // Owner 2026-12-08: a general page, not tied to an open project. The filter lists the projects that have an estimate;
 // "New estimate" picks its project from the Hub's project list (an estimate always belongs to one project).
 type ListRow = { id: string; project: string; project_name: string; name: string; status: string; lines: number; total_cents: number; updated_at: string };
