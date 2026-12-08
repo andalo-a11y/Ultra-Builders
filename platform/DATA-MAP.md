@@ -474,7 +474,7 @@ history: `docs/plans/draw-history-map.md`. No new table, policy or third party; 
   sheet, totals, en/es words, never "sent"); browser `scripts/rehearsal/draw-draft.cjs` (money gating, crew-hours API
   office-only, field refused, no submitted/funded status ever set, Spanish panel).
 
-### 8t. Subcontractors directory (owner request 2026-12-09) — no schema change
+### 8u. Subcontractors directory (owner request 2026-12-09) — no schema change
 
 A staff page, **Subcontractors** (`/hub/subs`, `src/hub/subs.ts`; linked from the Hub's side menu under "Company"),
 with the business contact info of every sub, supplier, designer / engineer and town we use. One record per business in
