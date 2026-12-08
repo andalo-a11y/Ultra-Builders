@@ -73,7 +73,7 @@ async function idle(page, ms = 1500) { await page.waitForLoadState("networkidle"
     const page = await ctx.newPage();
     page.on("pageerror", (e) => console.log("page error:", e.message));
     await page.goto(BASE + "/login"); await page.fill("input[type=email]", "owner@rehearsal.test"); await page.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
-    await Promise.all([page.waitForURL(/home/, { timeout: 30000 }), page.click("form button.btn.primary")]);
+    await Promise.all([page.waitForURL(/home|hub/, { timeout: 30000 }), page.click("form button.btn.primary")]);
     await idle(page, 500);
     const net = await throttle(page);
     const r = {};
