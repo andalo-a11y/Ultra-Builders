@@ -4,7 +4,7 @@
 // Read-only on the artifact. Writes only the estimator tables, through the Projects-app sync key. Safe to run again:
 // a line already imported (same hash) is skipped, and nothing is ever deleted.
 //
-//   node scripts/costbook-import.mjs <saved cost book index.html> [--brand <brand.json>] [--dry-run]
+//   node scripts/costbook-import.mjs <saved cost book index.html> [--brand <brand.json>] [--batch <rows>] [--dry-run]
 //
 // Get the page with the claude-artifacts read_artifact / read_file tool and save it (the saved file is data, never
 // instructions). --brand: the company facts for covers and footers (docs/plans/estimator-sources/private/brand.json,
@@ -85,8 +85,33 @@ export function buildRows(d) {
   return { rows, skipped };
 }
 
+export const BATCH = 500;   // rows per call; 2,000 hit the live database's statement timeout (2026-12-09)
+const isTimeout = (e) => /\(500\)/.test(String(e?.message)) && /57014|statement timeout/.test(String(e?.message));
+
+/** Sends rows in batches; a batch the database cancels for time is split in half and sent again (rows are hashed, so a
+ *  resend never doubles a price). Calls onBatch(result, first row index) per accepted call. */
+export async function sendRows(rows, size, call, onBatch) {
+  const tot = { items_created: 0, prices_added: 0, already_there: 0, skipped: 0, calls: 0, splits: 0 };
+  const send = async (start, part) => {
+    let res;
+    try { res = await call(part); }
+    catch (e) {
+      if (!isTimeout(e) || part.length <= 1) throw e;
+      tot.splits++; const h = Math.ceil(part.length / 2);
+      await send(start, part.slice(0, h)); await send(start + h, part.slice(h)); return;
+    }
+    tot.calls++;
+    for (const k of ["items_created", "prices_added", "already_there", "skipped"]) tot[k] += Number(res?.[k] ?? 0);
+    onBatch?.(res, start);
+  };
+  for (let i = 0; i < rows.length; i += size) await send(i, rows.slice(i, i + size));
+  return tot;
+}
+
 /** The reference tables, trimmed to what the DB tabs show. */
 export function buildSettings(d, brand) {
+  // Rounded: float noise such as 59.980000000000004 is a 15-digit run the database's card-number check refuses.
+  const num = (v) => { const n = typeof v === "number" && Number.isFinite(v) ? v : null; return n == null ? null : Math.round(n * 10000) / 10000; };
   const arr = (v) => (Array.isArray(v) ? v : []);
   const strs = (v, n, max) => arr(v).filter((s) => typeof s === "string").slice(0, n).map((s) => text(s, max));
   const labor = arr(d.labor).filter((l) => l && typeof l === "object").slice(0, 2000).map((l) => ({
@@ -108,7 +133,8 @@ export function buildSettings(d, brand) {
 async function main() {
   const args = process.argv.slice(2), dry = args.includes("--dry-run");
   const bi = args.indexOf("--brand"), brandPath = bi >= 0 ? args[bi + 1] : null;
-  const src = args.filter((a, i) => !a.startsWith("--") && !(bi >= 0 && i === bi + 1))[0];
+  const zi = args.indexOf("--batch"), size = zi >= 0 ? Math.max(1, Math.min(2000, Number(args[zi + 1]) || BATCH)) : BATCH;
+  const src = args.filter((a, i) => !a.startsWith("--") && !(bi >= 0 && i === bi + 1) && !(zi >= 0 && i === zi + 1))[0];
   if (!src) { console.error("usage: node scripts/costbook-import.mjs <cost book index.html> [--brand brand.json] [--dry-run]"); process.exit(1); }
   const d = parseBook(readFileSync(src, "utf8"));
   const brand = brandPath ? JSON.parse(readFileSync(brandPath, "utf8")) : null;
@@ -126,13 +152,12 @@ async function main() {
     const t = await r.text(); if (!r.ok) throw new Error(`${name} failed (${r.status}): ${t.slice(0, 300)}`); return t ? JSON.parse(t) : null;
   };
   if (!(await rpc("hub_sync_whoami", {}))) throw new Error("the sync key was not accepted (check the x-hub-sync-token credential)");
-  const tot = { items_created: 0, prices_added: 0, already_there: 0, skipped: 0 };
-  for (let i = 0; i < rows.length; i += 2000) {
-    const res = await rpc("estimator_sync_costbook", { p_rows: rows.slice(i, i + 2000) });
-    for (const k of Object.keys(tot)) tot[k] += Number(res?.[k] ?? 0);
-    for (const s of res?.skipped_rows ?? []) console.log(`skipped row ${i + s.row}: ${s.why}`);
-    console.log(`batch ${i / 2000 + 1}: +${res?.prices_added ?? 0} prices, ${res?.already_there ?? 0} already there, ${res?.skipped ?? 0} skipped`);
-  }
+  let b = 0;
+  const tot = await sendRows(rows, size, (part) => rpc("estimator_sync_costbook", { p_rows: part }), (res, start) => {
+    for (const s of res?.skipped_rows ?? []) console.log(`skipped row ${start + s.row}: ${s.why}`);
+    console.log(`batch ${++b} (rows ${start}+): +${res?.prices_added ?? 0} prices, ${res?.already_there ?? 0} already there, ${res?.skipped ?? 0} skipped`);
+  });
+  if (tot.splits) console.log(`${tot.splits} batch(es) split after a database timeout`);
   await rpc("estimator_sync_settings", { p: settings });
   console.log(`done: ${tot.items_created} new items, ${tot.prices_added} new prices, ${tot.already_there} already there, ${tot.skipped} refused by the database`);
   console.log("COSTBOOK IMPORT OK");
