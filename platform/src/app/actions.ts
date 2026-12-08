@@ -281,6 +281,19 @@ export async function savePrefs(prefs: Prefs): Promise<Result> {
   return { ok: true, data: null };
 }
 
+// Messages (0029): the person's own lock-screen preview switch and "seen the review notice" time. Only these two keys.
+export async function saveMsgPrefs(patch: { msgPreview?: "on" | "off"; msgNotice?: boolean }): Promise<Result> {
+  const ctx = await getCtx();
+  const sb = await supabaseServer();
+  const { data } = await sb.from("user_preferences").select("prefs").eq("user_id", ctx.userId).maybeSingle();
+  const prefs: Prefs = { ...((data?.prefs as Prefs) ?? {}) };
+  if (patch.msgPreview === "on" || patch.msgPreview === "off") prefs.msgPreview = patch.msgPreview;
+  if (patch.msgNotice === true && !prefs.msgNotice) prefs.msgNotice = new Date().toISOString();
+  const { error } = await sb.from("user_preferences").upsert({ user_id: ctx.userId, prefs, updated_at: new Date().toISOString() });
+  if (error) return fail(error);
+  return { ok: true, data: null };
+}
+
 // Saved views (lib/views.ts): stores one page's views in the person's own preferences, leaving the rest alone.
 // Size-capped so preferences stay small; the page re-checks every stored value against its fields when it reads them.
 export async function saveViews(page: string, views: unknown): Promise<Result> {
