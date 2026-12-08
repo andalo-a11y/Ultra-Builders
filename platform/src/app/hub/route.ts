@@ -61,6 +61,8 @@ function withCompanyName(html: string, name: string, logo: string | null = null,
     ['<span class="me" title="Ultra Builders, LLC" aria-hidden="true">UB</span>', `<a class="me${logo ? " has-logo" : ""}" href="/settings/me" title="${escHtml(name)} · ${mySettings}" aria-label="${mySettings}">${logo ? `<img src="${escHtml(logo)}" alt="">` : escHtml(initials(name))}</a>`],
     ['<h1 id="tb-name">Ultra Builders Projects', `<h1 id="tb-name">${escHtml(name)} Projects`],
     ['"Ultra Builders · All Projects"', jsStr(`${name} · All Projects`)],
+    // since Spanish step 2 (scripts/hub-i18n-office.mjs) the company view header is built from the word list
+    ['"Ultra Builders · " + LB("hub.m.co.all")', `${jsStr(`${name} · `)} + LB("hub.m.co.all")`],
   ];
   for (const [from, to] of swaps) if (html.split(from).length === 2) html = html.replace(from, () => to);
   return html;

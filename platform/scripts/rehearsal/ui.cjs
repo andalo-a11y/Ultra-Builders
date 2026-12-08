@@ -29,15 +29,17 @@ const menuLabels = (p) => p.locator(".gside .gs-a .gs-l").allInnerTexts();
   check("Side menu shows the default pages", before.includes("Time") && before.includes("Projects"), before.join(", "));
 
   // ---- motion: press squeeze and tokens ----
-  const btn = p.locator(".ai-fab");
+  // the assistant's button is "✦ Ask" in the top bar since it moved there (assistant-bar.cjs; the floating .ai-fab is
+  // gone) and its card (.ai-dock) slides in with a transition on the drawer curve
+  const btn = p.locator(".gbar .gask");
   const box = await btn.boundingBox();
   await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.mouse.down(); await sleep(200);
   const pressed = await btn.evaluate((e) => getComputedStyle(e).transform);
   await p.mouse.up();
   check("Buttons squeeze while pressed", pressed.startsWith("matrix(0.9"), pressed);
   check("Motion tokens are defined once", await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--ease-out").includes("cubic-bezier")));
-  await p.locator(".ai-panel").waitFor(); await sleep(400);   // the press above was a click: the panel opened
-  check("Assistant panel slides in on the drawer curve", (await p.locator(".ai-panel").evaluate((e) => getComputedStyle(e).animationTimingFunction)).includes("0.32, 0.72"));
+  await p.locator('.ai-dock[data-open="true"] .ai-panel').waitFor(); await sleep(400);   // the press above was a click: the panel opened
+  check("Assistant panel slides in on the drawer curve", (await p.locator(".ai-dock").evaluate((e) => getComputedStyle(e).transitionTimingFunction)).includes("0.32, 0.72"));
   await p.locator(".ai-top button[aria-label=Close]").click(); await sleep(300);
 
   // ---- personal menu ----
@@ -89,9 +91,9 @@ const menuLabels = (p) => p.locator(".gside .gs-a .gs-l").allInnerTexts();
 
   // ---- Reduce Motion ----
   const calm = await login(b, "owner", { reducedMotion: "reduce" });
-  await calm.locator(".ai-fab").click(); await sleep(100);
-  const d = await calm.locator(".ai-panel").evaluate((e) => getComputedStyle(e).animationDuration);
-  check("Reduce Motion: panel appears without sliding", d === "0.001s", d);
+  await calm.locator(".gbar .gask").click(); await calm.locator('.ai-dock[data-open="true"]').waitFor(); await sleep(100);
+  const d = await calm.locator(".ai-dock").evaluate((e) => { const cs = getComputedStyle(e); return cs.transform + " / " + cs.transitionProperty; });
+  check("Reduce Motion: panel appears without sliding", d.startsWith("none / ") && !/transform/.test(d), d);
 
   check("No page errors", !p.errs.length && !office.errs.length && !phone.errs.length && !field.errs.length, [...p.errs, ...office.errs, ...phone.errs, ...field.errs].join(" | ").slice(0, 300));
   const video = await p.video().path();

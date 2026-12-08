@@ -17,6 +17,9 @@ const QBO = "https://app.qbo.intuit.com/app/bill?txnId=12007";
 const DBX = "https://www.dropbox.com/scl/fi/rehearsal/photo.jpg?dl=0", DBX_DAY = "https://www.dropbox.com/sh/rehearsal-day";
 const DETAIL = `Facts (225 N Willow Draw Twenty Three, dated 12/04/2026, $274,930.94; package from Nicole 12/03 Rehearsal: ${GMAIL}): • Math: the 24 priced lines add to $274,930.94 • Missing: Baja's Drywall INV089, $495.00 (${QBO}) <img src=x onerror=alert(1)> • Job to confirm: which building the drywall was for • Opinion: looks ready once the bill is attached`;
 const FILE_INV = hex(), FILE_EST = hex(), FILE_DOC = hex(), FILE_DRAW = hex(), FILE_CO = hex(), MISSING = hex();
+// the missing photo is broken on purpose (it must turn into the "Photo not available yet" tile): only that one file is
+// exempt from the broken-file guard; every other picture and /_blob link in this suite is still checked
+require("./media-guard.cjs").allow("/_blob/" + MISSING);
 const att = (id, name, extra = {}) => ({ id, name, url: "/_blob/" + id, contentType: "application/pdf", size: 1234, source: "https://mail.google.com/mail/?authuser=office@example.test#all/" + name.replace(/\W/g, ""), ...extra });
 // switch tabs inside the page (a second goto to /hub#tab only changes the hash and doesn't reload)
 const go = async (p, t) => { await H.tab(p, t); await p.waitForSelector(`#v-${t}:not([hidden])`, { timeout: 8000 }).catch(() => {}); await sleep(600); };

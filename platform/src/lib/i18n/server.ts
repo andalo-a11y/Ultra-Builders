@@ -29,7 +29,15 @@ export async function needsLangChoice() {
 export const LANG_PICKER = "/welcome/language";
 export const safeNext = (next: string | null | undefined) =>
   next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") && !next.startsWith(LANG_PICKER) ? next : "/home";
-export const langPickerUrl = (next: string | null | undefined) => `${LANG_PICKER}?next=${encodeURIComponent(safeNext(next))}`;
+// _rsc is Next.js's own marker on in-app page fetches (a sign-in that goes on to /hub with router.push): never part of
+// the address the person asked for, so it doesn't ride along in next.
+const withoutRsc = (p: string) => {
+  if (!p.includes("_rsc=")) return p;
+  const u = new URL(p, "http://local");
+  u.searchParams.delete("_rsc");
+  return u.pathname + u.search + u.hash;
+};
+export const langPickerUrl = (next: string | null | undefined) => `${LANG_PICKER}?next=${encodeURIComponent(withoutRsc(safeNext(next)))}`;
 
 // The person's language, once per request:
 //  1. signed in: their saved choice (profiles.lang, set with set_my_lang from the first-visit picker, the account menu,
