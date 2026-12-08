@@ -430,6 +430,29 @@ numbers. **EAS Framing** is our payroll crew: the database refuses it as a conta
 - The old share-v2 pages (§8p, never live) are removed by `0024`; their save functions are retired.
 - **Tested** in `supabase/tests/portals.sql`; browser: `scripts/rehearsal/portals.cjs`.
 
+### 8s. Estimator: cost book, invoice prices, takeoffs, 3D walkthrough — `0030_estimator_costbook.sql` (PROPOSED)
+
+**PROPOSED, pending owner OK** (plan `docs/plans/estimator.md`). Not applied, not deployed. Every row below is
+money data except the walkthrough. Readable only by people with the money switch (`can_money`). Clients and subs
+never see it. No C3: account and routing numbers are refused by the database. Worker names and per-person hours are
+never stored; labor is kept by role and rate. **EAS Framing** is our payroll crew (`own_crew`), never a sub.
+
+| Data | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Cost items (catalog): CSI division/section, category, name, unit, notes, retired | 2x6x16 SPF #2 · EA · 06 11 00 | `cost_items` | **C1-financial** | Money people (`can_money`) | `cost_item_save` (money people) | Until removed; with the company. **PROPOSED** |
+| Price history: vendor, own-crew flag, project, date, raw line text, qty, unit, unit cost, line total, tax rate, confidence, review status, who decided | vendor · month · item text · qty @ unit cost | `cost_observations` | **C1-financial** (vendor pricing); C2 only as business names | Money people | Worker only (invoice extractor, one-time REV14 import); people only accept/reject via `cost_observation_decide` | Accepted: with the company. Rejected: 400 days. **PROPOSED** |
+| Unit aliases | "bx/50" → EA ×50 | `cost_unit_aliases` | C1 | Money people | `cost_unit_alias_save` | With the company. **PROPOSED** |
+| Estimates: project, plan files used, status, tax %, contingency %, fee %, show-markup flag, livable and gross SF | Project A · review · tax % · contingency % · fee % | `takeoffs` | **C1-financial** | Money people | Money people (column grants; stamped) | Archived: 7 years. **PROPOSED** |
+| Estimate lines: line id, CSI, description, qty, unit, rate, total (computed), basis, cost source, confidence, plan ref, takeoff math, source note, ask-sub question | P05-014 · Wall framing · qty SF | `takeoff_lines` | **C1-financial** | Money people | Money people, the takeoff worker; frozen when final | With the estimate. **PROPOSED** |
+| Estimate notes: assumptions, RFIs, PM notes, exclusions, alternates, risks, plan index | RFI: no structural sheets → framing allowance | `takeoff_notes` | **C1-financial** | Money people | Same as lines | With the estimate. **PROPOSED** |
+| 3D walkthrough model (walls, rooms, fixtures JSON ≤ 4 MB) and warnings | levels, walls, rooms, fixtures | `walkthrough_models` | **C1** (the client's house layout) | Our staff (`is_staff`) | Worker only | 3 years. **PROPOSED** |
+
+- **Client outputs** are built from these rows and must pass a leak check: no vendor names, unit costs, DB tabs, other
+  clients' totals, crew names, or markup unless `show_markup`. Exports are files, not stored here.
+- **Sent to the AI provider** when an estimate or invoice is processed: plan page images, spec text, invoice pages and
+  cost-book excerpts (see §7).
+- **Tested** in `supabase/tests/estimator.sql`.
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |
@@ -442,7 +465,7 @@ numbers. **EAS Framing** is our payroll crew: the database refuses it as a conta
 | Google Fonts (fonts.googleapis.com, fonts.gstatic.com) | Visitors' IP address and user agent when the Project Hub page loads its fonts | The hub page is the artifact's page unchanged, and it uses Google Fonts | Live with the hub. Could be self-hosted later to remove this |
 | Browser push services: Google (FCM, Chrome/Android), Apple (iPhone/Mac Safari), Mozilla (Firefox), Microsoft (Edge) | Only for people who turn reminders on: an encrypted message they can't read, the device address, and our public key. They learn that a message was sent to that device at that time (and its size) | Clock-out reminder at 5:30 pm (8h) | Built (0010); live once the owner runs the migration, sets the keys and deploys the function |
 | Supabase Edge Functions | Same data as the database (it runs inside Supabase) | Sends the reminders | Same as Supabase |
-| Anthropic API (api.anthropic.com), the AI provider | When someone uses the assistant: their question, the company's instructions, their name and role, and the Hub records/file text the assistant reads for that answer, **with C3 numbers masked**. How long the provider keeps it and whether it trains on it follow its commercial API terms: **owner to confirm before go-live** (see Needs input) | The assistant (8i) | Built (0011); live once the owner runs the migration, sets `ANTHROPIC_API_KEY` and deploys the function. Swappable: only `supabase/functions/_shared/ai.ts` is provider-specific |
+| Anthropic API (api.anthropic.com), the AI provider | When someone uses the assistant: their question, the company's instructions, their name and role, and the Hub records/file text the assistant reads for that answer, **with C3 numbers masked**. How long the provider keeps it and whether it trains on it follow its commercial API terms: **owner to confirm before go-live** (see Needs input) | The assistant (8i). *Proposed (8s):* also plan page images, spec text, invoice pages and cost-book excerpts for the estimator | Built (0011); live once the owner runs the migration, sets `ANTHROPIC_API_KEY` and deploys the function. Swappable: only `supabase/functions/_shared/ai.ts` is provider-specific |
 | Cloudflare Turnstile (challenges.cloudflare.com), bot check on the sign-in page | Only on the sign-in page, from people signing in: IP address, user agent and browser signals Cloudflare uses to tell people from bots. **No email, name, password or code** goes to Cloudflare; the email goes only to Supabase with a one-time pass token that Supabase checks with Cloudflare | Stops bots creating accounts, guessing passwords and spamming sign-in codes (security audit 2026-12-06, owner to-do 3) | **Built, off.** Turns on only when the owner sets a site key at deploy and turns on CAPTCHA protection in Supabase (`docs/runbooks/bot-protection.md`). Privacy policy must name Cloudflare once on |
 | *Planned (8o), not connected:* Google (Gmail read-only, Calendar, Drive file picker), Microsoft 365 (Outlook mail, calendar, OneDrive/SharePoint), Intuit QuickBooks Online, Xero, Dropbox, Notion, Slack/Teams webhooks, DocuSign/Dropbox Sign status | We **read** from these with the company's permission; we send them only our OAuth requests and API queries (dates, ids). Slack/Teams receive the notice text a company chooses (titles, counts; no amounts unless the company turns that on) | Built-in playbooks | 8o approved 2026-12-07; tables built (0021, not deployed); **nothing connected yet**. Google/Microsoft/Intuit app reviews before other companies can connect |
 | *Not used:* analytics, error tracking (Sentry), maps, payments | — | — | If any is added, it needs a row here first, consent before analytics, and C2 scrubbed from error reports |

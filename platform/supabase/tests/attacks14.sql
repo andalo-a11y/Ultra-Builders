@@ -364,6 +364,8 @@ do $$ declare bad text; begin
        'item_costs.amount',                 -- money staff only, bounded ±$100M (hardening.sql, 5b)
        'project_assignments.company_id', 'project_assignments.user_id',   -- managers; trigger checks project/company/member (walls.sql)
        'projects.company_id',               -- managers of that company only (hardening.sql: can't hand a project to another company)
+       'takeoffs.company_id', 'takeoff_lines.company_id', 'takeoff_notes.company_id',   -- insert only, money people of that company; lines/notes tied to their estimate's company by FK (estimator.sql)
+       'takeoff_lines.rate_cents', 'takeoff_notes.low_cents', 'takeoff_notes.high_cents',  -- money people only, bounded (estimator.sql, 4)
        'user_preferences.user_id');         -- policy: own row only (walls.sql)
   if bad is not null then insert into pg_temp.failures values ('8b sensitive column(s) writable straight from the website: ' || bad); end if;
 end $$;
