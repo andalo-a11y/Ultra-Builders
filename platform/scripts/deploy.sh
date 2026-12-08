@@ -9,6 +9,8 @@ D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 export NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=${NODE_EXTRA_CA_CERTS:-/root/.ccr/ca-bundle.crt} NETLIFY_AUTH_TOKEN=${NETLIFY_AUTH_TOKEN:-proxy-injected}
 export NEXT_PUBLIC_SUPABASE_URL=https://owxqtppmlwajfxphromd.supabase.co NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_uUWfXtRNxeDFUn6MT5L96w_OZiNQZQC
 export NEXT_PUBLIC_SITE_URL=https://ultra-builders-app.netlify.app NEXT_PUBLIC_AUTH_PROVIDERS=google NEXT_PUBLIC_GOOGLE_WORKSPACE_DOMAIN=ultrabuildersllc.com
+# Owner 2026-12-08: the Google sign-in app was made External, so any Google account (Gmail too) can sign in.
+export NEXT_PUBLIC_GOOGLE_FOR_EVERYONE=${NEXT_PUBLIC_GOOGLE_FOR_EVERYONE-1}
 # assistant: on for owner/admin (owner OK 2026-12-07). Kept as the default so a plain deploy can't silently switch it
 # off again (that happened 2026-12-07 with two invoice-fix deploys). Turn off for one deploy: NEXT_PUBLIC_ASSISTANT_ROLES= bash ...
 export NEXT_PUBLIC_ASSISTANT_ROLES=${NEXT_PUBLIC_ASSISTANT_ROLES-owner,admin}
