@@ -157,7 +157,7 @@ const en = {
   // any Google account (NEXT_PUBLIC_GOOGLE_FOR_EVERYONE=1, owner request 2026-12-08)
   "login.anyH": "Fastest: sign in with Google",
   "login.anySub": "Works with any Google account, Gmail too. No password needed. Use the same email your invitation was sent to.",
-  "login.googleAny": "Sign in with Google",
+  "login.googleAny": "Google sign in",
   "login.othersAnyH": "Or use your email",
   "login.othersAnySub": "Sign in, or create an account, with your email and a password.",
 
