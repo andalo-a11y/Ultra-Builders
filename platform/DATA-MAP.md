@@ -595,7 +595,7 @@ Worker names and per-person hours are never stored; labor is kept by role and ra
 
 - On a shared device the Hub copy stays until someone signs out there or 14 days pass; sign out on shared devices.
 
-### 8y. Time clock "Other location" — `0032_time_other_location.sql` (owner request 2026-12-09, **schema rows awaiting owner OK**)
+### 8y. Time clock "Other location" — `0032_time_other_location.sql` (owner request 2026-12-09, **schema rows approved by the owner 2026-12-09**)
 
 Owner: "sometimes they might be somewhere that is not a project … type in the location they're at." In the job picker
 (Time page and the Hub clock panel) a person can choose **Other location…** and type where they are (2–120 characters,
