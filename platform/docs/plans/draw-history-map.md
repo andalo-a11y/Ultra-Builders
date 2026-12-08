@@ -44,7 +44,7 @@ Sources: the Gmail threads named below (read only), the Projects artifact export
 | AR54 | none | no draw yet | — | 14 paid soft-cost bills |
 
 Cross-checks against the cover sheets:
-- Black Canyon #810 / #811 / #919 have Hub invoice date 2026-03-19, while the covers say 11/21 and 11/13. Wrong dates move bills across the cutoff.
+- Black Canyon #810 / #811 / #919 have Hub invoice date 2026-03-19, while the covers say 11/21 and 11/13. Checked 12/08: the invoices print 03/19/2026, so the Hub date stands. The later dates are the QuickBooks bill dates (see "Fixes applied 12/08").
 - Our own lines (GC labor, PM, insurance, general materials) are not Hub invoices. The draft has "Add a line you enter" for them, with the amounts typed by Nicole.
 - QuickBooks bills dated after 11/15 that have no Hub record: Dynamic Fire 20938 $728.50, T S Landfill 3031393 $150, West Co #323 $807.35 (12/03), Telluride Rocks Works $8,110 ("Lake Fork Inv"), Rocky Mountain Finishes (small amounts). They will not appear on a draft until they are in the Hub.
 
@@ -81,3 +81,76 @@ Cross-checks against the cover sheets:
    - the Black Canyon dates;
    - the Par 30415 amount;
    - the TCM 093026 QB duplicate.
+
+## Fixes applied 12/08
+
+Live Hub record fixes (owner OK 12/09: "yes go ahead with the record fixes"). No record deleted, no amount changed, no draw or paid status changed. Each changed bill got one short note line saying what changed and the source.
+
+**Bills linked to past draws** (`drawId`; vendor + invoice # on the draw's cover or backup):
+
+| Project | Bill | Draw | Source |
+|---|---|---|---|
+| 225 N Willow | TCM 111926 $27,815.47 (`inv_c07645b412`) | Draw 23 | D23 cover and backup (internal 12/04 email). The 12/04 audit note says it needs a CO before billing (on Nicole's list) |
+| 225 N Willow | Crossfire 314 (`inv_53c4e70377`, still "hold") | Draw 20 | D20 R3 cover and backup p.7 |
+
+**Dates fixed to the printed invoice date:**
+
+| Project | Bill | Was → now | Source |
+|---|---|---|---|
+| 306 N Willow | Snipps 368867365 (`inv_db9c4c377d`) | 10/31/26 → 11/02/26 (due 12/02) | D25 backup p.17 |
+| 306 N Willow | Snipps 368868133 (`inv_7215c6ea19`) | 10/31/26 → 11/02/26 (due 12/02) | D25 backup p.19 |
+| 225 N Willow | Crossfire 269 (`inv_h225_eac56c628e`) | 01/15/26 → 10/15/25 (01/15 was the payment date) | D11 backup p.5 |
+
+Black Canyon 810 / 811 / 919 were checked and **not** changed. The invoices print 03/19/2026 (due 12/12/2026), which is what the Hub has. The 11/12–11/21 dates are the QuickBooks bill dates ("810 #2", QB bill 11903).
+
+**Bills added** (invoice PDF attached; source and QuickBooks bill in the notes; `isNew`, `apOff`):
+
+| Project | Bill | Draw | Source |
+|---|---|---|---|
+| 110 Lawson Cabin | Dynamic Fire 20938 $728.50 (prints 02/24/2025) | none | Gmail invoice; QB 11908 |
+| 110 Lawson Cabin | Prospect Steel 11330 $15,000 | D7 | D7 backup; QB 11284 |
+| 110 Lawson Cabin | Aplin Masonry Pay App #1 $38,000 (unsigned pages only) | D7 | D7 backup; QB 11426 |
+| 110 Lawson Cabin | Bruin 2487916 $214 and 2621251 $214 | D7 | D7 backup (not found in QB) |
+| Peaks 617 | ProCo 6588 and Tile Tech 23825 $16,086.39 | D1 | D1 backup; QB 10908 |
+| Peaks 617 | ProCo 6589 | D2 | D2 backup; QB 11013 |
+| 103 Granite Ridge | Prospect Steel 11320 $4,000 and West Co 275 $1,684.10 | Phase Two Draw Three | backup; QB 10953 / 10947 |
+
+hub-attach: 10 files added (19.8 MB), 0 failed.
+
+**Not added, and why:**
+- Rocky Mountain Building Solutions 102491 / 102539 (110) and 102498 (225): paint-store tickets after the MATERIALS divider, billed as General Materials (RULES §3.8).
+- Montrose Millwork 1081684 $3,875.71 (546 D12): Builders FirstSource (RULES §3.6; see `review/remove-montrose-bfs-20261203`).
+- T S Landfill 3031393 $150, West Co 323 $807.35 (651 W Pacific Ave) and Telluride Rocks Works $8,110 ("Lake Fork"): no app job.
+- EAS Framing: our crew, never a sub bill.
+
+**Nicole's list:** one item, `review/issue-draw-history-money-20261208` ("Draw History Check: 20 Money Questions for Nicole"). Each question has its source in the item's `facts`. It covers:
+- amount differences: Tri River 109897, Par 30415, West Co 317, Par Pay App 3;
+- bills on two jobs or the wrong job: Silos 200186-1, ProCare 1450 and 1435, Big Mountain Fire 1320;
+- duplicates: TCM 093026 in QB, 306 Snipps pairs, 545 Snipps 369237882;
+- draw questions: 225 D23 status, Service Pros left off D22 R2, 306 TCM 082026, 103 carpet draws, Modern Steel Doors 3516 on D7 and D9;
+- the items not added.
+
+**Checks after the fixes:**
+- `hub-health.mjs`: 0 missing files, 0 bad links, 0 duplicate files, 0 new Gmail-only documents, 0 new long notes (exit 0).
+- `drawdraft.test.mjs`: passed.
+
+**Next-draft preview after the fixes** (drawdraft-core `plan()` on live data, read only; nothing was written):
+
+| Project | Cutoff (last sent) | New | Earlier | Left off |
+|---|---|---|---|---|
+| 225 N Willow | 12/04 (D23) | Pro Services 6766 $1,045 | Big Mountain Fire 1320 $810, Baja INV089 $495 | Aplin PA4 (othersub), Service Pros 013 / blank (billed), 00014 / 00015 (hold) |
+| 306 N Willow | 11/23 (D25) | Bruin 3013483 $248.24, Telluride Plumbing 03501 $2,625.08 | Tri River 109897 $40,271.68, Snipps 368868133 $7,500 (duplicate record), Silos 200186-1 $500, ProCare 1450 $3,350 | TCM 082026, Snipps 368867365 (hold) |
+| 110 Lawson Cabin | 11/23 (D9) | 6 bills, $10,606.07 | Dynamic 20938 $728.50, Snipps 369876439 $12,946.46 | — |
+| Peaks 546 | 11/23 (D12) | — | ProCare 1435 $1,400 | — |
+| Peaks 617 | 11/23 (D4) | — | Top Notch 2026-617 #1 $15,675 (billed on Ultra invoice 1093) | — |
+| 103 Granite Ridge | 11/24 (PT D5) | Abbey CG26A214 $2,219.68 | — | Orchard $9,943 (billed), Pro Services 6610 (hold) |
+| 122 Adams Way | 11/03 (D1) | — | TMV permit $135,578.37 | Black Canyon $6,250 (owner-direct) |
+| 545 W Columbia | 11/23 (D6) | — | — | Snipps 369237882 (hold) |
+| 40 Mt Wilson deck | none | Prospect 11364 $14,030.77, 11367 $344.03 | — | — |
+| AR54 | none | 14 soft-cost bills, $167,323.25 (no files) | — | — |
+| 150 Fox Farm, 40 Mt Wilson bath | 11/23, 10/26 | — | — | — |
+
+**Still to do (backlog):**
+- 306 D1–D23: their bills were never loaded into the Hub. This is a historic backfill.
+- 110 D7 lines with no Hub bill: their backup pages are scanned or are bid pages. They are Monument Steel Insp. $342.50, Par $11,400 and $5,446.50, San Juan Electric $12,708, and TCM deposits of $16,000 and $6,500.
+- The 11 records created on 12/08 (10 bills and the review item) are live in the Hub, but the two-way sync state (`ops/hubsync`, saved at change 1959) does not track them yet. The next `hub-twoway` run should be checked to confirm they reach the Projects app.
