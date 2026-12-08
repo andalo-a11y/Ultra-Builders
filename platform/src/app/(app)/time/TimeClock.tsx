@@ -85,6 +85,7 @@ export default function TimeClock(props: {
   agreed: boolean; entries: TimeEntry[]; projects: Proj[]; names: Record<string, string>; crew: CrewRow[] | null;
   /** The job to start with (the project open in the Project Hub, owner 2026-12-09); otherwise the last job picked on this device. */
   preferProject?: string | null;
+  inAt?: string | null;   // the morning clock-in reminder's time ("8:00 AM"), null when the company turned it off
 }) {
   const { entries, projects, names, crew } = props;
   const router = useRouter();
@@ -351,7 +352,7 @@ export default function TimeClock(props: {
         <>
           <div className="h-panel tz-card">{body}</div>
           <MyWeeks entries={entries} now={now} t={t} lang={lang} />
-          {agreed && <Reminders lang={lang} />}
+          {agreed && <Reminders lang={lang} inAt={props.inAt ?? null} />}
         </>
       )}
     </div>

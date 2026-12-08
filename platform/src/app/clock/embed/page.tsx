@@ -19,14 +19,14 @@ export default async function ClockEmbed({ searchParams }: { searchParams: Promi
   if (!ctx.active) notFound();
   const sp = await searchParams;
   const sb = await supabaseServer();
-  const c = await loadClock(sb, { userId: ctx.userId, active: ctx.active });
   const t = await getT();
+  const c = await loadClock(sb, { userId: ctx.userId, active: ctx.active }, t.lang);
   const want = typeof sp.project === "string" && sp.project.length <= 200 ? sp.project : null;
   return (
     <div className="clock-embed-root">
       <ToastProvider>
         {c
-          ? <ClockFrame agreed={c.agreed} entries={c.entries} names={c.names} crew={c.crew} projects={c.projects}
+          ? <ClockFrame agreed={c.agreed} entries={c.entries} names={c.names} crew={c.crew} projects={c.projects} inAt={c.inAt}
               preferProject={want && c.projects.some((p) => p.id === want) ? want : null} />
           : <div className="h-panel h-hello"><div><h1>{t("tp.title")}</h1><p>{t("tp.notReady")}</p></div></div>}
       </ToastProvider>

@@ -18,6 +18,7 @@ import { PICKER_SCRIPT, PICKER_STYLE } from "@/hub/picker";
 import { isManager } from "@/lib/roles";
 import { effectiveBackground, isPhoto, logoUrl } from "@/lib/branding";
 import { JOBCOST_SCRIPT, JOBCOST_STYLE, withJobCost } from "@/hub/jobcost";
+import { ESTIMATOR_TAB_SCRIPT, ESTIMATOR_TAB_STYLE, withEstimator } from "@/hub/estimator";
 import { HUB_I18N_SCRIPT, hubI18nHead } from "@/hub/i18n";
 import { getLang } from "@/lib/i18n/server";
 import { t, type Lang } from "@/lib/i18n";
@@ -26,6 +27,9 @@ import { langPickerUrl, needsLangChoice } from "@/lib/i18n/server";
 import { assistantOn } from "@/lib/menu";
 import { ASSISTANT_SCRIPT, ASSISTANT_STYLE } from "@/hub/assistant";
 import { NOTES_SCRIPT, NOTES_STYLE, withNotes } from "@/hub/notes";
+import { BILLS_LINK_SCRIPT, withBillsLink } from "@/hub/bills";
+import { DRAWDRAFT_SCRIPT, DRAWDRAFT_STYLE, withDrawDraft } from "@/hub/drawdraft";
+import { SUBS_LINK_STYLE, subsLinkScript } from "@/hub/subs";
 import { CLOCK_STYLE, clockScript } from "@/hub/clock";
 import { TODAY_STYLE, todayHtml, withToday, type TodayData } from "@/hub/today";
 import { nameOf } from "@/lib/data";
@@ -40,8 +44,16 @@ const HUB_WITH_RFIS = withRfis(HUB_PAGE);
 // "From clients & subs" + "Add photos" (0020) hook into text the RFIs tab adds; null = the page loads without them.
 const HUB_WITH_GUESTS = withGuests(HUB_WITH_RFIS);
 // Readable notes, link chips, photo fallback and "Open ↗" on files (src/hub/notes.ts); its hooks are skipped if their text changed.
-const HUB_BASE = withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE));
+// The Unpaid Bills / Overdue tiles open the in-app Unpaid Bills page (/hub/bills, src/hub/bills.ts), not the sheet in Claude.
+const HUB_BASE = withBillsLink(withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE)));
 const HUB_WITH_JOBCOST = withJobCost(HUB_BASE);
+// The Estimate tab (src/hub/estimator.ts; money people only), on top of the Job Cost tab; null = the Hub loads without it.
+const HUB_WITH_ESTIMATOR = withEstimator(HUB_WITH_JOBCOST);
+// Staff pages also get "Company · Subcontractors" in the side menu (src/hub/subs.ts → /hub/subs); the portal page never does.
+// "Prepare next draw" (money staff only): a draft for Nicole to check; the app never sends a draw.
+const HUB_DD_BASE = withDrawDraft(HUB_BASE);
+const HUB_DD_JOBCOST = withDrawDraft(HUB_WITH_JOBCOST);
+const HUB_DD_ESTIMATOR = withDrawDraft(HUB_WITH_ESTIMATOR);
 
 export const dynamic = "force-dynamic";
 
@@ -78,7 +90,7 @@ const APP_HEAD = `<link rel="manifest" href="/manifest.webmanifest"><link rel="a
 
 // Field staff can't see or change money (the database enforces that). Hide the money screens and
 // buttons so they don't land on empty pages or buttons that only say "no permission".
-const MONEY_TABS = ["invoices", "jobcost", "estimates", "budget", "draws", "changes"];
+const MONEY_TABS = ["invoices", "jobcost", "estimator", "estimates", "budget", "draws", "changes"];
 const FIELD_VIEW = `<style>${MONEY_TABS.map((t) => `.tab[data-tab="${t}"]`).join(",")},#top-inv,.plink:has([data-p-link="invoices"]),.plink:has([data-p-link="estimates"]),.plink:has([data-p-link="changeOrders"]),#doc-co,#x-co-amt-w{display:none!important}</style>`;
 const fieldHashGuard = (nonce: string) => `<script nonce="${nonce}">(function(){var m=${JSON.stringify(MONEY_TABS)};function g(){if(m.indexOf(location.hash.slice(1))>=0)history.replaceState(null,"","#overview");}g();addEventListener("hashchange",function(){if(m.indexOf(location.hash.slice(1))>=0){location.hash="overview";}});})();</script>`;
 
@@ -111,6 +123,7 @@ export async function GET(req: NextRequest) {
   const field = !money;
   const manager = isManager(ctx.active.role);   // owner/admin/office: the Share button (share builder, 0018)
   const jobCost = !field && HUB_WITH_JOBCOST !== null;
+  const estimator = jobCost && HUB_WITH_ESTIMATOR !== null;
   // function replacements: the inserted scripts contain "$" patterns that a plain string replacement would expand
   // the company's (or the person's own) background and the company logo (lib/branding.ts, Team → Look)
   const branding = ctx.active.branding ?? {};
@@ -118,10 +131,12 @@ export async function GET(req: NextRequest) {
   const look = `<style>.glass-bg{background:${isPhoto(wall) ? "linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3))," : ""}${wall}!important}a.me.has-logo{background:#fff!important;overflow:hidden;padding:0}a.me.has-logo img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}</style>`;
   // "Today" on the overview + the clock in the top bar (owner 2026-12-09: staff land here instead of Home)
   const today = await todayData(sb, ctx.active.id, ctx.userId, manager);
-  const html = withToday(withCompanyName(jobCost ? HUB_WITH_JOBCOST! : HUB_BASE, ctx.active.name, logoUrl(branding), lang), todayHtml(today, lang))
+  const drawDraftHtml = money ? (estimator ? HUB_DD_ESTIMATOR : jobCost ? HUB_DD_JOBCOST : HUB_DD_BASE) : null;
+  const drawDraft = drawDraftHtml !== null;
+  const html = withToday(withCompanyName(drawDraftHtml ?? (estimator ? HUB_WITH_ESTIMATOR! : jobCost ? HUB_WITH_JOBCOST! : HUB_BASE), ctx.active.name, logoUrl(branding), lang), todayHtml(today, lang))
     .replace("<script>", () => `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">${hubI18nHead(lang)}${ADD_PROJECT_FLAG}${hubShim(ctx.name)}</script><script nonce="${nonce}">`)
-    .replace("</body>", () => `${homeButton(lang)}<script nonce="${nonce}">${HUB_I18N_SCRIPT}</script>${jobCost ? `<script nonce="${nonce}">${JOBCOST_SCRIPT}</script>` : ""}<script nonce="${nonce}">${NAV_SCRIPT}</script><script nonce="${nonce}">${SORTABLE_JS}</script><script nonce="${nonce}">${LAYOUT_SCRIPT}</script><script nonce="${nonce}">${BOARD_SCRIPT}</script><script nonce="${nonce}">${ADD_PROJECT_SCRIPT}</script>${today.clock ? `<script nonce="${nonce}">${clockScript(today.clock)}</script>` : ""}<script nonce="${nonce}">${PICKER_SCRIPT}</script><script nonce="${nonce}">${ATTACH_SCRIPT}</script><script nonce="${nonce}">${NOTES_SCRIPT}</script>${HUB_WITH_RFIS ? `<script nonce="${nonce}">${rfiScript(ctx.name ?? "")}</script>` : ""}${HUB_WITH_GUESTS ? `<script nonce="${nonce}">${guestsScript(ctx.name ?? "")}</script>` : ""}${manager ? `<script nonce="${nonce}">${SHARE_BUTTON_SCRIPT}</script>` : ""}</body>`)
-    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${PICKER_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${HUB_WITH_GUESTS ? GUESTS_STYLE : ""}${manager ? SHARE_BUTTON_STYLE : ""}${TODAY_STYLE}${today.clock ? CLOCK_STYLE : ""}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}</head>`);
+    .replace("</body>", () => `${homeButton(lang)}<script nonce="${nonce}">${BILLS_LINK_SCRIPT}</script><script nonce="${nonce}">${HUB_I18N_SCRIPT}</script>${jobCost ? `<script nonce="${nonce}">${JOBCOST_SCRIPT}</script>` : ""}${estimator ? `<script nonce="${nonce}">${ESTIMATOR_TAB_SCRIPT}</script>` : ""}${drawDraft ? `<script nonce="${nonce}">window.__ubMe=${JSON.stringify(ctx.name ?? "").replace(/</g, "\\u003c")};${DRAWDRAFT_SCRIPT}</script>` : ""}<script nonce="${nonce}">${NAV_SCRIPT}</script><script nonce="${nonce}">${subsLinkScript(lang)}</script><script nonce="${nonce}">${SORTABLE_JS}</script><script nonce="${nonce}">${LAYOUT_SCRIPT}</script><script nonce="${nonce}">${BOARD_SCRIPT}</script><script nonce="${nonce}">${ADD_PROJECT_SCRIPT}</script>${today.clock ? `<script nonce="${nonce}">${clockScript(today.clock)}</script>` : ""}<script nonce="${nonce}">${PICKER_SCRIPT}</script><script nonce="${nonce}">${ATTACH_SCRIPT}</script><script nonce="${nonce}">${NOTES_SCRIPT}</script>${HUB_WITH_RFIS ? `<script nonce="${nonce}">${rfiScript(ctx.name ?? "")}</script>` : ""}${HUB_WITH_GUESTS ? `<script nonce="${nonce}">${guestsScript(ctx.name ?? "")}</script>` : ""}${manager ? `<script nonce="${nonce}">${SHARE_BUTTON_SCRIPT}</script>` : ""}</body>`)
+    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${SUBS_LINK_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${PICKER_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${HUB_WITH_GUESTS ? GUESTS_STYLE : ""}${manager ? SHARE_BUTTON_STYLE : ""}${TODAY_STYLE}${today.clock ? CLOCK_STYLE : ""}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}${drawDraft ? DRAWDRAFT_STYLE : ""}${estimator ? ESTIMATOR_TAB_STYLE : ""}</head>`);
   // The assistant's "✦ Ask" in the top bar (src/hub/assistant.ts), only for roles that have it (NEXT_PUBLIC_ASSISTANT_ROLES).
   const page = assistantOn(ctx.active.role)
     ? html.replace("</head>", () => `${ASSISTANT_STYLE}</head>`).replace("</body>", () => `<script nonce="${nonce}">${ASSISTANT_SCRIPT}</script></body>`)

@@ -15,7 +15,7 @@ export default async function TimePage() {
   if (!ctx.active) redirect("/my-work");
   const sb = await supabaseServer();
   const t = await getT();
-  const c = await loadClock(sb, { userId: ctx.userId, active: ctx.active });
+  const c = await loadClock(sb, { userId: ctx.userId, active: ctx.active }, t.lang);
   if (!c) {
     return <div className="h-panel h-hello"><div><h1>{t("tp.title")}</h1><p>{t("tp.notReady")}</p></div></div>;
   }
@@ -28,10 +28,11 @@ export default async function TimePage() {
             <Link className="btn sm" href="/time/review">{t("tp.review")}</Link>
             <Link className="btn sm" href="/time/report">{t("tp.client")}</Link>
             <Link className="btn sm" href="/time/sites">{t("tp.pins")}</Link>
+            <Link className="btn sm" href="/time/reminders">{t("tp.reminders")}</Link>
           </div>
         )}
       </div>
-      <TimeClock agreed={c.agreed} entries={c.entries} names={c.names} crew={c.crew} projects={c.projects} />
+      <TimeClock agreed={c.agreed} entries={c.entries} names={c.names} crew={c.crew} projects={c.projects} inAt={c.inAt} />
     </>
   );
 }

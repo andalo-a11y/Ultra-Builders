@@ -1,0 +1,25 @@
+{
+ "meta": { "title": "MADE-UP subcontractor directory for the rehearsal (scripts/rehearsal/subs.cjs). Not real businesses." },
+ "subs": [
+  { "id": "alpha-drywall", "name": "Alpha Drywall Rehearsal LLC", "group": "sub", "trade": "Drywall",
+    "phones": [{ "label": "Office", "number": "(970) 555-0101", "source": "Invoice 101, 10/01/26 (made up)" }],
+    "emails": [{ "address": "office@alpha-drywall.example", "source": "Invoice 101, 10/01/26 (made up)" }],
+    "addresses": [{ "label": "Business", "text": "1 Test Street, Montrose, CO 81401", "source": "Invoice 101 (made up)" }],
+    "website": { "url": "https://alpha-drywall.example", "source": "https://alpha-drywall.example/contact (made up)" },
+    "contacts": [{ "name": "Ana Alpha", "role": "Owner", "source": "Invoice 101 (made up)" }],
+    "projects": ["103-granite-ridge"], "notes": "Zebra note for search." },
+  { "id": "beta-tile", "name": "Beta Tile Rehearsal", "group": "sub", "trade": "Tile",
+    "phones": [{ "label": "Office", "number": "970-555-0102", "source": "Invoice 7 (made up)" }],
+    "projects": ["225-test-ave"] },
+  { "id": "gamma-lumber", "name": "Gamma Lumber Rehearsal", "aliases": ["Gamma Yard"], "group": "supplier", "trade": "Lumber",
+    "addresses": [{ "label": "Store", "text": "9 Yard Road, Telluride, CO 81435", "source": "Sales invoice (made up)" }],
+    "projects": ["103-granite-ridge", "225-test-ave"] },
+  { "id": "delta-engineers", "name": "Delta Engineers Rehearsal", "group": "pro", "trade": "Structural engineering",
+    "emails": [{ "address": "eng@delta.example", "source": "Email signature 11/01/26 (made up)" }], "projects": [] },
+  { "id": "town-of-test", "name": "Town of Test", "group": "agency", "trade": "Permits",
+    "phones": [{ "label": "Building", "number": "(970) 555-0199", "source": "https://town.example (made up)" }] },
+  { "id": "eas-framing", "name": "EAS Framing Construction LLC", "group": "crew", "trade": "Framing",
+    "phones": [{ "label": "Office", "number": "(801) 555-0100", "source": "Invoice #1 (made up)" }],
+    "notes": "Our payroll crew (rehearsal copy).", "projects": ["103-granite-ridge"] }
+ ]
+}

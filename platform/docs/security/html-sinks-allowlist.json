@@ -371,6 +371,55 @@
    "target": "w",
    "count": 1,
    "why": "Guest dialogs: title and words via esc(); bodies are fixed form markup built with esc() words (askRfi, leaveNote). Reviewed 2026-12-07."
+  },
+  {
+   "file": "src/hub/bills.ts",
+   "sink": "innerHTML",
+   "target": "el",
+   "count": 1,
+   "why": "Unpaid Bills groups/rows: every record value (vendor, project, ref, note, tags, group notes, status) goes through esc(); hrefs only https (safe()) and escaped; fixed words are the app word list, escaped too."
+  },
+  {
+   "file": "src/hub/bills.ts",
+   "sink": "innerHTML",
+   "target": "document.getElementById(\"method\")",
+   "count": 1,
+   "why": "Unpaid Bills footer: fixed headings and words through esc(); bill refs/vendors/howToRead escaped with esc(); amounts are numbers formatted by fmt()."
+  },
+  {
+   "file": "src/hub/bills.ts",
+   "sink": "innerHTML",
+   "target": "document.getElementById(\"stats\")",
+   "count": 1,
+   "why": "Unpaid Bills stats strip: labels from the word list and formatted numbers, all through esc()."
+  },
+  {
+   "file": "src/hub/drawdraft.ts",
+   "sink": "innerHTML",
+   "target": "o",
+   "count": 1,
+   "why": "Prepare next draw panel (shell()): every stored value (vendor, invoice #, dates, notes, skip reasons, draw number, client/scope/terms, section names, ids in data- attributes) goes through esc(); amounts through Intl money(); the rest is fixed markup. Reviewed 2026-12-09."
+  },
+  {
+   "file": "src/hub/estimator.ts",
+   "sink": "innerHTML",
+   "target": "el",
+   "count": 4,
+   "why": "Hub Estimate tab: fixed words through esc(), estimate names/status/dates through esc(), ids through encodeURIComponent, totals through Intl.NumberFormat; the loading message is a fixed word through esc()."
+  },
+  {
+   "file": "src/hub/estimator.ts",
+   "sink": "innerHTML",
+   "target": "document.getElementById(\"cbres\")",
+   "count": 1,
+   "why": "Clears the cost-book search results in the line editor (empty string)."
+  },
+  {
+   "file": "src/hub/estimator.ts",
+   "sink": "innerHTML",
+   "target": "box",
+   "count": 1,
+   "why": "Cost-book search results: item name, source, unit and count through esc(), median through Number().toFixed, fixed words escaped on the server (escHtml / JSON.stringify)."
   }
  ]
 }

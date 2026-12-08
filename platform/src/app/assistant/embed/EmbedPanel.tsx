@@ -14,7 +14,7 @@ function readContext(v: unknown): AiContext | null {
   return { project, name: str(o.name, 200) || project, tab: str(o.tab, 20) || undefined, tabLabel: str(o.tabLabel, 60) || undefined };
 }
 
-export default function EmbedPanel({ companyId, canApprove }: { companyId: string; canApprove: boolean }) {
+export default function EmbedPanel({ companyId }: { companyId: string }) {
   const [context, setContext] = useState<AiContext | null>(null);
   const [cleared, setCleared] = useState<string | null>(null);   // project the person removed from "About"
   const [focusKey, setFocusKey] = useState(0);
@@ -37,7 +37,7 @@ export default function EmbedPanel({ companyId, canApprove }: { companyId: strin
   }, []);
   const shown = context && context.project !== cleared ? context : null;
   return (
-    <AssistantPanel embedded companyId={companyId} canApprove={canApprove} focusKey={focusKey} context={shown}
+    <AssistantPanel embedded companyId={companyId} focusKey={focusKey} context={shown}
       onClearContext={() => setCleared(context?.project ?? null)}
       onClose={() => { if (window.parent !== window) window.parent.postMessage({ type: "ub-ai:close" }, location.origin); else location.href = "/home"; }} />
   );

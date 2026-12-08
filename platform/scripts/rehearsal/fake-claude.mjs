@@ -6,6 +6,7 @@
 //   "READ <path>"       → get_records on <path>, then answers "RESULT: <what the tool returned>"
 //   "SEARCH <words>"    → search, then answers "RESULT: <what the tool returned>"
 //   "SUGGEST <path> <field>=<value>" → reads <path>, suggests the change, then answers "Suggested."
+//   "ADD <project id> <collection> <title>" → add_record (a new punch item, event, … with that title), then "Suggested."
 //   anything else       → "Hello from the rehearsal model."
 import http from "node:http";
 import fs from "node:fs";
@@ -31,6 +32,11 @@ function plan(messages) {
     if (results.length === 0) return [{ type: "text", text: "Let me check that record." }, { type: "tool_use", name: "get_records", input: { paths: [m[1]] } }];
     if (results.length === 1) return [{ type: "tool_use", name: "suggest_change", input: { path: m[1], op: "merge", data: { [m[2]]: m[3] },
       summary: `Set ${m[2]} to ${m[3]}`, reason: "Rehearsal test suggestion", source: "rehearsal" } }];
+    return [{ type: "text", text: last.is_error ? "FAILED: " + lastText : "Suggested." }];
+  }
+  if ((m = q.match(/^ADD (\S+) (\w+) (.+)/))) {
+    if (results.length === 0) return [{ type: "tool_use", name: "add_record", input: { project_id: m[1], collection: m[2],
+      fields: m[2] === "phases" ? { name: m[3] } : { title: m[3] }, summary: `Add ${m[2]}: ${m[3]}`, reason: "Rehearsal test draft" } }];
     return [{ type: "text", text: last.is_error ? "FAILED: " + lastText : "Suggested." }];
   }
   return [{ type: "text", text: "Hello from the rehearsal model." }];

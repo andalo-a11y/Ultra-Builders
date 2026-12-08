@@ -52,7 +52,7 @@ For every `review` item (company level and per project) with `status` "accepted"
   - For a schedule draft (`proposed.collection:"phases"`), add every phase (doc id `ph_<slug>`). If `setBaseline` is set, also set baselineStart/baselineFinish = start/finish.
   - If his note changes a date or phase, apply his version. Add the decision to `ops/state.decisions` when it is a standing rule ("always", "from now on").
 - **ignored**: set `{appliedAt:now}`, and record its key in `ops/state.checked` so it is never raised again.
-- If the answer is ambiguous, leave the item open. Add one line to its `detail` saying what is unclear.
+- If the answer is ambiguous, leave the item open. Add one fact to its `facts` (and the same line to `detail`) saying what is unclear, dated: `Unclear <YYYY-MM-DD>: …`.
 
 ## 3. Update run — sweep the sources
 
@@ -155,11 +155,17 @@ For every project, recompute and raise (once, keyed) any of the following:
 
 ### 3.6 Site photos (Dropbox, every run)
 
-1. `mcp__Dropbox__list_folder` each mapped job folder (RULES §4 "Site photos") with `recursive:false`, then only the month folders whose `modified_time` is after the window start (the current and previous month at least), then their day folders. Do not walk older months on a daily run; the weekly full run walks everything.
-2. Compare with the app's `projects/<id>/photos` docs: new day folder → new doc; changed file count → update. Use the file ids from the listing; never guess a path.
-3. Thumbnails for new or changed days only: `mcp__Dropbox__file_preview` (≤ 25 ids per call) → `curl` each `thumbnail_url` straight away into `scratchpad/photos/raw/` → resize with Python PIL (`ImageOps.exif_transpose`, `thumbnail((640,640))`, JPEG q72) → Artifact publish `asset:true`, `url` = app URL, `file_paths` (≤ 25 per call). Use the returned `/_blob/<id>` urls exactly. Never call `create_shared_link`; `download_link` is not needed.
-4. Write the docs (§5) and add one change line per job: "N new site photos (<date>, <building>)" with the folderUrl as the source.
-5. If Dropbox needs sign-in or fails, say so in the run log and carry on; never remove photo docs because a listing failed.
+Daily and thorough (RULES §9): every mapped job folder, every month, every cursor. Script: `platform/scripts/dropbox-photo-audit.mjs` (env as §0: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `NODE_USE_ENV_PROXY=1`, `NODE_EXTRA_CA_CERTS`).
+
+1. **List.** `mcp__Dropbox__list_folder` each mapped job folder (RULES §4 "Site photos") with `recursive:true`, `max_results:600`, and keep calling with the cursor until `has_more` is false. Results over ~80K characters are saved to a tool-results file; read entries from there. Merge every entry into `scratchpad/photos/listing.json`. Never claim a folder is complete while a cursor is open.
+2. **Audit.** `node scripts/dropbox-photo-audit.mjs audit scratchpad/photos/listing.json scratchpad/photos/run` → `plan.json` (missing photos per project/day/building, exact-copy folders skipped, videos and unmapped folders listed) and `preview-ids-<n>.json` (100 file ids each). Nothing is written to the Hub.
+3. **Fetch.** For each `preview-ids-<n>.json`: `mcp__Dropbox__file_preview` with those ids (the result is saved to a file), then download each `thumbnail_url` at once (they expire) to `run/previews/<id without "id:">.jpg` (1024 px JPEG, no GPS/camera data). Retry any that time out. Never call `create_shared_link`.
+4. **Apply.** `node scripts/dropbox-photo-audit.mjs apply scratchpad/photos/run` → uploads each preview to website storage and appends it to that day's `projects/<id>/photos/<day>` record (creates the record for a new day; `building` = the folder label). Add-only, version-checked, no duplicates (Dropbox id / name / sha256). It prints per-project counts by area and must end with "0 failed"; `applied.json` makes reruns safe.
+5. Add one change line per job: "N new site photos (<date>, <building>)" with the folderUrl as the source. List skipped videos and unmapped folders in the run log.
+6. Run `node scripts/hub-health.mjs <workdir>`: 0 missing files, 0 bad links.
+7. If Dropbox needs sign-in or fails, say so in the run log and carry on; never remove photo docs because a listing failed.
+
+**Inspection proof (every run, RULES §9).** For each inspection event without a real file: find the email(s) (`search_threads` with `includeTrash`), download the report/PDF/photo (`download_gmail_attachment`), or render the email to a PDF (sender, date, subject, body). Leave out invoice pages and black out signatures. Attach through the same upload flow as `hub-attach` (register → upload → mark stored → version-checked write of `attachments`), and add one `Proof: Result … · date · inspector · file` notes line, or `File: none found — <where you looked>`.
 
 ### 3.7 Punch list (read only, every run)
 
@@ -190,6 +196,13 @@ For every project, recompute and raise (once, keyed) any of the following:
 
 1. Batch the writes (≤ 50 per batch, `if_version` pinned).
 2. For new review items, use the stable keys from RULES §5. Skip a key that already exists with any status.
+   - Write every new item **structured** (RULES §5, owner 12/09): `title` ≤ 70 characters, `question`, one-line
+     `summary`, `facts[]` (one dated line each), `assumptions[]`, `opinion[]`, `source` (+ `sources[]`), and `detail`
+     as the same content in labelled text (`Summary:` / `Facts: a • b` / `Assumptions:` / `Opinion:` / `Source:` lines).
+     Never a paragraph that mixes them.
+   - Notes you write or update: one `Label: value` per line (RULES §8).
+   - The daily health check (`platform/scripts/hub-health.mjs`) lists a new open review item that misses any of these
+     under "new long notes"; fix it the same run.
 3. Write the run log: ArtifactData `set` collection `runs`, doc `<YYYYMMDD>-<am|pm|audit>`, with `{at:now ISO, kind:"update"|"audit", ok:true|false, summary:"<one or two plain sentences>", changes:[...], asked:<count>, problems:[...]}`.
    - If the run failed partway, `ok:false` and say what was not done.
    - Keep the latest 60 run docs; delete older ones.

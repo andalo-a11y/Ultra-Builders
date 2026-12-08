@@ -1,0 +1,2553 @@
+{
+ "meta": {
+  "title": "Subcontractors & suppliers directory",
+  "built": "2026-12-08",
+  "how": "Built from the Project Hub invoices of all 12 projects, the Unpaid Bills (A/P) sheet and the QuickBooks A/P vendor list (read only). Contact details come from the businesses' own invoices and emails first, then the public web; every value names its source. Business contact info only (no tax, bank or insurance numbers). EAS Framing is our payroll crew."
+ },
+ "subs": [
+  {
+   "id": "abbey-carpet",
+   "name": "Abbey Carpets & Floor",
+   "aliases": [],
+   "group": "supplier",
+   "trade": "Carpet & flooring",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "103-granite-ridge"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "abel-lopez-drywall",
+   "name": "Abel Lopez Drywall LLC",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Drywall",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(970) 596-7245",
+     "source": "Invoice 94 / QuickBooks bill 67890, 11/09/26 (email)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "lopezabel0105@gmail.com",
+     "source": "Invoice 94 / QuickBooks bill 67890, 11/09/26 (email)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "68718 Oak Grove, Montrose, CO 81401",
+     "source": "Invoice 94 / QuickBooks bill 67890, 11/09/26 (email)"
+    }
+   ],
+   "website": null,
+   "contacts": [
+    {
+     "name": "Abel Lopez",
+     "role": "",
+     "source": "Invoice 94 / QuickBooks bill 67890, 11/09/26 (email)"
+    }
+   ],
+   "projects": [
+    "110-lawson-cabin",
+    "peaks-617"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "all-points-land-survey",
+   "name": "All Points Land Survey",
+   "aliases": [],
+   "group": "pro",
+   "trade": "Land surveying",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "110-lawson-cabin",
+    "122-adams-way",
+    "225-n-willow",
+    "ar54"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "alpine-lumber",
+   "name": "Alpine Lumber",
+   "aliases": [],
+   "group": "supplier",
+   "trade": "Lumber, windows & doors",
+   "phones": [
+    {
+     "label": "Telluride store",
+     "number": "(970) 728-4388",
+     "source": "Store invoices printed '140 Society Drive, Telluride, CO 81435 · ph 970.728.4388' (draw supporting invoices); store name matched at https://www.yellowpages.com/telluride-co/mip/alpine-lumber-co-11038002"
+    }
+   ],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Telluride store",
+     "text": "140 Society Drive, Telluride, CO 81435",
+     "source": "Store invoices printed '140 Society Drive, Telluride, CO 81435 · ph 970.728.4388' (draw supporting invoices); store name matched at https://www.yellowpages.com/telluride-co/mip/alpine-lumber-co-11038002"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "alset-innovations",
+   "name": "Alset Innovations",
+   "aliases": [],
+   "group": "sub",
+   "trade": "",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "303-910-0243",
+     "source": "Invoice 1454-00-08, 10/12/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.43)"
+    }
+   ],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Mailing",
+     "text": "P.O. Box 1837, Parker, CO 80134",
+     "source": "Invoice 1454-00-08, 10/12/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.43)"
+    }
+   ],
+   "website": {
+    "url": "https://www.alsetinnovations.com",
+    "source": "Invoice 1454-00-08, 10/12/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.43)"
+   },
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "american-antique-lumber",
+   "name": "American Antique Lumber",
+   "aliases": [],
+   "group": "supplier",
+   "trade": "Reclaimed lumber",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "annadel",
+   "name": "Annadel Building Solutions, LLC",
+   "aliases": [],
+   "group": "pro",
+   "trade": "HERS energy rating",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "ar54"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "aplin-masonry",
+   "name": "Aplin Masonry of Telluride, Inc.",
+   "aliases": [
+    "Aplin Masonry, Inc"
+   ],
+   "group": "sub",
+   "trade": "Masonry",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(970) 728-5512",
+     "source": "QuickBooks reminder for invoice 3565, 11/06/26 (email)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "stacy@aplintelluride.com",
+     "source": "QuickBooks reminder for invoice 3565, 11/06/26 (email)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Mailing",
+     "text": "PO Box 665, Telluride, CO 81435",
+     "source": "QuickBooks reminder for invoice 3565, 11/06/26 (email)"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "110-lawson-cabin",
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "arch-electrical",
+   "name": "Arch Electrical",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Electrical",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [
+    {
+     "name": "Hilliar Reynolds",
+     "role": "",
+     "source": "Project Hub record 545 W Columbia (key subs)"
+    }
+   ],
+   "projects": [
+    "545-w-columbia"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "armor-proseal",
+   "name": "Armor Proseal",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Asphalt paving",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "bajas-drywall",
+   "name": "Baja's Drywall",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Drywall",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "970-417-8140",
+     "source": "Supporting invoice p.49 (225 N Willow Draw 22 supporting invoices (email 11/20/26))"
+    }
+   ],
+   "emails": [
+    {
+     "address": "bajasdrywallllc@gmail.com",
+     "source": "Supporting invoice p.49 (225 N Willow Draw 22 supporting invoices (email 11/20/26))"
+    }
+   ],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": "Invoice shows the town only (Montrose, CO); no street address printed."
+  },
+  {
+   "id": "big-dog-solar",
+   "name": "Big Dog Solar",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Solar",
+   "phones": [
+    {
+     "label": "Grand Junction office",
+     "number": "(970) 875-6202",
+     "source": "Company website, Grand Junction office: https://www.bigdogsolar.com/grand-junction/home"
+    }
+   ],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Grand Junction office",
+     "text": "3196 Hall Ave, Grand Junction, CO",
+     "source": "Company website, Grand Junction office: https://www.bigdogsolar.com/grand-junction/home"
+    }
+   ],
+   "website": {
+    "url": "https://www.bigdogsolar.com",
+    "source": "Company website, Grand Junction office: https://www.bigdogsolar.com/grand-junction/home"
+   },
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": "From the public web (no contact info on our invoices). Big Dog Solar has more than one office; confirm this is the one that did 225 N Willow."
+  },
+  {
+   "id": "big-mountain-fire",
+   "name": "Big Mountain Fire LLC",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Fire sprinklers & backflow",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(312) 310-1177",
+     "source": "QuickBooks overdue notice, 11/27/26 (email)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "frielbrandon@gmail.com",
+     "source": "QuickBooks overdue notice, 11/27/26 (email)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Mailing",
+     "text": "PO Box 1912, Telluride, CO 81435",
+     "source": "QuickBooks overdue notice, 11/27/26 (email)"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow",
+    "peaks-546"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "black-canyon-engineers",
+   "name": "Black Canyon Engineers",
+   "aliases": [],
+   "group": "pro",
+   "trade": "Structural, civil & mechanical engineering",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "970-568-5391",
+     "source": "Company contact page: https://blackcanyonengineers.com/contact/"
+    }
+   ],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Head office",
+     "text": "222 S. Park Ave., Montrose, CO 81401",
+     "source": "Company contact page: https://blackcanyonengineers.com/contact/"
+    },
+    {
+     "label": "Mailing",
+     "text": "236 S. 3rd St., Ste. 190, Montrose, CO 81401",
+     "source": "Company contact page: https://blackcanyonengineers.com/contact/"
+    }
+   ],
+   "website": {
+    "url": "https://blackcanyonengineers.com",
+    "source": "Company contact page: https://blackcanyonengineers.com/contact/"
+   },
+   "contacts": [],
+   "projects": [
+    "122-adams-way",
+    "ar54"
+   ],
+   "notes": "From the public web."
+  },
+  {
+   "id": "black-canyon-fire",
+   "name": "Black Canyon Fire & Security LLC",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Fire alarm, security & low voltage",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(970) 596-0348",
+     "source": "QuickBooks invoice 810 email, 11/12/26"
+    }
+   ],
+   "emails": [
+    {
+     "address": "blackcanyonfire@yahoo.com",
+     "source": "QuickBooks invoice 810 email, 11/12/26"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "1820 Biron Rd, Montrose, CO 81401",
+     "source": "QuickBooks invoice 810 email, 11/12/26"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow",
+    "306-n-willow",
+    "545-w-columbia"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "bruin-waste",
+   "name": "Bruin Waste Management",
+   "aliases": [
+    "Bruin Waste"
+   ],
+   "group": "supplier",
+   "trade": "Dumpsters & trash",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(970) 787-6700",
+     "source": "Invoice 2797349, 10/14/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.1)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "office@bruinwaste.com",
+     "source": "Invoice 2797349, 10/14/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.1)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Mailing",
+     "text": "PO Box 630, Naturita, CO 81422",
+     "source": "Invoice 2797349, 10/14/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.1)"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "110-lawson-cabin",
+    "122-adams-way",
+    "150-fox-farm",
+    "225-n-willow",
+    "306-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "ts-landfill",
+   "name": "TS Landfill LLC",
+   "aliases": [
+    "T S Landfill"
+   ],
+   "group": "supplier",
+   "trade": "Landfill",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(970) 787-6700",
+     "source": "Invoice 3031393, 11/30/26 (email)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "office@bruinwaste.com",
+     "source": "Invoice 3031393, 11/30/26 (email)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Mailing",
+     "text": "PO Box 630, Naturita, CO 81422",
+     "source": "Invoice 3031393, 11/30/26 (email)"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [],
+   "notes": "Same mailing address, phone and email as Bruin Waste Management. QuickBooks vendor."
+  },
+  {
+   "id": "builders-firstsource",
+   "name": "Builders FirstSource",
+   "aliases": [],
+   "group": "supplier",
+   "trade": "Lumber & building materials",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [],
+   "notes": "On the Unpaid Bills (A/P) sheet."
+  },
+  {
+   "id": "catamount",
+   "name": "Catamount",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Shoring",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "chavez",
+   "name": "Chavez Excavation and Construction, LLC",
+   "aliases": [
+    "Chavez Masonry, LLC"
+   ],
+   "group": "sub",
+   "trade": "Excavation & tree removal",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "122-adams-way"
+   ],
+   "notes": "Same company as Chavez Masonry, LLC (QuickBooks name; 04-projects-app/RULES.md)."
+  },
+  {
+   "id": "christys-painting",
+   "name": "Christy's Painting",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Painting & stain",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "150-fox-farm",
+    "306-n-willow",
+    "545-w-columbia",
+    "peaks-617"
+   ],
+   "notes": "Their slips are handwritten images; no contact details could be read."
+  },
+  {
+   "id": "coloradocrete",
+   "name": "ColoradoCrete LLC",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Gypcrete",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "110-lawson-cabin",
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "counter-kulture",
+   "name": "Counter Kulture LLC",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Concrete countertops",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "crossfire-concrete",
+   "name": "Crossfire Concrete",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Concrete",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "110-lawson-cabin",
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "cumulus",
+   "name": "Cumulus Telluride",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Window & glass cleaning",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "970-728-5624",
+     "source": "Invoice 10666, 10/28/26 (email)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "jbain71@yahoo.com",
+     "source": "Invoice 10666, 10/28/26 (email)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Mailing",
+     "text": "PO Box 3107, Telluride, CO 81435",
+     "source": "Invoice 10666, 10/28/26 (email)"
+    }
+   ],
+   "website": null,
+   "contacts": [
+    {
+     "name": "Justin Bain",
+     "role": "",
+     "source": "Invoice 10666, 10/28/26 (email)"
+    }
+   ],
+   "projects": [
+    "225-n-willow",
+    "306-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "diaz-tile",
+   "name": "Diaz Tile",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Tile",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(970) 901-0892",
+     "source": "Invoice 4041, 10/30/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.22)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "diaztileac@gmail.com",
+     "source": "Invoice 4041, 10/30/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.22)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "1837 Nichols Way, Montrose, CO 81401",
+     "source": "Invoice 4041, 10/30/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.22)"
+    }
+   ],
+   "website": null,
+   "contacts": [
+    {
+     "name": "Hector Diaz",
+     "role": "",
+     "source": "Project Hub record 150 Fox Farm (subs)"
+    }
+   ],
+   "projects": [
+    "150-fox-farm",
+    "225-n-willow",
+    "40-mt-wilson-bathroom",
+    "peaks-546"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "dw-metal-works",
+   "name": "DW Metal Works Inc.",
+   "aliases": [],
+   "group": "pro",
+   "trade": "Testing & inspections",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "dynamic-fire",
+   "name": "Dynamic Fire Protection, Inc",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Fire suppression",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "110-lawson-cabin"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "england-fence",
+   "name": "England Fence Co, LLC",
+   "aliases": [],
+   "group": "supplier",
+   "trade": "Construction fence rental",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(970) 249-4430",
+     "source": "Invoice 2026-979, 11/03/26 (306 N Willow Draw 25 supporting invoices (email 11/23/26))"
+    }
+   ],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "1568 N. Townsend Ave, Montrose, CO 81401",
+     "source": "Invoice 2026-979, 11/03/26 (306 N Willow Draw 25 supporting invoices (email 11/23/26))"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "306-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "everon",
+   "name": "Everon LLC",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Fire alarm",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "800-395-6137",
+     "source": "Invoice 161692087, 9/18/26 (Peaks 546 Draw 11 supporting invoices (email 10/29/26))"
+    },
+    {
+     "label": "Other",
+     "number": "844-538-3766",
+     "source": "Invoice 161692087, 9/18/26 (Peaks 546 Draw 11 supporting invoices (email 10/29/26))"
+    }
+   ],
+   "emails": [
+    {
+     "address": "comcare@everonsolutions.com",
+     "source": "Invoice 161692087, 9/18/26 (Peaks 546 Draw 11 supporting invoices (email 10/29/26))"
+    }
+   ],
+   "addresses": [],
+   "website": {
+    "url": "https://everonsolutions.com",
+    "source": "Invoice 161692087, 9/18/26 (Peaks 546 Draw 11 supporting invoices (email 10/29/26))"
+   },
+   "contacts": [],
+   "projects": [
+    "peaks-546"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "evoke",
+   "name": "Evoke Interiors, Inc.",
+   "aliases": [],
+   "group": "pro",
+   "trade": "Interior design",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "970.729.0906",
+     "source": "Company contact page: https://evokeinteriors.com/contact"
+    }
+   ],
+   "emails": [
+    {
+     "address": "robin@evokeinteriors.com",
+     "source": "Company contact page: https://evokeinteriors.com/contact"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Mailing",
+     "text": "P.O. Box 2364, 224 E. Colorado Avenue, Telluride, CO 81435",
+     "source": "Company contact page: https://evokeinteriors.com/contact"
+    }
+   ],
+   "website": {
+    "url": "https://evokeinteriors.com",
+    "source": "Company contact page: https://evokeinteriors.com/contact"
+   },
+   "contacts": [
+    {
+     "name": "Robin Rhodes Miller",
+     "role": "Interior designer",
+     "source": "Project Hub record 225 N Willow (team)"
+    }
+   ],
+   "projects": [
+    "225-n-willow",
+    "ar54"
+   ],
+   "notes": "Phone, email and address from the public web."
+  },
+  {
+   "id": "exterior-staining",
+   "name": "Exterior Staining",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Exterior staining",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "geg",
+   "name": "Grand Valley Consulting, LLC dba Geotechnical Engineering Group",
+   "aliases": [
+    "Geotechnical Engineering Group (GEG)"
+   ],
+   "group": "pro",
+   "trade": "Geotechnical engineering",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "ar54"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "gw-craning",
+   "name": "GW Craning, LLC",
+   "aliases": [],
+   "group": "supplier",
+   "trade": "Crane service",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "happy-print",
+   "name": "Happy Print",
+   "aliases": [],
+   "group": "supplier",
+   "trade": "Printing & signage",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "high-mesa",
+   "name": "High Mesa Craftsmen LLC",
+   "aliases": [
+    "High Mesa"
+   ],
+   "group": "sub",
+   "trade": "Countertops",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(970) 275-4788",
+     "source": "Invoice 20262176, 9/17/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.24)"
+    }
+   ],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Mailing",
+     "text": "P.O. Box 3250, Montrose, CO 81402",
+     "source": "Invoice 20262176, 9/17/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.24)"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "highmark-electric",
+   "name": "Highmark Electric",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Electrical",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(970) 708-8883",
+     "source": "Invoice 1713, 11/21/26 (email)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "highmarkelectric.caleb@gmail.com",
+     "source": "Invoice 1713, 11/21/26 (email)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Mailing",
+     "text": "PO Box 337, Norwood, CO 81423-0337",
+     "source": "Invoice 1713, 11/21/26 (email)"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "306-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "hot-water-productions",
+   "name": "Hot Water Productions",
+   "aliases": [],
+   "group": "supplier",
+   "trade": "Saunas",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "110-lawson-cabin"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "hughes",
+   "name": "Hughes Consulting Engineering",
+   "aliases": [],
+   "group": "pro",
+   "trade": "Mechanical engineering",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "ar54"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "jack-wesson",
+   "name": "Jack Wesson Architects Inc.",
+   "aliases": [],
+   "group": "pro",
+   "trade": "Architecture",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(970) 728-9755",
+     "source": "Directory listing: https://www.namesandnumbers.com/biz/285769/wesson-jack-architects-inc"
+    }
+   ],
+   "emails": [
+    {
+     "address": "jack@wessonarch.com",
+     "source": "Town of Telluride document: https://telluride-co.civicweb.net/document/26959/"
+    }
+   ],
+   "addresses": [],
+   "website": null,
+   "contacts": [
+    {
+     "name": "Jack Wesson",
+     "role": "Architect",
+     "source": "Project Hub record 110 Lawson Cabin (team)"
+    }
+   ],
+   "projects": [
+    "ar54"
+   ],
+   "notes": "Phone and email from the public web. Listings disagree on the street address (333 W. Colorado Ave #4, 618 Mountain Village Blvd #105, 109 E. Colorado Ave): confirm."
+  },
+  {
+   "id": "kurt-works",
+   "name": "Kurt Works Inc",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Excavation",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "207-272-9768",
+     "source": "Invoice #1, 7/31/26, and email 8/1/26 (150 Fox Farm)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "snwdrt@gmail.com",
+     "source": "Invoice #1, 7/31/26, and email 8/1/26 (150 Fox Farm)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Mailing",
+     "text": "P.O. Box 1238, Norwood, CO 81423",
+     "source": "Invoice #1, 7/31/26, and email 8/1/26 (150 Fox Farm)"
+    }
+   ],
+   "website": null,
+   "contacts": [
+    {
+     "name": "Kurt Crockett",
+     "role": "",
+     "source": "Invoice #1, 7/31/26, and email 8/1/26 (150 Fox Farm)"
+    }
+   ],
+   "projects": [
+    "110-lawson-cabin",
+    "150-fox-farm",
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "liberty-bell",
+   "name": "Liberty Bell Electric, Inc.",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Electrical",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "970-729-1358",
+     "source": "Invoice 8934A-7 (Peaks 546 Draw 11 supporting invoices (email 10/29/26))"
+    }
+   ],
+   "emails": [
+    {
+     "address": "libertybellelectric@gmail.com",
+     "source": "Invoice 8934A-7 (Peaks 546 Draw 11 supporting invoices (email 10/29/26))"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Mailing",
+     "text": "PO Box 950, Telluride, CO 81435",
+     "source": "Invoice 8934A-7 (Peaks 546 Draw 11 supporting invoices (email 10/29/26))"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "peaks-546"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "modern-steel-doors",
+   "name": "Modern Steel Doors",
+   "aliases": [],
+   "group": "supplier",
+   "trade": "Steel entry doors",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "520-294-0174",
+     "source": "Supporting invoice (110 Cabin Draw 9 supporting invoices (email 11/23/26))"
+    }
+   ],
+   "emails": [
+    {
+     "address": "letty@modernsteeldoors.com",
+     "source": "Supporting invoice (110 Cabin Draw 9 supporting invoices (email 11/23/26))"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "4005 S Country Club Rd, Tucson, AZ 85714",
+     "source": "Supporting invoice (110 Cabin Draw 9 supporting invoices (email 11/23/26))"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "110-lawson-cabin"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "montrose-millwork",
+   "name": "Montrose Millwork",
+   "aliases": [],
+   "group": "supplier",
+   "trade": "Millwork, doors & hardware",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "970.240.0662",
+     "source": "Supporting invoice p.29 (225 N Willow Draw 22 supporting invoices (email 11/20/26))"
+    }
+   ],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "61408 Jay Jay Road, Montrose, CO 81401",
+     "source": "Supporting invoice p.29 (225 N Willow Draw 22 supporting invoices (email 11/20/26))"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "110-lawson-cabin",
+    "150-fox-farm",
+    "225-n-willow"
+   ],
+   "notes": "Not the same company as Telluride Custom Millworks."
+  },
+  {
+   "id": "monument-steel",
+   "name": "Monument Steel",
+   "aliases": [],
+   "group": "pro",
+   "trade": "Testing & inspections",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "mountain-west",
+   "name": "Mountain West Mechanical L.L.C.",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Mechanical",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "970-318-1435",
+     "source": "Invoice 2593, 09/29/26 (email)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "hanktankersley@gmail.com",
+     "source": "Invoice 2593, 09/29/26 (email)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "697 Chipeta Rd, Montrose, CO 81403",
+     "source": "Invoice 2593, 09/29/26 (email)"
+    }
+   ],
+   "website": null,
+   "contacts": [
+    {
+     "name": "Hank",
+     "role": "",
+     "source": "Invoice 2593, 09/29/26 (email)"
+    }
+   ],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "orchard-installs",
+   "name": "Orchard Installs",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Flooring install",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "103-granite-ridge",
+    "40-mt-wilson-bathroom"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "outwest",
+   "name": "Outwest Building Supply",
+   "aliases": [],
+   "group": "supplier",
+   "trade": "Building supply",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "110-lawson-cabin"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "paper-chase",
+   "name": "Paper Chase",
+   "aliases": [
+    "Telluride Paper Chase"
+   ],
+   "group": "supplier",
+   "trade": "Plan reproduction",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(970) 728-0235",
+     "source": "Directory listing: https://www.yellowpages.com/telluride-co/mip/telluride-paper-chase-517605950"
+    }
+   ],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": "From the public web. Listings disagree on the address (206 Society Dr / 333 W Colorado Ave), and its website now shows 'Telluride Parcel & Print' with another number: confirm."
+  },
+  {
+   "id": "par-mechanical",
+   "name": "Par Mechanical, Inc.",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Plumbing & heating",
+   "phones": [],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "113 Rose Lane, Montrose, CO 81401",
+     "source": "Directory listing: https://www.thebluebook.com/iProView/1615796/par-mechanical-inc/subcontractors/"
+    }
+   ],
+   "website": {
+    "url": "https://www.par-mechanical.com",
+    "source": "Company website: https://www.par-mechanical.com/contact/"
+   },
+   "contacts": [],
+   "projects": [
+    "110-lawson-cabin",
+    "150-fox-farm",
+    "40-mt-wilson-bathroom",
+    "545-w-columbia"
+   ],
+   "notes": "From the public web. Listings show two phone numbers, (970) 249-9822 and (970) 728-1733; confirm which is current before adding one."
+  },
+  {
+   "id": "power-source-electric",
+   "name": "Power Source Electric",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Electrical",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "precise-foam",
+   "name": "Precise Foam, LLC",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Spray foam insulation",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "110-lawson-cabin",
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "pro-services-co",
+   "name": "Pro Services CO, LLC",
+   "aliases": [
+    "Pro Services LLC"
+   ],
+   "group": "sub",
+   "trade": "Siding, gutters & heat tape",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(970) 209-2224",
+     "source": "Invoice 6766, 12/05/26 (email)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "2013proservices@gmail.com",
+     "source": "Invoice 6766, 12/05/26 (email)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "1269 Spring Creek Road, Montrose, CO 81403",
+     "source": "Invoice 6766, 12/05/26 (email)"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "103-granite-ridge",
+    "110-lawson-cabin",
+    "225-n-willow"
+   ],
+   "notes": "Same company as \"Pro Services LLC\" (QuickBooks vendor name) — owner confirmed 12/09. Not the same company as Service Professionals."
+  },
+  {
+   "id": "procare",
+   "name": "ProCare Cleanings, LLC",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Construction cleaning",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(970) 261-6587",
+     "source": "Invoice 1440, 11/11/26 (email)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "procarecleaningsllc@gmail.com",
+     "source": "Invoice 1440, 11/11/26 (email)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Business (as printed)",
+     "text": "1650 Encanto Place Apt 402, Montrose, CO 81401",
+     "source": "Invoice 1440, 11/11/26 (email)"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow",
+    "306-n-willow",
+    "peaks-546"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "professional-garage",
+   "name": "Professional Garage",
+   "aliases": [
+    "Professional Garage Doors"
+   ],
+   "group": "supplier",
+   "trade": "Garage doors",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(970) 249-8768",
+     "source": "Company website: https://www.progaragedoors.biz/contact"
+    }
+   ],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "4342 N Townsend Ave, Montrose, CO 81401",
+     "source": "Company website: https://www.progaragedoors.biz/contact"
+    }
+   ],
+   "website": {
+    "url": "https://www.progaragedoors.biz",
+    "source": "Company website: https://www.progaragedoors.biz/contact"
+   },
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": "From the public web, matched by name (Professional Garage Doors, Montrose): confirm it is the company that did 225 N Willow."
+  },
+  {
+   "id": "prospect-steel",
+   "name": "Prospect Steel, Inc.",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Steel fabrication",
+   "phones": [],
+   "emails": [
+    {
+     "address": "prospectsteelinc@yahoo.com",
+     "source": "Invoice 11367, 12/04/26 (email)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "10853 6400 Road, Montrose, CO 81401",
+     "source": "Invoice 11367, 12/04/26 (email)"
+    }
+   ],
+   "website": null,
+   "contacts": [
+    {
+     "name": "Wayne Brown",
+     "role": "",
+     "source": "Invoice 11367, 12/04/26 (email)"
+    }
+   ],
+   "projects": [
+    "103-granite-ridge",
+    "110-lawson-cabin",
+    "150-fox-farm",
+    "225-n-willow",
+    "306-n-willow",
+    "40-mt-wilson-bathroom",
+    "40-mt-wilson-deck",
+    "545-w-columbia"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "rh",
+   "name": "RH",
+   "aliases": [],
+   "group": "supplier",
+   "trade": "Retail hardware (online)",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "40-mt-wilson-bathroom"
+   ],
+   "notes": "Retail online orders, paid at checkout."
+  },
+  {
+   "id": "rocky-mountain-rebar",
+   "name": "Rocky Mountain Rebar",
+   "aliases": [],
+   "group": "supplier",
+   "trade": "",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": "Different company from Rocky Mountain Building Solutions (owner, 12/09)."
+  },
+  {
+   "id": "rocky-mountain-building-solutions",
+   "name": "Rocky Mountain Building Solutions",
+   "aliases": [
+    "Rocky Mountain Finishes"
+   ],
+   "group": "supplier",
+   "trade": "Building supply",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(970) 874-8001",
+     "source": "Supporting invoice p.187 (225 N Willow Draw 22 supporting invoices (email 11/20/26))"
+    }
+   ],
+   "emails": [
+    {
+     "address": "office@rebarandlumber.com",
+     "source": "Supporting invoice p.187 (225 N Willow Draw 22 supporting invoices (email 11/20/26))"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "686 Industrial Blvd, Delta, CO 81416",
+     "source": "Supporting invoice p.187 (225 N Willow Draw 22 supporting invoices (email 11/20/26))"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [],
+   "notes": "QuickBooks vendor 'Rocky Mountain Finishes'; its bills say 'Invoices from Rocky Mountain Building Solutions'. Different company from Rocky Mountain Rebar (owner, 12/09)."
+  },
+  {
+   "id": "rustica",
+   "name": "Rustica",
+   "aliases": [],
+   "group": "supplier",
+   "trade": "Door hardware",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "san-juan-electric",
+   "name": "San Juan Electric",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Electrical",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "110-lawson-cabin"
+   ],
+   "notes": "Not the same company as West Co Electric."
+  },
+  {
+   "id": "smpa",
+   "name": "San Miguel Power Association",
+   "aliases": [
+    "SMPA"
+   ],
+   "group": "agency",
+   "trade": "Electric utility",
+   "phones": [
+    {
+     "label": "Nucla office",
+     "number": "(970) 864-7311",
+     "source": "SMPA website: https://www.smpa.com/about-us"
+    },
+    {
+     "label": "Ridgway office",
+     "number": "(970) 626-5549",
+     "source": "SMPA website: https://www.smpa.com/about-us"
+    }
+   ],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Nucla office",
+     "text": "170 W. 10th Ave., Nucla, CO 81424 (P.O. Box 817)",
+     "source": "SMPA website: https://www.smpa.com/about-us"
+    },
+    {
+     "label": "Ridgway office",
+     "text": "720 N. Railroad St., Ridgway, CO 81432 (P.O. Box 1150)",
+     "source": "SMPA website: https://www.smpa.com/about-us"
+    }
+   ],
+   "website": {
+    "url": "https://www.smpa.com",
+    "source": "SMPA website: https://www.smpa.com/about-us"
+   },
+   "contacts": [],
+   "projects": [
+    "122-adams-way",
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "saniserv",
+   "name": "SaniServ",
+   "aliases": [],
+   "group": "supplier",
+   "trade": "Portable toilets",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(970) 249-6847",
+     "source": "Directory listing: https://www.yellowpages.com/montrose-co/mip/sani-serv-7045414"
+    }
+   ],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "66205 Riverside Rd, Montrose, CO 81403",
+     "source": "Directory listing: https://www.yellowpages.com/montrose-co/mip/sani-serv-7045414"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": "From the public web."
+  },
+  {
+   "id": "sawpit-tree",
+   "name": "Sawpit Tree Co",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Tree removal",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "service-professionals",
+   "name": "Service Professionals LLC",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Drywall, tile & power washing",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "772-834-9330",
+     "source": "INVOICE-0015, 11/09/26 (150 Fox Farm Draw 5 supporting invoices (email 11/23/26))"
+    }
+   ],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "2305 South Townsend Ave Suite D, Montrose, CO 81401",
+     "source": "INVOICE-0015, 11/09/26 (150 Fox Farm Draw 5 supporting invoices (email 11/23/26))"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "150-fox-farm",
+    "225-n-willow",
+    "306-n-willow",
+    "40-mt-wilson-bathroom",
+    "545-w-columbia",
+    "peaks-546",
+    "peaks-617"
+   ],
+   "notes": "Earlier invoices (Aug 2026) showed 1601 Election Way, Montrose. Not the same company as Pro Services."
+  },
+  {
+   "id": "sherwin-williams",
+   "name": "Sherwin-Williams",
+   "aliases": [],
+   "group": "supplier",
+   "trade": "Paint",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "silos",
+   "name": "Silos Landscaping LLC",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Landscaping & irrigation",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(505) 699-5907",
+     "source": "Invoice 253178-1, 11/17/26 (306 N Willow Draw 25 supporting invoices (email 11/23/26))"
+    }
+   ],
+   "emails": [
+    {
+     "address": "siloslandscaping@gmail.com",
+     "source": "Invoice 253178-1, 11/17/26 (306 N Willow Draw 25 supporting invoices (email 11/23/26))"
+    }
+   ],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow",
+    "306-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "snipps",
+   "name": "Snipps Heating & Air Conditioning LLC",
+   "aliases": [
+    "Snipps",
+    "Snipps Heat & Air, Inc."
+   ],
+   "group": "sub",
+   "trade": "HVAC",
+   "phones": [],
+   "emails": [
+    {
+     "address": "david@snipps.com",
+     "source": "QuickBooks payment receipt, 10/21/26 (email)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "113 Rose Ln Ste C, Montrose, CO 81401-3820",
+     "source": "QuickBooks payment receipt, 10/21/26 (email)"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "110-lawson-cabin",
+    "225-n-willow",
+    "306-n-willow",
+    "40-mt-wilson-bathroom",
+    "545-w-columbia"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "spoodys",
+   "name": "Spoodys Construction",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Drywall & framing",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "stainless-cable",
+   "name": "Stainless Cable Solutions LLC",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Cable railing",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "40-mt-wilson-bathroom"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "steves-painting",
+   "name": "Steves Professional Painting LLC",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Painting",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "stone-ridge",
+   "name": "Stone Ridge Roofing & Siding LLC",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Roofing & siding",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "970-249-7663",
+     "source": "Progress billing app 7, period to 10/22/26 (306 N Willow Draw 25 supporting invoices (email 11/23/26))"
+    }
+   ],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Mailing",
+     "text": "PO Box 506, Olathe, CO 81425",
+     "source": "Progress billing app 7, period to 10/22/26 (306 N Willow Draw 25 supporting invoices (email 11/23/26))"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "306-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "sun-glass",
+   "name": "Sun Glass LLC - Montrose",
+   "aliases": [
+    "Sun Glass of Montrose"
+   ],
+   "group": "sub",
+   "trade": "Glass & shower enclosures",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "970.249.8833",
+     "source": "Invoice 58496, 11/02/26 (email)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "contact@sunglassmontrose.com",
+     "source": "Invoice 58496, 11/02/26 (email)"
+    }
+   ],
+   "addresses": [],
+   "website": {
+    "url": "https://sunglassmontrose.com",
+    "source": "Invoice 58496, 11/02/26 (email)"
+   },
+   "contacts": [],
+   "projects": [
+    "225-n-willow",
+    "306-n-willow",
+    "40-mt-wilson-bathroom",
+    "545-w-columbia",
+    "peaks-546"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "tcm",
+   "name": "Telluride Custom Millworks",
+   "aliases": [
+    "TCM",
+    "Telluride Custom Millwork"
+   ],
+   "group": "sub",
+   "trade": "Cabinets & millwork",
+   "phones": [
+    {
+     "label": "Shop",
+     "number": "(970) 728-8012",
+     "source": "Invoice 10/02/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.21)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "chad@telluridemillworks.com",
+     "source": "Invoice 10/02/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.21)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Mailing",
+     "text": "17185 Hwy 550, Ridgway, CO 81432",
+     "source": "Invoice 10/02/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.21)"
+    }
+   ],
+   "website": {
+    "url": "https://telluridemillworks.com",
+    "source": "Invoice 10/02/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.21)"
+   },
+   "contacts": [
+    {
+     "name": "Chad Baillie",
+     "role": "",
+     "source": "Project Hub record 150 Fox Farm (subs)"
+    }
+   ],
+   "projects": [
+    "225-n-willow",
+    "306-n-willow",
+    "40-mt-wilson-bathroom",
+    "peaks-546"
+   ],
+   "notes": "The invoice prints the shop as 728-8012 (no area code; 970 added) and Chad as 708-9529. Not the same company as Montrose Millwork or Telluride Engineering."
+  },
+  {
+   "id": "telluride-engineering",
+   "name": "Telluride Engineering",
+   "aliases": [],
+   "group": "pro",
+   "trade": "Structural engineering",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(970) 728-5440",
+     "source": "Directory listing: https://www.yellowpages.com/telluride-co/structural-engineers"
+    }
+   ],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [
+    {
+     "name": "Jack Gardner, PE",
+     "role": "Structural engineer",
+     "source": "Project Hub record 110 Lawson Cabin (team)"
+    }
+   ],
+   "projects": [
+    "110-lawson-cabin"
+   ],
+   "notes": "Phone from the public web; listings disagree on the address. Not the same company as Telluride Custom Millworks or Telluride Plumbing."
+  },
+  {
+   "id": "telluride-plumbing",
+   "name": "Telluride Plumbing",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Plumbing",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "970-708-4068",
+     "source": "Supporting invoice (306 N Willow Draw 25 supporting invoices (email 11/23/26))"
+    }
+   ],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Mailing",
+     "text": "PO Box 103, Telluride, CO 81435",
+     "source": "Supporting invoice (306 N Willow Draw 25 supporting invoices (email 11/23/26))"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "306-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "connected-shop",
+   "name": "The Connected Shop",
+   "aliases": [],
+   "group": "supplier",
+   "trade": "Smart locks (online)",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": "Retail online order, paid at purchase."
+  },
+  {
+   "id": "top-notch",
+   "name": "Top Notch Construction, Ltd.",
+   "aliases": [
+    "Telluride Top Notch Construction"
+   ],
+   "group": "sub",
+   "trade": "Flooring",
+   "phones": [],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Mailing",
+     "text": "P.O. Box 3545, Telluride, CO 81435",
+     "source": "Invoice 2026-40, 9/27/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.23)"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow",
+    "306-n-willow",
+    "40-mt-wilson-bathroom",
+    "peaks-617"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "town-mountain-village",
+   "name": "Town of Mountain Village",
+   "aliases": [],
+   "group": "agency",
+   "trade": "Permits & plan review",
+   "phones": [
+    {
+     "label": "Town Hall",
+     "number": "(970) 728-8000",
+     "source": "Town website: https://townofmountainvillage.com/governing/about-us/"
+    },
+    {
+     "label": "Building division",
+     "number": "970-728-1392",
+     "source": "Town building submittal form: https://townofmountainvillage.com/site/assets/files/27060/building-division-plan-submittal.pdf"
+    }
+   ],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Town Hall",
+     "text": "455 Mountain Village Blvd., Suite A, Mountain Village, CO 81435",
+     "source": "Town website: https://townofmountainvillage.com/governing/about-us/"
+    }
+   ],
+   "website": {
+    "url": "https://townofmountainvillage.com",
+    "source": "Town website: https://townofmountainvillage.com/governing/about-us/"
+   },
+   "contacts": [],
+   "projects": [
+    "122-adams-way",
+    "ar54"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "town-telluride",
+   "name": "Town of Telluride",
+   "aliases": [],
+   "group": "agency",
+   "trade": "Permits & fees",
+   "phones": [
+    {
+     "label": "Building division",
+     "number": "(970) 728-2175",
+     "source": "Town website: https://www.telluride.gov/230/Building-Department"
+    }
+   ],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Building department",
+     "text": "113 W. Columbia Ave, Telluride, CO 81435 (PO Box 397)",
+     "source": "Town website: https://www.telluride.gov/230/Building-Department"
+    }
+   ],
+   "website": {
+    "url": "https://www.telluride.gov",
+    "source": "Town website: https://www.telluride.gov/230/Building-Department"
+   },
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "tri-river",
+   "name": "Tri-River Appliance",
+   "aliases": [],
+   "group": "supplier",
+   "trade": "Appliances",
+   "phones": [
+    {
+     "label": "Montrose showroom",
+     "number": "970-249-9442",
+     "source": "Company website: https://www.tririverappliance.com/locations/montrose_co.html"
+    }
+   ],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Showroom",
+     "text": "109 N Townsend Ave, Montrose, CO 81401",
+     "source": "Company website: https://www.tririverappliance.com/locations/montrose_co.html"
+    }
+   ],
+   "website": {
+    "url": "https://www.tririverappliance.com",
+    "source": "Company website: https://www.tririverappliance.com/locations/montrose_co.html"
+   },
+   "contacts": [],
+   "projects": [
+    "225-n-willow",
+    "306-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "true-north",
+   "name": "True North Hearth & Home, Inc.",
+   "aliases": [],
+   "group": "supplier",
+   "trade": "Fireplaces",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "970-230-9363",
+     "source": "Progress billing, job 26-169 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.50)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "office@truenorthfireplaces.com",
+     "source": "Progress billing, job 26-169 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.50)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Montrose",
+     "text": "19107 Hwy 550 Suite 102, Montrose, CO 81403",
+     "source": "Progress billing, job 26-169 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.50)"
+    },
+    {
+     "label": "Glenwood Springs",
+     "text": "120 Midland Ave Suite 210, Glenwood Springs, CO 81601",
+     "source": "Invoice 23378, 10/27/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.31)"
+    }
+   ],
+   "website": {
+    "url": "https://www.truenorthfireplaces.com",
+    "source": "Progress billing, job 26-169 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.50)"
+   },
+   "contacts": [
+    {
+     "name": "Gary Haynes",
+     "role": "Salesperson",
+     "source": "Progress billing, job 26-169 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.50)"
+    }
+   ],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "valley-floors",
+   "name": "Valley Floors, Inc.",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Flooring & countertops",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "970-626-3055",
+     "source": "Email signature, 11/10/26"
+    }
+   ],
+   "emails": [
+    {
+     "address": "valleyfloorsinc@gmail.com",
+     "source": "Email signature, 11/10/26"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Mailing",
+     "text": "P.O. Box 407 / 684 North Cora Street, Ridgway, CO 81432",
+     "source": "Email signature, 11/10/26"
+    }
+   ],
+   "website": null,
+   "contacts": [
+    {
+     "name": "Patrick Berge",
+     "role": "Owner / countertops",
+     "source": "Email signature, 11/10/26"
+    },
+    {
+     "name": "Alan Randall",
+     "role": "Flooring manager",
+     "source": "Email signature, 11/10/26"
+    }
+   ],
+   "projects": [
+    "150-fox-farm",
+    "306-n-willow",
+    "40-mt-wilson-bathroom",
+    "545-w-columbia"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "viking-rentals",
+   "name": "Viking Rentals",
+   "aliases": [
+    "Viking Rental",
+    "Viking Rentals-Telluride"
+   ],
+   "group": "supplier",
+   "trade": "Equipment rental & propane",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(970) 728-0101",
+     "source": "Federal carrier record: https://safer.fmcsa.dot.gov/query.asp?query_type=queryCarrierSnapshot&query_param=USDOT&query_string=2134680"
+    }
+   ],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "138 Society Dr, Telluride, CO 81435",
+     "source": "Federal carrier record: https://safer.fmcsa.dot.gov/query.asp?query_type=queryCarrierSnapshot&query_param=USDOT&query_string=2134680"
+    }
+   ],
+   "website": {
+    "url": "https://vikingrentals.com",
+    "source": "Directory listing: https://www.zoominfo.com/c/viking-rentals-inc/415187990"
+   },
+   "contacts": [],
+   "projects": [
+    "110-lawson-cabin",
+    "225-n-willow"
+   ],
+   "notes": "From the public web."
+  },
+  {
+   "id": "vogys",
+   "name": "Vogy's House Moving",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Structure relocation",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "west-co-electric",
+   "name": "West Co Electric, Inc",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Electrical",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(970) 417-8693",
+     "source": "Invoice 323, 12/03/26 (email)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "mlargent213@gmail.com",
+     "source": "Invoice 323, 12/03/26 (email)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "65878 Lincoln Rd, Montrose, CO 81401-8336",
+     "source": "Invoice 323, 12/03/26 (email)"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "103-granite-ridge",
+    "225-n-willow",
+    "40-mt-wilson-bathroom"
+   ],
+   "notes": "Not the same company as San Juan Electric."
+  },
+  {
+   "id": "ym-services",
+   "name": "Y&M Services LLC",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Exterior siding",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "970-497-9787",
+     "source": "Invoice 0000254, 10/14/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.47)"
+    }
+   ],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "1539 Magpie Gulch St, Montrose, CO 81401",
+     "source": "Invoice 0000254, 10/14/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.47)"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "ace-hardware",
+   "name": "Timberline Ace Hardware",
+   "aliases": [
+    "Ace Hardware"
+   ],
+   "group": "supplier",
+   "trade": "Hardware",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(970) 728-3640",
+     "source": "Supporting invoice p.52 (225 N Willow Draw 22 supporting invoices (email 11/20/26))"
+    }
+   ],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Store",
+     "text": "200 E. Colorado, P.O. Box 1010, Telluride, CO 81435",
+     "source": "Supporting invoice p.52 (225 N Willow Draw 22 supporting invoices (email 11/20/26))"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [],
+   "notes": "QuickBooks vendor 'Ace Hardware'."
+  },
+  {
+   "id": "allstate-drywall",
+   "name": "Allstate Drywall",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Drywall",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [],
+   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet."
+  },
+  {
+   "id": "carpet-caretakers",
+   "name": "Carpet Caretakers",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Carpet cleaning",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [],
+   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet."
+  },
+  {
+   "id": "de-alva",
+   "name": "De Alva Architects LLC",
+   "aliases": [],
+   "group": "pro",
+   "trade": "Architecture",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [],
+   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet."
+  },
+  {
+   "id": "fuel-express",
+   "name": "Fuel Express",
+   "aliases": [],
+   "group": "supplier",
+   "trade": "Fuel",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [],
+   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet."
+  },
+  {
+   "id": "green-glove",
+   "name": "Green Glove Cleaning LLC",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Cleaning",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [],
+   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet."
+  },
+  {
+   "id": "mac-mechanical",
+   "name": "Mac Mechanical",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Mechanical",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [],
+   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet."
+  },
+  {
+   "id": "new-san-juan-building",
+   "name": "New San Juan Building",
+   "aliases": [
+    "Office Suites Subordinate Association"
+   ],
+   "group": "agency",
+   "trade": "Office building association",
+   "phones": [],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Mailing",
+     "text": "PO Box 825, Telluride, CO 81435",
+     "source": "QuickBooks invoice email preview"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [],
+   "notes": "Office building association (our office), not a construction sub. QuickBooks vendor (A/P); no invoice on the Hub yet."
+  },
+  {
+   "id": "nw-specialty-timber",
+   "name": "Northwest Specialty Timber",
+   "aliases": [],
+   "group": "supplier",
+   "trade": "Timber",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [],
+   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet."
+  },
+  {
+   "id": "reid-rutherford",
+   "name": "Reid Rutherford Plumbing and Heating Inc.",
+   "aliases": [],
+   "group": "sub",
+   "trade": "Plumbing & heating",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [],
+   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet."
+  },
+  {
+   "id": "stearns-leasing",
+   "name": "Stearns Leasing",
+   "aliases": [],
+   "group": "supplier",
+   "trade": "Leasing",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [],
+   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet."
+  },
+  {
+   "id": "telluride-rocks-works",
+   "name": "Telluride Rocks Works",
+   "aliases": [],
+   "group": "sub",
+   "trade": "",
+   "phones": [],
+   "emails": [],
+   "addresses": [],
+   "website": null,
+   "contacts": [],
+   "projects": [],
+   "notes": "Not the same company as Telluride Custom Millworks, Telluride Engineering or Telluride Plumbing. QuickBooks vendor (A/P); no invoice on the Hub yet."
+  },
+  {
+   "id": "eas-framing",
+   "name": "EAS Framing Construction LLC",
+   "aliases": [],
+   "group": "crew",
+   "trade": "Framing",
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(801) 759-3312",
+     "source": "Invoice #076 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.11)"
+    }
+   ],
+   "emails": [],
+   "addresses": [
+    {
+     "label": "Mailing",
+     "text": "5362 Midland Drive, Roy, UT 84067",
+     "source": "Invoice #076 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.11)"
+    }
+   ],
+   "website": null,
+   "contacts": [],
+   "projects": [
+    "225-n-willow"
+   ],
+   "notes": "Ultra Builders payroll crew (owner rule): not a sub and never a bill; paid in full, no waiver needed."
+  }
+ ]
+}

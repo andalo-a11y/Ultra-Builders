@@ -2,6 +2,7 @@
 //
 // POST {company_id, chat_id?, message, context?: {project, tab}} with the person's login token → a stream of server-sent events:
 //   {type:"chat", id}  {type:"status", text}  {type:"text", delta}  {type:"proposal", id, summary}  {type:"done"}  {type:"error", message}
+// A proposal is shown as a card in the chat; the person approves / edits / rejects it there (assistant_decide, 0028).
 // Deploy with "Verify JWT" ON (only signed-in people). Every database call is made with the person's own token, so
 // the assistant sees what they may see. Secrets (function settings, never code): ANTHROPIC_API_KEY.
 // Optional: ASSISTANT_ORIGINS (comma-separated websites allowed to call it; default the live site).
@@ -65,11 +66,15 @@ Deno.serve(async (req) => {
   // the chat: continue the person's own chat (RLS: only theirs) or start one
   let chat = chatIn;
   let history: { role: "user" | "assistant"; text: string }[] = [];
+  let decided: { summary: string; status: string }[] = [];
   if (chat) {
     const rows = await rest(`/rest/v1/assistant_messages?select=role,text&chat_id=eq.${chat}&order=id.desc&limit=30`) as { role: "user" | "assistant"; text: string }[];
     const own = await rest(`/rest/v1/assistant_chats?select=id&id=eq.${chat}&company_id=eq.${company}`) as unknown[];
     if (!own.length) return json(404, { error: "Chat not found." });
     history = rows.reverse().filter((r) => r.text);
+    // the cards in this chat and what the person did with them (RLS: only their own), so the assistant knows
+    decided = await rest(`/rest/v1/assistant_proposals?select=summary,status&chat_id=eq.${chat}&order=created_at&limit=40`)
+      .catch(() => []) as { summary: string; status: string }[];
   } else {
     chat = await db.rpc("assistant_chat_new", { p_company: company, p_title: message.slice(0, 80) }) as string;
   }
@@ -94,10 +99,12 @@ Deno.serve(async (req) => {
       emit({ type: "chat", id: chat });
       try {
         const today = new Date().toLocaleDateString("en-US", { timeZone: "America/Denver", weekday: "long", year: "numeric", month: "long", day: "numeric" });
-        const system = systemPrompt({ company: co[0]?.name ?? "your company", person: prof[0]?.full_name || "a team member",
-          role: member[0].role, money, today, lang: prof[0]?.lang ?? "en", instructions: budget.instructions ?? "", where });
+        const isoDay = new Date().toLocaleDateString("en-CA", { timeZone: "America/Denver" });   // YYYY-MM-DD
+        const person = prof[0]?.full_name || "a team member";
+        const system = systemPrompt({ company: co[0]?.name ?? "your company", person,
+          role: member[0].role, money, today, lang: prof[0]?.lang ?? "en", instructions: budget.instructions ?? "", where, decided });
         const out = await runAgent({ ai, db, files, model: budget.model, system, company, chat, history, question: message,
-          emit, deadline: Date.now() + 330_000 });
+          emit, deadline: Date.now() + 330_000, person, today: isoDay });
         for (const p of out.proposals) emit({ type: "proposal", ...(p as object) });
         await db.rpc("assistant_chat_add", { p_chat: chat, p_role: "assistant", p_text: out.text || "(no answer)", p_blocks: null, p_sources: out.sources });
         await db.rpc("assistant_usage_add", { p_company: company, p_model: budget.model, p_in: out.usage.input + out.usage.cacheRead + out.usage.cacheWrite,

@@ -9,7 +9,7 @@ import type { CrewRow } from "@/app/(app)/time/Crew";
 
 type Props = {
   agreed: boolean; entries: TimeEntry[]; names: Record<string, string>; crew: CrewRow[] | null;
-  projects: { id: string; name: string; pinned: boolean }[]; preferProject: string | null;
+  projects: { id: string; name: string; pinned: boolean }[]; preferProject: string | null; inAt?: string | null;
 };
 
 export default function ClockFrame(props: Props) {

@@ -1,0 +1,352 @@
+// The estimator inside the app (owner decisions 2026-12-09; plan docs/plans/estimator.md, rules = the owner's playbook):
+//  - an "Estimate" tab in each Hub project (money people only) listing that project's estimates, with links to
+//  - /hub/estimate: one estimate — totals, markups, the line grid by trade package (§5/§6), notes, and the three exports
+//    (workbook §13, Line Item Detail PDF, Client Summary PDF);
+//  - /hub/costbook: the cost book — items with low / median / high / latest and the trend, each item's price history with
+//    a chart, the review queue (office/admin accept or reject new invoice prices), labor and tax rates, and defaults.
+// Pages are built on the server from what the signed-in person's own database session returns (row-level security:
+// money people only). Changes go through /api/estimator. Words: src/lib/i18n (est.*, cb.*, hub.est.*).
+import { t, type Lang } from "@/lib/i18n";
+import type { Key } from "@/lib/i18n/en";
+import {
+  BASES, CONFIDENCES, FROZEN, NOTE_KINDS, PACKAGES, SOURCE_FILL, SOURCES, STATUSES, CONF_FILL, divName, isLive, pkgOf, totals, trendPct, usd,
+  type Line, type Note, type Takeoff,
+} from "@/lib/estimator/model";
+import type { ObsRow, RateRow, Settings } from "@/lib/estimator/data";
+
+export const escHtml = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+/** JSON for a <script type="application/json"> block: no "<", and no U+2028/2029 (they end lines in some parsers). */
+export const jsonData = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+const L = (lang: Lang, k: Key, v?: Record<string, string | number>) => escHtml(t(lang, k, v));
+const pct = (n: number) => `${+Number(n).toFixed(2)}%`;
+const money2 = (d: number | null | undefined) => (d == null ? "—" : "$" + Number(d).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+
+// ---------------------------------------------------------------- the Hub tab
+export const ESTIMATOR_FIXES = [
+  { name: "estimator-tab-list", find: 'const TABS = ["overview",', replace: 'const TABS = ["overview","estimator",' },
+  {
+    name: "estimator-tab-button",
+    find: '<button class="tab side-btn" role="tab" data-tab="estimates"',
+    replace: '<button class="tab side-btn" role="tab" data-tab="estimator" aria-selected="false" aria-label="Estimate" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h8"/></svg><span class="side-lbl">Estimate</span></button>\n    <button class="tab side-btn" role="tab" data-tab="estimates"',
+  },
+  { name: "estimator-section", find: '<section id="v-estimates" class="stack" hidden></section>', replace: '<section id="v-estimator" class="stack" hidden></section><section id="v-estimates" class="stack" hidden></section>' },
+  { name: "estimator-render-hook", find: "function render(){\n  try { topSync(); } catch(e){}", replace: "function render(){\n  try { topSync(); } catch(e){}\n  try { if (window.__ubEstimator) window.__ubEstimator(pid, view); } catch(e){}" },
+];
+/** The Hub page with the Estimate tab; null if the artifact changed a text the tab hooks into (the Hub then loads without it). */
+export function withEstimator(html: string | null) {
+  if (!html) return null;
+  for (const f of ESTIMATOR_FIXES) {
+    if (html.split(f.find).length - 1 !== 1) return null;
+    html = html.replace(f.find, () => f.replace);
+  }
+  return html;
+}
+
+export const ESTIMATOR_TAB_SCRIPT = `(function(){
+"use strict";
+var W = function(k, v){ var f = window.UBL; return f ? f("hub.est." + k, v) : k; };
+var esc = function(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); };
+var USD = new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0});
+var cur = null, seq = 0;
+function paint(el, list){
+  var top = '<div class="toolbar"><div class="grow"><h2>' + esc(W("title")) + '</h2><span class="muted">' + esc(W("lead")) + '</span></div>' +
+    '<a class="btn" href="/hub/costbook">' + esc(W("costbook")) + '</a> <a class="btn primary" href="/hub/estimate?project=' + encodeURIComponent(cur) + '">' + esc(W("new")) + '</a></div>';
+  if (!list) { el.innerHTML = top + '<p class="muted">' + esc(W("failed")) + '</p>'; return; }
+  if (!list.length) { el.innerHTML = top + '<div class="panel"><p class="muted">' + esc(W("none")) + '</p></div>'; return; }
+  el.innerHTML = top + list.map(function(e){
+    return '<div class="panel est-row"><div class="grow"><b>' + esc(e.name) + '</b><div class="faint">' + esc(e.status_label) + ' · ' + esc(W("lines", {n: e.lines})) + ' · ' + esc(W("updated", {d: String(e.updated_at).slice(0, 10)})) + '</div></div>' +
+      '<div class="est-tot"><span class="faint">' + esc(W("total")) + '</span><b>' + USD.format(e.total_cents / 100) + '</b></div>' +
+      '<a class="btn" href="/hub/estimate?id=' + encodeURIComponent(e.id) + '">' + esc(W("open")) + '</a></div>';
+  }).join("");
+}
+window.__ubEstimator = function(pid, view){
+  if (view !== "estimator" || !pid || pid.indexOf("__") === 0) return;
+  var el = document.getElementById("v-estimator"); if (!el) return;
+  if (pid === cur && el.getAttribute("data-loaded") === pid) return;
+  cur = pid; el.setAttribute("data-loaded", pid); var my = ++seq;
+  el.innerHTML = '<p class="muted">' + esc(W("loading")) + '</p>';
+  fetch("/api/estimator?project=" + encodeURIComponent(pid), {credentials:"same-origin", cache:"no-store"})
+    .then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ if (my === seq) paint(el, d && d.estimates); })
+    .catch(function(){ if (my === seq) paint(el, null); });
+};
+})();`;
+export const ESTIMATOR_TAB_STYLE = `<style>
+.est-row{display:flex;align-items:center;gap:14px}.est-row .grow{flex:1;min-width:0}
+.est-tot{display:flex;flex-direction:column;align-items:flex-end;font-variant-numeric:tabular-nums}
+@media (max-width:760px){.est-row{flex-wrap:wrap}}
+</style>`;
+
+// ---------------------------------------------------------------- page shell
+const FONTS = `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">`;
+const APP_HEAD = `<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1b1a1d">`;
+const STYLE = `<style>
+:root{color-scheme:dark;--font:"Poppins",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--fg:rgba(255,255,255,.96);--muted:rgba(255,255,255,.7);
+--faint:rgba(255,255,255,.5);--rule:rgba(255,255,255,.12);--band:rgba(255,255,255,.07);--link:#6aa8ff;--red:#ff7d7d;--green:#5ee69a;--amber:#ffc95c}
+*{box-sizing:border-box}html body{margin:0;background:#1c1a19;color:var(--fg);font:13px/1.45 var(--font);-webkit-font-smoothing:antialiased;
+padding:0 max(14px,env(safe-area-inset-right,0px)) 90px max(14px,env(safe-area-inset-left,0px))}
+.glass-bg{position:fixed;inset:0;z-index:-1;pointer-events:none;background:#1c1a19}
+a{color:var(--link)}h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:22px 0 8px}h3{font-size:14px;margin:0 0 8px}
+.wrap{max-width:1400px;margin:20px auto;padding:24px clamp(14px,3vw,28px);background:rgba(24,23,25,.88);border:1px solid rgba(255,255,255,.14);border-radius:26px;
+box-shadow:0 10px 28px -14px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08)}
+.sub{color:var(--muted);margin:0 0 14px}.faint{color:var(--faint)}.muted{color:var(--muted)}.r{text-align:right}.nowrap{white-space:nowrap}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:14px 0}
+.kpi{background:var(--band);border:1px solid var(--rule);border-radius:16px;padding:10px 14px;display:flex;flex-direction:column;gap:2px}
+.kpi b{font-size:18px;font-variant-numeric:tabular-nums}.kpi.big{background:#f2f0ea;color:#1c1a19}.kpi.big .faint{color:#5b554f}
+.panel{background:var(--band);border:1px solid var(--rule);border-radius:16px;padding:14px;margin:10px 0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.row label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+input,select,textarea{font:inherit;color:var(--fg);background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:7px 10px;min-width:0}
+select option{background:#2a2829;color:#fff}textarea{width:100%;min-height:60px}
+input:focus-visible,select:focus-visible,textarea:focus-visible,.btn:focus-visible,a:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.btn{display:inline-flex;align-items:center;gap:6px;font:inherit;font-weight:600;font-size:13px;padding:7px 14px;border-radius:999px;cursor:pointer;text-decoration:none;
+background:rgba(14,14,16,.82);color:#fff;border:1px solid rgba(255,255,255,.22)}.btn:hover{border-color:rgba(255,255,255,.4)}
+.btn.primary{background:#f2f2f4;color:#141416;border-color:#f2f2f4}.btn.small{padding:3px 10px;font-size:12px}.btn.danger{color:var(--red)}
+.btn[disabled]{opacity:.5;cursor:default}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.tabs a{padding:6px 14px;border-radius:999px;background:rgba(14,14,16,.82);border:1px solid rgba(255,255,255,.22);color:#fff;text-decoration:none}
+.tabs a[aria-current="page"]{background:#f2f2f4;color:#141416}
+.tw{overflow-x:auto;border:1px solid var(--rule);border-radius:14px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:6px 8px;border-bottom:1px solid var(--rule);vertical-align:top;text-align:left}
+th{position:sticky;top:0;background:#2b2826;font-size:11.5px;font-weight:600;color:var(--muted);white-space:nowrap}
+tr.pkg td{background:rgba(255,255,255,.1);font-weight:700}tr.subt td{font-weight:700;border-bottom:2px solid rgba(255,255,255,.3)}
+td.desc{min-width:260px;max-width:520px}td .faint{font-size:11.5px}
+.chip{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600;color:#1c1a19;white-space:nowrap}
+.note{color:var(--muted);font-size:12px}.warn{color:var(--amber)}.ok{color:var(--green)}.bad{color:var(--red)}
+dialog{max-width:760px;width:calc(100% - 24px);background:#232123;color:var(--fg);border:1px solid rgba(255,255,255,.2);border-radius:20px;padding:18px}
+dialog::backdrop{background:rgba(0,0,0,.55)}.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.grid2 label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}.grid2 .wide{grid-column:1/-1}
+#toast{position:fixed;right:18px;bottom:18px;background:#f2f2f4;color:#141416;padding:8px 14px;border-radius:12px;font-weight:600}
+#ub-hub{position:fixed;left:22px;bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:45;display:flex;align-items:center;gap:8px;height:42px;padding:0 16px 0 12px;border-radius:999px;
+background:rgba(14,14,16,.88);border:1px solid rgba(255,255,255,.12);color:#fff;font:500 14px var(--font);text-decoration:none}#ub-hub svg{width:16px;height:16px}
+.spark{display:block;width:100%;max-width:640px;height:auto}
+@media (max-width:760px){#ub-hub{left:12px;height:40px;width:40px;padding:0;justify-content:center}#ub-hub span{display:none}}
+@media print{.btn,#ub-hub,dialog,.noprint{display:none!important}.wrap{border:0;box-shadow:none}}
+</style>`;
+
+export function shell(lang: Lang, title: string, wall: string, body: string, tail = "") {
+  const bg = `<style>.glass-bg{background:${wall.startsWith("url(") ? "linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3))," : ""}${wall}!important}</style>`;
+  const back = `<a id="ub-hub" href="/hub" title="${L(lang, "est.backTip")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>${L(lang, "est.back")}</span></a>`;
+  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escHtml(title)}</title>${APP_HEAD}${FONTS}${STYLE}${bg}</head><body><div class="glass-bg" aria-hidden="true"></div>${body}${back}${tail}</body></html>`;
+}
+export function messagePage(lang: Lang, wall: string, kind: "noAccess" | "notFound") {
+  const h = kind === "noAccess" ? L(lang, "est.noAccessTitle") : L(lang, "est.meta");
+  return shell(lang, t(lang, "est.meta"), wall, `<div class="wrap" style="max-width:560px;text-align:center"><h1>${h}</h1><p class="muted">${L(lang, kind === "noAccess" ? "est.noAccess" : "est.notFound")}</p></div>`);
+}
+const toast = (lang: Lang) => `<div id="toast" role="status" hidden></div><script type="application/json" id="est-words">${jsonData({ saved: t(lang, "est.saved"), err: t(lang, "est.err"), del: t(lang, "est.g.confirmDelete") })}</script>`;
+
+// shared client helpers (post to /api/estimator, toast, reload)
+const CLIENT_BASE = `var WORDS = JSON.parse(document.getElementById("est-words").textContent);
+function toast(m){ var t = document.getElementById("toast"); t.textContent = m; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(function(){ t.hidden = true; }, 2600); }
+function post(body){ return fetch("/api/estimator", {method:"POST", credentials:"same-origin", headers:{"content-type":"application/json"}, body: JSON.stringify(body)})
+  .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if (!r.ok) throw new Error(j && j.error || WORDS.err); return j; }); }); }
+function done(){ toast(WORDS.saved); setTimeout(function(){ location.reload(); }, 400); }
+function fail(e){ toast(e && e.message ? e.message : WORDS.err); }
+function formObj(f){ var o = {}; new FormData(f).forEach(function(v, k){ o[k] = v; }); return o; }`;
+
+// ---------------------------------------------------------------- the project's estimates + "start an estimate"
+export function projectPage(o: { nonce: string; lang: Lang; wall: string; project: { ref: string; name: string }; list: { id: string; name: string; status: string; lines: number; total_cents: number; updated_at: string }[]; defaults: Settings }) {
+  const { lang } = o;
+  const rows = o.list.map((e) => `<div class="panel row" style="align-items:center"><div style="flex:1;min-width:200px"><b>${escHtml(e.name)}</b><div class="faint">${L(lang, `est.st.${e.status}` as Key)} · ${L(lang, "hub.est.lines", { n: e.lines })} · ${escHtml(e.updated_at.slice(0, 10))}</div></div><b class="nowrap">${usd(e.total_cents)}</b><a class="btn" href="/hub/estimate?id=${encodeURIComponent(e.id)}">${L(lang, "hub.est.open")}</a></div>`).join("");
+  const body = `<div class="wrap"><h1>${L(lang, "est.list", { project: o.project.name })}</h1><p class="sub">${L(lang, "hub.est.lead")} <a href="/hub/costbook">${L(lang, "est.costbook")}</a></p>
+${rows || `<div class="panel muted">${L(lang, "hub.est.none")}</div>`}
+<h2>${L(lang, "est.newTitle")}</h2><p class="note">${L(lang, "est.newLead")} (${L(lang, "cb.set.fee")} ${o.defaults.fee_pct} · ${L(lang, "cb.set.cont")} ${o.defaults.contingency_pct})</p>
+<form id="new" class="panel row"><input type="hidden" name="project" value="${escHtml(o.project.ref)}"><label>${L(lang, "est.f.name")}<input name="name" required maxlength="160" size="34"></label>
+<label>${L(lang, "est.f.planSet")}<input name="plan_set_label" maxlength="160" size="30"></label><button class="btn primary" type="submit">${L(lang, "est.f.create")}</button></form></div>`;
+  const script = `<script nonce="${o.nonce}">(function(){${CLIENT_BASE}
+document.getElementById("new").addEventListener("submit", function(e){ e.preventDefault(); var b = formObj(e.target); b.action = "takeoff_create";
+  post(b).then(function(j){ location.assign("/hub/estimate?id=" + encodeURIComponent(j.id)); }).catch(fail); });
+})();</script>`;
+  return shell(lang, t(lang, "est.list", { project: o.project.name }), o.wall, body, toast(lang) + script);
+}
+
+// ---------------------------------------------------------------- one estimate
+export function estimatePage(o: { nonce: string; lang: Lang; wall: string; takeoff: Takeoff; lines: Line[]; notes: Note[]; project: { ref: string; name: string; address: string }; manager: boolean }) {
+  const { lang, takeoff: tk } = o;
+  const frozen = FROZEN.includes(tk.status), tt = totals(tk, o.lines), live = o.lines.filter(isLive), removed = o.lines.filter((l) => !isLive(l));
+  const kpi = (label: string, v: string, big = false) => `<div class="kpi${big ? " big" : ""}"><span class="faint">${label}</span><b>${v}</b></div>`;
+  const per = [tt.perLivable != null ? t(lang, "est.t.perLivable", { v: usd(tt.perLivable, 2) }) : "", tt.perGross != null ? t(lang, "est.t.perGross", { v: usd(tt.perGross, 2) }) : ""].filter(Boolean).join(" · ");
+  const pkgs = [...new Set(live.map((l) => pkgOf(l.line_id)))].sort((a, b) => (a === "PM" ? 1 : b === "PM" ? -1 : a.localeCompare(b)));
+  const chip = (txt: string, fill: string) => `<span class="chip" style="background:#${fill}">${escHtml(txt)}</span>`;
+  const lineRow = (l: Line) => `<tr data-line="${escHtml(l.id ?? "")}" data-pkg="${escHtml(pkgOf(l.line_id))}" data-text="${escHtml((l.line_id + " " + l.csi + " " + (l.category ?? "") + " " + l.description).toLowerCase())}">
+<td class="nowrap"><b>${escHtml(l.line_id)}</b></td><td class="nowrap">${escHtml(l.csi)}</td><td>${escHtml(l.category ?? "")}</td>
+<td class="desc">${escHtml(l.description)}${l.takeoff_math ? `<div class="faint">${escHtml(l.takeoff_math)}</div>` : ""}${l.source_note ? `<div class="faint">${escHtml(l.source_note)}</div>` : ""}</td>
+<td class="r">${l.qty == null ? "" : escHtml(Number(l.qty).toLocaleString("en-US", { maximumFractionDigits: 4 }))}</td><td>${escHtml(l.unit ?? "")}</td>
+<td class="r">${l.rate_cents == null ? "" : usd(l.rate_cents, 2)}</td><td class="r"><b>${usd(Number(l.total_cents ?? 0), 2)}</b></td>
+<td>${L(lang, `est.basis.${l.basis}` as Key)}</td><td>${chip(l.cost_source, SOURCE_FILL[l.cost_source])}</td><td>${chip(t(lang, `est.conf.${l.confidence}` as Key), CONF_FILL[l.confidence])}</td>
+<td>${escHtml(l.plan_ref ?? "")}</td><td class="nowrap noprint">${frozen ? "" : `<button class="btn small" data-edit>${L(lang, "est.g.edit")}</button>`}</td></tr>`;
+  const grid = pkgs.map((p) => {
+    const ls = live.filter((l) => pkgOf(l.line_id) === p), sum = ls.reduce((s, l) => s + Number(l.total_cents ?? 0), 0);
+    return `<tbody data-pkgbody="${p}"><tr class="pkg"><td colspan="13">${escHtml(p)} · ${escHtml(PACKAGES[p] ?? p)}</td></tr>${ls.map(lineRow).join("")}
+<tr class="subt"><td colspan="7">${L(lang, "est.g.sub", { pkg: `${p} ${PACKAGES[p] ?? ""}` })}</td><td class="r">${usd(sum, 2)}</td><td colspan="5">${L(lang, "hub.est.lines", { n: ls.length })}</td></tr></tbody>`;
+  }).join("");
+  const head = ["est.g.lineId", "est.g.csi", "est.g.category", "est.g.desc", "est.g.qty", "est.g.unit", "est.g.rate", "est.g.ext", "est.g.basis", "est.g.source", "est.g.conf", "est.g.plan"]
+    .map((k) => `<th${["est.g.qty", "est.g.rate", "est.g.ext"].includes(k) ? ' class="r"' : ""}>${L(lang, k as Key)}</th>`).join("") + `<th class="noprint"></th>`;
+  const removedRows = removed.map((l) => `<tr data-line="${escHtml(l.id ?? "")}"><td><b>${escHtml(l.line_id)}</b></td><td class="desc">${escHtml(l.description)}</td><td class="r">${usd(Number(l.total_cents ?? 0), 2)}</td><td>${escHtml(l.removed_reason ?? "")}</td><td class="noprint">${frozen ? "" : `<button class="btn small" data-restore>${L(lang, "est.g.restore")}</button>`}</td></tr>`).join("");
+  const notesBy = NOTE_KINDS.map((k) => {
+    const ns = o.notes.filter((n) => n.kind === k);
+    if (!ns.length) return "";
+    return `<details class="panel"${k === "assumption" || k === "rfi" || k === "pm_note" ? " open" : ""}><summary><b>${L(lang, `est.n.${k}` as Key)}</b> <span class="faint">(${ns.length})</span></summary><ul>${ns.map((n) =>
+      `<li data-note="${escHtml(n.id ?? "")}">${n.pkg ? `<b>${escHtml(n.pkg)}</b> · ` : ""}${n.label ? `${escHtml(n.label)} · ` : ""}${escHtml(n.body)}${n.low_cents != null ? ` <span class="faint">${usd(n.low_cents)}${n.high_cents != null ? "–" + usd(n.high_cents) : ""}</span>` : ""}${n.detail ? `<div class="faint">${escHtml(n.detail)}</div>` : ""}${frozen ? "" : ` <button class="btn small danger noprint" data-delnote>${L(lang, "est.g.delete")}</button>`}</li>`).join("")}</ul></details>`;
+  }).join("");
+  const status = `<select name="status" ${frozen && !o.manager ? "disabled" : ""}>${STATUSES.map((s) => `<option value="${s}"${s === tk.status ? " selected" : ""}>${L(lang, `est.st.${s}` as Key)}</option>`).join("")}</select>`;
+  const num = (name: string, v: number | null, step = "0.01") => `<input name="${name}" type="number" step="${step}" min="0" value="${v == null ? "" : escHtml(v)}" style="width:110px">`;
+  const pkgOpts = Object.keys(PACKAGES).map((p) => `<option value="${p}">${p} · ${escHtml(PACKAGES[p])}</option>`).join("");
+  const body = `<div class="wrap">
+<p class="faint" style="margin:0"><a href="/hub/estimate?project=${encodeURIComponent(o.project.ref)}">${escHtml(o.project.name)}</a>${o.project.address ? ` · ${escHtml(o.project.address)}` : ""}</p>
+<h1>${escHtml(tk.name)}</h1><p class="sub">${tk.plan_set_label ? escHtml(tk.plan_set_label) + " · " : ""}${L(lang, `est.st.${tk.status}` as Key)}${tk.source === "import" ? ` · ${L(lang, "est.imported")}` : ""}</p>
+${frozen ? `<p class="warn">${L(lang, "est.frozen")}</p>` : ""}
+<div class="kpis">${kpi(L(lang, "est.t.direct"), usd(tt.direct))}${kpi(L(lang, "est.t.tax", { rate: pct(tk.tax_rate * 100) }), usd(tt.tax))}${kpi(L(lang, "est.t.hard"), usd(tt.hard))}
+${kpi(L(lang, "est.t.cont", { pct: pct(tk.contingency_pct) }), usd(tt.contingency))}${kpi(L(lang, "est.t.fee", { pct: pct(tk.fee_pct) }), usd(tt.fee))}${kpi(L(lang, "est.t.total"), usd(tt.total), true)}</div>
+${per ? `<p class="note">${escHtml(per)}</p>` : ""}
+<form id="markups" class="panel row noprint"><b style="width:100%">${L(lang, "est.m.title")}</b>
+<label>${L(lang, "est.status")}${status}</label><label>${L(lang, "est.m.tax")}${num("tax_pct", +(tk.tax_rate * 100).toFixed(4), "0.0001")}</label>
+<label>${L(lang, "est.m.cont")}${num("contingency_pct", tk.contingency_pct)}</label><label>${L(lang, "est.m.fee")}${num("fee_pct", tk.fee_pct)}</label>
+<label>${L(lang, "est.m.livable")}${num("livable_sf", tk.livable_sf, "0.1")}</label><label>${L(lang, "est.m.gross")}${num("gross_sf", tk.gross_sf, "0.1")}</label>
+<button class="btn primary" type="submit">${L(lang, "est.m.save")}</button><span class="note" style="width:100%">${L(lang, "est.m.note")}</span></form>
+<h2>${L(lang, "est.x.title")}</h2><div class="row noprint">
+<a class="btn" href="/api/estimator/export?id=${encodeURIComponent(tk.id)}&amp;kind=xlsx">${L(lang, "est.x.xlsx")}</a>
+<a class="btn" href="/api/estimator/export?id=${encodeURIComponent(tk.id)}&amp;kind=xlsx-lite">${L(lang, "est.x.xlsxLite")}</a>
+<a class="btn" href="/api/estimator/export?id=${encodeURIComponent(tk.id)}&amp;kind=detail">${L(lang, "est.x.detail")}</a>
+<a class="btn" href="/api/estimator/export?id=${encodeURIComponent(tk.id)}&amp;kind=client">${L(lang, "est.x.client")}</a></div><p class="note">${L(lang, "est.x.note")}</p>
+<h2>${L(lang, "est.g.title")} <span class="faint">(${live.length})</span></h2>
+<div class="row noprint"><label>${L(lang, "est.g.find")}<input id="find" type="search" size="28"></label><label>${L(lang, "est.g.pkg")}<select id="pkgsel"><option value="">${L(lang, "est.g.all")}</option>${pkgOpts}</select></label>
+${frozen ? "" : `<button class="btn primary" id="addline" type="button">${L(lang, "est.g.add")}</button>`}</div>
+<div class="tw" style="margin-top:10px;max-height:75vh"><table id="grid"><thead><tr>${head}</tr></thead>${grid || `<tbody><tr><td colspan="13" class="muted">${L(lang, "est.g.none")}</td></tr></tbody>`}</table></div>
+${removed.length ? `<h2>${L(lang, "est.g.removed", { n: removed.length })}</h2><div class="tw"><table><tbody>${removedRows}</tbody></table></div>` : ""}
+<h2>${L(lang, "est.n.title")}</h2>${notesBy || `<p class="muted">${L(lang, "est.n.none")}</p>`}
+${frozen ? "" : `<form id="addnote" class="panel row noprint"><label>${L(lang, "est.n.kind")}<select name="kind">${["assumption", "rfi", "pm_note", "exclusion"].map((k) => `<option value="${k}">${L(lang, `est.n.${k}` as Key)}</option>`).join("")}</select></label>
+<label>${L(lang, "est.g.pkg")}<select name="pkg"><option value="">—</option>${pkgOpts}<option value="ALL">ALL</option></select></label><label style="flex:1;min-width:240px">${L(lang, "est.n.body")}<input name="body" required maxlength="2000"></label>
+<button class="btn" type="submit">${L(lang, "est.n.add")}</button></form>`}
+</div>
+<dialog id="ed"><form id="edf" method="dialog"><h3 id="edt">${L(lang, "est.g.edit")}</h3><input type="hidden" name="id"><div class="grid2">
+<label>${L(lang, "est.g.csi")}<input name="csi" required pattern="[0-9]{2} [0-9]{2} [0-9]{2}" placeholder="06 10 00"></label><label>${L(lang, "est.g.category")}<input name="category" maxlength="80"></label>
+<label class="wide">${L(lang, "est.g.desc")}<input name="description" required maxlength="600"></label>
+<label>${L(lang, "est.g.qty")}<input name="qty" type="number" step="any" min="0"></label><label>${L(lang, "est.g.unit")}<input name="unit" maxlength="12"></label>
+<label>${L(lang, "est.g.rate")} ($)<input name="rate" type="number" step="0.01" min="0"></label>
+<label>${L(lang, "est.g.basis")}<select name="basis">${BASES.map((b) => `<option value="${b}">${L(lang, `est.basis.${b}` as Key)}</option>`).join("")}</select></label>
+<label>${L(lang, "est.g.source")}<select name="cost_source">${SOURCES.map((s) => `<option>${s}</option>`).join("")}</select></label>
+<label>${L(lang, "est.g.conf")}<select name="confidence">${CONFIDENCES.map((c) => `<option value="${c}">${L(lang, `est.conf.${c}` as Key)}</option>`).join("")}</select></label>
+<label>${L(lang, "est.g.plan")}<input name="plan_ref" maxlength="200"></label>
+<label class="wide">${L(lang, "est.g.math")}<input name="takeoff_math" maxlength="2000"></label>
+<label class="wide">${L(lang, "est.g.srcNote")}<input name="source_note" maxlength="600"></label>
+<label class="wide">${L(lang, "est.g.note")}<input name="note" maxlength="1000"></label>
+<div class="wide panel" style="margin:0"><b>${L(lang, "est.g.pick")}</b><div class="row"><input id="cbq" type="search" placeholder="${L(lang, "est.g.pickHint")}" style="flex:1"><button class="btn small" type="button" id="cbgo">${L(lang, "cb.go")}</button></div><div id="cbres"></div></div>
+</div><div class="row" style="margin-top:12px"><button class="btn primary" value="save" id="edsave">${L(lang, "est.g.save")}</button><button class="btn" value="cancel" formnovalidate>${L(lang, "est.g.cancel")}</button>
+<span style="flex:1"></span><button class="btn danger" type="button" id="edremove">${L(lang, "est.g.remove")}</button><button class="btn danger" type="button" id="eddelete">${L(lang, "est.g.delete")}</button></div></form></dialog>
+<script type="application/json" id="est-data">${jsonData({ id: tk.id, reasonQ: t(lang, "est.g.reason"), lines: o.lines.map((l) => ({ id: l.id, line_id: l.line_id, csi: l.csi, category: l.category, description: l.description, qty: l.qty, unit: l.unit, rate_cents: l.rate_cents, basis: l.basis, cost_source: l.cost_source, confidence: l.confidence, plan_ref: l.plan_ref, takeoff_math: l.takeoff_math, source_note: l.source_note, note: l.note })) })}</script>`;
+  const script = `<script nonce="${o.nonce}">(function(){${CLIENT_BASE}
+var D = JSON.parse(document.getElementById("est-data").textContent), byId = {}; D.lines.forEach(function(l){ byId[l.id] = l; });
+var find = document.getElementById("find"), pk = document.getElementById("pkgsel");
+function filter(){ var q = find.value.trim().toLowerCase(), p = pk.value;
+  document.querySelectorAll("#grid tbody[data-pkgbody]").forEach(function(tb){ var any = false, show = !p || tb.getAttribute("data-pkgbody") === p;
+    tb.querySelectorAll("tr[data-line]").forEach(function(tr){ var on = show && (!q || tr.getAttribute("data-text").indexOf(q) >= 0); tr.hidden = !on; any = any || on; });
+    tb.hidden = !any; }); }
+find.addEventListener("input", filter); pk.addEventListener("change", filter);
+var mk = document.getElementById("markups");
+mk.addEventListener("submit", function(e){ e.preventDefault(); var b = formObj(mk); b.action = "takeoff_update"; b.id = D.id; post(b).then(done).catch(fail); });
+var ed = document.getElementById("ed"), f = document.getElementById("edf");
+function open(l){ f.reset(); f.id.value = l ? l.id : ""; ["csi","category","description","qty","unit","basis","cost_source","confidence","plan_ref","takeoff_math","source_note","note"].forEach(function(k){ if (l && l[k] != null) f[k].value = l[k]; });
+  f.rate.value = l && l.rate_cents != null ? (l.rate_cents / 100).toFixed(2) : ""; document.getElementById("edremove").hidden = document.getElementById("eddelete").hidden = !l;
+  document.getElementById("edt").textContent = l ? l.line_id : ${JSON.stringify(t(lang, "est.g.add"))}; document.getElementById("cbres").innerHTML = ""; ed.showModal(); }
+document.querySelectorAll("[data-edit]").forEach(function(b){ b.addEventListener("click", function(){ open(byId[b.closest("tr").getAttribute("data-line")]); }); });
+var add = document.getElementById("addline"); if (add) add.addEventListener("click", function(){ open(null); });
+f.addEventListener("submit", function(e){ if (e.submitter && e.submitter.value !== "save") return; e.preventDefault(); if (!f.reportValidity()) return;
+  var b = formObj(f); b.action = "line_save"; b.takeoff_id = D.id; post(b).then(function(){ ed.close(); done(); }).catch(fail); });
+document.getElementById("eddelete").addEventListener("click", function(){ if (!confirm(WORDS.del)) return; post({action:"line_delete", id: f.id.value}).then(function(){ ed.close(); done(); }).catch(fail); });
+document.getElementById("edremove").addEventListener("click", function(){ var r = prompt(D.reasonQ); if (!r) return; post({action:"line_remove", id: f.id.value, reason: r}).then(function(){ ed.close(); done(); }).catch(fail); });
+document.querySelectorAll("[data-restore]").forEach(function(b){ b.addEventListener("click", function(){ post({action:"line_restore", id: b.closest("tr").getAttribute("data-line")}).then(done).catch(fail); }); });
+document.querySelectorAll("[data-delnote]").forEach(function(b){ b.addEventListener("click", function(){ if (!confirm(WORDS.del)) return; post({action:"note_delete", id: b.closest("li").getAttribute("data-note")}).then(done).catch(fail); }); });
+var an = document.getElementById("addnote"); if (an) an.addEventListener("submit", function(e){ e.preventDefault(); var b = formObj(an); b.action = "note_save"; b.takeoff_id = D.id; post(b).then(done).catch(fail); });
+var esc = function(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); };
+function search(){ var q = document.getElementById("cbq").value.trim(); if (!q) return; var box = document.getElementById("cbres"); box.textContent = "…";
+  post({action:"costbook_search", q: q}).then(function(j){ var rs = j.items || []; box.innerHTML = rs.length ? '<table><tbody>' + rs.map(function(r, i){
+    return '<tr><td>' + esc(r.name) + '<div class="faint">' + esc(r.source) + '</div></td><td>' + esc(r.unit) + '</td><td class="r">$' + Number(r.median).toFixed(2) + '<div class="faint">' + esc(r.n) + '</div></td><td><button class="btn small" type="button" data-use="' + i + '">${escHtml(t(lang, "est.g.use"))}</button></td></tr>'; }).join("") + '</tbody></table>' : ${JSON.stringify(escHtml(t(lang, "cb.none")))};
+    box.querySelectorAll("[data-use]").forEach(function(b){ b.addEventListener("click", function(){ var r = rs[+b.getAttribute("data-use")];
+      f.unit.value = r.unit; f.rate.value = Number(r.median).toFixed(2); f.source_note.value = r.source; f.cost_source.value = r.cost_source; if (!f.description.value) f.description.value = r.name; }); });
+  }).catch(fail); }
+document.getElementById("cbgo").addEventListener("click", search);
+document.getElementById("cbq").addEventListener("keydown", function(e){ if (e.key === "Enter") { e.preventDefault(); search(); } });
+})();</script>`;
+  return shell(lang, `${tk.name} · ${t(lang, "est.meta")}`, o.wall, body, toast(lang) + script);
+}
+
+// ---------------------------------------------------------------- the cost book
+export type CostbookView = {
+  nonce: string; lang: Lang; wall: string; manager: boolean; tab: "items" | "review" | "labor" | "settings";
+  q: string; div: string; page: number; total: number; rates: RateRow[]; pending: number;
+  item: { rate: RateRow | null; item: { id: string; name: string; unit: string; div: string | null; category: string | null }; history: ObsRow[] } | null;
+  queue: (ObsRow & { item_name?: string | null })[]; settings: Settings; divs: string[];
+};
+export const PAGE_SIZE = 50;
+const fmtDate = (lang: Lang, d: string) => (d <= "2000-01-01" ? t(lang, "cb.undated") : d);
+function trendCell(lang: Lang, r: Pick<RateRow, "median_12m" | "median_prev_12m">) {
+  const p = trendPct(r.median_12m == null ? null : Number(r.median_12m), r.median_prev_12m == null ? null : Number(r.median_prev_12m));
+  if (p == null) return `<span class="faint">${L(lang, "cb.trendNone")}</span>`;
+  const s = `${Math.abs(p * 100).toFixed(1)}%`;
+  return Math.abs(p) < 0.005 ? L(lang, "cb.trendFlat") : p > 0 ? `<span class="bad">▲ ${L(lang, "cb.trendUp", { p: s })}</span>` : `<span class="ok">▼ ${L(lang, "cb.trendDown", { p: s })}</span>`;
+}
+/** Price over time as an SVG (dated prices only; undated legacy rates are listed but not charted). */
+export function priceChart(lang: Lang, hist: ObsRow[]) {
+  const pts = hist.filter((h) => h.observed_on > "2000-01-01" && h.unit_cost != null).map((h) => ({ x: Date.parse(h.observed_on), y: Number(h.unit_cost) })).sort((a, b) => a.x - b.x);
+  if (pts.length < 2) return "";
+  const W = 640, H = 180, P = 34, x0 = pts[0].x, x1 = pts[pts.length - 1].x || x0 + 1, ys = pts.map((p) => p.y), lo = Math.min(...ys), hi = Math.max(...ys);
+  const sx = (x: number) => P + ((x - x0) / Math.max(1, x1 - x0)) * (W - 2 * P), sy = (y: number) => H - P + 10 - ((y - lo) / Math.max(1e-9, hi - lo || 1)) * (H - 2 * P);
+  const path = pts.map((p, i) => `${i ? "L" : "M"}${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join("");
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="${L(lang, "cb.chart")}"><title>${L(lang, "cb.chart")}</title>
+<line x1="${P}" y1="${H - P + 10}" x2="${W - P}" y2="${H - P + 10}" stroke="rgba(255,255,255,.25)"/><path d="${path}" fill="none" stroke="#6aa8ff" stroke-width="2"/>
+${pts.map((p) => `<circle cx="${sx(p.x).toFixed(1)}" cy="${sy(p.y).toFixed(1)}" r="3" fill="#6aa8ff"/>`).join("")}
+<text x="${P}" y="14" fill="rgba(255,255,255,.7)" font-size="11">${escHtml(money2(hi))}</text><text x="${P}" y="${H - 4}" fill="rgba(255,255,255,.7)" font-size="11">${escHtml(new Date(x0).toISOString().slice(0, 10))} · ${escHtml(money2(lo))}</text>
+<text x="${W - P}" y="${H - 4}" fill="rgba(255,255,255,.7)" font-size="11" text-anchor="end">${escHtml(new Date(x1).toISOString().slice(0, 10))}</text></svg>`;
+}
+export function costbookPage(v: CostbookView) {
+  const { lang } = v;
+  const tabLink = (k: CostbookView["tab"], label: string) => `<a href="/hub/costbook${k === "items" ? "" : "?tab=" + k}"${v.tab === k && !v.item ? ' aria-current="page"' : ""}>${label}</a>`;
+  const tabs = `<nav class="tabs" aria-label="${L(lang, "cb.title")}">${tabLink("items", L(lang, "cb.tab.items"))}${tabLink("review", L(lang, "cb.tab.review", { n: v.pending }))}${tabLink("labor", L(lang, "cb.tab.labor"))}${tabLink("settings", L(lang, "cb.tab.settings"))}</nav>`;
+  let main = "";
+  if (v.item) {
+    const it = v.item.item, r = v.item.rate;
+    main = `<p><a href="/hub/costbook">← ${L(lang, "cb.tab.items")}</a></p><h2>${escHtml(it.name)} <span class="faint">· ${escHtml(it.unit)}${it.div ? ` · ${escHtml(it.div)} ${escHtml(divName(it.div))}` : ""}</span></h2>
+${r ? `<div class="kpis"><div class="kpi"><span class="faint">${L(lang, "cb.lo")}</span><b>${money2(r.lo)}</b></div><div class="kpi"><span class="faint">${L(lang, "cb.med")}</span><b>${money2(r.median)}</b></div><div class="kpi"><span class="faint">${L(lang, "cb.hi")}</span><b>${money2(r.hi)}</b></div><div class="kpi"><span class="faint">${L(lang, "cb.latest")}</span><b>${money2(r.latest)}</b><span class="faint">${escHtml(fmtDate(lang, r.last_on))}</span></div><div class="kpi"><span class="faint">${L(lang, "cb.trend")}</span><b>${trendCell(lang, r)}</b></div></div>` : ""}
+${priceChart(lang, v.item.history)}
+<h3 style="margin-top:14px">${L(lang, "cb.history")}</h3><div class="tw"><table><thead><tr><th>${L(lang, "cb.date")}</th><th>${L(lang, "cb.vendor")}</th><th>${L(lang, "cb.project")}</th><th>${L(lang, "cb.source")}</th><th class="r">${L(lang, "cb.qty")}</th><th class="r">${L(lang, "cb.price")}</th><th>${L(lang, "est.g.note")}</th></tr></thead><tbody>
+${v.item.history.map((h) => `<tr><td class="nowrap">${escHtml(fmtDate(lang, h.observed_on))}</td><td>${escHtml(h.vendor ?? "")}${h.own_crew ? ` <span class="faint">(${L(lang, "cb.ownCrew")})</span>` : ""}</td><td>${escHtml(h.project_label ?? "")}</td><td>${escHtml(h.source_kind)}<div class="faint">${escHtml(h.source_ref)}</div></td><td class="r">${h.qty == null ? "" : escHtml(h.qty)}</td><td class="r">${money2(h.unit_cost)}</td><td>${escHtml(h.match_note ?? "")}</td></tr>`).join("")}</tbody></table></div>
+${v.manager ? `<h3 style="margin-top:14px">${L(lang, "cb.addPrice")}</h3><p class="note">${L(lang, "cb.addPriceLead")}</p><form id="addprice" class="panel row"><input type="hidden" name="item" value="${escHtml(it.id)}">
+<label>${L(lang, "cb.f.on")}<input name="on" type="date" required></label><label>${L(lang, "cb.f.vendor")}<input name="vendor" maxlength="200"></label><label>${L(lang, "cb.f.cost")}<input name="unit_cost" type="number" step="0.0001" min="0" required></label>
+<label>${L(lang, "cb.f.qty")}<input name="qty" type="number" step="any" min="0"></label><label style="flex:1">${L(lang, "cb.f.note")}<input name="note" maxlength="500"></label><button class="btn primary" type="submit">${L(lang, "cb.f.add")}</button></form>` : ""}`;
+  } else if (v.tab === "review") {
+    main = `<p class="note">${L(lang, "cb.review.lead")}</p>${v.manager ? "" : `<p class="warn">${L(lang, "cb.review.only")}</p>`}
+${v.queue.length ? `<div class="tw"><table><thead><tr><th>${L(lang, "cb.date")}</th><th>${L(lang, "cb.vendor")}</th><th>${L(lang, "cb.item")}</th><th>${L(lang, "cb.review.item")}</th><th class="r">${L(lang, "cb.qty")}</th><th>${L(lang, "cb.unit")}</th><th class="r">${L(lang, "cb.price")}</th><th></th></tr></thead><tbody>
+${v.queue.map((q) => `<tr data-obs="${escHtml(q.id)}"><td class="nowrap">${escHtml(fmtDate(lang, q.observed_on))}</td><td>${escHtml(q.vendor ?? "")}<div class="faint">${escHtml(q.project_label ?? "")}</div></td><td>${escHtml(q.description)}<div class="faint">${escHtml(q.source_ref)}</div></td><td>${q.item_name ? escHtml(q.item_name) : `<span class="faint">${L(lang, "cb.review.newItem")}</span>`}</td><td class="r">${q.qty == null ? "" : escHtml(q.qty)}</td><td>${escHtml(q.unit ?? q.unit_raw ?? "")}</td><td class="r">${money2(q.unit_cost)}</td>
+<td class="nowrap">${v.manager ? `<button class="btn small" data-accept${q.item_id ? "" : " disabled"}>${L(lang, "cb.review.accept")}</button> <button class="btn small danger" data-reject>${L(lang, "cb.review.reject")}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>` : `<div class="panel muted">${L(lang, "cb.review.none")}</div>`}`;
+  } else if (v.tab === "labor") {
+    const lr = v.settings.labor_rates as Record<string, unknown>[], tr = v.settings.tax_rates as Record<string, unknown>[];
+    const s = (o: Record<string, unknown>, k: string) => escHtml(o[k] ?? ""), n = (o: Record<string, unknown>, k: string) => (typeof o[k] === "number" ? money2(o[k] as number) : "—");
+    main = `<h2>${L(lang, "cb.labor.title")}</h2>${lr.length ? `<div class="tw"><table><thead><tr><th>${L(lang, "cb.vendor")}</th><th>Div</th><th>${L(lang, "cb.labor.role")}</th><th class="r">${L(lang, "cb.labor.hours")}</th><th class="r">${L(lang, "cb.lo")}</th><th class="r">${L(lang, "cb.med")}</th><th class="r">${L(lang, "cb.hi")}</th></tr></thead><tbody>
+${lr.map((o) => `<tr><td>${s(o, "v")}</td><td>${s(o, "d")}</td><td>${s(o, "r")}<div class="faint">${s(o, "c")}</div></td><td class="r">${s(o, "h")}</td><td class="r">${n(o, "lo")}</td><td class="r">${n(o, "md")}</td><td class="r">${n(o, "hi")}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">${L(lang, "cb.labor.none")}</p>`}
+<h2>${L(lang, "cb.tax.title")}</h2>${tr.length ? `<div class="tw"><table><thead><tr><th>${L(lang, "cb.vendor")}</th><th class="r">${L(lang, "cb.tax.rate")}</th><th class="r">${L(lang, "cb.n")}</th><th>${L(lang, "cb.project")}</th></tr></thead><tbody>
+${tr.map((o) => `<tr><td>${s(o, "v")}</td><td class="r">${typeof o.t === "number" ? pct((o.t as number) * 100) : "—"}</td><td class="r">${s(o, "n")}</td><td>${escHtml(Array.isArray(o.p) ? (o.p as unknown[]).join("; ") : "")}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">${L(lang, "cb.tax.none")}</p>`}`;
+  } else if (v.tab === "settings") {
+    const st = v.settings, dis = v.manager ? "" : " disabled";
+    main = `<h2>${L(lang, "cb.set.title")}</h2>${v.manager ? "" : `<p class="warn">${L(lang, "cb.set.only")}</p>`}<form id="settings" class="panel row">
+<label>${L(lang, "cb.set.fee")}<input name="fee_pct" type="number" step="0.01" min="0" max="50" value="${st.fee_pct}"${dis}></label><label>${L(lang, "cb.set.cont")}<input name="contingency_pct" type="number" step="0.01" min="0" max="50" value="${st.contingency_pct}"${dis}></label>
+<label>${L(lang, "cb.set.esc")}<input name="escalation_pct" type="number" step="0.01" min="0" max="25" value="${st.escalation_pct}"${dis}></label>
+<label>${L(lang, "cb.set.bench")}<select name="benchmark_names"${dis}><option value="anonymous"${st.benchmark_names === "anonymous" ? " selected" : ""}>${L(lang, "cb.set.anon")}</option><option value="address"${st.benchmark_names === "address" ? " selected" : ""}>${L(lang, "cb.set.addr")}</option></select></label>
+${v.manager ? `<button class="btn primary" type="submit">${L(lang, "cb.set.save")}</button>` : ""}</form>`;
+  } else {
+    const pages = Math.max(1, Math.ceil(v.total / PAGE_SIZE)), qs = (p: number) => `/hub/costbook?q=${encodeURIComponent(v.q)}&div=${encodeURIComponent(v.div)}&page=${p}`;
+    main = `<form class="row" method="get" action="/hub/costbook"><label>${L(lang, "cb.search")}<input name="q" type="search" value="${escHtml(v.q)}" size="30"></label>
+<label>Div<select name="div"><option value="">${L(lang, "cb.allDivs")}</option>${v.divs.map((d) => `<option value="${escHtml(d)}"${d === v.div ? " selected" : ""}>${escHtml(d)} · ${escHtml(divName(d))}</option>`).join("")}</select></label><button class="btn" type="submit">${L(lang, "cb.go")}</button>
+<span class="faint">${L(lang, "cb.count", { n: v.total })}</span></form>
+${v.rates.length ? `<div class="tw" style="margin-top:10px"><table><thead><tr><th>Div</th><th>${L(lang, "cb.item")}</th><th>${L(lang, "cb.unit")}</th><th class="r">${L(lang, "cb.n")}</th><th class="r">${L(lang, "cb.lo")}</th><th class="r">${L(lang, "cb.med")}</th><th class="r">${L(lang, "cb.hi")}</th><th class="r">${L(lang, "cb.latest")}</th><th>${L(lang, "cb.last")}</th><th>${L(lang, "cb.trend")}</th><th>${L(lang, "cb.vendors")}</th></tr></thead><tbody>
+${v.rates.map((r) => `<tr><td>${escHtml(r.div ?? "")}</td><td><a href="/hub/costbook?item=${encodeURIComponent(r.item_id)}">${escHtml(r.name)}</a><div class="faint">${escHtml(r.category ?? "")}</div></td><td>${escHtml(r.unit)}</td><td class="r">${r.n}</td><td class="r">${money2(r.lo)}</td><td class="r"><b>${money2(r.median)}</b></td><td class="r">${money2(r.hi)}</td><td class="r">${money2(r.latest)}</td><td class="nowrap">${escHtml(fmtDate(lang, r.last_on))}</td><td class="nowrap">${trendCell(lang, r)}</td><td>${escHtml((r.vendor_names ?? []).slice(0, 3).join("; "))}</td></tr>`).join("")}</tbody></table></div>
+<div class="row" style="margin-top:10px">${v.page > 1 ? `<a class="btn small" href="${escHtml(qs(v.page - 1))}">${L(lang, "cb.prev")}</a>` : ""}<span class="faint">${v.page} / ${pages}</span>${v.page < pages ? `<a class="btn small" href="${escHtml(qs(v.page + 1))}">${L(lang, "cb.next")}</a>` : ""}</div>` : `<div class="panel muted">${L(lang, "cb.none")}</div>`}
+${v.manager ? `<h2>${L(lang, "cb.newItem")}</h2><form id="newitem" class="panel row"><label style="flex:1;min-width:220px">${L(lang, "cb.f.name")}<input name="name" required maxlength="300"></label><label>${L(lang, "cb.unit")}<input name="unit" required maxlength="12" size="6"></label>
+<label>${L(lang, "cb.f.div")}<input name="div" pattern="[0-9]{2}" size="4"></label><label>${L(lang, "cb.f.category")}<input name="category" maxlength="80"></label><button class="btn" type="submit">${L(lang, "cb.f.save")}</button></form>` : ""}`;
+  }
+  const body = `<div class="wrap"><h1>${L(lang, "cb.title")}</h1><p class="sub">${L(lang, "cb.lead")}</p>${tabs}${main}</div>`;
+  const script = `<script nonce="${v.nonce}">(function(){${CLIENT_BASE}
+function on(id, action){ var f = document.getElementById(id); if (f) f.addEventListener("submit", function(e){ e.preventDefault(); var b = formObj(f); b.action = action; post(b).then(done).catch(fail); }); }
+on("addprice", "price_add"); on("newitem", "item_save"); on("settings", "settings_save");
+document.querySelectorAll("[data-accept],[data-reject]").forEach(function(b){ b.addEventListener("click", function(){
+  post({action:"obs_decide", id: b.closest("tr").getAttribute("data-obs"), accept: b.hasAttribute("data-accept")}).then(done).catch(fail); }); });
+})();</script>`;
+  return shell(lang, t(lang, "cb.title"), v.wall, body, toast(lang) + script);
+}

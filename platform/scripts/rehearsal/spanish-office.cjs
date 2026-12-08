@@ -46,7 +46,7 @@ function dataTexts() {
   for (const line of sql(`select data from hub_docs where path = 'projects/${PROJ}' or path like 'projects/${PROJ}/%' or path like 'company/%'`).split("\n")) { try { walk(JSON.parse(line)); } catch (e) {} }
   for (const n of sql(`select coalesce(full_name,'') || '|' || coalesce(email,'') from profiles`).split("\n")) n.split("|").forEach((x) => x && out.add(x));
   for (const n of sql(`select name from companies union select name from projects`).split("\n")) if (n) out.add(n);
-  // the assistant's suggestions on Needs Your Call (/inbox): summary, reason and source are written by the assistant (the
+  // the assistant's suggestions (cards on /assistant): summary, reason and source are written by the assistant (the
   // model), not by the app, so they are data too (e.g. "Set billStatus to open" left by the assistant suite earlier)
   for (const line of sql(`select json_build_array(summary, reason, source) from assistant_proposals`).split("\n")) { try { walk(JSON.parse(line)); } catch (e) {} }
   return [...out];
@@ -151,7 +151,7 @@ async function modal(p, sel, label, name) {
         await hub(o, "draws"); await modal(o, "#btn-add-draw", "Hub new draw form (owner)", "hub-draw-form-desktop");
         await hub(o, "overview"); await modal(o, "#btn-settings", "Hub project settings (owner)", "hub-settings-desktop");
       }
-      const web = ["/inbox", "/settings/company", "/settings/me", "/settings/assistant", "/settings/push-keys", "/time/review", "/time/report", "/time/sites", "/portals"];
+      const web = ["/assistant", "/time/reminders", "/settings/company", "/settings/me", "/settings/assistant", "/settings/push-keys", "/time/review", "/time/report", "/time/sites", "/portals"];
       if (WEB_PROJ) web.push(`/projects/${WEB_PROJ}/client-view`);
       for (const u of web) {
         await go(o, u);

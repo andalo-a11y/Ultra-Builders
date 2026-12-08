@@ -59,7 +59,7 @@ async function askInPanel(p, q) {
   check("Field staff don't see the assistant while it is in testing", (await field.locator(".gask, .ai-fab").count()) === 0);
   const owner = await login(b, "owner");
   check("Owner sees the assistant button in the top bar (no floating button)", (await owner.locator(".gbar .gask").count()) === 1 && (await owner.locator(".ai-fab").count()) === 0);
-  check("Owner has the Suggestions page in the menu", (await owner.locator('a[href="/inbox"]').count()) > 0);
+  check("Owner has the Assistant page in the menu (no Suggestions inbox)", (await owner.locator('a[href="/assistant"]').count()) > 0 && (await owner.locator('a[href="/inbox"]').count()) === 0);
 
   // ---- chat in the panel ----
   await owner.click(".gbar .gask");
@@ -73,26 +73,29 @@ async function askInPanel(p, q) {
   check("Company instructions and person reach the model (system prompt)", sent.includes("Olivia") || sent.includes("owner"));
   await owner.screenshot({ path: SH + "ai-1-panel.png" });
 
-  // ---- suggestion → inbox → approve ----
+  // ---- suggestion → card in the chat → approve right there (0028) ----
   const before = sql(`select version from hub_docs where company_id='${C1}' and path='${INV}'`);
   const sug = await askInPanel(owner, `SUGGEST ${INV} billStatus=open`);
-  check("Suggestion shown in the chat as waiting", (await owner.locator(".ai-sugg").count()) >= 1 && sug.includes("Suggested."), sug.slice(0, 160));
+  const card = owner.locator(".ai-card").last();
+  await card.locator(".ai-card-b button").first().waitFor({ timeout: 10000 });
+  check("Suggestion shown in the chat as a card with Approve / Edit / Reject", sug.includes("Suggested.") && (await card.getByRole("button", { name: "Approve", exact: true }).count()) === 1
+    && (await card.getByRole("button", { name: "Edit", exact: true }).count()) === 1 && (await card.getByRole("button", { name: "Reject", exact: true }).count()) === 1, sug.slice(0, 160));
+  check("Card says nothing changed yet and shows the field", (await card.innerText()).toLowerCase().includes("nothing has changed yet") && (await card.innerText()).includes("Bill status"));
   check("Nothing changed in the Hub yet", sql(`select version from hub_docs where company_id='${C1}' and path='${INV}'`) === before && sql(`select coalesce(data->>'billStatus','') from hub_docs where company_id='${C1}' and path='${INV}'`) !== "open");
   check("Suggestion stored as pending (money)", sql(`select status || ',' || money from assistant_proposals`) === "pending,true");
-  await owner.goto(BASE + "/inbox"); await sleep(500);
-  check("Inbox lists it", (await owner.locator("body").innerText()).includes("Set billStatus to open"));
-  await owner.screenshot({ path: SH + "ai-2-inbox.png" });
-  await owner.getByRole("button", { name: "Approve", exact: true }).first().click(); await sleep(2000);
+  await owner.screenshot({ path: SH + "ai-2-card.png" });
+  await card.getByRole("button", { name: "Approve", exact: true }).click(); await sleep(2000);
+  check("Card shows the result in the chat", (await card.innerText()).toLowerCase().includes("approved and saved") && (await card.getByRole("button", { name: "Undo" }).count()) === 1, (await card.innerText()).slice(0, 120));
   check("Approved → applied to the Hub", sql(`select data->>'billStatus' from hub_docs where company_id='${C1}' and path='${INV}'`) === "open" && sql(`select status from assistant_proposals`) === "applied");
   check("History names who approved, source assistant", sql(`select actor_name || '|' || source from hub_changes where company_id='${C1}' and path='${INV}' order by seq desc limit 1`).includes("(approved assistant suggestion)|assistant"));
   check("Notes were kept (merge, not overwrite)", sql(`select data->>'notes' from hub_docs where company_id='${C1}' and path='${INV}'`).includes("Remit by wire"));
 
   // a suggestion made on an old version becomes stale instead of overwriting newer work
-  await owner.click(".gbar .gask");
   await askInPanel(owner, `SUGGEST ${INV} billStatus=paid`);
   sql(`select private.hub_apply('${C1}', '${INV}', 'merge', '{"amount":"${4300 + Date.now() % 1000}.00"}'::jsonb, null, null, 'Office edit', 'web')`);
-  await owner.goto(BASE + "/inbox"); await sleep(500);
-  await owner.getByRole("button", { name: "Approve", exact: true }).first().click(); await sleep(2000);
+  const card2 = owner.locator(".ai-card").last();
+  await card2.getByRole("button", { name: "Approve", exact: true }).click(); await sleep(2000);
+  check("Stale card explains why nothing was saved", (await card2.innerText()).toLowerCase().includes("record changed"));
   check("Record changed since the suggestion → marked stale, not applied", sql(`select status from assistant_proposals order by created_at desc limit 1`) === "stale" && sql(`select data->>'billStatus' from hub_docs where company_id='${C1}' and path='${INV}'`) === "open");
 
   // ---- what others can do ----
@@ -117,6 +120,8 @@ async function askInPanel(p, q) {
   check("Past chats listed", (await past.count()) >= 1);
   await past.last().click(); await sleep(800);
   check("Reopened chat shows its messages", (await owner.locator(".ai-msg").count()) >= 2);
+  await owner.locator(".ai-card").first().waitFor({ timeout: 5000 }).catch(() => {});
+  check("Reopened chat shows its cards with what happened", (await owner.locator(".ai-card").count()) >= 2 && (await owner.locator(".ai-card").first().innerText()).toLowerCase().includes("approved and saved"));
   const nChats = Number(sql(`select count(*) from assistant_chats`));
   await owner.getByRole("button", { name: "New chat" }).click(); await sleep(300);
   await owner.locator(".ai-chat-row .ai-x").first().click(); await sleep(800);
