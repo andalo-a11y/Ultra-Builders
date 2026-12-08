@@ -1325,7 +1325,9 @@
   {
    "id": "pro-services-co",
    "name": "Pro Services CO, LLC",
-   "aliases": [],
+   "aliases": [
+    "Pro Services LLC"
+   ],
    "group": "sub",
    "trade": "Siding, gutters & heat tape",
    "phones": [
@@ -1355,23 +1357,7 @@
     "110-lawson-cabin",
     "225-n-willow"
    ],
-   "notes": "Not the same company as Service Professionals or Pro Services LLC (04-projects-app/RULES.md)."
-  },
-  {
-   "id": "pro-services-llc",
-   "name": "Pro Services LLC",
-   "aliases": [],
-   "group": "sub",
-   "trade": "",
-   "phones": [],
-   "emails": [],
-   "addresses": [],
-   "website": null,
-   "contacts": [],
-   "projects": [
-    "110-lawson-cabin"
-   ],
-   "notes": "QuickBooks vendor name. Its bills are memo'd as invoices from Pro Services CO, LLC, but the rules keep the two apart. Nick to confirm whether this is a separate company."
+   "notes": "Same company as \"Pro Services LLC\" (QuickBooks vendor name) — owner confirmed 12/09. Not the same company as Service Professionals."
   },
   {
    "id": "procare",
@@ -1511,7 +1497,7 @@
    "projects": [
     "225-n-willow"
    ],
-   "notes": ""
+   "notes": "Different company from Rocky Mountain Building Solutions (owner, 12/09)."
   },
   {
    "id": "rocky-mountain-building-solutions",
@@ -1544,7 +1530,7 @@
    "website": null,
    "contacts": [],
    "projects": [],
-   "notes": "QuickBooks vendor 'Rocky Mountain Finishes'; its bills say 'Invoices from Rocky Mountain Building Solutions'."
+   "notes": "QuickBooks vendor 'Rocky Mountain Finishes'; its bills say 'Invoices from Rocky Mountain Building Solutions'. Different company from Rocky Mountain Rebar (owner, 12/09)."
   },
   {
    "id": "rustica",

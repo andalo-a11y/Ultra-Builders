@@ -59,7 +59,7 @@ Owner of every judgement call: **Nick**. The app's **Needs Your Call** list is h
 9. **Never duplicate.**
    - Before adding, match on vendor + normalised ref (strip "#", "INV", leading zeros, punctuation) and on vendor + amount.
    - Same company, two names: Chavez Masonry, LLC = Chavez Excavation and Construction LLC; High Mesa = High Mesa Craftsmen.
-   - Different companies, never merged: Service Professionals ≠ Pro Services LLC ≠ Pro Services CO; West Co Electric ≠ San Juan Electric; Telluride Custom Millwork ≠ Telluride Engineering ≠ Telluride Plumbing ≠ Telluride Rocks Works; Montrose Millwork ≠ Telluride Custom Millwork.
+   - Different companies, never merged: Service Professionals ≠ Pro Services (Pro Services LLC and Pro Services CO, LLC are the SAME company — owner 12/09); Rocky Mountain Rebar ≠ Rocky Mountain Building Solutions (owner 12/09); West Co Electric ≠ San Juan Electric; Telluride Custom Millwork ≠ Telluride Engineering ≠ Telluride Plumbing ≠ Telluride Rocks Works; Montrose Millwork ≠ Telluride Custom Millwork.
    - Vendor spellings are not typos: "225 N WILOW-0xx"; Telluride Custom Millwork numbers MMDDYY.
 10. **Invoice link (`link`)** goes on the invoice number. Use the QuickBooks bill URL if a bill exists, else the Gmail message that carried the invoice, else the draw-package email it appears in. A plain number means no document is reachable.
 11. **Pay online (`payOnline`, `payLink`)** goes only on **unpaid** invoices, and only when a pay button or URL was actually seen. Read the real `href` of "View and pay" / "Pay now" / "Pay invoice" / "Make a payment" in the newest email for that invoice, or a URL printed on the PDF.
