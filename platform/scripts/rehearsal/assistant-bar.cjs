@@ -58,7 +58,8 @@ async function dragDown(p, handleSel, dy = 260) {
 }
 const hubFrame = (p) => p.frameLocator("#ub-ai iframe");
 // the Hub's top bar is on one line: left, middle and right groups don't overlap and nothing runs off screen
-const hubBarFits = (p) => p.evaluate(() => { const vis = (e) => e.getClientRects().length; const box = (sel) => [...document.querySelectorAll(sel)].filter(vis).map((e) => e.getBoundingClientRect());
+// (buttons moved to the menu, src/hub/topbar.ts, stay in the bar visually hidden: .ub-moved, not counted)
+const hubBarFits = (p) => p.evaluate(() => { const vis = (e) => e.getClientRects().length && !e.classList.contains("ub-moved"); const box = (sel) => [...document.querySelectorAll(sel)].filter(vis).map((e) => e.getBoundingClientRect());
   const L = box(".topbar .tb-l > *"), C = box(".topbar .tb-c > *"), R = box(".topbar .tb-r > *"), W = document.documentElement.clientWidth;
   const all = [...L, ...C, ...R]; if (all.some((r) => r.left < -1 || r.right > W + 1)) return "off screen";
   const tb = document.querySelector(".topbar").getBoundingClientRect().right; if (all.some((r) => r.right > tb + 1)) return "past the top bar";
@@ -121,7 +122,8 @@ const WIDE = { width: 1700, height: 950 };
 
   // ================= owner, computer: Project Hub =================
   await o.goto(BASE + "/hub"); await o.waitForSelector("#ub-ask"); await o.waitForFunction(() => { const s = document.getElementById("proj-sel"); return s && s.options.length > 1; });
-  check("Hub: ✦ Ask is in the top bar, just before the bell", await o.evaluate(() => { const a = document.getElementById("ub-ask"); return !!a && a.parentElement.matches(".topbar .tb-r") && a.nextElementSibling?.id === "top-bell"; }));
+  // owner 2026-12-09: the top bar keeps only the project picker, the clock and ✦ Ask (the bell is in the side menu)
+  check("Hub: ✦ Ask is in the top bar, next to the clock", await o.evaluate(() => { const a = document.getElementById("ub-ask"); return !!a && a.parentElement.matches(".topbar .tb-r") && a.previousElementSibling?.id === "ub-clock"; }));
   check("Hub: no floating assistant button", (await o.locator(".ai-fab").count()) === 0);
   await sleep(300); check("Hub: the top bar still fits on one line", (await hubBarFits(o)) === true, String(await hubBarFits(o)));
   if ((await o.inputValue("#proj-sel")) !== PROJ) { await o.selectOption("#proj-sel", PROJ); await sleep(800); }
@@ -139,8 +141,8 @@ const WIDE = { width: 1700, height: 950 };
   await o.click("#ub-ask"); await o.waitForSelector('#ub-ai[data-open="true"]');
   const fr = hubFrame(o); await fr.locator(".ai-compose textarea").waitFor({ timeout: 15000 }); await sleep(500);
   check("Hub: the panel opens in its frame", await isOpen(o, "#ub-ai"));
-  check("Hub 1300 px: the panel slides over the page below the top bar; bell, search and ✦ stay usable",
-    (await o.locator("#ub-ai").boundingBox()).y >= (await o.locator("#top-bell").boundingBox()).y + 44 && (await onTop(o, "#ub-ask")) === true && (await onTop(o, "#top-bell")) === true && (await hubBarFits(o)) === true);
+  check("Hub 1300 px: the panel slides over the page below the top bar; the clock and ✦ stay usable",
+    (await o.locator("#ub-ai").boundingBox()).y >= (await o.locator("#ub-ask").boundingBox()).y + 44 && (await onTop(o, "#ub-ask")) === true && (await onTop(o, "#ub-clock")) === true && (await hubBarFits(o)) === true);
   const about = await fr.locator(".ai-about").innerText().catch(() => "");
   check("Hub: the panel shows the open project and tab", /Granite Ridge/i.test(about) && /punch/i.test(about), about);
   const hubAns = await askIn(fr, "what's still open?");
@@ -228,8 +230,8 @@ const WIDE = { width: 1700, height: 950 };
   check("Phone closed: bottom bar clickable again", (await onTop(ph, ".gnav a")) === true);
 
   await ph.goto(BASE + "/hub"); await ph.waitForSelector("#ub-ask"); await sleep(1200);
-  check("Phone Hub: ✦ in the top bar next to the bell", await visible(ph, "#ub-ask") && (await onTop(ph, "#ub-ask")) === true && (await onTop(ph, "#top-bell")) === true);
-  check("Phone Hub: the top bar fits (nothing overlaps)", (await hubBarFits(ph)) === true && (await onTop(ph, "#btn-settings")) === true, String(await hubBarFits(ph)));
+  check("Phone Hub: ✦ in the top bar next to the clock", await visible(ph, "#ub-ask") && (await onTop(ph, "#ub-ask")) === true && (await onTop(ph, "#ub-clock")) === true);
+  check("Phone Hub: the top bar fits (nothing overlaps)", (await hubBarFits(ph)) === true && (await onTop(ph, "#ubp-btn")) === true, String(await hubBarFits(ph)));
   const phTabs = await ph.evaluate(() => [...document.querySelectorAll(".side-btn.ub-main[data-tab]")].map((b) => b.dataset.tab));
   const phMiss = [];
   for (const tab of phTabs) { await ph.tap(`.side-btn[data-tab="${tab}"]`); await sleep(200); if ((await onTop(ph, "#ub-ask")) !== true) phMiss.push(tab); }

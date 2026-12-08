@@ -16,7 +16,7 @@ export interface GuestShim { read: string; act: string | null; words: { viewOnly
 //    rollbacks are unchanged). The copy is per person + company + role + money switch (`scope`): a different person,
 //    company, role or money setting never reads it, and opening the Hub removes every other scope's copy. Loan numbers
 //    (the one C3 field in records) are never written to it. It is deleted on sign-out (login page) and after 14 days
-//    unused. Guests (portals) get no copy. DATA-MAP §8 "Browser copy of the Hub".
+//    unused. Guests (portals) get no copy. DATA-MAP §8x "Browser copy of the Hub lists".
 //  - the lists the page asked for first last time are asked for straight away, before the page's own code has even
 //    loaded, in one request (`ubh-pre:<scope>` in localStorage: list names only, no record data).
 //  - photo uploads also store a small preview (≤ 512 px) named "<file id>.thumb.jpg"; pictures in lists and grids ask

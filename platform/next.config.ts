@@ -6,17 +6,17 @@ const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=(self)" },
 ];
-// No page may be shown inside a frame (DENY), except the assistant panel inside our own Project Hub (SAMEORIGIN,
-// matching frame-ancestors 'self' in src/lib/csp.ts for that one path).
-const FRAMEABLE = "/assistant/embed";
+// No page may be shown inside a frame (DENY), except the assistant panel and the time clock inside our own Project Hub
+// (SAMEORIGIN, matching frame-ancestors 'self' in src/lib/csp.ts FRAMEABLE_PATHS for those two paths).
+const FRAMEABLE = ["/assistant/embed", "/clock/embed"];
 
 const config: NextConfig = {
   poweredByHeader: false,
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
-      { source: "/:path((?!assistant/embed$).*)", headers: [{ key: "X-Frame-Options", value: "DENY" }] },
-      { source: FRAMEABLE, headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }] },
+      { source: "/:path((?!assistant/embed$|clock/embed$).*)", headers: [{ key: "X-Frame-Options", value: "DENY" }] },
+      ...FRAMEABLE.map((source) => ({ source, headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }] })),
     ];
   },
 };

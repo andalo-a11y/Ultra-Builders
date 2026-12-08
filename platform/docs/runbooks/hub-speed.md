@@ -35,7 +35,7 @@ smaller in both columns.
 2. **Browser copy of the Hub lists** (IndexedDB, per person + company + role + money switch). The Hub draws from it at
    once, then refreshes every list from the server. Live updates, save conflicts (409) and money hiding are
    unchanged. Loan numbers are never kept. The copy is removed on sign-out and after 14 days. Guests get none.
-   DATA-MAP §8s.
+   DATA-MAP §8x.
 3. **First lists asked for at once.** The lists the Hub opened first last time are requested in one call before the
    page's code has even loaded.
 4. **The Hub's code is kept by the browser.** The ~560 KB of page code moved into files named by their content

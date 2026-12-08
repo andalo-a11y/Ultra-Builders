@@ -16,6 +16,7 @@ import { PICKER_STYLE } from "@/hub/picker";
 import { isManager } from "@/lib/roles";
 import { effectiveBackground, isPhoto, logoUrl } from "@/lib/branding";
 import { JOBCOST_STYLE } from "@/hub/jobcost";
+import { ESTIMATOR_TAB_STYLE } from "@/hub/estimator";
 import { hubI18nHead } from "@/hub/i18n";
 import { getLang } from "@/lib/i18n/server";
 import { t, type Lang } from "@/lib/i18n";
@@ -24,12 +25,22 @@ import { langPickerUrl, needsLangChoice } from "@/lib/i18n/server";
 import { assistantOn } from "@/lib/menu";
 import { ASSISTANT_STYLE } from "@/hub/assistant";
 import { NOTES_STYLE } from "@/hub/notes";
-import { HUB_WITH_GUESTS, HUB_WITH_RFIS, JS, PAGE_BASE, PAGE_GUEST, PAGE_JOBCOST, type HubVariant } from "@/hub/bundle";
+import { DRAWDRAFT_STYLE } from "@/hub/drawdraft";
+import { SUBS_LINK_STYLE, subsLinkScript } from "@/hub/subs";
+import { CLOCK_STYLE, clockScript } from "@/hub/clock";
+import { TODAY_STYLE, todayHtml, withToday, type TodayData } from "@/hub/today";
+import { TOPBAR_STYLE } from "@/hub/topbar";
+import { nameOf } from "@/lib/data";
+import { isClosed, isOverdue } from "@/lib/format";
+import type { Item } from "@/lib/types";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { HUB_WITH_GUESTS, HUB_WITH_RFIS, JS, PAGE_ESTIMATOR, PAGE_GUEST, PAGE_JOBCOST, staffPage, type HubVariant } from "@/hub/bundle";
 import { MAIN_MARK } from "@/hub/speed";
 import type { HubAsset } from "@/hub/speed";
 
-// The page variants (Job Cost tab for office roles, RFIs, "From clients & subs", readable notes, photo previews) are
-// built once in src/hub/bundle.ts; their code is sent as files the browser keeps (src/hub/speed.ts).
+// The page variants (Job Cost and Estimate tabs and "Prepare next draw" for money people, RFIs, "From clients & subs",
+// readable notes, Unpaid Bills link, photo previews) are built once in src/hub/bundle.ts; their code is sent as files
+// the browser keeps (src/hub/speed.ts). Anything that differs per request (nonce, names, Today, clock, words) stays inline.
 // A code file as a <script> (same order and nonce as the inline scripts it replaced).
 const ext = (a: HubAsset, nonce: string) => `<script nonce="${nonce}" src="${a.url}"></script>`;
 // The page's own code: where it was, after the inline head scripts (shim etc.); inline if the page couldn't be split.
@@ -72,7 +83,7 @@ const APP_HEAD = `<link rel="manifest" href="/manifest.webmanifest"><link rel="a
 
 // Field staff can't see or change money (the database enforces that). Hide the money screens and
 // buttons so they don't land on empty pages or buttons that only say "no permission".
-const MONEY_TABS = ["invoices", "jobcost", "estimates", "budget", "draws", "changes"];
+const MONEY_TABS = ["invoices", "jobcost", "estimator", "estimates", "budget", "draws", "changes"];
 const FIELD_VIEW = `<style>${MONEY_TABS.map((t) => `.tab[data-tab="${t}"]`).join(",")},#top-inv,.plink:has([data-p-link="invoices"]),.plink:has([data-p-link="estimates"]),.plink:has([data-p-link="changeOrders"]),#doc-co,#x-co-amt-w{display:none!important}</style>`;
 const fieldHashGuard = (nonce: string) => `<script nonce="${nonce}">(function(){var m=${JSON.stringify(MONEY_TABS)};function g(){if(m.indexOf(location.hash.slice(1))>=0)history.replaceState(null,"","#overview");}g();addEventListener("hashchange",function(){if(m.indexOf(location.hash.slice(1))>=0){location.hash="overview";}});})();</script>`;
 
@@ -109,7 +120,7 @@ export async function GET(req: NextRequest) {
   const field = !money;
   const manager = isManager(ctx.active.role);   // owner/admin/office: the Share button (share builder, 0018)
   const jobCost = !field && PAGE_JOBCOST !== null;
-  const v = jobCost ? PAGE_JOBCOST! : PAGE_BASE;
+  const estimator = jobCost && PAGE_ESTIMATOR !== null;
   // function replacements: the inserted scripts contain "$" patterns that a plain string replacement would expand
   // the company's (or the person's own) background and the company logo (lib/branding.ts, Team → Look)
   const branding = ctx.active.branding ?? {};
@@ -117,10 +128,14 @@ export async function GET(req: NextRequest) {
   const look = `<style>.glass-bg{background:${isPhoto(wall) ? "linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3))," : ""}${wall}!important}a.me.has-logo{background:#fff!important;overflow:hidden;padding:0}a.me.has-logo img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}</style>`;
   // The browser's copy of the Hub lists is kept per person + company + role + money switch (src/hub/shim.ts).
   const cache = { scope: [ctx.userId, ctx.active.id, ctx.active.role, money ? "m" : "n"].join(":"), company: ctx.active.id };
+  // "Today" on the overview + the clock in the top bar (owner 2026-12-09: staff land here instead of Home)
+  const today = await todayData(sb, ctx.active.id, ctx.userId, manager);
+  const { v, drawDraft } = staffPage(money, jobCost, estimator);
+  const inl = (js: string) => `<script nonce="${nonce}">${js}</script>`;
   const head = `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">window.UB_CO_NAME=${jsStr(ctx.active.name)};${hubI18nHead(lang)}${ADD_PROJECT_FLAG}${hubShim(ctx.name, null, cache)}</script>`;
-  const html = withMain(v, withCompanyName(v.shell, ctx.active.name, logoUrl(branding), lang), head, nonce)
-    .replace("</body>", () => `${homeButton(lang)}${ext(JS.i18n, nonce)}${jobCost ? ext(JS.jobcost, nonce) : ""}${ext(JS.nav, nonce)}${ext(JS.sortable, nonce)}${ext(JS.layout, nonce)}${ext(JS.board, nonce)}${ext(JS.addProject, nonce)}${ext(JS.picker, nonce)}${ext(JS.attach, nonce)}${ext(JS.notes, nonce)}${HUB_WITH_RFIS ? `<script nonce="${nonce}">${rfiScript(ctx.name ?? "")}</script>` : ""}${HUB_WITH_GUESTS ? `<script nonce="${nonce}">${guestsScript(ctx.name ?? "")}</script>` : ""}${manager ? ext(JS.share, nonce) : ""}</body>`)
-    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${PICKER_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${HUB_WITH_GUESTS ? GUESTS_STYLE : ""}${manager ? SHARE_BUTTON_STYLE : ""}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}</head>`);
+  const html = withMain(v, withToday(withCompanyName(v.shell, ctx.active.name, logoUrl(branding), lang), todayHtml(today, lang)), head, nonce)
+    .replace("</body>", () => `${homeButton(lang)}${ext(JS.bills, nonce)}${ext(JS.i18n, nonce)}${jobCost ? ext(JS.jobcost, nonce) : ""}${estimator ? ext(JS.estimator, nonce) : ""}${drawDraft ? `${inl(`window.__ubMe=${jsStr(ctx.name ?? "")};window.__ubOffice=${manager ? "true" : "false"};`)}${ext(JS.drawDraft, nonce)}` : ""}${ext(JS.nav, nonce)}${inl(subsLinkScript(lang))}${ext(JS.sortable, nonce)}${ext(JS.layout, nonce)}${ext(JS.board, nonce)}${ext(JS.addProject, nonce)}${today.clock ? inl(clockScript(today.clock)) : ""}${ext(JS.picker, nonce)}${ext(JS.attach, nonce)}${ext(JS.notes, nonce)}${HUB_WITH_RFIS ? inl(rfiScript(ctx.name ?? "")) : ""}${HUB_WITH_GUESTS ? inl(guestsScript(ctx.name ?? "")) : ""}${manager ? ext(JS.share, nonce) : ""}${ext(JS.topbar, nonce)}</body>`)
+    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${SUBS_LINK_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${PICKER_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${HUB_WITH_GUESTS ? GUESTS_STYLE : ""}${manager ? SHARE_BUTTON_STYLE : ""}${TODAY_STYLE}${today.clock ? CLOCK_STYLE : ""}${TOPBAR_STYLE}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}${drawDraft ? DRAWDRAFT_STYLE : ""}${estimator ? ESTIMATOR_TAB_STYLE : ""}</head>`);
   // The assistant's "✦ Ask" in the top bar (src/hub/assistant.ts), only for roles that have it (NEXT_PUBLIC_ASSISTANT_ROLES).
   const page = assistantOn(ctx.active.role)
     ? html.replace("</head>", () => `${ASSISTANT_STYLE}</head>`).replace("</body>", () => `${ext(JS.assistant, nonce)}</body>`)
@@ -128,6 +143,37 @@ export async function GET(req: NextRequest) {
   return new NextResponse(page, {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" },
   });
+}
+
+// What the "Today" boxes show (src/hub/today.ts), read as the signed-in person: the database's own rules apply.
+// A part that can't be read (e.g. time tracking not set up) is left out.
+async function todayData(sb: SupabaseClient, companyId: string, userId: string, manager: boolean): Promise<TodayData> {
+  let onQ = sb.from("time_entries").select("user_id, project_name, clock_in").eq("company_id", companyId).is("clock_out", null).order("clock_in");
+  if (!manager) onQ = onQ.eq("user_id", userId);
+  const [on, items, notes] = await Promise.all([
+    onQ.limit(200),
+    sb.from("items").select("status, due_date, assignee_ids").eq("company_id", companyId).contains("assignee_ids", [userId]).limit(500),
+    sb.from("guest_notes").select("project_id, title, status, projects(name)").eq("company_id", companyId).in("status", ["new", "seen"])
+      .order("starts_on", { ascending: true, nullsFirst: false }).order("created_at").limit(30),
+  ]);
+  const rows = (on.data ?? []) as { user_id: string; project_name: string; clock_in: string }[];
+  const mine = rows.find((r) => r.user_id === userId);
+  let crew: TodayData["crew"] = null;
+  if (manager && !on.error) {
+    const ids = [...new Set(rows.map((r) => r.user_id))];
+    const { data: prof } = ids.length ? await sb.from("profiles").select("id, full_name, email").in("id", ids) : { data: [] };
+    const by = new Map((prof ?? []).map((p) => [p.id as string, p]));
+    crew = rows.map((r) => ({ name: nameOf(by.get(r.user_id) as { full_name: string | null; email: string | null } | undefined), project: r.project_name }));
+  }
+  const open = ((items.data ?? []) as Pick<Item, "status" | "due_date">[]).filter((i) => !isClosed(i));
+  const n = (notes.data ?? []) as unknown as { project_id: string; title: string; status: string; projects: { name: string } | null }[];
+  return {
+    clock: on.error ? null : { on: !!mine, project: mine?.project_name ?? "", since: mine?.clock_in ?? "" },
+    crew,
+    work: { open: open.length, overdue: open.filter(isOverdue).length },
+    notes: n.map((x) => ({ title: x.title, project: x.projects?.name ?? "", projectId: x.project_id, isNew: x.status === "new" })),
+    notesNew: n.filter((x) => x.status === "new").length,
+  };
 }
 
 // ---------- Portals (0024; owner decisions 2026-12-07) ----------

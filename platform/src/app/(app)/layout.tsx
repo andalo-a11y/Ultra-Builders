@@ -2,7 +2,6 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCtx, initials } from "@/lib/context";
-import { isAdmin } from "@/lib/roles";
 import { ToastProvider } from "@/components/Toast";
 import { CompanySwitcher, MobileNav, SideNav, TopNav, type NavItem } from "@/components/Nav";
 import { NAV_KEY, applyMenu } from "@/lib/nav";
@@ -40,23 +39,25 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const branding: Branding = ctx.active?.branding ?? ctx.guestOf[0]?.company_branding ?? {};
   const wall = effectiveBackground(branding, ctx.prefs.background).replace(/[<>]/g, "");
   const logo = logoUrl(branding);
+  // Messages badge (0029): the companies whose chats this person reads (their active company, and as a guest)
+  const msgCompanies = [...new Set([ctx.active?.id, ...ctx.guestOf.map((g) => g.company_id)].filter((x): x is string => !!x))];
   return (
     <div className={`gshell ${ctx.prefs.density === "compact" ? "shell compact" : ""}`}>
       <script nonce={nonce} dangerouslySetInnerHTML={{ __html: navBoot }} />
       <style dangerouslySetInnerHTML={{ __html: `html:root[data-skin="glass"]{--wall:${wall}}` }} />
-      <SideNav items={items} brand={brand} brandMark={initials(ctx.active?.name ?? "UB")} brandLogo={logo} homeHref={homeHref} me={initials(ctx.name)} meName={ctx.name} ordered={!!ctx.prefs.menu?.order?.length} />
+      <SideNav items={items} brand={brand} brandMark={initials(ctx.active?.name ?? "UB")} brandLogo={logo} homeHref={homeHref} me={initials(ctx.name)} meName={ctx.name} ordered={!!ctx.prefs.menu?.order?.length} msgCompanies={msgCompanies} />
       <header className="gbar">
         <Link href={homeHref} className="gbrand" title={brand}>
           <BrandMark letters={initials(ctx.active?.name ?? "UB")} logo={logo} /><span>{brand}</span>
         </Link>
         <CompanySwitcher companies={ctx.companies} active={ctx.active?.id ?? null} />
-        <TopNav items={items} />
+        <TopNav items={items} msgCompanies={msgCompanies} />
         <QuickSearch pages={menuItems(ctx, lang).map(({ href, label, plain }) => ({ href, label, plain }))} siteProjects={(siteProjects ?? []) as { id: string; name: string }[]} hasHub={!!ctx.active} />
-        {showAi && ctx.active && <AssistantBar companyId={ctx.active.id} canApprove={isAdmin(role)} />}
+        {showAi && ctx.active && <AssistantBar companyId={ctx.active.id} />}
         <Link href="/settings/me" className="gme" title={`${ctx.name} · ${t(lang, "nav.mySettings")}`} aria-label={t(lang, "nav.mySettings")}>{initials(ctx.name)}</Link>
       </header>
       <main className="gmain"><ToastProvider>{children}</ToastProvider></main>
-      <MobileNav items={items} />
+      <MobileNav items={items} msgCompanies={msgCompanies} />
     </div>
   );
 }

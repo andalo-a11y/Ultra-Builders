@@ -83,6 +83,9 @@ type Mode = "main" | "switch" | "out" | "add";
 
 export default function TimeClock(props: {
   agreed: boolean; entries: TimeEntry[]; projects: Proj[]; names: Record<string, string>; crew: CrewRow[] | null;
+  /** The job to start with (the project open in the Project Hub, owner 2026-12-09); otherwise the last job picked on this device. */
+  preferProject?: string | null;
+  inAt?: string | null;   // the morning clock-in reminder's time ("8:00 AM"), null when the company turned it off
 }) {
   const { entries, projects, names, crew } = props;
   const router = useRouter();
@@ -139,7 +142,11 @@ export default function TimeClock(props: {
   const onLunch = !!open?.lunch_start && !open.lunch_end;
   const pname = (id: string) => projects.find((p) => p.id === id)?.name ?? id;
 
-  useEffect(() => { try { const p = localStorage.getItem("ub:time-project"); if (p && projects.some((x) => x.id === p)) setProject(p); } catch { /* ok */ } }, [projects]);
+  useEffect(() => {
+    const want = props.preferProject;
+    if (want && projects.some((x) => x.id === want)) { setProject(want); return; }
+    try { const p = localStorage.getItem("ub:time-project"); if (p && projects.some((x) => x.id === p)) setProject(p); } catch { /* ok */ }
+  }, [projects, props.preferProject]);
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(i); }, []);
 
   const chooseLang = (l: Lang) => { setPicked(l); sw.choose(l); };
@@ -345,7 +352,7 @@ export default function TimeClock(props: {
         <>
           <div className="h-panel tz-card">{body}</div>
           <MyWeeks entries={entries} now={now} t={t} lang={lang} />
-          {agreed && <Reminders lang={lang} />}
+          {agreed && <Reminders lang={lang} inAt={props.inAt ?? null} />}
         </>
       )}
     </div>

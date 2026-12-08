@@ -12,7 +12,16 @@
 // /_blob/<id>, checked with the browser's URL parser. Like attach.ts, the page hooks below name the exact text they
 // expect once; a hook whose text the artifact changed is skipped (that part simply isn't added) instead of breaking the page.
 
-type Hook = { name: string; find: string; replace?: string; afterLine?: string };
+//  4. (owner 2026-12-09, "organizing our sub-notes better all across the website") Every "Needs Your Call" card reads
+//     top-down: what we need from you (the question, bold) first, a one-line summary, then "Facts" / "Assumptions" /
+//     "Opinion" as short bullets, then the sources as chips; on phones long sections fold behind "Show more". Record
+//     notes shown in the lists (calendar, documents, draws, change orders, closeout) get the same layout: bold labels,
+//     one per line. The text is read by parseNote (src/lib/notefmt.ts — the same function, via toString, also runs on
+//     the website pages); review items written with the structured fields (summary, facts[], assumptions[],
+//     opinion[]) use those. Display only; built with createElement/textContent like the rest of this file.
+import { parseNote } from "@/lib/notefmt";
+
+type Hook = { name: string; find: string; replace?: string; afterLine?: string; count?: number };
 
 // The record each form opens, so the Sources row can list its attachments' source links (window.__ubNotesRec).
 const REC = (name: string, find: string): Hook => ({ name, find, afterLine: "  try { window.__ubNotesRec = d; } catch(e){}" });
@@ -37,12 +46,42 @@ const HOOKS: Hook[] = [
     find: '${a.url ? "" : `<button type="button" data-save="',
     replace: '${a.url ? `<a class="ubn-open" href="${safeUrl(a.url)}" target="_blank" rel="noopener">${LB("hub.notes.open")} ↗</a>` : ""}${a.url ? "" : `<button type="button" data-save="',
   },
+  // review cards: the structured fields ride along as JSON in an attribute (escaped by the page's esc(), read back
+  // with JSON.parse — never as HTML)
+  {
+    name: "notes-rv-fields",
+    find: '<div class="rv" data-rv="${esc(path)}"',
+    replace: '<div class="rv" data-rv="${esc(path)}" data-ubn-s="${esc(JSON.stringify({summary:r.summary || "", facts:r.facts || null, assumptions:r.assumptions || null, opinion:r.opinion || null, sources:r.sources || null}))}"',
+  },
+  // record notes in the lists: marked .ubn-note so the sweep lays them out (labels bold, one per line)
+  {
+    name: "notes-cal",
+    find: '${x.notes && opts.notes ? `<br>${esc(x.notes)}` : ""}',
+    replace: '${x.notes && opts.notes ? `<span class="ubn-note ubn-cal">${esc(x.notes)}</span>` : ""}',
+  },
+  {
+    name: "notes-doc",
+    find: '<div class="desc" style="max-width:300px">${esc([d.from, d.notes].filter(Boolean).join(" · "))}</div>',
+    replace: '${d.from ? `<div class="desc" style="max-width:300px">${esc(d.from)}</div>` : ""}${d.notes ? `<div class="desc ubn-note" style="max-width:300px">${esc(d.notes)}</div>` : ""}',
+  },
+  {
+    name: "notes-draw",
+    find: '${d.notes ? `<div class="draw-body muted" style="font-size:13px">${esc(d.notes)}</div>` : ""}',
+    replace: '${d.notes ? `<div class="draw-body muted ubn-note" style="font-size:13px">${esc(d.notes)}</div>` : ""}',
+  },
+  // change orders and closeout items (the same text in both lists)
+  {
+    name: "notes-co-closeout",
+    find: '${c.notes ? `<div class="desc">${esc(c.notes)}</div>` : ""}',
+    replace: '${c.notes ? `<div class="desc ubn-note">${esc(c.notes)}</div>` : ""}',
+    count: 2,
+  },
 ];
 
 export function withNotes(html: string) {
   for (const h of HOOKS) {
-    if (html.split(h.find).length !== 2) continue;
-    if (h.replace !== undefined) { html = html.replace(h.find, () => h.replace!); continue; }
+    if (html.split(h.find).length !== (h.count ?? 1) + 1) continue;
+    if (h.replace !== undefined) { html = html.split(h.find).join(h.replace); continue; }
     const at = html.indexOf(h.find), eol = html.indexOf("\n", at);
     if (eol < 0 || !/};\s*$/.test(html.slice(at, eol))) continue;   // the whole `const d = …;` line, or nothing
     html = html.slice(0, eol + 1) + h.afterLine + "\n" + html.slice(eol + 1);
@@ -67,10 +106,37 @@ body .ubn-miss{box-sizing:border-box;display:flex;flex-direction:column;align-it
 body .ubn-miss svg{width:22px;height:22px;opacity:.6;flex:none}
 .ubn-miss .ubn-chip{font-size:11px}
 .phlb-img .ubn-miss{max-width:560px;margin:0 auto}
+/* 4. structured cards and notes */
+.rv .rv-q.ubn-q{margin:8px 0 2px;padding:7px 10px;border-left:3px solid var(--accent,#6aa8ff);border-radius:0 10px 10px 0;background:rgba(106,168,255,.08);font-size:14px;font-weight:650;line-height:1.4;color:var(--ink,#fff);overflow-wrap:anywhere}
+.ubn-ql{display:block;margin-bottom:2px;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#8fbcff}
+.ubn-sum{margin:6px 0 2px;font-size:13px;line-height:1.4;color:var(--ink,#fff);overflow-wrap:anywhere}
+.ubn-sec{margin-top:6px}
+.ubn-h{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.75;margin:0 0 1px}
+.ubn-assumptions .ubn-h{color:#e8c48f}.ubn-opinion .ubn-h{color:#c3a8ff}
+.ubn-sec .ubn-lines{margin:2px 0 0}
+.ubn-sub{list-style:none;margin:2px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
+.ubn-sub li{position:relative;padding-left:12px;line-height:1.4;overflow-wrap:anywhere}
+.ubn-sub li::before{content:"–";position:absolute;left:1px;top:0;opacity:.55}
+.ubn-srcs{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:6px}
+.ubn-srcs a.ilink.ubn-chip{margin:1px 2px}
+.ubn-body .ubn-more{display:none;margin:4px 0 0}
+.ubn-note[data-ub-rich]{white-space:normal;overflow:visible;text-overflow:clip}
+.ubn-note .ubn-lines{margin:2px 0}
+.ubn-cal{display:block}
+@media (max-width:760px){
+  .ubn-fold:not(.ubn-unfold) .ubn-x{display:none}
+  .ubn-fold .ubn-more{display:inline-block}
+  .rv .rv-q.ubn-q{font-size:14.5px}
+}
+:is(#v-overview,#v-company) .box.rvbox{height:min(660px,80vh)}
+@media (max-width:640px){:is(#v-overview,#v-company) .box.rvbox{height:min(600px,76vh)}}
 </style>`;
 
+// parseNote as browser code (it is self-contained; see src/lib/notefmt.ts)
+const PARSE_JS = parseNote.toString();
 export const NOTES_SCRIPT = `(function(){
 "use strict";
+var ubParseNote = ${PARSE_JS};
 var W = function(k, fb){ var s = window.UBL ? window.UBL("hub.notes." + k) : ""; return s && s !== "hub.notes." + k ? String(s) : fb; };
 var el = function(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
@@ -115,46 +181,88 @@ function inline(parent, text){
 }
 function urlsIn(text){ var r = [], m; URL_RE.lastIndex = 0; while ((m = URL_RE.exec(String(text || "")))) r.push(trimUrl(m[0])[0]); return r; }
 
-/* ---------- 2. Needs Your Call details as a short list ---------- */
-var HEAD = /^(Facts|Assumptions?|Opinions?)\\b\\s*:?\\s*([\\s\\S]*)$/;
-var LABEL = /^([A-Z][A-Za-z0-9 '’&\\/#.-]{0,38}?):\\s+([\\s\\S]+)$/;
-function lines(text){
-  var out = [];
-  String(text).split(/\\r?\\n+/).forEach(function(p){
-    p.split(/\\s+•\\s*|^\\s*•\\s*/).forEach(function(q){
-      q.split(/\\s+(?=(?:Facts|Assumptions?|Opinions?)\\s*[:(])/).forEach(function(r){ r = r.replace(/^\\s*[-*·]\\s+/, "").trim(); if (r) out.push(r); });
+/* ---------- 2 + 4. Needs Your Call cards and record notes, structured ---------- */
+// ubParseNote = parseNote from src/lib/notefmt.ts (put in front of this script by NOTES_SCRIPT)
+var SEC_T = function(k){ return k === "facts" ? W("facts", "Facts") : k === "assumptions" ? W("assumptions", "Assumptions") : k === "opinion" ? W("opinion", "Opinion") : ""; };
+function itemLi(it){
+  var li = el("li");
+  if (it.label) { li.appendChild(el("b", "", it.label + ":")); if (it.text) li.appendChild(document.createTextNode(" ")); }
+  if (it.text) inline(li, it.text);
+  if (it.parts && it.parts.length) {
+    var sub = el("ul", "ubn-sub");
+    it.parts.forEach(function(p){ var s = el("li"); inline(s, p); sub.appendChild(s); });
+    li.appendChild(sub);
+  }
+  return li;
+}
+// phones: the first bullets of each section stay, the rest fold behind "Show more" (computers show everything)
+function fold(body, keep){
+  var hidden = 0;
+  Array.prototype.forEach.call(body.querySelectorAll(".ubn-sec"), function(sec){
+    var lim = /ubn-(facts|details)/.test(sec.className) ? keep : 2;
+    Array.prototype.forEach.call(sec.querySelectorAll(":scope > ul > li"), function(li, i){
+      if (i >= lim) { li.classList.add("ubn-x"); hidden++; return; }
+      var sub = li.querySelector(".ubn-sub");
+      if (sub) Array.prototype.forEach.call(sub.children, function(s, j){ if (j >= 3) { s.classList.add("ubn-x"); hidden++; } });
     });
   });
-  return out;
+  if (!hidden) return;
+  body.classList.add("ubn-fold");
+  var more = el("button", "ubn-more", W("more", "Show more")); more.type = "button"; more.setAttribute("aria-expanded", "false");
+  more.addEventListener("click", function(e){ e.stopPropagation(); var open = body.classList.toggle("ubn-unfold");
+    more.textContent = open ? W("less", "Show less") : W("more", "Show more"); more.setAttribute("aria-expanded", open ? "true" : "false"); });
+  body.appendChild(more);
 }
-function richify(box){
-  box.setAttribute("data-ub-rich", "1");
-  var nodes = [], n = box.firstChild;
-  while (n && n.nodeType === 3) { nodes.push(n); n = n.nextSibling; }
-  var text = nodes.map(function(x){ return x.nodeValue; }).join("").trim();
-  if (!text) return;
-  var ls = lines(text);
-  URL_RE.lastIndex = 0;
-  if (ls.length < 2 && !URL_RE.test(text) && !LABEL.test(text)) return;   // a short plain sentence stays as it is
-  var ul = el("ul", "ubn-lines");
-  ls.forEach(function(s){
-    var li = el("li"), m = HEAD.exec(s), lab = "", rest = s;
-    if (m) { lab = m[1]; rest = m[2].replace(/:\\s*$/, ""); }
-    else if ((m = LABEL.exec(s)) && !/:\\/\\//.test(m[1])) { lab = m[1] + ":"; rest = m[2]; }
-    if (lab) { li.appendChild(el("b", "", lab)); if (rest) li.appendChild(document.createTextNode(" ")); }
-    inline(li, rest);
-    ul.appendChild(li);
+function bodyOf(p, isCard, srcLink){
+  var body = el("div", "ubn-body" + (isCard ? " ubn-card" : ""));
+  if (isCard && p.summary) { var s = el("div", "ubn-sum"); inline(s, p.summary); body.appendChild(s); }
+  p.sections.forEach(function(sec){
+    var box = el("div", "ubn-sec ubn-" + sec.key);
+    if (sec.key !== "details") box.appendChild(el("div", "ubn-h", SEC_T(sec.key)));
+    var ul = el("ul", "ubn-lines");
+    sec.items.forEach(function(it){ ul.appendChild(itemLi(it)); });
+    box.appendChild(ul); body.appendChild(box);
   });
-  var first = nodes[0];
-  box.insertBefore(ul, first);
-  nodes.forEach(function(x){ x.parentNode && x.parentNode.removeChild(x); });
-  if (ls.length > 3) {
-    ul.classList.add("ubn-clip");
-    var more = el("button", "ubn-more", W("more", "Show more")); more.type = "button"; more.setAttribute("aria-expanded", "false");
-    more.addEventListener("click", function(e){ e.stopPropagation(); var open = ul.classList.toggle("ubn-clip") === false;
-      more.textContent = open ? W("less", "Show less") : W("more", "Show more"); more.setAttribute("aria-expanded", open ? "true" : "false"); });
-    box.insertBefore(more, ul.nextSibling);
+  var row = el("div", "ubn-srcs"), seen = {};
+  if (srcLink) { srcLink.classList.add("ubn-chip"); row.appendChild(srcLink); seen[srcLink.href] = 1; }
+  p.sources.forEach(function(u){ var a = chip(u); if (a && !seen[a.href]) { seen[a.href] = 1; row.appendChild(a); } });
+  if (row.firstChild) body.appendChild(row);
+  fold(body, 3);
+  return body;
+}
+function textNodes(box){ var out = []; Array.prototype.forEach.call(box.childNodes, function(n){ if (n.nodeType === 3) out.push(n); }); return out; }
+function card(rv){
+  rv.setAttribute("data-ubn-card", "1");
+  var top = rv.querySelector(".rv-top"), d = rv.querySelector(".rv-d"), q = rv.querySelector(".rv-q");
+  var f = null; try { f = JSON.parse(rv.getAttribute("data-ubn-s") || "null"); } catch(e){ f = null; }
+  if (!f || typeof f !== "object") f = {};
+  var nodes = d ? textNodes(d) : [], text = nodes.map(function(x){ return x.nodeValue; }).join("").trim();
+  var src = d ? d.querySelector("a.ilink") : null;
+  var p = ubParseNote(text, {summary: f.summary, facts: f.facts, assumptions: f.assumptions, opinion: f.opinion, sources: f.sources}, true);
+  // what we need from you, first
+  if (!q && p.question) { q = el("div", "rv-q", p.question); }
+  if (q && top) {
+    q.classList.add("ubn-q");
+    if (!q.querySelector(".ubn-ql")) q.insertBefore(el("span", "ubn-ql", W("needFromYou", "What we need from you")), q.firstChild);
+    top.parentNode.insertBefore(q, top.nextSibling);
   }
+  if (!p.rich) return;
+  if (!d) { d = el("div", "rv-d"); rv.insertBefore(d, (q && q.nextSibling) || null); }
+  d.setAttribute("data-ub-rich", "1");
+  nodes.forEach(function(x){ x.parentNode && x.parentNode.removeChild(x); });
+  if (src && src.parentNode) src.parentNode.removeChild(src);
+  while (d.firstChild) d.removeChild(d.firstChild);
+  d.appendChild(bodyOf(p, true, src));
+  if (q) q.parentNode.insertBefore(d, q.nextSibling);
+}
+function note(box){
+  box.setAttribute("data-ub-rich", "1");
+  var nodes = textNodes(box), text = nodes.map(function(x){ return x.nodeValue; }).join("").trim();
+  if (!text || nodes.length !== box.childNodes.length) return;   // only plain text the page wrote
+  var p = ubParseNote(text, null, false);
+  if (!p.rich) { box.removeAttribute("data-ub-rich"); box.setAttribute("data-ubn-plain", "1"); return; }
+  nodes.forEach(function(x){ x.parentNode && x.parentNode.removeChild(x); });
+  box.appendChild(bodyOf(p, false, null));
 }
 
 /* ---------- 3. "Sources" under each record's Notes box ---------- */
@@ -213,7 +321,8 @@ function scanBroken(){ document.querySelectorAll("img").forEach(function(i){ if 
 
 /* ---------- watch the page ---------- */
 function sweep(){
-  document.querySelectorAll(".rv-d:not([data-ub-rich])").forEach(function(b){ try { richify(b); } catch(e){} });
+  document.querySelectorAll(".rv[data-rv]:not([data-ubn-card])").forEach(function(r){ try { card(r); } catch(e){} });
+  document.querySelectorAll(".ubn-note:not([data-ub-rich]):not([data-ubn-plain])").forEach(function(b){ try { note(b); } catch(e){} });
   document.querySelectorAll(NOTES).forEach(function(t){ if (!t.hasAttribute("data-ubn-src")) try { sources(t); } catch(e){} });
 }
 var queued = false;

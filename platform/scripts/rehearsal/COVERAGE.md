@@ -64,6 +64,8 @@ Counts at the bottom.
 | Attach a file (money file) | draws | — | — | — | — |
 | Backup CSV / invoices filter by draw | draws | — | n/a | n/a | n/a |
 | Delete (invoices stay, unassigned) | draws | — | ✗ draws | — | — |
+| Prepare next draw (2026-12-09): cutoff, EAS Framing billed as labor, statement/hold/retainage/duplicates left off, draft only | draw-draft | draw-draft (Spanish panel) | ✗ draw-draft (no button, writes refused, crew-hours API 403); field + money switch: button, crew-hours API 403, reads crew totals only (no names/hours), no crew table or LABOR SUPPORT page | ✗ draw-draft | — |
+| Draft: remove/add bills, own lines, crew hours from the time clock (this project only; trade, rates, unapproved; office-only per-person lines), fee % project/one-off (default 12%), totals, cumulative Excel/PDF, "Framing / GC Labor" section, backup PDF (FRAMING / GC LABOR divider, LABOR SUPPORT, EAS divider), ready, delete; never submitted/funded | draw-draft | — | n/a | n/a | n/a |
 
 ## Estimates
 
@@ -191,7 +193,10 @@ Counts at the bottom.
 | Action | owner | office | field | sub | outsider |
 |---|---|---|---|---|---|
 | Ask; reads only what you may see; bank numbers masked | assistant | — | ✗ assistant (not shown; can't read bills) | — | ✗ assistant |
-| Suggestions wait; approve applies with history; stale not applied | assistant | — | ✗ assistant (can't suggest money) | n/a | n/a |
+| Suggestions wait as cards in the chat; approve applies with history; stale not applied | assistant | — | ✗ assistant (can't suggest money) | n/a | n/a |
+| Assistant page: past chats, draft a punch item, edit then approve, reject, What the assistant changed by day/project, undo | assistant-page | ✗ assistant-page (can't see, approve, reject, edit or undo the owner's, by API) | ✗ assistant-page (page refused; can't read the owner's by API) | n/a | n/a |
+| Owner can't see or decide another person's suggestions (0028, per person) | ✗ assistant-page | assistant-page (own suggestion) | n/a | n/a | n/a |
+| Clock-in reminder setting (Time → Reminders) | assistant-page | — | ✗ assistant-page (API) | n/a | n/a |
 | Chats private, reopen, delete; monthly cap; standing instructions | assistant | assistant (can't see owner's chats) | n/a | n/a | n/a |
 
 ## App routes outside the Hub
@@ -363,7 +368,9 @@ The `—` cells above fall into these groups:
 - **Job Cost tab:** read-only. It shows the nightly accounting sheet (`jobcost`, `ops/apsheet`), which the sync writes,
   not people. There is no user action besides reading. Field is refused (money) in `roles` ("every Hub tab opens").
   **Can't test yet** beyond opening it, because the rehearsal has no fake accounting sheet to compare against.
-- **"Unpaid Bills" link in Company View (ops/apsheet):** needs a fake A/P sheet in `fake-export`. **Can't test yet.**
+- **Estimator (cost book, review queue, estimates, exports):** covered by `estimator.cjs` (2026-12-09, 83 checks): owner and office edit; office/admin accept or reject prices, field with the money switch sees the queue read-only and is refused by the API and the database; field without the switch, sub, outsider and signed out see no page, no tab, no export and no rows through the database API.
+- **"Unpaid Bills" / "Overdue" tiles in Company View (ops/apsheet):** covered by `unpaid-bills.cjs` (2026-12-09): both tiles open the in-app list `/hub/bills` (no new tab, nothing sent to claude.ai), built from `ops/apbills` imported from the made-up sheet `fake-ap-sheet.html`; totals, the sheet's rules, project filter, money gating per role. Side by side with the real sheet (local copy only, not kept): 60/60 rows, totals, groups and footer identical in both views.
+- **Subcontractors directory (subs/*, `/hub/subs`):** covered by `subs.cjs` (2026-12-09): staff-only page from the side menu, EAS Framing only under Our crew, search and filters, version-checked edits, C3 refusals, guests / other company / signed out refused on page and API; hostile `subs/*` record rendered for owner and field in `attacks14.cjs`; rules in `scripts/subs-import.test.mjs`.
 - **Dropbox photo links and anything that reaches Dropbox, Gmail, QuickBooks or Notion:** the rehearsal never touches
   real services. **Can't test.**
 - **Bot check on sign-in (Turnstile):** needs `REHEARSAL_CAPTCHA=1` and a separate setup; it runs as `captcha.cjs`,

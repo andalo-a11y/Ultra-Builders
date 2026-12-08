@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
-import { saveSettings } from "../../inbox/actions";
+import { saveSettings } from "./actions";
 import { useToast } from "@/components/Toast";
 import { useT } from "@/components/I18n";
 

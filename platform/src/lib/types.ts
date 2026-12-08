@@ -37,4 +37,8 @@ export interface Prefs {
   views?: Record<string, unknown>;
   // the person's own background (lib/branding.ts); missing or "company" = the company's choice. Display only.
   background?: string;
+  // Messages (0029): lock-screen previews ("off" = the push says only "1 new message"; owner answer 2026-12-09 #5) and
+  // when the person was shown "Your company can review project messages" (owner answer 2026-12-09 #2).
+  msgPreview?: "on" | "off";
+  msgNotice?: string;
 }

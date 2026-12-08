@@ -4,7 +4,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // staff / money rules as the Hub page) and boils it down for the home dashboard.
 
 type Doc = { doc_id: string; data: Record<string, unknown> };
-export interface HubEvent { date: string; title: string; type: string; status: string; time: string; projectId: string; projectName: string }
+// mark: a milestone with an end date is listed twice, on its start day ("start") and its end day ("end"), never on the
+// days between (owner 2026-12-09). The screens add "Start: " / "End: " (words cal.msStart / cal.msEnd).
+export interface HubEvent { date: string; title: string; type: string; status: string; time: string; projectId: string; projectName: string; mark?: "start" | "end" }
 export interface HubProjectCard { id: string; name: string; town: string; cover: string | null; dropbox: string | null; open: number; todo: number; doing: number; done: number }
 export interface HubSummary {
   ready: boolean;
@@ -71,9 +73,14 @@ export async function hubSummary(sb: SupabaseClient, companyId: string): Promise
       const date = str(e.data.date);
       const status = str(e.data.status);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || status === "cancelled" || status === "canceled") continue;
-      const ev = { date, title: str(e.data.title) || "Untitled", type: str(e.data.type) || "other", status, time: str(e.data.time), projectId: p.doc_id, projectName: name };
-      all.push(ev);
-      if (date >= today && date <= end && !DONE_EVENT.has(status)) upcoming.push(ev);
+      const ev: HubEvent = { date, title: str(e.data.title) || "Untitled", type: str(e.data.type) || "other", status, time: str(e.data.time), projectId: p.doc_id, projectName: name };
+      const endDate = str(e.data.endDate);
+      const evs: HubEvent[] = ev.type === "milestone" && /^\d{4}-\d{2}-\d{2}$/.test(endDate) && endDate > date
+        ? [{ ...ev, mark: "start" }, { ...ev, date: endDate, mark: "end" }] : [ev];
+      for (const x of evs) {
+        all.push(x);
+        if (x.date >= today && x.date <= end && !DONE_EVENT.has(status)) upcoming.push(x);
+      }
     }
   }
   upcoming.sort((a, b) => a.date.localeCompare(b.date) || a.projectName.localeCompare(b.projectName));

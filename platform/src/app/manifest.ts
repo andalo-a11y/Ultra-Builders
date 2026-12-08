@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Ultra Builders",
     short_name: "Ultra Builders",
     description: "Projects, schedules, punch lists and photos.",
-    start_url: "/home",
+    start_url: "/",
     scope: "/",
     display: "standalone",
     background_color: "#1b1a1d",

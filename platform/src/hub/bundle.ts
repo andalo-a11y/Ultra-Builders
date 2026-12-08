@@ -12,9 +12,13 @@ import { withGuests } from "@/hub/guests";
 import { SHARE_BUTTON_SCRIPT } from "@/hub/share";
 import { PICKER_SCRIPT } from "@/hub/picker";
 import { JOBCOST_SCRIPT, withJobCost } from "@/hub/jobcost";
+import { ESTIMATOR_TAB_SCRIPT, withEstimator } from "@/hub/estimator";
 import { HUB_I18N_SCRIPT } from "@/hub/i18n";
 import { ASSISTANT_SCRIPT } from "@/hub/assistant";
 import { NOTES_SCRIPT, withNotes } from "@/hub/notes";
+import { BILLS_LINK_SCRIPT, withBillsLink } from "@/hub/bills";
+import { DRAWDRAFT_SCRIPT, withDrawDraft } from "@/hub/drawdraft";
+import { TOPBAR_SCRIPT } from "@/hub/topbar";
 import { asset, splitMain, withSpeed, type HubAsset } from "@/hub/speed";
 
 // The Hub page with the Job Cost tab added (office roles only). null if the artifact changed the
@@ -24,24 +28,46 @@ export const HUB_WITH_RFIS = withRfis(HUB_PAGE);
 // "From clients & subs" + "Add photos" (0020) hook into text the RFIs tab adds; null = the page loads without them.
 export const HUB_WITH_GUESTS = withGuests(HUB_WITH_RFIS);
 // Readable notes, link chips, photo fallback and "Open ↗" on files (src/hub/notes.ts); its hooks are skipped if their text changed.
-const HUB_BASE = withSpeed(withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE)));
-const JC = withJobCost(HUB_BASE);
-const HUB_WITH_JOBCOST = JC === null ? null : withSpeed(JC);
+// The Unpaid Bills / Overdue tiles open the in-app Unpaid Bills page (/hub/bills, src/hub/bills.ts), not the sheet in Claude.
+const HUB_BASE = withBillsLink(withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE)));
+const HUB_WITH_JOBCOST = withJobCost(HUB_BASE);
+// The Estimate tab (src/hub/estimator.ts; money people only), on top of the Job Cost tab; null = the Hub loads without it.
+const HUB_WITH_ESTIMATOR = withEstimator(HUB_WITH_JOBCOST);
+// "Prepare next draw" (money staff only): a draft for Nicole to check; the app never sends a draw.
+const HUB_DD_BASE = withDrawDraft(HUB_BASE);
+const HUB_DD_JOBCOST = withDrawDraft(HUB_WITH_JOBCOST);
+const HUB_DD_ESTIMATOR = withDrawDraft(HUB_WITH_ESTIMATOR);
 // Portals (0024): clients, subs and architects open the same page without staff tools.
-const HUB_GUEST = withSpeed(withNotes(withAttachments(HUB_WITH_RFIS ?? HUB_PAGE)));
+const HUB_GUEST = withNotes(withAttachments(HUB_WITH_RFIS ?? HUB_PAGE));
 
 // A page variant: `shell` holds MAIN_MARK where its code was and `main` is that code as a file; if the page couldn't be
 // split (the artifact changed shape), `shell` is the whole page and `main` is null (the page then loads as before).
 export interface HubVariant { shell: string; main: HubAsset | null }
-const variant = (html: string, name: string): HubVariant => splitMain(html, name) ?? { shell: html, main: null };
+// The speed hooks (src/hub/speed.ts) go on last, after every other tab and fix has found its own text.
+const variant = (html: string, name: string): HubVariant => { const h = withSpeed(html); return splitMain(h, name) ?? { shell: h, main: null }; };
+const maybe = (html: string | null, name: string) => (html === null ? null : variant(html, name));
 export const PAGE_BASE = variant(HUB_BASE, "hub");
-export const PAGE_JOBCOST = HUB_WITH_JOBCOST === null ? null : variant(HUB_WITH_JOBCOST, "hub-office");
+export const PAGE_JOBCOST = maybe(HUB_WITH_JOBCOST, "hub-office");
+export const PAGE_ESTIMATOR = maybe(HUB_WITH_ESTIMATOR, "hub-est");
+export const PAGE_DD_BASE = maybe(HUB_DD_BASE, "hub-dd");
+export const PAGE_DD_JOBCOST = maybe(HUB_DD_JOBCOST, "hub-dd-office");
+export const PAGE_DD_ESTIMATOR = maybe(HUB_DD_ESTIMATOR, "hub-dd-est");
 export const PAGE_GUEST = variant(HUB_GUEST, "hub-guest");
+// Which page a staff member gets (same choice as before the code moved into files): money people get "Prepare next
+// draw" on top of Estimate / Job Cost when those hooks still match; field staff without money get the plain page.
+export function staffPage(money: boolean, jobCost: boolean, estimator: boolean) {
+  const dd = money ? (estimator ? PAGE_DD_ESTIMATOR : jobCost ? PAGE_DD_JOBCOST : PAGE_DD_BASE) : null;
+  return { v: dd ?? (estimator ? PAGE_ESTIMATOR! : jobCost ? PAGE_JOBCOST! : PAGE_BASE), drawDraft: dd !== null };
+}
 
 // The extra scripts the website adds at the end of the page, as files.
 export const JS = {
   i18n: asset("i18n", HUB_I18N_SCRIPT),
   jobcost: asset("jobcost", JOBCOST_SCRIPT),
+  estimator: asset("estimator", ESTIMATOR_TAB_SCRIPT),
+  bills: asset("bills", BILLS_LINK_SCRIPT),
+  drawDraft: asset("drawdraft", DRAWDRAFT_SCRIPT),
+  topbar: asset("topbar", TOPBAR_SCRIPT),
   nav: asset("nav", NAV_SCRIPT),
   sortable: asset("sortable", SORTABLE_JS),
   layout: asset("layout", LAYOUT_SCRIPT),
@@ -54,7 +80,10 @@ export const JS = {
   assistant: asset("assistant", ASSISTANT_SCRIPT),
 };
 // What Home asks the browser to fetch ahead (in idle time) so the first Hub visit already has its code
-// (`office`: the page with the Job Cost tab, for everyone who sees money).
-export const prefetchUrls = (office: boolean) =>
-  [office && PAGE_JOBCOST ? PAGE_JOBCOST.main : PAGE_BASE.main, JS.i18n, office ? JS.jobcost : null, JS.nav, JS.sortable, JS.layout, JS.board, JS.addProject, JS.picker, JS.attach, JS.notes]
+// (`office`: owner/admin/office, who get Estimate + "Prepare next draw" when those hooks match).
+export const prefetchUrls = (office: boolean) => {
+  const main = office ? (PAGE_DD_ESTIMATOR ?? PAGE_DD_JOBCOST ?? PAGE_DD_BASE ?? PAGE_BASE).main : PAGE_BASE.main;
+  return [main, JS.bills, JS.i18n, office ? JS.jobcost : null, office && PAGE_ESTIMATOR ? JS.estimator : null, office ? JS.drawDraft : null,
+    JS.nav, JS.sortable, JS.layout, JS.board, JS.addProject, JS.picker, JS.attach, JS.notes, JS.topbar]
     .filter((a): a is HubAsset => !!a).map((a) => a.url);
+};

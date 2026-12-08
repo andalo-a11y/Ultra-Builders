@@ -41,9 +41,10 @@ async function finish(sb: Awaited<ReturnType<typeof supabaseServer>>, next: stri
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
-  const nextParam = url.searchParams.get("next") ?? "/home";
-  const next = nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : "/home";
-  const defaulted = next === "/home";
+  // no next: "/" sends staff to the Project Hub and clients / subs to their start page (src/app/page.tsx)
+  const nextParam = url.searchParams.get("next") ?? "/";
+  const next = nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : "/";
+  const defaulted = next === "/" || next === "/home";
   const fail = (raw: string) => {
     console.error("auth callback failed:", raw.slice(0, 300));
     return go(`/login?error=${reasonCode(raw)}`, url.origin);

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Activity, ChecklistStep, Comment, CompanyRole, Item, Visibility } from "@/lib/types";
 import type { Person } from "@/lib/data";
 import { isManager, KIND_LABEL, PRIORITY, statusesFor, VIS_LABEL } from "@/lib/roles";
+import NoteText from "./NoteText";
 import { addComment, deleteItem, recordFile, setItemCost, updateItem } from "@/app/actions";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useToast } from "./Toast";
@@ -235,8 +236,9 @@ export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClos
 
           {has("description") && <section>
             <div className="sec-h">Notes</div>
+            {ro && it.description ? <NoteText text={it.description} /> :
             <textarea className="input" defaultValue={it.description ?? ""} readOnly={ro} placeholder={ro ? "" : "Details, measurements, what “done” looks like…"} maxLength={20000}
-              onBlur={(e) => e.target.value !== (it.description ?? "") && save({ description: e.target.value || null })} />
+              onBlur={(e) => e.target.value !== (it.description ?? "") && save({ description: e.target.value || null })} />}
           </section>}
 
           {has("checklist") && <section>

@@ -27,6 +27,8 @@ async function login(b, who, opts = {}) {
   p.on("pageerror", (e) => p.errs.push(e.message));
   await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
   await Promise.all([p.waitForURL(/home|my-work|hub|projects|portals/), p.click("form button.btn.primary")]);
+  // staff land in the Project Hub since 2026-12-09; start from Home so a following "/hub#<tab>" is a fresh load
+  if (/\/hub/.test(p.url())) { await p.goto(BASE + "/home"); await sleep(300); }
   await p.waitForLoadState("networkidle").catch(() => {}); await sleep(500);
   // a guest's landing page can still be redirecting to the Hub: go again once if a navigation is cut short
   const go = p.goto.bind(p);

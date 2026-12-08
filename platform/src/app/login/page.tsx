@@ -5,7 +5,7 @@ import { getT } from "@/lib/i18n/server";
 export async function generateMetadata() { return { title: (await getT())("login.title") }; }
 export default async function Login({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
   const sp = await searchParams;
-  const next = sp.next && sp.next.startsWith("/") && !sp.next.startsWith("//") ? sp.next : "/home";
+  const next = sp.next && sp.next.startsWith("/") && !sp.next.startsWith("//") ? sp.next : "/";
   return (
     <div className="auth">
       <div className="card stack">

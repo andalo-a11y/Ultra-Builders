@@ -35,7 +35,7 @@ export default async function Team() {
       <div className="page stack" style={{ gap: 22, maxWidth: 900 }}>
         <CompanyName id={co.id} name={co.name} canEdit={admin} />
 
-        <section id="look">
+        <section id="look" className="sbox">
           <div className="section-title"><h2>{t("off.tm.look")}</h2></div>
           <div className="card pad stack" style={{ gap: 22 }}>
             <LogoPicker companyId={co.id} name={co.name} branding={co.branding ?? {}} canEdit={admin} />
@@ -44,7 +44,7 @@ export default async function Team() {
           </div>
         </section>
 
-        <section>
+        <section className="sbox">
           <div className="section-title"><h2>{t("off.tm.people")}</h2><span className="chip">{rows.length}</span></div>
           <div className="card" style={{ overflowX: "auto" }}>
             <table className="t">
@@ -60,20 +60,20 @@ export default async function Team() {
         {admin && <InviteStaff />}
 
         {admin && (
-          <section>
+          <section className="sbox">
             <div className="section-title"><h2>{t("off.tm.auto")}</h2></div>
             <DomainAccess companyId={co.id} current={domainNow} suggested={process.env.NEXT_PUBLIC_GOOGLE_WORKSPACE_DOMAIN ?? ""} isOwner={co.role === "owner"} />
           </section>
         )}
 
         {admin && (
-          <section>
+          <section className="sbox">
             <div className="section-title"><h2>{t("off.tm.nightly")}</h2></div>
             <HubSyncKey companyId={co.id} since={(hubKeySince as string | null) ?? null} />
           </section>
         )}
 
-        <section>
+        <section className="sbox">
           <div className="section-title"><h2>{t("off.tm.roles")}</h2></div>
           <div className="card">
             <table className="t"><tbody>
@@ -83,7 +83,7 @@ export default async function Team() {
         </section>
 
         {admin && (
-          <section>
+          <section className="sbox">
             <div className="section-title"><h2>{t("off.tm.data")}</h2></div>
             <div className="card pad stack">
               <p className="muted">{t("off.tm.dataP")}</p>

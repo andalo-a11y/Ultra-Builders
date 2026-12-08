@@ -28,7 +28,7 @@ export async function needsLangChoice() {
 /** Where to send someone who still has to pick: the picker, then back to `next` (a path on this site). */
 export const LANG_PICKER = "/welcome/language";
 export const safeNext = (next: string | null | undefined) =>
-  next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") && !next.startsWith(LANG_PICKER) ? next : "/home";
+  next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") && !next.startsWith(LANG_PICKER) ? next : "/";
 // _rsc is Next.js's own marker on in-app page fetches (a sign-in that goes on to /hub with router.push): never part of
 // the address the person asked for, so it doesn't ride along in next.
 const withoutRsc = (p: string) => {

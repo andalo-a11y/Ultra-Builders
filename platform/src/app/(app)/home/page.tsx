@@ -103,7 +103,7 @@ export default async function Home() {
             return (
               <HubLink key={i} projectId={e.projectId} tab="calendar" className="h-row">
                 <span className="h-av tone" style={{ ["--c" as string]: ct.c }}>{Number(e.date.slice(8, 10))}</span>
-                <span className="h-rt"><b>{e.title}</b><span>{e.projectName} · {dayLabel(t, e.date, today)}</span></span>
+                <span className="h-rt"><b>{e.mark ? t(e.mark === "start" ? "cal.msStart" : "cal.msEnd", { t: e.title }) : e.title}</b><span>{e.projectName} · {dayLabel(t, e.date, today)}</span></span>
                 <span className="h-pill tone" style={{ ["--c" as string]: ct.c }}>{labelOf(t.lang, "cal.t." + e.type, ct.l)}</span>
               </HubLink>
             );

@@ -45,6 +45,12 @@ function seedAll() {
   H.seed("changeOrders", "a14x_c", { number: X, description: X, status: X, amount: 5, date: today, source: JS });
   H.seed("rfis", "a14x_r", { number: 9, subject: X, question: X, status: "sent", sentTo: X, source: JS, needBy: today, ref: X });
   H.seed("punch", "a14x_inj", { title: "Rehearsal injection test", status: "todo", notes: INJ });
+  // the Subcontractors directory (subs/*, /hub/subs): every text field hostile, script links where a link is drawn
+  const sub = { name: X, aliases: [X], group: X, trade: X, notes: X, rev: 1, origin: "staff",
+    phones: [{ label: X, number: X, source: X }, { label: "js", number: JS, source: JS2 }], emails: [{ address: X, source: X }, { address: JS, source: X }],
+    addresses: [{ label: X, text: X, source: X }], website: { url: JS2, source: X }, contacts: [{ name: X, role: X, source: X }], projects: [X, PROJ] };
+  sql(`insert into hub_docs (company_id, path, parent, doc_id, data, money, version) values ('${CO_ID}', 'subs/a14x_s', 'subs', 'a14x_s', ${lit(JSON.stringify(sub))}::jsonb, false, 0)
+       on conflict (company_id, path) do update set data = excluded.data`);
 }
 function clean() {
   sql(`delete from hub_docs where company_id = '${CO_ID}' and doc_id like 'a14x_%'`);
@@ -288,8 +294,8 @@ const apiFrom = (p, url, init) => p.evaluate(async ([url, init]) => { const r = 
 
   // ======================================================== 11. stored XSS: every role, the Hub and the website
   for (const who of ["owner", "office", "field"]) await hubSweep(people[who], who);
-  await pageSweep(people.owner, "owner", ["/home", "/my-work", "/projects", `/projects/${WEB_PROJ}`, `/projects/hub/${PROJ}`, `/projects/${WEB_PROJ}/client-view`]);
-  await pageSweep(people.field, "field", ["/home", "/my-work", `/projects/${WEB_PROJ}`]);
+  await pageSweep(people.owner, "owner", ["/hub/subs", "/home", "/my-work", "/projects", `/projects/${WEB_PROJ}`, `/projects/hub/${PROJ}`, `/projects/${WEB_PROJ}/client-view`]);
+  await pageSweep(people.field, "field", ["/hub/subs", "/home", "/my-work", `/projects/${WEB_PROJ}`]);
   for (const who of ["client", "sub"]) await pageSweep(people[who], who, ["/home", `/projects/${WEB_PROJ}`, `/projects/${WEB_PROJ}/shared/hub-punch`]);
   await H.openTab(people.owner, "punch");
   const punchText = await people.owner.locator("#v-punch").innerText({ timeout: 5000 }).catch((e) => "ERR " + e.message.split("\n")[0]);

@@ -105,7 +105,7 @@ body.ubg .ub-top b{display:flex;align-items:center;gap:10px}
 .ubg-sum tr.t td{font-weight:600;border-bottom:0}
 .ubg-acts{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
 .ubg-btn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 16px;border-radius:999px;border:1px solid rgba(255,255,255,.16);
- background:rgba(14,14,16,.82);color:#fff;font:600 13.5px "IBM Plex Sans",system-ui,sans-serif;cursor:pointer;
+ background:rgba(14,14,16,.95);color:#fff;font:600 13.5px "IBM Plex Sans",system-ui,sans-serif;cursor:pointer;
  transition:transform var(--dur-press,120ms) cubic-bezier(.23,1,.32,1),background-color .15s ease}
 .ubg-btn:active{transform:scale(.97)}
 .ubg-btn.pri{background:#f4f1ec;color:#141316;border-color:#f4f1ec}

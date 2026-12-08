@@ -66,6 +66,20 @@ async function openEv(p, id) { await waitFor(async () => !(await p.locator("#ove
   const cr = await waitFor(() => idOf(N + "Crane on Site"));
   await sleep(400);
   check("A multi-day event shows on each of its days", !!cr && (await o.locator(`[data-cal-open^="event|${cr}|"]`).count()) >= 2, String(await o.locator(`[data-cal-open^="event|${cr}|"]`).count()));
+  // a 14-month milestone (owner 2026-12-09): only on its start and end day, labelled; one bar on the schedule chart
+  await addEv(o, { type: "milestone", title: N + "construction", date: days(1), end: days(425) });
+  const ms = await waitFor(() => idOf(N + "Construction"));
+  await sleep(400);
+  const msDays = await o.evaluate(([id, a, z]) => { const by = window.__hubAPI.calDays(a, z); return Object.entries(by).flatMap(([d, l]) => l.filter((x) => x.open[1] === id).map((x) => d + " " + x.title)); }, [ms, days(-30), days(460)]);
+  check("A long milestone shows only on its start and end day", msDays.length === 2 && msDays[0] === `${days(1)} Start: Rehearsal Construction` && msDays[1] === `${days(425)} End: Rehearsal Construction`, JSON.stringify(msDays).slice(0, 200));
+  check("…the calendar shows it labelled Start: on its first day", (await o.locator(`[data-cal-open^="event|${ms}|"]`, { hasText: "Start: Rehearsal Construction" }).count()) + (days(1).slice(0, 7) !== H.days(0).slice(0, 7) ? 1 : 0) >= 1);
+  check("…and not on the days in between", (await o.locator(`[data-cal-open^="event|${ms}|"]`).count()) <= 2, String(await o.locator(`[data-cal-open^="event|${ms}|"]`).count()));
+  await o.screenshot({ path: H.SH + "calendar-milestone-start.png" }).catch(() => {});
+  await H.tab(o, "schedule"); await sleep(500);
+  check("…one bar on the Phases / Schedule chart", (await o.locator(`#v-schedule .gmk.gspan[data-cal-open^="event|${ms}|"]`).count()) === 1 || H.count("phases") === 0);
+  await o.locator("#v-schedule .gmk.gspan").first().scrollIntoViewIfNeeded().catch(() => {});
+  await o.screenshot({ path: H.SH + "schedule-milestone-bar.png" }).catch(() => {});
+  await H.tab(o, "calendar");
 
   // ---- Company View asks which project ----
   await o.evaluate(() => { const s = document.querySelector("#proj-sel"); s.value = "__company"; s.dispatchEvent(new Event("change")); }); await sleep(1500);

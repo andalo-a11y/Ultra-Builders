@@ -33,6 +33,21 @@ import { join } from "node:path";
 export const STATE_PATH = "ops/hubsync";
 const SEG = /^[A-Za-z0-9_.~:@+-]{1,200}$/;
 const okPath = (p) => typeof p === "string" && p.split("/").length % 2 === 0 && p.split("/").every((s) => SEG.test(s) && s !== "." && s !== "..");
+// Records that live on the website only and are never copied to the Projects app (staff edits there, and scripts that
+// write them through the sync door, must not reach the plan):
+//   - the Subcontractors directory (subs/*, src/hub/subs.ts);
+//   - ops/apbills, the Unpaid Bills list (scripts/ap-import.mjs; the Projects app reads the Unpaid Bills sheet itself);
+//   - projects/<id>/guestphotos/*, the guests' "Send files to the office" inbox (DATA-MAP: website only).
+// Any new script that writes through the sync door (hub_sync_write) either leaves its records to this sync (they are
+// picked up by `feed`) or adds them here — see docs/runbooks/hub-two-way-sync.md "Scripts that write through the sync door".
+export const WEB_ONLY = new Set(["subs"]);
+export const WEB_ONLY_PATHS = new Set(["ops/apbills"]);
+export const WEB_ONLY_SUBS = new Set(["guestphotos"]);
+export const webOnly = (p) => {
+  if (typeof p !== "string") return false;
+  const s = p.split("/");
+  return WEB_ONLY.has(s[0]) || WEB_ONLY_PATHS.has(p) || (s[0] === "projects" && s.length >= 4 && WEB_ONLY_SUBS.has(s[2]));
+};
 
 // ---- pure decision logic (unit-tested in scripts/hub-twoway.test.mjs) ----
 export function canon(x) {
@@ -57,6 +72,16 @@ export function decide(path, art, web, known) {
   return { path, act: "ask", why: "Changed in both the Projects app and on the website since the last sync", a, w };
 }
 
+
+// Which change-log rows the next run must look at. People's changes (source "web"), plus writes through the sync door
+// (source "sync") whose data isn't what this sync last agreed on: other scripts (photo audit, inspection proof, hub-attach,
+// records fixes) write through the same door, and until 2026-12-08 their records never reached the Projects app.
+// The sync's own writes are recognised because their data matches the fingerprint the commit recorded (no echo).
+// Deletes through the sync door are left to the full run (it asks "Deleted on the website" for tracked records).
+export function feedRows(rows, h) {
+  return rows.filter((r) => r.path !== STATE_PATH && okPath(r.path) && !webOnly(r.path)
+    && (r.source !== "sync" || (r.op !== "delete" && fp(r.after) !== h[r.path])));
+}
 
 // ---- "Needs your call" items (same shape as the Projects app's review items) ----
 export const askId = (path) => `review/sync-${fp(path)}`;
@@ -226,9 +251,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (cmd === "feed") {
     const rows = []; let seq = state.seq;
     for (;;) { const r = await rpc("hub_sync_changes", { p_after: seq, p_limit: 1000 }); if (!r.length) break; rows.push(...r); seq = r[r.length - 1].seq; }
-    const people = rows.filter((r) => r.source !== "sync" && r.path !== STATE_PATH && okPath(r.path));
+    const people = feedRows(rows, state.h);
     // also re-check records left over from the last run (refused writes, open "Needs your call" items)
-    const paths = [...new Set(people.map((r) => r.path).concat(state.pending))];
+    const paths = [...new Set(people.map((r) => r.path).concat(state.pending.filter((p) => !webOnly(p))))];
     write("feed.json", { from: state.seq, to: seq, paths, who: people.map((r) => ({ path: r.path, op: r.op, by: r.actor_name, at: r.at })) });
     const projects = [...new Set(Object.keys(state.h).filter((p) => /^projects\/[^/]+$/.test(p)).concat(paths.filter((p) => /^projects\/[^/]+$/.test(p))))];
     const all = new Set(["projects", "review", "runs", "ops"]);
