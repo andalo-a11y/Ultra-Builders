@@ -25,12 +25,16 @@ function suite(name) {
 }
 
 async function login(b, who, opts = {}) {
-  const c = await b.newContext({ viewport: { width: 1300, height: 900 }, acceptDownloads: true, ...opts });
+  const { stayInHub, ...ctxOpts } = opts;
+  const c = await b.newContext({ viewport: { width: 1300, height: 900 }, acceptDownloads: true, ...ctxOpts });
   await c.addInitScript((p) => { try { if (!localStorage.getItem("ubp-project")) localStorage.setItem("ubp-project", p); } catch (e) {} }, PROJ);
   const p = await c.newPage(); p.errs = []; p.who = who;
   p.on("pageerror", (e) => p.errs.push(e.message));
   await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', PASS);
   await Promise.all([p.waitForURL(/home|my-work|hub|projects/, { timeout: 20000 }).catch(() => {}), p.click("form button.btn.primary")]);
+  // staff land in the Project Hub since 2026-12-09. Suites then open "/hub#<tab>", and a hash-only goto doesn't reopen
+  // the page, so start them from Home as before; { stayInHub: true } keeps the landing (hub-today.cjs checks it)
+  if (!stayInHub && /\/hub/.test(p.url())) { await p.goto(BASE + "/home"); await sleep(300); }
   return p;
 }
 

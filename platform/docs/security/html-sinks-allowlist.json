@@ -303,6 +303,13 @@
    "why": "Fixed SPARK icon SVG constant; the label is added with textContent. Reviewed 2026-12-07."
   },
   {
+   "file": "src/hub/clock.ts",
+   "sink": "innerHTML",
+   "target": "btn",
+   "count": 1,
+   "why": "Fixed ICON SVG constant plus two empty spans; the label, tip and project name are set with textContent / setAttribute. Reviewed 2026-12-09."
+  },
+  {
    "file": "src/hub/portal.ts",
    "sink": "innerHTML",
    "target": "bar",

@@ -12,7 +12,7 @@
 .ptl svg { display: block; }
 .ptl .faint { color: var(--i3); font-size: 13px; }
 .ptl button { font: inherit; color: inherit; }
-.ptl .card { background: rgba(22, 21, 23, .9); border-radius: 22px; box-shadow: 0 10px 28px -14px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .08); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.ptl .card { background: rgba(22, 21, 23, .95); border-radius: 22px; box-shadow: 0 10px 28px -14px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .08); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .ptl .btn svg { width: 16px; height: 16px; flex: none; }
 .ptl .btn.lg { height: 48px; padding: 0 26px; font-size: 15.5px; }
 .ptl .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 18px; text-decoration: none; }

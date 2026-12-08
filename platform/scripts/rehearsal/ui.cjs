@@ -16,6 +16,8 @@ async function login(b, who, opts = {}) {
   p.on("pageerror", (e) => p.errs.push(e.message));
   await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
   await Promise.all([p.waitForURL(/home|my-work|hub/), p.click("form button.btn.primary")]);
+  // staff land in the Project Hub now (owner 2026-12-09); this suite is about the website's own menu, so open Home
+  await p.goto(BASE + "/home"); await sleep(400);
   return p;
 }
 const menuLabels = (p) => p.locator(".gside .gs-a .gs-l").allInnerTexts();

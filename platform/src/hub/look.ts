@@ -10,23 +10,29 @@ header.topbar{position:relative;z-index:40}
 html body{--g-text-2:rgba(255,255,255,.86);--g-text-3:rgba(255,255,255,.68)}
 /* Invoices: the "Pay online" button (page fix pay-online-button) */
 #f-payon{white-space:nowrap;flex-wrap:nowrap}#f-payon[aria-pressed="true"]{background:#5ee69a!important;border-color:#5ee69a!important;color:#062b16!important}
-body .panel,body .kpi,body .table-wrap,body .draw{background:rgba(22,21,23,.9)}
-body .titleblock{background:rgba(20,19,21,.9)}
-body .toolbar,body .chips,body #banner{background:rgba(18,18,20,.9)}
+/* content boxes 95% dark (owner 2026-12-09: easier to read over the photo). "html body": the page's own styles sit in
+   <body>, after this sheet, so plain "body .panel" lost to their 82%. */
+html body .panel,html body .kpi,html body .table-wrap,html body .draw{background:rgba(22,21,23,.95)}
+html body .titleblock{background:rgba(20,19,21,.95)}
+html body .toolbar,html body .chips{background:rgba(18,18,20,.95)}
+html body .modal{background:rgba(16,15,17,.95)}
 body .tab,body .chip,body .btn,body .btn-ghost{background:rgba(14,14,16,.92)}
 body .btn-primary{background:rgba(14,14,16,.92)}
 body .side,.ibtn,.me{background:rgba(20,19,21,.9)}
 a.me{cursor:pointer;text-decoration:none;transition:box-shadow 120ms cubic-bezier(0.23,1,0.32,1)}a.me:hover,a.me:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(255,255,255,.4)}
 .pillnav{background:rgba(20,19,21,.88)}
 body #proj-sel{background:rgba(14,14,16,.92)}
-body .kpi-go:hover,body .box:hover,body .box:focus-visible{background:rgba(32,31,34,.94)}
+html body .kpi-go:hover,html body .box:hover,html body .box:focus-visible,html body :is(#v-overview,#v-company) .box:hover{background:rgba(32,31,34,.97)}
+/* a milestone with an end date: one bar on the Phases / Schedule chart (page fix schedule-milestone-bar) */
+body .gmk.gspan{margin-left:0;transform:none;border-radius:7px;opacity:.9}
+body .gmk.gspan:hover{transform:none;opacity:1;box-shadow:0 0 0 2px rgba(255,255,255,.5)}
 /* calendar color labels */
 body .clg{background:color-mix(in srgb,var(--c) 16%,rgba(18,17,19,.92))!important}
 body .clg.off{background:rgba(18,17,19,.9)!important}
 /* yellow notices (e.g. Loan Draws) keep their color on a dark box */
-body .banner{background:linear-gradient(var(--warn-soft),var(--warn-soft)),rgba(18,18,20,.92)}
+html body .banner,html body #banner{background:linear-gradient(var(--warn-soft),var(--warn-soft)),rgba(18,18,20,.95)}
 /* note under the invoice list */
-#inv-note p.muted{background:rgba(18,18,20,.9);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:10px 14px;margin:6px 0 0!important}
+#inv-note p.muted{background:rgba(18,18,20,.95);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:10px 14px;margin:6px 0 0!important}
 /* Invoice form, two panes (owner 2026-12-06 "too busy"): documents left, essentials right, payment on one line, the rest under More options */
 .modal:has(.inv2){max-width:1060px}
 .m-body.inv2{display:grid;grid-template-columns:300px minmax(0,1fr);gap:22px;align-items:start}

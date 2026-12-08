@@ -111,7 +111,7 @@ export default function HomeCalendar({ events, today }: { events: HubEvent[]; to
               const ct = calType(x.type);
               return (
                 <li key={i} style={{ ["--c" as string]: ct.c }}>
-                  <span className="k">{typeLabel(x.type)}</span> {x.title}{x.time ? ` · ${t12(x.time)}` : ""} <span className="p">{x.projectName}</span>
+                  <span className="k">{typeLabel(x.type)}</span> {x.mark ? t(x.mark === "start" ? "cal.msStart" : "cal.msEnd", { t: x.title }) : x.title}{x.time ? ` · ${t12(x.time)}` : ""} <span className="p">{x.projectName}</span>
                   {STATUS.includes(x.status) && <span className={`st ${x.status}`}>{labelOf(t.lang, "cal.s." + x.status, x.status)}</span>}
                 </li>
               );

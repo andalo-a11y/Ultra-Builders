@@ -89,6 +89,7 @@ suite documents node scripts/rehearsal/documents.cjs
 suite calendar node scripts/rehearsal/calendar.cjs
 suite overview node scripts/rehearsal/overview.cjs
 suite readable-notes node scripts/rehearsal/readable-notes.cjs
+suite hub-today node scripts/rehearsal/hub-today.cjs
 # the owner's 14-attacks checklist in the browser (last: its wrong-sign-in-code step can use up the code-check limit)
 suite attacks14 node scripts/rehearsal/attacks14.cjs
 stop_ai
