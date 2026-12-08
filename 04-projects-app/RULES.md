@@ -202,6 +202,9 @@ Review item fields:
   project's Dropbox folder (temporary download link only; never a shared link). Still not found → a `review` item
   "Large file not attached: <name> (<size>)", rank 2, with the source.
 - Skip signature logos and inline images. Word/Excel files are attached as they are.
+- When there is truly no file to attach (a county status notice, a file that only lives in SmartGov, a sheet that is
+  part of another record's package), write one `File: <where it is / why none>` line in the record's notes. The daily
+  health check (`scripts/hub-health.mjs`) accepts that line; without it the record is flagged.
 - A run is not done until every file it found is on its record (`hub-attach` prints "0 failed").
 
 **Notes are short and labeled.** People read them on a phone.

@@ -60,7 +60,10 @@ for (const [p, d] of recs) {
   const parts = p.split("/"), col = parts[0] === "projects" && parts.length === 4 ? parts[2] : parts[0] === "review" ? "review" : null;
   if (!col || !d) continue;
   // attach: a record about a document whose only copy is a Gmail link
-  if (["documents", "changeOrders", "estimates", "draws"].includes(col) && !realFiles(d).length && GMAIL.test(JSON.stringify(d))) {
+  // A "File: …" line in the notes says where the file really lives (SmartGov, inside a draw package, no file
+  // exists — e.g. a county status notice); those are checked by a person, not flagged again.
+  const fileNoted = /^File: /m.test(String(d.notes || ""));
+  if (["documents", "changeOrders", "estimates", "draws"].includes(col) && !realFiles(d).length && !fileNoted && GMAIL.test(JSON.stringify(d))) {
     out.attach.push({ path: p, label: d.title || d.vendor || d.number || d.description || "" });
     if (isNew(d)) out.newAttach.push({ path: p, label: d.title || d.vendor || d.number || "" });
   }
