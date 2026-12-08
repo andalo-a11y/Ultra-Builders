@@ -13,7 +13,12 @@ export default function AcceptInvite({ token }: { token: string }) {
     setBusy(true); setErr(null);
     const r = await acceptInvite(token);
     setBusy(false);
-    if (!r.ok) return setErr(r.error);
+    if (!r.ok) {
+      // the database answers in English; show the person's language (Spanish-speaking crew, 2026-12-08)
+      const e = r.error;
+      return setErr(/already used/i.test(e) ? t("invite.eUsed") : /expired/i.test(e) ? t("invite.eExpired")
+        : /different email/i.test(e) ? t("invite.eEmail") : /not valid/i.test(e) ? t("invite.eInvalid") : e);
+    }
     router.replace(r.data.portal ? "/hub" : r.data.project_id ? `/projects/${r.data.project_id}` : "/home");
     router.refresh();
   }

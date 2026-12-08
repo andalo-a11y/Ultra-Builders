@@ -154,6 +154,12 @@ const en = {
   "login.or": "or",
   "login.othersH": "Subcontractors, clients and everyone else",
   "login.othersSub": "Sign in, or create an account, with your email and a password. The Google button above won’t work for you.",
+  // any Google account (NEXT_PUBLIC_GOOGLE_FOR_EVERYONE=1, owner request 2026-12-08)
+  "login.anyH": "Fastest: sign in with Google",
+  "login.anySub": "Works with any Google account, Gmail too. No password needed. Use the same email your invitation was sent to.",
+  "login.googleAny": "Sign in with Google",
+  "login.othersAnyH": "Or use your email",
+  "login.othersAnySub": "Sign in, or create an account, with your email and a password.",
 
   // invite, onboarding
   "invite.meta": "Invitation",
@@ -162,6 +168,10 @@ const en = {
   "invite.joining": "Joining…",
   "invite.accept": "Accept invitation",
   "invite.wrong": "Wrong account? Sign out",
+  "invite.eUsed": "This invitation link was already used by another account. Ask the office for a new one.",
+  "invite.eExpired": "This invitation has expired. Ask the office for a new one.",
+  "invite.eInvalid": "This invitation link isn’t valid. Check you opened the whole link, or ask the office for a new one.",
+  "invite.eEmail": "This invitation was sent to a different email address. Sign out below and sign in with the email it was sent to.",
   "onb.meta": "Set up your company",
   "onb.welcome": "Welcome",
   "onb.noTeamH": "You’re signed in, but not on a team yet",

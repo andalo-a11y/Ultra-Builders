@@ -413,8 +413,22 @@ insert into auth.users (id, email) values ('14000000-0000-0000-0000-0000000000c1
 select pg_temp.login('14000000-0000-0000-0000-0000000000c1') \g /dev/null
 set role authenticated;
 select pg_temp.allowed($q$select public.accept_invitation((select t from tok))$q$, '9 invited person accepts (normal use)');
+-- the same person opening their link again is let in (0027), without adding anything twice
+select pg_temp.allowed($q$select public.accept_invitation((select t from tok))$q$, '9 invited person opens their link again');
+reset role;
+select pg_temp.check((select count(*) from public.company_members where user_id = '14000000-0000-0000-0000-0000000000c1') = 1, '9 reopened link added a second membership');
+-- anyone else using an accepted link: refused
+select pg_temp.login('14000000-0000-0000-0000-0000000000b1') \g /dev/null
+set role authenticated;
 select pg_temp.blocked($q$select public.accept_invitation((select t from tok))$q$, '9 invitation used twice');
 reset role;
+-- removed from the company: the old link does NOT bring them back
+delete from public.company_members where user_id = '14000000-0000-0000-0000-0000000000c1';
+select pg_temp.login('14000000-0000-0000-0000-0000000000c1') \g /dev/null
+set role authenticated;
+select pg_temp.blocked($q$select public.accept_invitation((select t from tok))$q$, '9 removed person rejoins with their old link');
+reset role;
+select pg_temp.check(not exists (select 1 from public.company_members where user_id = '14000000-0000-0000-0000-0000000000c1'), '9 removed person was re-added');
 update public.invitations set expires_at = now() - interval '1 minute', accepted_at = null where email = 'new@h14.test';
 delete from public.company_members where user_id = '14000000-0000-0000-0000-0000000000c1';
 select pg_temp.login('14000000-0000-0000-0000-0000000000c1') \g /dev/null

@@ -15,6 +15,11 @@ export const enabledProviders = (): Provider[] =>
 // The Google app is "Internal" in Google Workspace: only accounts on this domain can use it.
 // Everyone else (subs, clients) uses email + password below.
 const STAFF_DOMAIN = process.env.NEXT_PUBLIC_GOOGLE_WORKSPACE_DOMAIN || "ultrabuildersllc.com";
+// Owner request 2026-12-08: let any Google account (Gmail too) sign in. Turned on with NEXT_PUBLIC_GOOGLE_FOR_EVERYONE=1
+// only after the Google app is switched to "External" in Google Cloud (otherwise Google refuses non-company accounts).
+// Safe: signing in gives no access by itself; company accounts still join automatically only through the verified
+// Workspace domain check (0005), everyone else only through an invitation.
+const FOR_EVERYONE = process.env.NEXT_PUBLIC_GOOGLE_FOR_EVERYONE === "1";
 
 export default function SocialButtons({ next }: { next: string }) {
   const providers = enabledProviders();
@@ -29,7 +34,7 @@ export default function SocialButtons({ next }: { next: string }) {
       options: {
         redirectTo: `${site}/auth/callback?next=${encodeURIComponent(next)}`,
         // hd = show only company accounts in Google's account picker
-        queryParams: { hd: STAFF_DOMAIN, prompt: "select_account" },
+        queryParams: FOR_EVERYONE ? { prompt: "select_account" } : { hd: STAFF_DOMAIN, prompt: "select_account" },
       },
     });
     if (error) setErr(t("login.googleDown"));
@@ -37,17 +42,17 @@ export default function SocialButtons({ next }: { next: string }) {
   return (
     <div className="stack" style={{ gap: 12 }}>
       <section className="signin-group staff" aria-labelledby="staff-h">
-        <h2 id="staff-h" className="signin-h">{t("login.staffH", { company: "Ultra Builders" })}</h2>
-        <p className="signin-sub"><Rich text={t("login.staffSub", { domain: STAFF_DOMAIN })} /></p>
+        <h2 id="staff-h" className="signin-h">{FOR_EVERYONE ? t("login.anyH") : t("login.staffH", { company: "Ultra Builders" })}</h2>
+        <p className="signin-sub">{FOR_EVERYONE ? t("login.anySub") : <Rich text={t("login.staffSub", { domain: STAFF_DOMAIN })} />}</p>
         <button type="button" className="btn primary block" onClick={go}>
-          <GoogleMark /> {t("login.google")}
+          <GoogleMark /> {FOR_EVERYONE ? t("login.googleAny") : t("login.google")}
         </button>
         {err && <div className="notice bad">{err}</div>}
       </section>
       <div className="row faint" style={{ gap: 8 }}><hr className="grow" style={{ border: 0, borderTop: "1px solid var(--line)" }} />{t("login.or")}<hr className="grow" style={{ border: 0, borderTop: "1px solid var(--line)" }} /></div>
       <div>
-        <h2 className="signin-h">{t("login.othersH")}</h2>
-        <p className="signin-sub">{t("login.othersSub")}</p>
+        <h2 className="signin-h">{FOR_EVERYONE ? t("login.othersAnyH") : t("login.othersH")}</h2>
+        <p className="signin-sub">{FOR_EVERYONE ? t("login.othersAnySub") : t("login.othersSub")}</p>
       </div>
     </div>
   );

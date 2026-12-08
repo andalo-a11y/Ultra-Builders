@@ -211,7 +211,14 @@ reset role;
 select pg_temp.login('a0000000-0000-0000-0000-000000000007') \g /dev/null
 set role authenticated;
 select public.accept_invitation(:'staff_token') \g /dev/null
-select pg_temp.expect_error($q$select public.accept_invitation('$q$ || :'staff_token' || $q$')$q$, 'invite reused') \g /dev/null
+select public.accept_invitation(:'staff_token') \g /dev/null   -- same person opening their link again: let in (0027)
+reset role;
+select pg_temp.login('a0000000-0000-0000-0000-000000000006') \g /dev/null
+set role authenticated;
+select pg_temp.expect_error($q$select public.accept_invitation('$q$ || :'staff_token' || $q$')$q$, 'invite reused by someone else') \g /dev/null
+reset role;
+select pg_temp.login('a0000000-0000-0000-0000-000000000007') \g /dev/null
+set role authenticated;
 do $$ begin
   assert (select role from public.company_members where user_id = 'a0000000-0000-0000-0000-000000000007') = 'field', 'new hire joined as field';
   assert (select count(*) from public.projects) = 0, 'unassigned new field hire sees no projects yet';

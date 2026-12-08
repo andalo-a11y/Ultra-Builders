@@ -150,6 +150,12 @@ const es: Record<Key, string> = {
   "login.or": "o",
   "login.othersH": "Subcontratistas, clientes y todos los demás",
   "login.othersSub": "Entra, o crea una cuenta, con tu correo y una contraseña. El botón de Google de arriba no te va a funcionar.",
+  // cualquier cuenta de Google (NEXT_PUBLIC_GOOGLE_FOR_EVERYONE=1)
+  "login.anyH": "Lo más rápido: entrar con Google",
+  "login.anySub": "Funciona con cualquier cuenta de Google, también Gmail. No necesitas contraseña. Usa el mismo correo al que te llegó la invitación.",
+  "login.googleAny": "Entrar con Google",
+  "login.othersAnyH": "O usa tu correo",
+  "login.othersAnySub": "Entra, o crea una cuenta, con tu correo y una contraseña.",
 
   "invite.meta": "Invitación",
   "invite.title": "Te invitaron",
@@ -157,6 +163,10 @@ const es: Record<Key, string> = {
   "invite.joining": "Uniéndote…",
   "invite.accept": "Aceptar invitación",
   "invite.wrong": "¿Cuenta equivocada? Cerrar sesión",
+  "invite.eUsed": "Otra cuenta ya usó este enlace de invitación. Pide uno nuevo a la oficina.",
+  "invite.eExpired": "Esta invitación ya venció. Pide una nueva a la oficina.",
+  "invite.eInvalid": "Este enlace de invitación no es válido. Revisa que abriste el enlace completo, o pide uno nuevo a la oficina.",
+  "invite.eEmail": "Esta invitación se mandó a otro correo. Cierra sesión abajo y entra con el correo al que te llegó.",
   "onb.meta": "Configura tu empresa",
   "onb.welcome": "Bienvenido",
   "onb.noTeamH": "Ya entraste, pero todavía no estás en un equipo",
