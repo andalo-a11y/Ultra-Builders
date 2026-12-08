@@ -140,7 +140,7 @@ function fetchCrew(d){
   var pr = period(d);
   return fetch("/api/hub/draw-labor?project=" + encodeURIComponent(cur) + "&from=" + encodeURIComponent(pr.from) + "&to=" + encodeURIComponent(pr.to), {credentials:"same-origin", cache:"no-store"})
     .then(function(r){ if (r.status === 403) return {office:true}; if (!r.ok) throw new Error("the server answered " + r.status); return r.json(); })
-    .then(function(j){ if (!j.office) crew[d.id] = {from:pr.from, to:pr.to, entries:j.entries || []}; return j; });
+    .then(function(j){ if (!j.office) crew[d.id] = {from:pr.from, to:pr.to, entries:j.entries || [], other:j.other || []}; return j; });
 }
 // What the draft keeps: totals and counts only (no names, no per-person hours); "labor" is cleared.
 function crewSummary(id, people, extra){ return saveDraft(id, Object.assign({labor:null}, DD.laborSummary(people), extra || {})); }
@@ -159,6 +159,16 @@ function ensureCrew(d){
   if (!office || crew[d.id] || crewBusy[d.id] || d.laborState !== "loaded") return;
   crewBusy[d.id] = true;
   fetchCrew(d).catch(function(){ return null; }).then(function(){ crewBusy[d.id] = false; if (crew[d.id] && openId === d.id) paint(); });
+}
+
+// "Other location" hours of the same people in the period (0032): listed for the office, never priced or billed
+function notProject(d){
+  var c = office && crew[d.id], o = c && c.other || [];
+  if (!o.length) return '';
+  return '<div class="dd-crewh" style="margin-top:10px"><b>' + esc(W("ui.notProject")) + '</b> <span class="faint">' + esc(W("ui.notProjectHint")) + '</span></div>' +
+    '<table class="dd-t" id="dd-other-t"><thead><tr><th>' + esc(W("ui.person")) + '</th><th>' + esc(W("ui.day")) + '</th><th>' + esc(W("ui.place")) + '</th><th class="r">' + esc(W("ui.hours")) + '</th></tr></thead><tbody>' +
+    o.map(function(x){ return '<tr><td>' + esc(x.name) + '</td><td>' + esc(fdate(x.day)) + '</td><td>' + esc(x.place) + (x.approved ? '' : ' <span class="faint">(' + esc(W("ui.unapproved")) + ')</span>') + '</td><td class="r">' + esc((x.minutes / 60).toFixed(2)) + '</td></tr>'; }).join("") +
+    '</tbody></table>';
 }
 
 // ---- the button: open the app's draft, or show what the next draft would hold ----
@@ -258,7 +268,7 @@ function paint(){
       (ready ? '' : ' <button class="btn btn-sm" type="button" data-dd-crew>' + esc(W("ui.loadCrew")) + '</button>') + '</div>' +
     (lab.length ? '<table class="dd-t" id="dd-crew-t"><thead><tr><th>' + esc(W("ui.person")) + '</th><th class="r">' + esc(W("ui.hours")) + '</th><th>' + esc(W("ui.trade")) + '</th><th class="r">' + esc(W("ui.rate")) + '</th><th class="r">' + esc(W("ui.amount")) + '</th></tr></thead><tbody>' +
       lab.map(function(p){ return '<tr><td>' + esc(p.name) + '</td><td class="r">' + esc(p.hours.toFixed(2)) + '</td><td><select class="input dd-sel" data-dd-trade="' + esc(p.userId) + '" aria-label="' + esc(W("ui.trade")) + '"' + dis + '>' + tradeOptions(p.trade) + '</select></td><td class="r">' + (p.rate === null ? '' : money(p.rate)) + '</td><td class="r">' + (p.amount === null ? '<span class="dd-needs">' + esc(W("ui.needs")) + '</span>' : money(p.amount)) + '</td></tr>'; }).join("") +
-      '</tbody></table>' : (d.laborState === "loaded" ? '<div class="faint">' + esc(W("ui.noCrew")) + '</div>' : '')) +
+      '</tbody></table>' : (d.laborState === "loaded" ? '<div class="faint">' + esc(W("ui.noCrew")) + '</div>' : '')) + notProject(d) +
     '<div class="dd-rates"><span>' + esc(W("ui.rates")) + ':</span>' + DD.TRADES.map(function(tr){ return '<label>' + esc(W("t." + tr)) + ' $<input class="input num" id="dd-rate-' + tr + '" inputmode="decimal" value="' + esc(st.rates[tr]) + '"' + dis + '></label>'; }).join("") + '</div></div>';
   shell(
     '<div class="dd-head"><div><h2>' + esc(DD.drawLabel(d)) + ' <span class="pill draw">' + esc(W(ready ? "ui.ready" : "ui.draft")) + '</span></h2>' +

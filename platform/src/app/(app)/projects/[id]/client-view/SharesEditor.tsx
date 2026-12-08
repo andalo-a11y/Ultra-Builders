@@ -10,6 +10,7 @@ import { useT } from "@/components/I18n";
 import { labelOf, type T } from "@/lib/i18n";
 import type { GuestRole } from "@/lib/types";
 import { useToast } from "@/components/Toast";
+import Select from "@/components/Select";
 
 export interface ShareRow {
   id: string; page: GuestPage; name: string; audience: "clients" | "subs" | "people"; people: string[]; fields: string[];
@@ -131,12 +132,10 @@ function ShareForm({ projectId, page, guests, share, onDone }: { projectId: stri
           const set = (p: Partial<typeof f>) => setFilters(filters.map((x, m) => (m === n ? { ...x, ...p } : x)));
           return (
             <div key={n} className="row wrap">
-              <select className="input" aria-label={t("off.cv.field")} value={f.key} onChange={(e) => set({ key: e.target.value })}>
-                {FILTER_KEYS.map((k) => <option key={k} value={k}>{label(k)}</option>)}
-              </select>
-              <select className="input" aria-label={t("off.cv.cond")} value={f.op} onChange={(e) => set({ op: e.target.value })}>
-                {OPS.map((o) => <option key={o.id} value={o.id}>{opL(t, o.id)}</option>)}
-              </select>
+              <Select aria-label={t("off.cv.field")} value={f.key} onChange={(v) => set({ key: v })} style={{ width: "auto" }}
+                options={FILTER_KEYS.map((k) => ({ value: k, label: label(k) }))} />
+              <Select aria-label={t("off.cv.cond")} value={f.op} onChange={(v) => set({ op: v })} style={{ width: "auto" }}
+                options={OPS.map((o) => ({ value: o.id, label: opL(t, o.id) }))} />
               {op?.needsValue && <input className="input" aria-label={t("off.cv.value")} value={f.value ?? ""} maxLength={200}
                 type={f.key === "due" || f.key === "updated" ? "date" : "text"} placeholder={f.key === "status" ? t("off.cv.valuePh") : ""}
                 onChange={(e) => set({ value: e.target.value })} />}
@@ -148,16 +147,12 @@ function ShareForm({ projectId, page, guests, share, onDone }: { projectId: stri
       </fieldset>
       <div className="row wrap">
         <label className="field">{t("off.cv.sortBy")}
-          <select className="input" value={sort ? `${sort.key}:${sort.dir}` : ""} onChange={(e) => { const [k, d] = e.target.value.split(":"); setSort(k ? { key: k, dir: d === "desc" ? "desc" : "asc" } : null); }}>
-            <option value="">{t("off.cv.sortDefault")}</option>
-            {shown.flatMap((k) => [<option key={k + "a"} value={`${k}:asc`}>{label(k)} ↑</option>, <option key={k + "d"} value={`${k}:desc`}>{label(k)} ↓</option>])}
-          </select>
+          <Select aria-label={t("off.cv.sortBy")} value={sort ? `${sort.key}:${sort.dir}` : ""} onChange={(v) => { const [k, d] = v.split(":"); setSort(k ? { key: k, dir: d === "desc" ? "desc" : "asc" } : null); }}
+            options={[{ value: "", label: t("off.cv.sortDefault") }, ...shown.flatMap((k) => [{ value: `${k}:asc`, label: `${label(k)} ↑` }, { value: `${k}:desc`, label: `${label(k)} ↓` }])]} />
         </label>
         <label className="field">{t("off.cv.groupBy")}
-          <select className="input" value={group ?? ""} onChange={(e) => setGroup(e.target.value || null)}>
-            <option value="">{t("off.cv.noGroup")}</option>
-            {fields.filter((k) => k === "status" || k === "location" || k === "priority").map((k) => <option key={k} value={k}>{label(k)}</option>)}
-          </select>
+          <Select aria-label={t("off.cv.groupBy")} value={group ?? ""} onChange={(v) => setGroup(v || null)}
+            options={[{ value: "", label: t("off.cv.noGroup") }, ...fields.filter((k) => k === "status" || k === "location" || k === "priority").map((k) => ({ value: k, label: label(k) }))]} />
         </label>
       </div>
       {err && <div className="notice bad" role="alert">{err}</div>}

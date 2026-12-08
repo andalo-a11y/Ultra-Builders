@@ -37,6 +37,6 @@ export async function loadClock(sb: SupabaseClient, ctx: { userId: string; activ
     manager,
     agreed: !!consent, entries, names, inAt,
     crew: crew && (crew as CrewRow[]).length ? (crew as CrewRow[]) : null,
-    projects: projects.map((p) => ({ id: p.id, name: p.name, pinned: pinned.has(p.id) })),
+    projects: projects.map((p) => ({ id: p.id, name: p.name, address: p.address, pinned: pinned.has(p.id) })),
   };
 }

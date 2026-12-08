@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useToast } from "@/components/Toast";
 import { WORK_LABEL, addDays, csv, dayOf, download, dur, fmtDay, fmtTime, hrs, overtime, spanMin, toLocal, today, mondayOf, workedMin, type TimeEntry } from "@/lib/time";
 import { accept, addEntry, approveWeek, correct, deleteEntry, setForeman } from "../actions";
-import { Flag } from "../TimeClock";
+import { Flag, OTHER, Where, cleanPlace, placeOk } from "../TimeClock";
+import Select from "@/components/Select";
 import { useT } from "@/components/I18n";
 import { hasKey, type Key, type T } from "@/lib/i18n";
 
@@ -69,7 +70,7 @@ export default function Review({ week, entries, changes, people, projects, crew 
   const payroll = () => {
     const head = ["Employee", "Date", "Job", "Start", "End", "Break (min)", "Hours", "Location at clock-in", "Location at clock-out", "Approved", "Work done", "Notes", "Lunch", "No-lunch reason", "Entered by", "Status"];
     const body = [...entries].filter((e) => e.clock_out).sort((a, b) => name(a.user_id).localeCompare(name(b.user_id)) || a.clock_in.localeCompare(b.clock_in))
-      .map((e) => [name(e.user_id), dayOf(e.clock_in), e.project_name, fmtTime(e.clock_in), fmtTime(e.clock_out!), e.break_min, hrs(workedMin(e)), e.in_flag, e.out_flag, e.approved_at ? "yes" : "no",
+      .map((e) => [name(e.user_id), dayOf(e.clock_in), e.project_ref === OTHER ? `Other location (not a project): ${e.project_name}` : e.project_name, fmtTime(e.clock_in), fmtTime(e.clock_out!), e.break_min, hrs(workedMin(e)), e.in_flag, e.out_flag, e.approved_at ? "yes" : "no",
         (e.work ?? []).map((k) => WORK_LABEL.en[k] ?? k).join("; "), e.notes, e.lunch_answer === "tapped" ? `${lunchMin(e) ?? ""} min (tapped)` : e.lunch_answer ?? "", e.no_lunch_reason ?? "",
         e.source === "foreman" ? `foreman (${name(e.clocked_by ?? "")})` : e.source === "worker" ? "worker, after the fact" : e.source === "manual" ? "office" : "self",
         e.out_status === "auto_closed" ? "auto-closed, needs end time" : e.out_status === "reported" ? "worker-reported end" : ""]);
@@ -90,7 +91,7 @@ export default function Review({ week, entries, changes, people, projects, crew 
       </div>
 
       {adding && <EntryForm people={people} projects={projects} week={week} pending={pending}
-        onSave={(f) => act(() => addEntry(f.user, f.project, f.in, f.out!, f.brk, f.notes, f.reason), t("off.rv.tAdded"), () => setAdding(false))} />}
+        onSave={(f) => act(() => addEntry(f.user, f.project, f.in, f.out!, f.brk, f.notes, f.reason, f.place), t("off.rv.tAdded"), () => setAdding(false))} />}
 
       <NeedsLook entries={entries} name={name} pending={pending}
         onAccept={(id) => act(() => accept(id), t("off.rv.tChecked"))}
@@ -137,7 +138,7 @@ export default function Review({ week, entries, changes, people, projects, crew 
                   <ul className="t-list t-detail">
                     {r.list.map((e) => (
                       <li key={e.id}>
-                        <div className="t-l1"><b>{fmtDay(dayOf(e.clock_in), t.lang)}</b> · {e.project_name}<span className="t-sp" />{dur(workedMin(e, now))}</div>
+                        <div className="t-l1"><b>{fmtDay(dayOf(e.clock_in), t.lang)}</b> · <Where e={e} tag={t("time.other.tag")} /><span className="t-sp" />{dur(workedMin(e, now))}</div>
                         <div className="faint">
                           {fmtTime(e.clock_in, t.lang)} – {e.clock_out ? fmtTime(e.clock_out, t.lang) : t("off.rv.stillIn")}{e.break_min ? " · " + t("off.rv.breakMin", { n: e.break_min }) : ""}
                           {" "}{t("off.rv.in")} <Flag f={e.in_flag} /> {e.in_flag === "off_site" && t("off.rv.away", { d: km(e.in_dist_m) })}
@@ -154,7 +155,7 @@ export default function Review({ week, entries, changes, people, projects, crew 
                           </div>
                         )}
                         {edit === e.id && <EntryForm entry={e} people={people} projects={projects} week={week} pending={pending}
-                          onSave={(f) => act(() => correct(e.id, f.project, f.in, f.out, f.brk, f.notes, f.reason), t("off.saved"), () => setEdit(null))} />}
+                          onSave={(f) => act(() => correct(e.id, f.project, f.in, f.out, f.brk, f.notes, f.reason, f.place), t("off.saved"), () => setEdit(null))} />}
                         <History list={changes.filter((c) => c.entry_id === e.id)} />
                       </li>
                     ))}
@@ -180,7 +181,7 @@ function NeedsLook({ entries, name, pending, onAccept, onFix }: { entries: TimeE
       <ul className="t-list">
         {list.map(({ e, why }) => (
           <li key={e.id} className="tz-need">
-            <div className="h-rt"><b>{name(e.user_id)} · {fmtDay(dayOf(e.clock_in), t.lang)} · {e.project_name}</b>
+            <div className="h-rt"><b>{name(e.user_id)} · {fmtDay(dayOf(e.clock_in), t.lang)} · <Where e={e} tag={t("time.other.tag")} /></b>
               <span>{fmtTime(e.clock_in, t.lang)} – {e.clock_out ? fmtTime(e.clock_out, t.lang) : ""} · {why.map((w) => w.text).join(" · ")}</span></div>
             <span className={`h-pill p-${why[0].tone}`}>{why[0].tone === "red" ? t("off.rv.fix") : t("off.rv.check")}</span>
             {e.out_status !== "auto_closed" && <button className="btn sm" disabled={pending} onClick={() => onAccept(e.id)}>{t("off.rv.accept")}</button>}
@@ -217,18 +218,20 @@ function History({ list }: { list: Change[] }) {
   );
 }
 
-type Form = { user: string; project: string; in: string; out: string | null; brk: number; notes: string; reason: string };
+type Form = { user: string; project: string; place: string; in: string; out: string | null; brk: number; notes: string; reason: string };
 function EntryForm({ entry, people, projects, week, pending, onSave }: { entry?: TimeEntry; people: P[]; projects: P[]; week: string; pending: boolean; onSave: (f: Form) => void }) {
   const [f, setF] = useState<Form>(() => entry
-    ? { user: entry.user_id, project: entry.project_ref, in: toLocal(entry.clock_in), out: entry.clock_out ? toLocal(entry.clock_out) : "", brk: entry.break_min, notes: entry.notes, reason: "" }
-    : { user: "", project: "", in: week + "T07:00", out: week + "T15:30", brk: 30, notes: "", reason: "" });
+    ? { user: entry.user_id, project: entry.project_ref, place: entry.project_ref === OTHER ? entry.project_name : "", in: toLocal(entry.clock_in), out: entry.clock_out ? toLocal(entry.clock_out) : "", brk: entry.break_min, notes: entry.notes, reason: "" }
+    : { user: "", project: "", place: "", in: week + "T07:00", out: week + "T15:30", brk: 30, notes: "", reason: "" });
   const t = useT();
   const set = (k: keyof Form, v: string | number) => setF((x) => ({ ...x, [k]: v }));
-  const ok = (entry || f.user) && f.project && f.in && (entry ? true : f.out) && f.reason.trim().length >= 5 && (entry || f.notes.trim().length >= 10);
+  const ok = (entry || f.user) && f.project && (f.project !== OTHER || placeOk(f.place)) && f.in && (entry ? true : f.out) && f.reason.trim().length >= 5 && (entry || f.notes.trim().length >= 10);
   return (
-    <form className="t-form" onSubmit={(e) => { e.preventDefault(); if (ok) onSave({ ...f, out: f.out || null }); }}>
-      {!entry && <label>{t("off.rv.person")}<select className="input" value={f.user} onChange={(e) => set("user", e.target.value)} required><option value="">{t("off.rv.pick")}</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
-      <label>{t("off.rv.job")}<select className="input" value={f.project} onChange={(e) => set("project", e.target.value)} required><option value="">{t("off.rv.pick")}</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+    <form className="t-form" onSubmit={(e) => { e.preventDefault(); if (ok) onSave({ ...f, out: f.out || null, place: f.project === OTHER ? cleanPlace(f.place) : "" }); }}>
+      {!entry && <label>{t("off.rv.person")}<Select aria-label={t("off.rv.person")} value={f.user} onChange={(v) => set("user", v)} required placeholder={t("off.rv.pick")} options={people.map((p) => ({ value: p.id, label: p.name }))} /></label>}
+      <label>{t("off.rv.job")}<Select aria-label={t("off.rv.job")} value={f.project} onChange={(v) => set("project", v)} required placeholder={t("off.rv.pick")}
+        options={[...projects.map((p) => ({ value: p.id, label: p.name })), { value: OTHER, label: t("time.other.opt"), hint: t("time.other.hint") }]} /></label>
+      {f.project === OTHER && <label>{t("off.rv.place")}<input className="input" maxLength={120} value={f.place} onChange={(e) => set("place", e.target.value)} placeholder={t("time.other.q")} required /></label>}
       <label>{t("off.rv.start")}<input className="input" type="datetime-local" value={f.in} onChange={(e) => set("in", e.target.value)} required /></label>
       <label>{t("off.rv.end")}<input className="input" type="datetime-local" value={f.out ?? ""} onChange={(e) => set("out", e.target.value)} required={!entry} /></label>
       <label>{t("off.rv.break")}<input className="input" type="number" min={0} max={600} value={f.brk} onChange={(e) => set("brk", Number(e.target.value) || 0)} /></label>

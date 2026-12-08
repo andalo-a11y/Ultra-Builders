@@ -8,9 +8,15 @@ import { section } from "@/lib/i18n";
 import { useSwitchLang, useT } from "@/components/I18n";
 import { hasKey as hasWord, type Key as WordKey } from "@/lib/i18n";
 import Crew, { type CrewRow } from "./Crew";
+import Select, { type Opt } from "@/components/Select";
 import Reminders from "./Reminders";
 
-type Proj = { id: string; name: string; pinned: boolean };
+type Proj = { id: string; name: string; pinned: boolean; address?: string };
+// "Other location" (0032, owner 2026-12-09): not a project; the person types where they are. Stored as project_ref "_other";
+// project_name holds the typed place, so every list shows it. Never billed to a project.
+export const OTHER = "_other";
+export const cleanPlace = (s: string) => s.trim().replace(/\s+/g, " ");
+export const placeOk = (s: string) => { const n = cleanPlace(s).length; return n >= 2 && n <= 120; };
 type Loc = { lat: number; lng: number; acc: number } | null;
 export type Lang = "en" | "es";
 type Res = { ok: boolean; error?: string };
@@ -32,6 +38,11 @@ export function Flag({ f }: { f: string | null }) {
   if (!f) return null;
   const cls = f === "ok" ? "p-green" : f === "manual" ? "p-blue" : "p-amber";
   return <span className={`h-pill ${cls}`}>{hasWord("off.flag." + f) ? tr(("off.flag." + f) as WordKey) : FLAG_LABEL[f] ?? f}</span>;
+}
+
+/** Job name, or the typed place with an "Other location" tag. */
+export function Where({ e, tag }: { e: { project_ref: string | null; project_name: string | null }; tag: string }) {
+  return <>{e.project_name}{e.project_ref === OTHER && <span className="tz-tag">{tag}</span>}</>;
 }
 
 // The words live in the app's word list (src/lib/i18n/en.ts / es.ts, keys "time.…").
@@ -78,6 +89,26 @@ export function LangPill({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => vo
   );
 }
 
+/** The job dropdown (projects with their address, then "Other location…") and the place box when Other is picked. */
+export function JobPick({ t, projects, value, onChange, place, onPlace, exclude, label }: {
+  t: T; projects: Proj[]; value: string; onChange: (v: string) => void; place: string; onPlace: (v: string) => void; exclude?: string; label: string;
+}) {
+  const opts: Opt[] = [...projects.filter((p) => p.id !== exclude).map((p) => ({ value: p.id, label: p.name, hint: p.address || undefined })),
+    { value: OTHER, label: t["other.opt"], hint: t["other.hint"] }];
+  const bad = value === OTHER && place.trim() !== "" && !placeOk(place);
+  return (
+    <>
+      <Select size="lg" aria-label={label} options={opts} value={value} onChange={onChange} placeholder={t.pickPh} searchPlaceholder={t.searchJobs} />
+      {value === OTHER && (
+        <label className="tz-other">{t["other.q"]}
+          <input className="input" autoFocus maxLength={120} value={place} onChange={(e) => onPlace(e.target.value)} aria-invalid={bad || undefined} autoComplete="off" enterKeyHint="done" />
+          {bad && <span className="t-warn">{t["other.len"]}</span>}
+        </label>
+      )}
+    </>
+  );
+}
+
 type Done = { big: string; sub: string; lines?: [string, string, string][] };
 type Mode = "main" | "switch" | "out" | "add";
 
@@ -100,7 +131,7 @@ export default function TimeClock(props: {
   const [now, setNow] = useState(() => Date.now());
   const [agreed, setAgreed] = useState(props.agreed);
   const [project, setProject] = useState("");
-  const [picking, setPicking] = useState(false);
+  const [place, setPlace] = useState("");      // typed place for "Other location" (clock in / switch / add)
   const [mode, setMode] = useState<Mode>("main");
   const [busy, setBusy] = useState(false);
   const [noLoc, setNoLoc] = useState<null | (() => void)>(null);
@@ -140,7 +171,8 @@ export default function TimeClock(props: {
   const hadLunch = todays.some((e) => e.lunch_start || e.lunch_answer);
   const dayMin = todays.reduce((s, e) => s + (e.clock_out ? new Date(e.clock_out).getTime() : now) / 60000 - new Date(e.clock_in).getTime() / 60000, 0);
   const onLunch = !!open?.lunch_start && !open.lunch_end;
-  const pname = (id: string) => projects.find((p) => p.id === id)?.name ?? id;
+  const pname = (id: string) => (id === OTHER ? cleanPlace(place) : projects.find((p) => p.id === id)?.name ?? id);
+  const ready = (id: string | null) => !!id && (id !== OTHER || placeOk(place));
 
   useEffect(() => {
     const want = props.preferProject;
@@ -150,8 +182,9 @@ export default function TimeClock(props: {
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(i); }, []);
 
   const chooseLang = (l: Lang) => { setPicked(l); sw.choose(l); };
-  const pick = (v: string) => { setProject(v); setPicking(false); try { localStorage.setItem("ub:time-project", v); } catch { /* ok */ } };
-  const reset = () => { setMode("main"); setNext(null); setWorkS({}); setNote(""); setShowNote(false); setLunchAns(null); setWhy(null); setWarn(false); setAddJob(null); setAddFrom(""); setAddTo(""); setNoLoc(null); };
+  // the place itself is never kept on the device; only real jobs are remembered
+  const pick = (v: string) => { setProject(v); if (v !== OTHER) { try { localStorage.setItem("ub:time-project", v); } catch { /* ok */ } } };
+  const reset = () => { setMode("main"); setNext(null); setPlace(""); setWorkS({}); setNote(""); setShowNote(false); setLunchAns(null); setWhy(null); setWarn(false); setAddJob(null); setAddFrom(""); setAddTo(""); setNoLoc(null); };
   const after = (r: Res, d?: Done) => { if (!r.ok) { toast.show(r.error ?? t.error); return false; } reset(); if (d) setDone(d); router.refresh(); return true; };
   // run with one location reading; if there's none, offer to continue without it
   const withLoc = (fn: (loc: Loc) => Promise<Res>, d: () => Done) => {
@@ -168,12 +201,14 @@ export default function TimeClock(props: {
 
   const clock = () => fmtTime(new Date().toISOString());
   const doIn = () => {
-    if (!project) { setPicking(true); return; }
-    withLoc((loc) => clockIn(project, loc), () => ({ big: `${t.inOk} ${clock()}`, sub: pname(project) }));
+    if (!ready(project)) return;
+    const where = project === OTHER ? pname(OTHER) : null;
+    withLoc((loc) => clockIn(project, loc, where), () => ({ big: `${t.inOk} ${clock()}`, sub: pname(project) }));
   };
   const doSwitch = () => {
-    if (!open || !next) return;
-    withLoc((loc) => switchTo(next, loc, work[open.id] ?? [], ""), () => ({ big: `${t.switchJob} · ${clock()}`, sub: pname(next) }));
+    if (!open || !next || !ready(next)) return;
+    const where = next === OTHER ? pname(OTHER) : null;
+    withLoc((loc) => switchTo(next, loc, work[open.id] ?? [], "", where), () => ({ big: `${t.switchJob} · ${clock()}`, sub: pname(next) }));
   };
   const needLunch = !!open && !open.lunch_start && !hadLunch && dayMin > 300;
   const doOut = () => {
@@ -187,8 +222,8 @@ export default function TimeClock(props: {
     }, () => ({ big: `${t.outOk} ${clock()}`, sub: `${t.todayTot}: ${dur(todays.reduce((s, e) => s + workedMin(e, Date.now()), 0))}`, lines: todays.length > 1 ? lines : undefined }));
   };
   const doAdd = () => {
-    if (!open || !addJob || !addFrom || !addTo) return;
-    plain(addStop(addJob, `${day}T${addFrom}`, `${day}T${addTo}`, work.__add ?? []));
+    if (!open || !addJob || !ready(addJob) || !addFrom || !addTo) return;
+    plain(addStop(addJob, `${day}T${addFrom}`, `${day}T${addTo}`, work.__add ?? [], addJob === OTHER ? pname(OTHER) : null));
   };
   const doMissed = () => {
     if (!missed || !left) return;
@@ -245,7 +280,7 @@ export default function TimeClock(props: {
     const opts = ["15:30", "16:00", "16:30", "17:00"].filter((h) => fromLocal(`${d}T${h}`).getTime() > new Date(missed.clock_in).getTime());
     body = (
       <>
-        <div className="t-warn tz-mw"><b>{t.missed}</b> · {fmtDay(d)} · {missed.project_name}</div>
+        <div className="t-warn tz-mw"><b>{t.missed}</b> · {fmtDay(d)} · <Where e={missed} tag={t["other.tag"]} /></div>
         <div className="tz-q">{t.when}</div>
         <div className="tz-grid">{opts.map((h) => <button key={h} className={`tz-opt ${left === h ? "on" : ""}`} onClick={() => setLeft(h)}>{fmtHM(h, lang)}</button>)}</div>
         <label className="tz-times"><span>{t.otherTime}</span><input className="input" type="time" min={toLocal(missed.clock_in).slice(11)} max="18:00" value={left} onChange={(e) => setLeft(e.target.value)} /></label>
@@ -255,24 +290,17 @@ export default function TimeClock(props: {
       </>
     );
   } else if (!open) {
-    body = picking || !project ? (
+    body = (
       <>
-        <div className="tz-q">{t.pickJob}</div>
-        <div className="tz-jobs">{projects.map((p) => <button key={p.id} className={`tz-job ${p.id === project ? "on" : ""}`} onClick={() => pick(p.id)}><b>{p.name}</b></button>)}</div>
-        {project && <button className="tz-link" onClick={() => setPicking(false)}>{t.cancel}</button>}
-      </>
-    ) : (
-      <>
-        <div className="tz-sub">{t.today}</div>
-        <div className="tz-place">{pname(project)}</div>
-        <button className="tz-link" onClick={() => setPicking(true)}>{t.change}</button>
-        <button className="tz-btn go" disabled={pending} onClick={doIn}><Ic k="play" />{t.in}</button>
+        <div className="tz-q">{project ? t.today : t.pickJob}</div>
+        <JobPick t={t} projects={projects} value={project} onChange={pick} place={place} onPlace={setPlace} label={t.pickJob} />
+        <button className="tz-btn go" disabled={pending || !ready(project)} onClick={doIn}><Ic k="play" />{t.in}</button>
       </>
     );
   } else if (onLunch) {
     body = (
       <>
-        <div className="tz-sub"><Ic k="lunch" /> {t.onLunch} · {open.project_name}</div>
+        <div className="tz-sub"><Ic k="lunch" /> {t.onLunch} · <Where e={open} tag={t["other.tag"]} /></div>
         <div className="tz-timer amber">{dur((now - new Date(open.lunch_start!).getTime()) / 60000)}</div>
         <div className="tz-small">{fmtTime(open.lunch_start!)} →</div>
         <button className="tz-btn go" disabled={pending} onClick={() => plain(lunch(false))}><Ic k="play" />{t.back}</button>
@@ -284,8 +312,8 @@ export default function TimeClock(props: {
         <div className="tz-q">{t.whatAt} {open.project_name}?</div>
         <Chips lang={lang} value={work[open.id] ?? []} onChange={(v) => setWorkS((w) => ({ ...w, [open.id]: v }))} />
         <div className="tz-q">{t.goingTo}</div>
-        <div className="tz-jobs">{projects.filter((p) => p.id !== open.project_ref).map((p) => <button key={p.id} className={`tz-job ${p.id === next ? "on" : ""}`} onClick={() => setNext(p.id)}><b>{p.name}</b></button>)}</div>
-        <button className="tz-btn mid wide" disabled={pending || !next} onClick={doSwitch}><Ic k="swap" />{t.switchBtn}{next ? ` → ${pname(next)}` : ""}</button>
+        <JobPick t={t} projects={projects} value={next ?? ""} onChange={setNext} place={place} onPlace={setPlace} exclude={open.project_ref === OTHER ? undefined : open.project_ref} label={t.goingTo} />
+        <button className="tz-btn mid wide" disabled={pending || !ready(next)} onClick={doSwitch}><Ic k="swap" />{t.switchBtn}{next ? ` → ${pname(next)}` : ""}</button>
         <button className="tz-link" onClick={reset}>{t.cancel}</button>
       </>
     );
@@ -293,14 +321,14 @@ export default function TimeClock(props: {
     body = (
       <>
         <div className="tz-q">{t.addJob.replace("+ ", "")}</div>
-        <div className="tz-jobs">{projects.filter((p) => p.id !== open.project_ref).map((p) => <button key={p.id} className={`tz-job ${p.id === addJob ? "on" : ""}`} onClick={() => setAddJob(p.id)}><b>{p.name}</b></button>)}</div>
+        <JobPick t={t} projects={projects} value={addJob ?? ""} onChange={setAddJob} place={place} onPlace={setPlace} exclude={open.project_ref === OTHER ? undefined : open.project_ref} label={t.addJob.replace("+ ", "")} />
         <div className="tz-times">
           <label>{t.from}<input className="input" type="time" min={toLocal(open.clock_in).slice(11)} value={addFrom} onChange={(e) => setAddFrom(e.target.value)} /></label>
           <label>{t.to}<input className="input" type="time" value={addTo} onChange={(e) => setAddTo(e.target.value)} /></label>
         </div>
         <Chips lang={lang} value={work.__add ?? []} onChange={(v) => setWorkS((w) => ({ ...w, __add: v }))} />
         <div className="tz-small">{t.officeChecks}</div>
-        <button className="tz-btn mid wide" disabled={pending || !addJob || !addFrom || !addTo || addTo <= addFrom} onClick={doAdd}>{t.add}</button>
+        <button className="tz-btn mid wide" disabled={pending || !ready(addJob) || !addFrom || !addTo || addTo <= addFrom} onClick={doAdd}>{t.add}</button>
         <button className="tz-link" onClick={() => setMode("out")}>{t.cancel}</button>
       </>
     );
@@ -312,7 +340,7 @@ export default function TimeClock(props: {
         <div className="tz-q sm">{todays.length > 1 ? t.eachJob : t.what} <span className="faint">({t.opt})</span></div>
         {todays.map((e) => (
           <div key={e.id} className="tz-stop">
-            <div className="tz-stoph"><b>{e.project_name}</b><span>{fmtTime(e.clock_in)} – {e.clock_out ? fmtTime(e.clock_out) : t.now}</span></div>
+            <div className="tz-stoph"><b><Where e={e} tag={t["other.tag"]} /></b><span>{fmtTime(e.clock_in)} – {e.clock_out ? fmtTime(e.clock_out) : t.now}</span></div>
             <Chips lang={lang} value={work[e.id] ?? e.work ?? []} onChange={(v) => setWorkS((w) => ({ ...w, [e.id]: v }))} />
           </div>
         ))}
@@ -326,9 +354,9 @@ export default function TimeClock(props: {
   } else {
     body = (
       <>
-        <div className="tz-sub"><span className="t-dot tz-dot" />{t.working} · {open.project_name}</div>
+        <div className="tz-sub"><span className="t-dot tz-dot" />{t.working} · <Where e={open} tag={t["other.tag"]} /></div>
         <div className="tz-timer">{dur(workedMin(open, now))}</div>
-        {todays.length > 1 && <ul className="tz-day">{todays.map((e) => <li key={e.id}><b>{e.project_name}</b><span>{fmtTime(e.clock_in)} – {e.clock_out ? fmtTime(e.clock_out) : t.now}</span></li>)}</ul>}
+        {todays.length > 1 && <ul className="tz-day">{todays.map((e) => <li key={e.id}><b><Where e={e} tag={t["other.tag"]} /></b><span>{fmtTime(e.clock_in)} – {e.clock_out ? fmtTime(e.clock_out) : t.now}</span></li>)}</ul>}
         {open.source === "foreman" && (
           <div className="tz-small">{t.byForeman} {open.clocked_by && names[open.clocked_by] ? `(${names[open.clocked_by]}) ` : ""}· {fmtTime(open.clock_in)} · <button className="tz-link inl" onClick={() => setDisp("")}>{t.notRight}</button></div>
         )}
@@ -377,7 +405,7 @@ function MyWeeks({ entries, now, t, lang }: { entries: TimeEntry[]; now: number;
             <ul className="t-list">
               {list.map((e) => (
                 <li key={e.id}>
-                  <div className="t-l1"><b>{fmtDay(dayOf(e.clock_in))}</b> · {e.project_name}<span className="t-sp" />{e.out_status === "auto_closed" ? "—" : dur(workedMin(e, now))}</div>
+                  <div className="t-l1"><b>{fmtDay(dayOf(e.clock_in))}</b> · <Where e={e} tag={t["other.tag"]} /><span className="t-sp" />{e.out_status === "auto_closed" ? "—" : dur(workedMin(e, now))}</div>
                   <div className="faint">{fmtTime(e.clock_in)} – {e.clock_out ? fmtTime(e.clock_out) : t.now}{e.break_min ? ` · ${t.lunchTook} ${e.break_min} min` : ""}{" "}
                     {e.approved_at ? <span className="h-pill p-green">{t.approved}</span> : e.out_status === "auto_closed" ? <span className="h-pill p-amber">{t.needsCheck}</span> : e.out_status === "reported" ? <span className="h-pill p-blue">{t.waiting}</span> : null}</div>
                   {(e.work?.length > 0 || e.notes) && <div className="t-notes">{(e.work ?? []).map((k) => WORK_LABEL[lang][k] ?? k).join(", ")}{e.work?.length && e.notes ? " · " : ""}{e.notes}</div>}

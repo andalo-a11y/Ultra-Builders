@@ -58,6 +58,9 @@ are reading never move for style (no counting-up numbers on totals).
 - 2026-12-07: assistant moved to the top bar (✦ Ask, ⌘J). Computer: side panel slides in with `--dur-panel` /
   out with the new `--dur-panel-out` (200 ms) on the drawer curve; it pushes the page at ≥1600 px and overlays below
   the top bar on narrower screens. Phone: bottom sheet, drag down or tap outside to close. Reduce Motion: fade only.
+- 2026-12-09: every dropdown is the project-picker style (`src/components/Select.tsx`; Hub page: `src/hub/selects.ts`).
+  The list grows from its button with `--dur-pop` on `--ease-out` and leaves with `--dur-out`; phone (≤640 px) is a
+  bottom sheet over a scrim. Dark box at 95 %. Search box when there are more than 8 choices. Reduce Motion: no movement.
 
 ## Next ideas (ranked for us)
 1. **Hold to clock out** (phone): press and hold 1 s, a ring fills, a light haptic on Android; stops

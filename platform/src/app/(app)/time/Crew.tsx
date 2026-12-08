@@ -5,7 +5,8 @@ import { useToast } from "@/components/Toast";
 import { dur, fmtTime } from "@/lib/time";
 import { section } from "@/lib/i18n";
 import { crewIn, crewOut } from "./actions";
-import { Ic, LunchQ, TX, getLocation, type Lang } from "./TimeClock";
+import { Ic, LunchQ, TX, Where, getLocation, type Lang } from "./TimeClock";
+import Select from "@/components/Select";
 
 // Foreman screen: today's crew (from time_crew: names and what they're clocked into now; no history, pay or locations).
 export type CrewRow = { user_id: string; name: string; foreman: boolean; entry_id: string | null; project_ref: string | null; project_name: string | null;
@@ -36,7 +37,8 @@ export default function Crew({ rows, projects, lang }: { rows: CrewRow[]; projec
   if (step === "in") return (
     <div className="h-panel tz-card">
       <div className="tz-q">{c.at}</div>
-      <div className="tz-jobs">{projects.map((p) => <button key={p.id} className={`tz-job ${p.id === job ? "on" : ""}`} onClick={() => setJob(p.id)}><b>{p.name}</b></button>)}</div>
+      {/* crew clock-in is for Hub projects only ("Other location" is each person's own choice) */}
+      <Select size="lg" aria-label={c.at} options={projects.map((p) => ({ value: p.id, label: p.name }))} value={job} onChange={setJob} placeholder={t.pickPh} searchPlaceholder={t.searchJobs} />
       <button className="tz-btn go" disabled={pending || !job} onClick={runIn}><Ic k="play" />{c.inAll} · {toIn.length}</button>
       <button className="tz-link" onClick={() => setStep("list")}>{t.cancel}</button>
     </div>
@@ -59,7 +61,7 @@ export default function Crew({ rows, projects, lang }: { rows: CrewRow[]; projec
             <label>
               <input type="checkbox" checked={sel.includes(r.user_id)} onChange={() => setSel((x) => (x.includes(r.user_id) ? x.filter((y) => y !== r.user_id) : [...x, r.user_id]))} />
               <span className="h-av green">{ini(r.name)}</span>
-              <span className="tz-cn"><b>{r.name}</b>{r.entry_id && <span className="faint">{r.project_name} · {dur(r.today_min)}</span>}</span>
+              <span className="tz-cn"><b>{r.name}</b>{r.entry_id && <span className="faint"><Where e={r} tag={t["other.tag"]} /> · {dur(r.today_min)}</span>}</span>
               <span className={`h-pill ${r.on_lunch ? "p-amber" : r.entry_id ? "p-green" : "p-grey"}`}>{r.on_lunch ? c.lunch : r.entry_id ? fmtTime(r.clock_in!, lang) : c.notIn}</span>
             </label>
           </li>

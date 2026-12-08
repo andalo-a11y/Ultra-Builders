@@ -1,6 +1,7 @@
 "use client";
 import { WORK_LABEL, csv, dayOf, download, fmtDay, fmtTime, hrs, workedMin, type TimeEntry } from "@/lib/time";
 import { useT } from "@/components/I18n";
+import Select from "@/components/Select";
 // the CSV stays English (payroll / client files); the page uses the person's language
 const did = (e: TimeEntry, lang: "en" | "es" = "en") => [(e.work ?? []).map((k) => WORK_LABEL[lang][k] ?? k).join(", "), e.notes].filter(Boolean).join(" · ");
 
@@ -20,7 +21,7 @@ export default function Report({ projects, project, from, to, approvedOnly, entr
   return (
     <>
       <form className="h-panel t-form no-print" method="get">
-        <label className="t-wide">{t("off.rv.job")}<select className="input" name="p" defaultValue={project?.id ?? ""} required><option value="">{t("off.rp.pickJob")}</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label className="t-wide">{t("off.rv.job")}<Select name="p" defaultValue={project?.id ?? ""} required aria-label={t("off.rv.job")} placeholder={t("off.rp.pickJob")} options={projects.map((p) => ({ value: p.id, label: p.name }))} /></label>
         <label>{t("off.rp.from")}<input className="input" type="date" name="from" defaultValue={from} /></label>
         <label>{t("off.rp.to")}<input className="input" type="date" name="to" defaultValue={to} /></label>
         <label className="t-check"><input type="checkbox" name="all" value="1" defaultChecked={!approvedOnly} /> {t("off.rp.includeUn")}</label>

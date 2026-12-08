@@ -579,6 +579,31 @@ Worker names and per-person hours are never stored; labor is kept by role and ra
   estimates, imports) and `scripts/rehearsal/estimator.cjs` (pages, API, exports and the database API as owner, office,
   field with and without the money switch, a sub guest, another company and signed out).
 
+### 8x. Time clock "Other location" — `0032_time_other_location.sql` (owner request 2026-12-09, **schema rows awaiting owner OK**)
+
+Owner: "sometimes they might be somewhere that is not a project … type in the location they're at." In the job picker
+(Time page and the Hub clock panel) a person can choose **Other location…** and type where they are (2–120 characters,
+one line). It is stored on the time entry with the reserved job id `_other`; it is never a Hub project, never billed on a
+draw, and has no job-site pin.
+
+| Data | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Typed place for time not on a project (`project_ref = '_other'`; the same text is kept in `project_name`, so every screen and export shows it) | Home Depot Montrose · shop · office | `time_entries.other_place` (+ `project_name`) | **C2** (where a named person was during paid hours). **C3 refused**: bank, card, routing, SSN/EIN numbers are rejected (`private.no_c3`, function and table check) | Same as the entry (8d): the person and owner/admin/office (RLS unchanged). Foremen see a crew member's **current** place on the crew board, as they see the current job (`time_crew`), nothing older. Not coworkers, clients, subs or other companies | The person via `time_clock_in` / `time_switch` / `time_add_stop` (new last argument `p_place`); office via `time_correct` / `time_add`. No direct table writes. Required when the job is `_other`, refused otherwise (table check) | Same as the entry: **3 years** (wage records). It is not GPS, so the 1-year location erase does not apply; the GPS reading at the tap (if any) is erased after 1 year as before |
+| GPS flag for an Other entry | `no_pin` (or `no_location`) | `time_entries.in_flag` / `out_flag` | C2 | as 8d | Database (`site_check`: no pin exists for `_other`; never `off_site`) | as 8d |
+| "Not on a project" hours on the draw panel: person, day, place, hours of the same people who worked on that project in the period | Ana R. · 12/09 · Home Depot Montrose · 0.75 h | Read live by `/api/hub/draw-labor` (owner/admin/office only, 403 otherwise) | C2 | Owner, admin, office (panel only; not on the client sheet or PDF) | — (read only) | **Not stored**; never priced or added to the draft |
+
+- The place is **not kept on the phone** (the "last job" memory on the device stores only real job ids).
+- Shown in: Time page (clock, my weeks), the Hub clock panel and Today tile, Home "On the clock now", foreman crew board,
+  time/review (lists, Needs a look, edit form), payroll CSV ("Other location (not a project): …"). The client hours report
+  is per project, so Other time never appears there.
+- Clock-out reminders (8h) say "Still clocked in at <place>", built at send time and end-to-end encrypted, as for a job.
+- No new table, policy, bucket or third party.
+- Tested in `supabase/tests/time_other.sql` (table shape, bad values incl. control characters and C3, a place on a real
+  project, `_other` through crew clock-in and job pins, a Hub record using the reserved id, other company, coworker,
+  foreman and anon reads, direct writes, office correct/add) and `scripts/rehearsal/time.cjs` (phone in Spanish: Other,
+  too-short place refused, stored with `no_pin`, Home and review show it with its tag, draw-labor lists it as not on a
+  project and stays 403 for field). Failing-then-passing: the suite fails on the migrations before 0032.
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |

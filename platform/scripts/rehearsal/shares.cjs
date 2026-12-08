@@ -65,7 +65,8 @@ const rest = async (tok, path, body) => {
   await cl.getByText("Share-Kitchen tile").first().click(); await sleep(800);
   const drawer = await cl.locator(".drawer").innerText();
   const notesVal = await cl.locator(".drawer textarea.input").first().inputValue().catch(() => "");
-  check("Client drawer: notes shown by default (owner decision)", notesVal.includes("SECRET-DESC"), notesVal);
+  // read-only notes are shown as text (NoteText), not in a box
+  check("Client drawer: notes shown by default (owner decision)", notesVal.includes("SECRET-DESC") || drawer.includes("SECRET-DESC"), notesVal);
   check("Client drawer: our crew shows as the company, never names", drawer.includes("Handled by") && drawer.includes(coName) && !drawer.includes("Fiona"), drawer.slice(0, 200));
   check("Client drawer: no priority or sub company", !drawer.includes("Priority") && !drawer.includes("Subcontractor"));
   await cl.screenshot({ path: SH + "shares-1-client-default.png" });
@@ -100,7 +101,7 @@ const rest = async (tok, path, body) => {
   const row = sql(`select audience || '|' || array_to_string(fields, ',') || '|' || filters::text from view_shares where project_id='${P}' and name='Kitchen only'`);
   check("Office publishes a clients view", row.startsWith("clients|") && !row.includes("description") && row.includes("Kitchen"), row);
   const prev = await office.locator(".page").innerText();
-  check("Preview shows exactly the client's rows", prev.includes("Share-Kitchen tile") && !prev.includes("Share-Bath fan") && prev.includes("This is exactly what"));
+  check("Preview shows exactly the client's rows", prev.includes("Share-Kitchen tile") && !prev.includes("Share-Bath fan") && prev.includes("This is exactly what"), prev.slice(0, 1500).replace(/\n/g, " / "));
   await office.screenshot({ path: SH + "shares-2-office.png", fullPage: true });
 
   await cl.goto(URL); await sleep(900);

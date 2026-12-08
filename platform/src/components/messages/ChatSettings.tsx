@@ -7,6 +7,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { useT } from "@/components/I18n";
 import { errKey, rpc, type MsgProject, type Settings } from "@/lib/messages";
 import type { Key } from "@/lib/i18n";
+import Select from "@/components/Select";
 
 export default function ChatSettings({ projects, project }: { projects: MsgProject[]; project: string | null }) {
   const t = useT();
@@ -30,10 +31,8 @@ export default function ChatSettings({ projects, project }: { projects: MsgProje
     <div className="mg-page">
       <div className="mg-page-head"><Link href="/messages" className="btn sm ghost">← {t("msg.title")}</Link><h1>{t("msg.settings.title")}</h1></div>
       <label className="mg-field"><span>{t("msg.project")}</span>
-        <select className="input" value={p?.id ?? ""} onChange={(e) => { location.href = `/messages/settings/${e.target.value}`; }}>
-          <option value="" disabled>{t("msg.chooseProject")}</option>
-          {projects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-        </select>
+        <Select value={p?.id ?? ""} onChange={(v) => { location.href = `/messages/settings/${v}`; }} aria-label={t("msg.project")} placeholder={t("msg.chooseProject")}
+          options={projects.map((x) => ({ value: x.id, label: x.name }))} />
       </label>
       {p && s && (
         <div className="h-panel stack">

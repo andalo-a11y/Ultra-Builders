@@ -26,6 +26,11 @@ async function login(b, who, geo, vp = { width: 1300, height: 900 }, locale = "e
 const uid = (who) => sql(`select id from auth.users where email='${who}@rehearsal.test'`);
 const btn = (p, name) => p.getByRole("button", { name, exact: true });
 const tap = async (p, name, wait = 1500) => { await btn(p, name).first().click(); await sleep(wait); };
+// job dropdown (src/components/Select.tsx, 2026-12-09): open the first visible one in the clock card, pick a row
+const pickJob = async (p, name) => {
+  await p.locator(".tz-card .ubs-btn:visible").first().click(); await sleep(350);
+  await p.locator(".ubs-pop.on .ubs-o", { hasText: name }).first().click(); await sleep(300);
+};
 (async () => {
   sql("delete from public.time_entries; delete from public.time_entry_changes; delete from public.time_consents; delete from public.job_sites; update public.company_members set foreman = false; update public.profiles set lang = 'en';");
   // worker 1 picked Spanish (first-visit picker); the others English
@@ -46,7 +51,7 @@ const tap = async (p, name, wait = 1500) => { await btn(p, name).first().click()
   await field.screenshot({ path: SH + "t2-notice-es.png" });
   await tap(field, "ENTENDIDO");
   check("Notice accepted in Spanish (stored)", sql(`select notice like 'Ultra Builders guarda%' from time_consents where user_id='${F}'`) === "t");
-  await field.getByRole("button", { name: "103 Granite Ridge" }).click(); await sleep(300);
+  await pickJob(field, "103 Granite Ridge");
   await field.screenshot({ path: SH + "t2-home-es.png" });
   await tap(field, "ENTRAR", 3000);
   check("Clock in on site → “On site”, confirmation shown", sql(`select in_flag from time_entries where user_id='${F}'`) === "ok" && (await field.locator("body").innerText()).includes("Entraste"));
@@ -60,7 +65,7 @@ const tap = async (p, name, wait = 1500) => { await btn(p, name).first().click()
   check("Back from a 35-min lunch → 35 min deducted", sql(`select break_min from time_entries where user_id='${F}'`) === "35");
   await tap(field, "Cambiar de obra", 500);
   await tap(field, "Tablaroca", 200); await tap(field, "Limpieza", 200);
-  await field.getByRole("button", { name: "150 Fox Farm" }).click(); await sleep(200);
+  await pickJob(field, "150 Fox Farm");
   await field.screenshot({ path: SH + "t2-switch.png", fullPage: true });
   await field.getByRole("button", { name: /CAMBIAR/ }).click(); await sleep(3000);
   check("Switch job → two entries, work saved on the first", sql(`select count(*) from time_entries where user_id='${F}'`) === "2" &&
@@ -83,7 +88,7 @@ const tap = async (p, name, wait = 1500) => { await btn(p, name).first().click()
   // ---- worker 2, English, 300 km away ----
   const f2 = await login(b, "field2", DENVER, PHONE);
   await f2.goto(BASE + "/time"); await tap(f2, "I UNDERSTAND");
-  await f2.getByRole("button", { name: "103 Granite Ridge" }).click(); await tap(f2, "CLOCK IN", 3000);
+  await pickJob(f2, "103 Granite Ridge"); await tap(f2, "CLOCK IN", 3000);
   check("Clock-in 300 km away is flagged “Off site”", sql(`select in_flag from time_entries where user_id='${F2}'`) === "off_site");
 
   // ---- office makes worker 2 foreman ----
@@ -100,7 +105,7 @@ const tap = async (p, name, wait = 1500) => { await btn(p, name).first().click()
   const fname = sql(`select full_name from profiles where id='${F}'`);
   await f2.locator(".tz-crew li", { hasText: fname }).locator("input").check();
   await f2.getByRole("button", { name: /^CLOCK IN · 1/ }).click(); await sleep(400);
-  await f2.getByRole("button", { name: "103 Granite Ridge" }).click();
+  await pickJob(f2, "103 Granite Ridge");
   await f2.getByRole("button", { name: /^CLOCK IN · 1/ }).click(); await sleep(3000);
   check("Foreman clocks a worker in (foreman’s location recorded)", sql(`select source || ',' || (clocked_by = '${F2}') || ',' || (in_lat::numeric(6,2)) from time_entries where user_id='${F}' and clock_out is null`) === "foreman,true,39.74");
 
@@ -135,6 +140,43 @@ const tap = async (p, name, wait = 1500) => { await btn(p, name).first().click()
   await f2.getByRole("button", { name: /^CLOCK OUT · 1/ }).click(); await sleep(3000);
   check("Foreman clocks the worker out", sql(`select count(*) from time_entries where user_id='${F}' and clock_out is null`) === "0");
 
+  // ---- "Other location" (0032, owner 2026-12-09): not a project, the worker types where they are ----
+  await field.reload(); await sleep(1000);
+  await pickJob(field, "Otro lugar");
+  const placeBox = field.locator(".tz-other input");
+  const entrar = btn(field, "ENTRAR").first();
+  check("Other location opens a “Where are you?” box", (await placeBox.count()) === 1 && /¿Dónde estás\?/.test(await field.locator(".tz-other").innerText()));
+  await placeBox.fill("H"); await sleep(150);
+  check("One letter is not enough (button off, hint shown)", await entrar.isDisabled() && (await field.locator(".tz-other .t-warn").count()) === 1);
+  await placeBox.fill("  Home Depot   Montrose "); await sleep(150);
+  await field.screenshot({ path: SH + "t2-other-es.png", fullPage: true });
+  await tap(field, "ENTRAR", 3000);
+  check("Clock in at Other → place stored, no job pin (never “off site”)",
+    sql(`select project_ref || '|' || other_place || '|' || project_name || '|' || in_flag from time_entries where user_id='${F}' and clock_out is null`) === "_other|Home Depot Montrose|Home Depot Montrose|no_pin");
+  await tap(field, "Listo", 500);
+  const onTxt = await field.locator(".tz-card").first().innerText();
+  check("Clock shows the place with an “Other location” tag", onTxt.includes("Home Depot Montrose") && onTxt.includes("Otro lugar"));
+  await field.screenshot({ path: SH + "t2-other-on-es.png", fullPage: true });
+  // office sees it on Home (who is on the clock now)
+  await owner.goto(BASE + "/home"); await sleep(1500);
+  const home = await owner.locator("body").innerText();
+  check("Office Home lists the place (Other location)", home.includes("Home Depot Montrose") && home.includes("Other location"));
+  // a place is never billed on a draw: the draw-labor feed lists it separately, office only
+  sql(`update time_entries set clock_in = ${ago('40 minutes')} where user_id='${F}' and clock_out is null`);
+  await field.reload(); await sleep(800);
+  await tap(field, "SALIR", 600); await tap(field, "TERMINAR", 3500); await tap(field, "Listo", 500);
+  check("Clock out of Other", sql(`select count(*) from time_entries where user_id='${F}' and clock_out is null`) === "0");
+  const today = sql("select to_char(now() at time zone 'America/Denver', 'YYYY-MM-DD')");
+  const dl = await owner.context().request.get(BASE + `/api/hub/draw-labor?project=150-fox-farm&from=&to=${today}`);
+  const dj = dl.ok() ? await dl.json() : {};
+  check("Draw labor: Other hours not billed, listed as “Not on a project”",
+    Array.isArray(dj.entries) && dj.entries.length > 0 && Array.isArray(dj.other) && dj.other.some((o) => o.place === "Home Depot Montrose"),
+    JSON.stringify({ n: dj.entries && dj.entries.length, other: dj.other }).slice(0, 200));
+  const fdl = await field.context().request.get(BASE + `/api/hub/draw-labor?project=150-fox-farm&from=&to=${today}`);
+  check("Draw labor stays office-only (field 403)", fdl.status() === 403);
+  const odl = await owner.context().request.get(BASE + `/api/hub/draw-labor?project=_other&from=&to=${today}`);
+  check("“_other” is never a draw project (400)", odl.status() === 400);
+
   // ---- office ----
   // the review page shows one week (Mon–Sun). Early in the morning the backdated shifts land on the evening before, and
   // the missed shift two days ago is in last week on a Monday or Tuesday: open each entry's own week, as the office would
@@ -147,6 +189,13 @@ const tap = async (p, name, wait = 1500) => { await btn(p, name).first().click()
   check("Needs a look lists the dispute, worker-reported time and off-site punch",
     rev.includes("Needs a look") && rev.includes("Disputed") && rev.includes("Worker said when they left") && rev.includes("away from the job pin"));
   await owner.screenshot({ path: SH + "t2-review.png", fullPage: true });
+  // the Other entry has no flag, so it is not under "Needs a look": open the worker's row in that entry's week
+  const oWeek = sql(`select to_char(clock_in at time zone 'America/Denver', 'YYYY-MM-DD') from time_entries where user_id='${F}' and project_ref='_other'`);
+  await owner.goto(BASE + "/time/review?w=" + oWeek); await sleep(1500);
+  await owner.locator("button.t-name", { hasText: fname }).first().click(); await sleep(400);
+  const revO = await owner.locator("body").innerText();
+  check("Review lists the Other place with its tag", revO.includes("Home Depot Montrose") && revO.includes("Other location"));
+  await owner.goto(BASE + "/time/review?w=" + fWeek); await sleep(1500);
   const before = Number(sql("select count(*) from time_entries where checked_at is not null"));
   await owner.locator(".tz-need", { hasText: "Disputed" }).getByRole("button", { name: "Accept" }).click(); await sleep(2000);
   check("Office accepts a checked entry (logged with name)", Number(sql("select count(*) from time_entries where checked_at is not null")) === before + 1 &&

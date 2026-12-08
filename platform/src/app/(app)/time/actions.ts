@@ -21,10 +21,13 @@ async function call<T = null>(fn: string, args: Record<string, unknown>, paths =
 }
 async function company() { const c = await getCtx(); if (!c.active) throw new Error("No company"); return c.active.id; }
 type Loc = { lat: number; lng: number; acc: number } | null;
+// "Other location" (0032): the typed place goes only with project "_other". It is sent only then, so clocking into a
+// project keeps calling the functions exactly as before (and still works on a database without 0032).
+const P = (project: string, place?: string | null) => (project === "_other" ? { p_place: place ?? "" } : {});
 
 export async function agree(lang: "en" | "es" = "en") { return call("time_agree", { p_company: await company(), p_notice: lang === "es" ? NOTICE_ES : NOTICE }); }
-export async function clockIn(project: string, loc: Loc) {
-  return call<string>("time_clock_in", { p_company: await company(), p_project: project, p_lat: loc?.lat ?? null, p_lng: loc?.lng ?? null, p_acc: loc?.acc ?? null }, ["/time", "/home"]);
+export async function clockIn(project: string, loc: Loc, place?: string | null) {
+  return call<string>("time_clock_in", { p_company: await company(), p_project: project, p_lat: loc?.lat ?? null, p_lng: loc?.lng ?? null, p_acc: loc?.acc ?? null, ...P(project, place) }, ["/time", "/home"]);
 }
 export async function clockOut(loc: Loc, notes: string, breakMin: number) {
   return call<string>("time_clock_out", { p_company: await company(), p_lat: loc?.lat ?? null, p_lng: loc?.lng ?? null, p_acc: loc?.acc ?? null, p_notes: notes, p_break_min: breakMin }, ["/time", "/home"]);
@@ -41,8 +44,8 @@ const L = (loc: Loc) => ({ p_lat: loc?.lat ?? null, p_lng: loc?.lng ?? null, p_a
 type Lunch = "30" | "45" | "60" | "none" | null;
 export async function setLang(lang: "en" | "es") { return call("set_my_lang", { p_lang: lang }, []); }
 export async function lunch(on: boolean) { return call("time_lunch", { p_company: await company(), p_on: on }); }
-export async function switchTo(project: string, loc: Loc, work: string[], notes: string) {
-  return call<string>("time_switch", { p_company: await company(), p_project: project, ...L(loc), p_work: work, p_notes: notes }, ["/time", "/home"]);
+export async function switchTo(project: string, loc: Loc, work: string[], notes: string, place?: string | null) {
+  return call<string>("time_switch", { p_company: await company(), p_project: project, ...L(loc), p_work: work, p_notes: notes, ...P(project, place) }, ["/time", "/home"]);
 }
 export async function finish(loc: Loc, work: string[], notes: string, lunchAns: Lunch, why: string | null) {
   return call<string>("time_out", { p_company: await company(), ...L(loc), p_work: work, p_notes: notes, p_lunch: lunchAns, p_no_lunch_reason: why }, ["/time", "/home"]);
@@ -51,8 +54,8 @@ export async function setWork(entry: string, work: string[], notes: string) { re
 export async function reportOut(entry: string, outLocal: string, lunchAns: Lunch, why: string | null) {
   return call("time_report_out", { p_entry: entry, p_out: fromLocal(outLocal).toISOString(), p_lunch: lunchAns, p_no_lunch_reason: why });
 }
-export async function addStop(project: string, fromLoc: string, toLoc: string, work: string[]) {
-  return call<string>("time_add_stop", { p_company: await company(), p_project: project, p_from: fromLocal(fromLoc).toISOString(), p_to: fromLocal(toLoc).toISOString(), p_work: work });
+export async function addStop(project: string, fromLoc: string, toLoc: string, work: string[], place?: string | null) {
+  return call<string>("time_add_stop", { p_company: await company(), p_project: project, p_from: fromLocal(fromLoc).toISOString(), p_to: fromLocal(toLoc).toISOString(), p_work: work, ...P(project, place) });
 }
 export async function dispute(entry: string, text: string) { return call("time_dispute", { p_entry: entry, p_text: text }); }
 export async function crewIn(project: string, users: string[], loc: Loc) {
@@ -66,11 +69,11 @@ export async function accept(entry: string) { return call("time_accept", { p_ent
 
 // ---- office ----
 const at = (local: string | null) => (local ? fromLocal(local).toISOString() : null);
-export async function correct(entry: string, project: string, inLocal: string, outLocal: string | null, breakMin: number, notes: string, reason: string) {
-  return call("time_correct", { p_entry: entry, p_project: project, p_in: at(inLocal), p_out: at(outLocal), p_break_min: breakMin, p_notes: notes, p_reason: reason }, ["/time", "/time/review"]);
+export async function correct(entry: string, project: string, inLocal: string, outLocal: string | null, breakMin: number, notes: string, reason: string, place?: string | null) {
+  return call("time_correct", { p_entry: entry, p_project: project, p_in: at(inLocal), p_out: at(outLocal), p_break_min: breakMin, p_notes: notes, p_reason: reason, ...P(project, place) }, ["/time", "/time/review"]);
 }
-export async function addEntry(user: string, project: string, inLocal: string, outLocal: string, breakMin: number, notes: string, reason: string) {
-  return call<string>("time_add", { p_company: await company(), p_user: user, p_project: project, p_in: at(inLocal), p_out: at(outLocal), p_break_min: breakMin, p_notes: notes, p_reason: reason }, ["/time/review"]);
+export async function addEntry(user: string, project: string, inLocal: string, outLocal: string, breakMin: number, notes: string, reason: string, place?: string | null) {
+  return call<string>("time_add", { p_company: await company(), p_user: user, p_project: project, p_in: at(inLocal), p_out: at(outLocal), p_break_min: breakMin, p_notes: notes, p_reason: reason, ...P(project, place) }, ["/time/review"]);
 }
 export async function deleteEntry(entry: string, reason: string) { return call("time_delete", { p_entry: entry, p_reason: reason }, ["/time/review"]); }
 export async function approveWeek(user: string, weekStart: string, on: boolean, reason?: string) {

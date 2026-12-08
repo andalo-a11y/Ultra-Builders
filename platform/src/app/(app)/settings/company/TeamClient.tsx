@@ -8,6 +8,7 @@ import { Rich } from "@/lib/i18n/rich";
 import { fmtDate } from "@/lib/i18n";
 import { changeRole, setMoney, inviteStaff, newHubSyncKey, removeMember, renameCompany, revokeInvite, setCompanyDomain } from "@/app/actions";
 import { useToast } from "@/components/Toast";
+import Select from "@/components/Select";
 
 export function CompanyName({ id, name, canEdit }: { id: string; name: string; canEdit: boolean }) {
   const toast = useToast();
@@ -47,10 +48,9 @@ export function MemberRow({ member, me, canEdit, viewerIsOwner }: { member: { id
       <td><div style={{ fontWeight: 600 }}>{member.name}{self && <span className="faint"> {t("off.tm.you")}</span>}</div><div className="faint">{member.email}</div></td>
       <td>
         {canEdit && (member.role !== "owner" || viewerIsOwner) ? (
-          <select className="input" style={{ maxWidth: 180 }} value={member.role} title={roleHelpL(t, member.role)}
-            onChange={async (e) => { const r = await changeRole(member.id, e.target.value as CompanyRole); toast.show(r.ok ? t("off.tm.roleChanged") : r.error); router.refresh(); }}>
-            {roles.map((r) => <option key={r} value={r}>{roleL(t, r)}</option>)}
-          </select>
+          <Select style={{ maxWidth: 180 }} value={member.role} title={roleHelpL(t, member.role)} aria-label={`${t("off.tm.role")}: ${member.name}`}
+            onChange={async (v) => { const r = await changeRole(member.id, v as CompanyRole); toast.show(r.ok ? t("off.tm.roleChanged") : r.error); router.refresh(); }}
+            options={roles.map((r) => ({ value: r, label: roleL(t, r) }))} />
         ) : roleL(t, member.role)}
       </td>
       <td>
@@ -109,9 +109,8 @@ export function InviteStaff() {
       <div className="row wrap">
         <label className="field grow">{t("off.tm.email")}<input className="input" type="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <label className="field">{t("off.tm.role")}
-          <select className="input" value={role} onChange={(e) => setRole(e.target.value as CompanyRole)}>
-            {(["admin", "office", "field"] as CompanyRole[]).map((r) => <option key={r} value={r}>{roleL(t, r)}</option>)}
-          </select>
+          <Select aria-label={t("off.tm.role")} value={role} onChange={(v) => setRole(v as CompanyRole)}
+            options={(["admin", "office", "field"] as CompanyRole[]).map((r) => ({ value: r, label: roleL(t, r) }))} />
         </label>
       </div>
       <p className="faint">{roleHelpL(t, role)}</p>
@@ -182,11 +181,9 @@ export function DomainAccess({ companyId, current, suggested, isOwner }: { compa
       {isOwner ? (
         <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
           <label className="row" style={{ gap: 6, alignItems: "center" }}>{t("off.tm.startAs")}
-            <select className="input" style={{ maxWidth: 160 }} value={role} disabled={busy}
-              onChange={(e) => { const r = e.target.value as CompanyRole; setRole(r); if (current) save(true, r); }}>
-              <option value="field">{roleL(t, "field")}</option>
-              <option value="office">{roleL(t, "office")}</option>
-            </select>
+            <Select style={{ maxWidth: 160 }} value={role} disabled={busy} aria-label={t("off.tm.startAs")}
+              onChange={(v) => { const r = v as CompanyRole; setRole(r); if (current) save(true, r); }}
+              options={[{ value: "field", label: roleL(t, "field") }, { value: "office", label: roleL(t, "office") }]} />
           </label>
           <button className={`btn ${current ? "" : "primary"}`} disabled={busy} onClick={() => save(!current)}>{current ? t("off.tm.turnOff") : t("off.tm.turnOn")}</button>
         </div>

@@ -24,6 +24,12 @@ const prefsOf = (who) => sql(`select coalesce(prefs->'views','null') from user_p
 async function pop(p, name) { await p.locator(".vb-tools > .vb-wrap > button", { hasText: name }).click(); await sleep(250); }
 async function closePop(p) { await p.keyboard.press("Escape"); await sleep(200); }
 
+// app dropdowns are src/components/Select.tsx (2026-12-09): open the button, pick the row with this exact label
+const choose = async (pg, loc, label) => {
+  await loc.click(); await sleep(200);
+  const esc = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  await pg.locator(".ubs-pop.on [role=option]").filter({ hasText: new RegExp("^\\s*" + esc + "\\s*$") }).first().click(); await sleep(200);
+};
 (async () => {
   const P = sql(`select id from projects where name = 'Rehearsal website project'`), C = sql(`select company_id from projects where id = '${P}'`);
   const owner = sql(`select id from auth.users where email='owner@rehearsal.test'`);
@@ -58,16 +64,16 @@ async function closePop(p) { await p.keyboard.press("Escape"); await sleep(200);
   await pop(p, "Filter");
   await p.getByRole("button", { name: "＋ Add filter" }).click(); await sleep(200);
   const f = p.locator(".vb-filter").first();
-  await f.getByLabel("Field").selectOption("status"); await f.getByLabel("Condition").selectOption("is_not"); await f.getByLabel("Value").selectOption("done"); await sleep(300);
+  await choose(p, f.getByLabel("Field"), "Status"); await choose(p, f.getByLabel("Condition"), "is not"); await choose(p, f.getByLabel("Value"), "Done"); await sleep(300);
   await closePop(p);
   const notDone = Number(sql(`select count(*) from items where project_id='${P}' and kind <> 'change_order' and status <> 'done'`));
   check("Filter keeps only matching rows", (await rowsShown(p)) === notDone, `${await rowsShown(p)} vs ${notDone}`);
 
   // sort and group
-  await pop(p, "Sort"); await p.getByLabel("Sort by").selectOption("title"); await p.getByRole("button", { name: "Z → A" }).click(); await closePop(p);
+  await pop(p, "Sort"); await choose(p, p.getByLabel("Sort by"), "Item"); await p.getByRole("button", { name: "Z → A" }).click(); await closePop(p);
   const titles = await p.locator("table.t tbody tr:not(.vb-grp) td:nth-child(2)").allInnerTexts();
   check("Sort Z → A", titles.length > 1 && titles.every((t, i) => i === 0 || t.localeCompare(titles[i - 1], undefined, { numeric: true, sensitivity: "base" }) <= 0), titles.slice(0, 4).join(" | "));
-  await pop(p, "Group"); await p.getByLabel("Group by").selectOption("status"); await closePop(p);
+  await pop(p, "Group"); await choose(p, p.getByLabel("Group by"), "Status"); await closePop(p);
   const groups = await p.locator("tr.vb-grp").allInnerTexts();
   check("Group by status, in status order", groups.length >= 2 && groups[0].startsWith("To Do"), groups.join(" | "));
   await p.screenshot({ path: SH + "views-1-list.png" });
@@ -85,7 +91,7 @@ async function closePop(p) { await p.keyboard.press("Escape"); await sleep(200);
   await p.getByLabel("View name").fill("Kitchen walk"); await p.keyboard.press("Enter"); await sleep(300);
   await pop(p, "Filter"); await p.getByRole("button", { name: "＋ Add filter" }).click();
   const f2 = p.locator(".vb-filter").first();
-  await f2.getByLabel("Field").selectOption("location"); await f2.getByLabel("Condition").selectOption("is"); await f2.getByLabel("Value").fill("kitchen"); await sleep(300); await closePop(p);
+  await choose(p, f2.getByLabel("Field"), "Location"); await choose(p, f2.getByLabel("Condition"), "is"); await f2.getByLabel("Value").fill("kitchen"); await sleep(300); await closePop(p);
   const kitchen = Number(sql(`select count(*) from items where project_id='${P}' and kind <> 'change_order' and lower(location)='kitchen'`));
   check("New view starts fresh and filters", (await rowsShown(p)) === kitchen && (await heads(p)).includes("Location"), `${await rowsShown(p)} vs ${kitchen}`);
   await p.getByRole("tab", { name: "My view" }).click(); await sleep(400);
@@ -137,7 +143,7 @@ async function closePop(p) { await p.keyboard.press("Escape"); await sleep(200);
 
   await listOf(office);
   await openCo(office);
-  await pop(office, "Group"); await office.getByLabel("Group by").selectOption("status"); await closePop(office);
+  await pop(office, "Group"); await choose(office, office.getByLabel("Group by"), "Status"); await closePop(office);
   await office.locator(".vb-dirty").getByRole("button", { name: "Save for everyone" }).click(); await sleep(1200);
   check("Office saves a change for everyone", cv("settings->>'group'") === "status" && !(await office.locator(".vb-dirty").count()));
   await listOf(field); await openCo(field);
@@ -171,7 +177,7 @@ async function closePop(p) { await p.keyboard.press("Escape"); await sleep(200);
   await pop(p, "Filter");
   await p.getByRole("button", { name: "＋ Add filter" }).click(); await sleep(200);
   const pf = p.locator(".vb-filter").first();
-  await pf.getByLabel("Field").selectOption("status"); await pf.getByLabel("Condition").selectOption("is"); await pf.getByLabel("Value").selectOption("lead"); await sleep(300);
+  await choose(p, pf.getByLabel("Field"), "Status"); await choose(p, pf.getByLabel("Condition"), "is"); await choose(p, pf.getByLabel("Value"), "Lead"); await sleep(300);
   await closePop(p);
   const c1 = await cards();
   check("Projects: filter Status is Lead", c1.includes("VW Lead house") && !c1.includes("VW Closeout cabin"), c1.join(" | "));
@@ -179,7 +185,7 @@ async function closePop(p) { await p.keyboard.press("Escape"); await sleep(200);
   const leadCard = await p.locator(".pcard", { hasText: "VW Lead house" }).innerText();
   check("Projects: hiding Client takes it off the card", !leadCard.includes("Pat Client") && leadCard.includes("9 Lead Ln"), leadCard.replace(/\n/g, " / "));
   await pop(p, "Filter"); await p.getByRole("button", { name: /Remove filter/ }).first().click(); await sleep(200); await closePop(p);
-  await pop(p, "Group"); await p.getByLabel("Group by").selectOption("status"); await closePop(p);
+  await pop(p, "Group"); await choose(p, p.getByLabel("Group by"), "Status"); await closePop(p);
   const secs = (await p.locator(".section-title h2").allTextContents()).map((x) => x.trim());
   check("Projects: group by status, in status order", secs.indexOf("Lead") >= 0 && secs.indexOf("Lead") < secs.indexOf("Closeout"), secs.join(" | "));
   await sleep(900);

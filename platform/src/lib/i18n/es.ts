@@ -2877,5 +2877,20 @@ const es: Record<Key, string> = {
   "plan.err.prepare": "No se pudo preparar ese juego de planos. Revisa la conexión e inténtalo de nuevo.",
   "plan.err.markupGone": "Ese marcado no está disponible para ti.",
   "plan.err.sheetGone": "Esa hoja no está disponible para ti.",
+  // Menús desplegables y "Otro lugar" del reloj (0032)
+  "ui.sel.choose": "Elige…",
+  "ui.sel.search": "Buscar",
+  "ui.sel.none": "Nada coincide con “{q}”",
+  "time.other.opt": "Otro lugar…",
+  "time.other.hint": "No es una obra: taller, oficina, tienda",
+  "time.other.q": "¿Dónde estás? (p. ej. Home Depot Montrose, taller, oficina)",
+  "time.other.tag": "Otro lugar",
+  "time.other.len": "Escribe dónde estás (de 2 a 120 caracteres)",
+  "time.pickPh": "Elige la obra…",
+  "time.searchJobs": "Buscar obras o direcciones",
+  "off.rv.place": "Dónde",
+  "hub.sel.search": "Buscar",
+  "hub.sel.none": "Nada coincide",
+  "hub.sel.choose": "Elige",
 };
 export default es;

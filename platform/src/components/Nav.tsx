@@ -8,6 +8,7 @@ import { NAV_KEY } from "@/lib/nav";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { LangSwitch, useT } from "@/components/I18n";
 import type { Key } from "@/lib/i18n";
+import Select from "@/components/Select";
 
 // plain: a full page load (for pages that aren't part of this React app, like the Project Hub)
 export type NavIcon = "home" | "hub" | "work" | "projects" | "portals" | "team" | "time" | "inbox" | "spark" | "chat" | "plans";
@@ -141,12 +142,11 @@ export function CompanySwitcher({ companies, active }: { companies: { id: string
   const [pending, start] = useTransition();
   if (companies.length < 2) return null;
   return (
-    <select
-      className="input" aria-label={t("nav.switchCompany")} value={active ?? ""} disabled={pending}
-      onChange={(e) => start(async () => { await switchCompany(e.target.value); router.push("/home"); router.refresh(); })}
-    >
-      {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-    </select>
+    <Select
+      aria-label={t("nav.switchCompany")} value={active ?? ""} disabled={pending}
+      onChange={(v) => start(async () => { await switchCompany(v); router.push("/home"); router.refresh(); })}
+      options={companies.map((c) => ({ value: c.id, label: c.name }))}
+    />
   );
 }
 

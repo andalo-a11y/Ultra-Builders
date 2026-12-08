@@ -5,6 +5,7 @@ import type { CompanyRole, GuestRole } from "@/lib/types";
 import { GUEST_HELP, GUEST_LABEL } from "@/lib/roles";
 import { inviteGuest, removeGuest, revokeInvite, setAssignment } from "@/app/actions";
 import { useToast } from "@/components/Toast";
+import Select from "@/components/Select";
 
 export function Staff({ projectId, manager, staff }: { projectId: string; manager: boolean; staff: { id: string; name: string; email: string | null; role: CompanyRole; roleLabel: string; assigned: boolean }[] }) {
   const toast = useToast();
@@ -85,9 +86,8 @@ export function Guests({ projectId, manager, guests, invites }: {
           <div className="row wrap">
             <label className="field grow">Email<input className="input" type="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
             <label className="field">They are the…
-              <select className="input" value={role} onChange={(e) => setRole(e.target.value as GuestRole)}>
-                {(Object.keys(GUEST_LABEL) as GuestRole[]).map((r) => <option key={r} value={r}>{GUEST_LABEL[r]}</option>)}
-              </select>
+              <Select aria-label="They are the…" value={role} onChange={(v) => setRole(v as GuestRole)}
+                options={(Object.keys(GUEST_LABEL) as GuestRole[]).map((r) => ({ value: r, label: GUEST_LABEL[r] }))} />
             </label>
             {role === "sub" && <label className="field grow">Sub’s company<input className="input" required maxLength={120} value={org} onChange={(e) => setOrg(e.target.value)} placeholder="e.g. Aplin Masonry" /></label>}
           </div>

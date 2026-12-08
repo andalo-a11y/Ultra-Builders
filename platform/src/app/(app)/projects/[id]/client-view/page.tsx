@@ -11,6 +11,7 @@ import { guestItems, GUEST_FIELDS, type GuestPage, type GuestResult } from "@/li
 import { supabaseServer } from "@/lib/supabase/server";
 import ProjectHeader from "../ProjectHeader";
 import SharesEditor, { type ShareRow } from "./SharesEditor";
+import Select from "@/components/Select";
 export async function generateMetadata() { return { title: (await getT())("off.cv.title") }; }
 
 // Owner/admin/office publish views of this project's items to its clients and subs (0014 view_shares, DATA-MAP §8l)
@@ -67,16 +68,12 @@ export default async function ClientViews({ params, searchParams }: {
           <form key={`${page}-${share?.id ?? ""}-${as?.user_id ?? ""}`} className="row wrap" method="get">
             <input type="hidden" name="page" value={page} />
             <label className="field">{t("off.cv.view")}
-              <select className="input" name="share" defaultValue={share?.id ?? ""}>
-                <option value="">{t("off.cv.default")}</option>
-                {shares.filter((s) => s.page === page).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
+              <Select name="share" defaultValue={share?.id ?? ""} aria-label={t("off.cv.view")}
+                options={[{ value: "", label: t("off.cv.default") }, ...shares.filter((s) => s.page === page).map((s) => ({ value: s.id, label: s.name }))]} />
             </label>
             <label className="field">{t("off.cv.as")}
-              <select className="input" name="as" defaultValue={as?.user_id ?? ""}>
-                <option value="">{t("off.cv.everyone")}</option>
-                {data.guests.map((g) => <option key={g.user_id} value={g.user_id}>{g.name} · {guestL(t, g.role)}{g.org_name ? ` · ${g.org_name}` : ""}</option>)}
-              </select>
+              <Select name="as" defaultValue={as?.user_id ?? ""} aria-label={t("off.cv.as")}
+                options={[{ value: "", label: t("off.cv.everyone") }, ...data.guests.map((g) => ({ value: g.user_id, label: `${g.name} · ${guestL(t, g.role)}${g.org_name ? ` · ${g.org_name}` : ""}` }))]} />
             </label>
             <button className="btn sm" style={{ alignSelf: "flex-end" }}>{t("off.cv.show")}</button>
           </form>

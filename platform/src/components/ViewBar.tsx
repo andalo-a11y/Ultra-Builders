@@ -7,6 +7,7 @@ import { useToast } from "@/components/Toast";
 import SortableList from "@/components/SortableList";
 import { cleanPage, companyRowId, companyViews, COMPANY_PREFIX, defaultView, isHidden, orderedFields, sameSettings, settingsOf, LIMITS,
   type CompanyViewRow, type Field, type FilterOp, type PageViews, type View } from "@/lib/views";
+import Select from "@/components/Select";
 
 export interface CompanyViewsProps { companyId: string; rows: CompanyViewRow[]; canManage: boolean }
 
@@ -191,16 +192,13 @@ export default function ViewBar<T>({ fields, pv, view, setView, update, select, 
             const set = (patch: Partial<typeof flt>) => setView({ ...view, filters: view.filters.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
             return (
               <div key={i} className="vb-filter">
-                <select className="input" aria-label="Field" value={flt.key} onChange={(e) => set({ key: e.target.value, op: OPS[fieldOf(e.target.value).kind][0].id, value: "" })}>
-                  {filterable.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
-                </select>
-                <select className="input" aria-label="Condition" value={flt.op} onChange={(e) => set({ op: e.target.value as FilterOp })}>
-                  {ops.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-                </select>
+                <Select aria-label="Field" value={flt.key} onChange={(v) => set({ key: v, op: OPS[fieldOf(v).kind][0].id, value: "" })}
+                  options={filterable.map((x) => ({ value: x.key, label: x.label }))} />
+                <Select aria-label="Condition" value={flt.op} onChange={(v) => set({ op: v as FilterOp })}
+                  options={ops.map((o) => ({ value: o.id, label: o.label }))} />
                 {!noValue(flt.op) && (f.choices
-                  ? <select className="input" aria-label="Value" value={flt.value ?? ""} onChange={(e) => set({ value: e.target.value })}>
-                      <option value="">Choose…</option>{f.choices.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-                    </select>
+                  ? <Select aria-label="Value" value={flt.value ?? ""} onChange={(v) => set({ value: v })}
+                      options={[{ value: "", label: "Choose…" }, ...f.choices.map((c) => ({ value: c.id, label: c.label }))]} />
                   : <input className="input" aria-label="Value" type={f.kind === "date" ? "date" : f.kind === "number" ? "number" : "text"}
                       value={flt.value ?? ""} maxLength={LIMITS.value} onChange={(e) => set({ value: e.target.value })} />)}
                 <button type="button" className="btn sm ghost icon" aria-label="Remove filter" onClick={() => setView({ ...view, filters: view.filters.filter((_, j) => j !== i) })}>✕</button>
@@ -214,9 +212,8 @@ export default function ViewBar<T>({ fields, pv, view, setView, update, select, 
         <Pop label="Sort" badge={view.sort ? fieldOf(view.sort.key)?.label : undefined} name="Sort">
           <div className="vb-head"><b>Sort by</b></div>
           <div className="vb-filter">
-            <select className="input" aria-label="Sort by" value={view.sort?.key ?? ""} onChange={(e) => setView({ ...view, sort: e.target.value ? { key: e.target.value, dir: view.sort?.dir ?? "asc" } : null })}>
-              <option value="">No sorting</option>{fields.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
-            </select>
+            <Select aria-label="Sort by" value={view.sort?.key ?? ""} onChange={(v) => setView({ ...view, sort: v ? { key: v, dir: view.sort?.dir ?? "asc" } : null })}
+              options={[{ value: "", label: "No sorting" }, ...fields.map((f) => ({ value: f.key, label: f.label }))]} />
             {view.sort && <div className="seg">
               <button type="button" aria-pressed={view.sort.dir === "asc"} onClick={() => setView({ ...view, sort: { ...view.sort!, dir: "asc" } })}>A → Z</button>
               <button type="button" aria-pressed={view.sort.dir === "desc"} onClick={() => setView({ ...view, sort: { ...view.sort!, dir: "desc" } })}>Z → A</button>
@@ -225,9 +222,8 @@ export default function ViewBar<T>({ fields, pv, view, setView, update, select, 
         </Pop>
         <Pop label="Group" badge={view.group ? fieldOf(view.group)?.label : undefined} name="Group">
           <div className="vb-head"><b>Group rows by</b></div>
-          <select className="input" aria-label="Group by" value={view.group ?? ""} onChange={(e) => setView({ ...view, group: e.target.value || null })}>
-            <option value="">No grouping</option>{groupable.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
-          </select>
+          <Select aria-label="Group by" value={view.group ?? ""} onChange={(v) => setView({ ...view, group: v || null })}
+            options={[{ value: "", label: "No grouping" }, ...groupable.map((f) => ({ value: f.key, label: f.label }))]} />
         </Pop>
       </div>
     </div>

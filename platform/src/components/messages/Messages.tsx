@@ -15,6 +15,7 @@ import {
   type ConvRow, type Msg, type MsgProject, type Opened, type Person,
 } from "@/lib/messages";
 import PushCard from "./PushCard";
+import Select from "@/components/Select";
 
 type Props = { projects: MsgProject[]; me: string; current: string | null; view: "list" | "chat" | "new"; noticeSeen: boolean; preview: "on" | "off"; startProject?: string | null };
 
@@ -119,10 +120,8 @@ function ConvList({ convs, byId, current, projects, preview }: { convs: ConvRow[
       <div className="mg-filters">
         <label className="mg-search"><Svg d={ICON.search} size={16} /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("msg.search")} aria-label={t("msg.search")} /></label>
         {projects.length > 1 && (
-          <select className="input" value={proj} onChange={(e) => setProj(e.target.value)} aria-label={t("msg.filterProject")}>
-            <option value="">{t("msg.allProjects")}</option>
-            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+          <Select value={proj} onChange={setProj} aria-label={t("msg.filterProject")}
+            options={[{ value: "", label: t("msg.allProjects") }, ...projects.map((p) => ({ value: p.id, label: p.name }))]} />
         )}
       </div>
       {convs === null ? <p className="faint mg-pad">{t("msg.loading")}</p>
@@ -463,11 +462,9 @@ function ChatInfo({ conv, msgs, me, project, onClose, onChanged, onLeft }: {
         {conv.access === "member" && (
           <>
             <h3>{t("msg.mute")}</h3>
-            <select className="input" defaultValue="" onChange={(e) => e.target.value && mute(e.target.value)} aria-label={t("msg.mute")}>
-              <option value="" disabled>{t("msg.muteFor")}</option>
-              <option value="h1">{t("msg.mute1h")}</option><option value="h8">{t("msg.mute8h")}</option><option value="w1">{t("msg.mute1w")}</option>
-              <option value="always">{t("msg.muteAlways")}</option><option value="off">{t("msg.unmute")}</option>
-            </select>
+            <Select defaultValue="" onChange={(v) => v && mute(v)} aria-label={t("msg.mute")} placeholder={t("msg.muteFor")}
+              options={[{ value: "h1", label: t("msg.mute1h") }, { value: "h8", label: t("msg.mute8h") }, { value: "w1", label: t("msg.mute1w") },
+                { value: "always", label: t("msg.muteAlways") }, { value: "off", label: t("msg.unmute") }]} />
             <p className="faint">{t("msg.muteHelp")}</p>
           </>
         )}
@@ -514,10 +511,8 @@ function NewChat({ projects, start }: { projects: MsgProject[]; start: string | 
         {projects.length === 0 && <p className="faint">{t("msg.noProjects")}</p>}
         {projects.length > 1 && (
           <label className="mg-field"><span>{t("msg.project")}</span>
-            <select className="input" value={project} onChange={(e) => setProject(e.target.value)}>
-              <option value="">{t("msg.chooseProject")}</option>
-              {projects.map((p) => <option key={p.id} value={p.id}>{p.name}{p.staff ? "" : ` · ${p.companyName}`}</option>)}
-            </select>
+            <Select value={project} onChange={setProject} aria-label={t("msg.project")}
+              options={[{ value: "", label: t("msg.chooseProject") }, ...projects.map((p) => ({ value: p.id, label: p.name + (p.staff ? "" : ` · ${p.companyName}`) }))]} />
           </label>
         )}
         {project && <button type="button" className="mg-everyone" disabled={busy} onClick={() => go("everyone")}>

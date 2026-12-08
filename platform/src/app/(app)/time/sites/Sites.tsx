@@ -5,6 +5,7 @@ import { useToast } from "@/components/Toast";
 import { getLocation } from "../TimeClock";
 import { setSite } from "../actions";
 import { useT } from "@/components/I18n";
+import Select from "@/components/Select";
 
 type Pin = { lat: number; lng: number; radius: number; at: string };
 // "37.9375, -107.8123" (what Google Maps copies when you right-click a spot)
@@ -45,9 +46,8 @@ export default function Sites({ projects, pins }: { projects: { id: string; name
                 <div className="t-row">
                   <button className="btn sm" disabled={pending} onClick={() => here(p.id)}>{tr("off.si.here")}</button>
                   <input className="input t-coord" placeholder="37.93750, -107.81230" value={t} onChange={(e) => setTyped((x) => ({ ...x, [p.id]: e.target.value }))} aria-label={tr("off.si.coords", { name: p.name })} />
-                  <select className="input t-rad" value={radius[p.id] ?? pin?.radius ?? 300} onChange={(e) => setRadius((x) => ({ ...x, [p.id]: Number(e.target.value) }))} aria-label={tr("off.si.circle")}>
-                    {[100, 200, 300, 500, 1000].map((m) => <option key={m} value={m}>{tr("off.si.circleM", { m })}</option>)}
-                  </select>
+                  <Select className="t-rad" value={String(radius[p.id] ?? pin?.radius ?? 300)} onChange={(v) => setRadius((x) => ({ ...x, [p.id]: Number(v) }))} aria-label={tr("off.si.circle")}
+                    options={[100, 200, 300, 500, 1000].map((m) => ({ value: String(m), label: tr("off.si.circleM", { m }) }))} />
                   <button className="btn sm primary" disabled={pending || !(ok || (pin && (radius[p.id] ?? pin.radius) !== pin.radius))}
                     onClick={() => ok ? save(p.id, ok.lat, ok.lng, "manual") : pin && save(p.id, pin.lat, pin.lng, "manual")}>{tr("off.save")}</button>
                 </div>

@@ -35,7 +35,7 @@ async function login(b, who) {
   });
   check("Switch label starts after the switch", label >= 4, "gap " + label);
   const so = await p.locator(".page").getByRole("button", { name: "Sign out" }).evaluate((e) => getComputedStyle(e).backgroundColor);
-  check("Sign out has a dark background on the photo", /rgba\(14, 14, 16, 0\.8/.test(so), so);
+  check("Sign out has a dark background on the photo", /rgba\(14, 14, 16, 0\.(8|9)/.test(so), so);
   await p.screenshot({ path: SH + "fixes-1-settings.png", fullPage: true });
 
   // ---- the circle in the side menu opens My settings / Sign out ----

@@ -2899,6 +2899,21 @@ const en = {
   "plan.err.prepare": "Couldn't prepare that plan set. Check the connection and try again.",
   "plan.err.markupGone": "That markup isn't available to you.",
   "plan.err.sheetGone": "That sheet isn't available to you.",
+  // Dropdowns (src/components/Select.tsx) and the time clock's "Other location" (0032, owner 2026-12-09)
+  "ui.sel.choose": "Choose…",
+  "ui.sel.search": "Search",
+  "ui.sel.none": "Nothing matches “{q}”",
+  "time.other.opt": "Other location…",
+  "time.other.hint": "Not a project: shop, office, store run",
+  "time.other.q": "Where are you? (e.g. Home Depot Montrose, shop, office)",
+  "time.other.tag": "Other location",
+  "time.other.len": "Type where you are (2 to 120 characters)",
+  "time.pickPh": "Choose a job…",
+  "time.searchJobs": "Search jobs or addresses",
+  "off.rv.place": "Where",
+  "hub.sel.search": "Search",
+  "hub.sel.none": "No match",
+  "hub.sel.choose": "Choose",
 } as const;
 
 export type Key = keyof typeof en;

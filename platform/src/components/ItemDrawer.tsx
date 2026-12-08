@@ -8,6 +8,7 @@ import { addComment, deleteItem, recordFile, setItemCost, updateItem } from "@/a
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useToast } from "./Toast";
 import { prepareUpload } from "@/lib/upload";
+import Select from "@/components/Select";
 
 interface FileRow { id: string; name: string; storage_path: string; content_type: string | null; visibility: Visibility; url?: string }
 
@@ -196,9 +197,8 @@ export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClos
             {manager && (<>
               <div className="k">Who can see it</div>
               <div className="v" style={{ flexDirection: "column", alignItems: "stretch" }}>
-                <select className="input" value={it.visibility} onChange={(e) => save({ visibility: e.target.value as Visibility })}>
-                  {(Object.keys(VIS_LABEL) as Visibility[]).map((v) => <option key={v} value={v}>{VIS_LABEL[v]}</option>)}
-                </select>
+                <Select aria-label="Who can see it" value={it.visibility} onChange={(v) => save({ visibility: v as Visibility })}
+                  options={(Object.keys(VIS_LABEL) as Visibility[]).map((v) => ({ value: v, label: VIS_LABEL[v] }))} />
                 <span className="faint">{VIS_HELP[it.visibility]}</span>
               </div>
             </>)}
@@ -216,20 +216,17 @@ export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClos
               </div>
               <div className="k">Waiting on</div>
               <div className="v">
-                <select className="input" value={it.ball_in_court ?? ""} disabled={ro} onChange={(e) => save({ ball_in_court: e.target.value || null })}>
-                  <option value="">Nobody</option>
-                  {staff.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
+                <Select aria-label="Waiting on" value={it.ball_in_court ?? ""} disabled={ro} onChange={(v) => save({ ball_in_court: v || null })}
+                  options={[{ value: "", label: "Nobody" }, ...staff.map((p) => ({ value: p.id, label: p.name }))]} />
               </div>
               <div className="k">End date</div>
               <div className="v"><input type="date" className="input" defaultValue={it.end_date ?? ""} readOnly={ro} onChange={(e) => save({ end_date: e.target.value || null })} /></div>
               <div className="k">Type</div>
               <div className="v">
-                <select className="input" value={it.kind} disabled={ro || it.kind === "change_order"}
-                  onChange={(e) => save({ kind: e.target.value as Item["kind"] })}>
-                  {(["punch", "task", "rfi"] as const).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
-                  {it.kind === "change_order" && <option value="change_order">{KIND_LABEL.change_order}</option>}
-                </select>
+                <Select aria-label="Type" value={it.kind} disabled={ro || it.kind === "change_order"}
+                  onChange={(v) => save({ kind: v as Item["kind"] })}
+                  options={[...(["punch", "task", "rfi"] as const).map((k) => ({ value: k, label: KIND_LABEL[k] })),
+                    ...(it.kind === "change_order" ? [{ value: "change_order", label: KIND_LABEL.change_order }] : [])]} />
               </div>
             </div>
           )}
@@ -267,9 +264,8 @@ export default function ItemDrawer({ item, staff, subOrgs, role, canEdit, onClos
                     {f.content_type?.startsWith("image/") && f.url ? <img src={f.url} alt={f.name} /> : <span>📄 {f.name}</span>}
                   </a>
                   {manager && (
-                    <select className="input" style={{ height: 28, fontSize: 12, padding: "2px 6px" }} value={f.visibility} onChange={(e) => shareFile(f, e.target.value as Visibility)} aria-label={`Who can see ${f.name}`}>
-                      {(Object.keys(VIS_LABEL) as Visibility[]).map((v) => <option key={v} value={v}>{VIS_LABEL[v]}</option>)}
-                    </select>
+                    <Select size="sm" style={{ fontSize: 12 }} value={f.visibility} onChange={(v) => shareFile(f, v as Visibility)} aria-label={`Who can see ${f.name}`}
+                      options={(Object.keys(VIS_LABEL) as Visibility[]).map((v) => ({ value: v, label: VIS_LABEL[v] }))} />
                   )}
                 </div>
               ))}

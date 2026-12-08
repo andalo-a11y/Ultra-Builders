@@ -227,8 +227,12 @@ function cleanup() {
 
     // ---------- oversight page and export ----------
     await office.goto(BASE + "/messages/oversight"); await office.waitForLoadState("networkidle").catch(() => {});
-    const sel = office.locator("main select.input").first();
-    if (await sel.count()) await sel.selectOption(P).catch(() => {});
+    // the project choice is src/components/Select.tsx (2026-12-09): open it and pick the project by name
+    const sel = office.getByRole("combobox", { name: "Project" }).first();
+    if (await sel.count()) {
+      await sel.click(); await sleep(250);
+      await office.locator(".ubs-pop.on [role=option]", { hasText: sql(`select name from projects where id = '${P}'`) }).first().click().catch(() => {});
+    }
     await sleep(2000);
     const ot = await text(office);
     check("Oversight lists the project's chats, the report and the access log", ot.includes("Everyone on") && ot.includes("Wrong grid") && ot.includes("Opened"));

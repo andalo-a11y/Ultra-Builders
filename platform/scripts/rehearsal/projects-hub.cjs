@@ -61,9 +61,12 @@ async function login(b, who, opts = {}) {
   // Match page: the owner matches the old website project; nothing deleted
   await o.goto(BASE + "/projects/match"); await sleep(1200);
   check("Match page lists the unmatched project", await o.getByText("Rehearsal website project").count() >= 1);
-  const sel = o.locator('select[id^="m-"]').first();
-  check("A Hub project already matched can't be picked twice", await sel.locator('option[value="150-fox-farm"]').isDisabled());
-  await sel.selectOption("103-granite-ridge"); await o.getByRole("button", { name: "Match", exact: true }).click(); await sleep(1500);
+  // the match dropdown is src/components/Select.tsx (2026-12-09): a button with a list; matched projects are greyed out
+  const sel = o.locator('button[id^="m-"]').first();
+  await sel.click(); await sleep(250);
+  check("A Hub project already matched can't be picked twice",
+    (await o.locator(".ubs-pop.on [role=option]", { hasText: "150 Fox Farm" }).first().getAttribute("aria-disabled")) === "true");
+  await o.locator(".ubs-pop.on [role=option]", { hasText: "103 Granite Ridge" }).first().click(); await sleep(250); await o.getByRole("button", { name: "Match", exact: true }).click(); await sleep(1500);
   check("Match links it", sql(`select hub_ref from projects where id = '${OLD}'`) === "103-granite-ridge");
   await o.screenshot({ path: SH + "projects-hub-match.png" });
   await o.goto(BASE + "/projects/hub/103-granite-ridge"); await sleep(1200);

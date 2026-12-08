@@ -6,7 +6,7 @@ import { TZ } from "@/lib/hub-summary";
 
 // Home: managers see who is on the clock right now; everyone else sees their own clock.
 export default async function OnClock({ sb, companyId, userId, manager }: { sb: SupabaseClient; companyId: string; userId: string; manager: boolean }) {
-  let q = sb.from("time_entries").select("user_id, project_name, clock_in, in_flag").eq("company_id", companyId).is("clock_out", null).order("clock_in");
+  let q = sb.from("time_entries").select("user_id, project_ref, project_name, clock_in, in_flag").eq("company_id", companyId).is("clock_out", null).order("clock_in");
   if (!manager) q = q.eq("user_id", userId);
   const { data, error } = await q.limit(200);
   if (error) return null;   // time tracking not set up yet (0006 not run)
@@ -30,8 +30,8 @@ export default async function OnClock({ sb, companyId, userId, manager }: { sb: 
       <div className="h-head"><h2>{t("onclock.now")}</h2><span className="h-count">{on.length}</span><Link href="/time/review" className="btn">{t("onclock.time")}</Link></div>
       {on.length ? on.map((e, i) => (
         <div key={i} className="h-row">
-          <span className="h-rt"><b>{name(e.user_id as string)}</b><span>{e.project_name as string} · {t("onclock.since", { time: fmtTime(e.clock_in as string) })}</span></span>
-          {e.in_flag !== "ok" && <span className="h-pill p-amber">{labelOf(t.lang, "flag." + (e.in_flag === "off_site" || e.in_flag === "no_pin" ? e.in_flag : "no_location"), "")}</span>}
+          <span className="h-rt"><b>{name(e.user_id as string)}</b><span>{e.project_name as string}{e.project_ref === "_other" && <span className="tz-tag">{t("time.other.tag")}</span>} · {t("onclock.since", { time: fmtTime(e.clock_in as string) })}</span></span>
+          {e.in_flag !== "ok" && e.project_ref !== "_other" && <span className="h-pill p-amber">{labelOf(t.lang, "flag." + (e.in_flag === "off_site" || e.in_flag === "no_pin" ? e.in_flag : "no_location"), "")}</span>}
         </div>
       )) : <p className="muted">{t("onclock.nobody")}</p>}
     </section>

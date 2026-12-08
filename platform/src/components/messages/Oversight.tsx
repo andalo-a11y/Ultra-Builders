@@ -10,6 +10,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { useLang, useT } from "@/components/I18n";
 import { fmtDate, fmtTimeOf, type Key } from "@/lib/i18n";
 import { convHref, errKey, rpc, type ConvRow, type MsgProject } from "@/lib/messages";
+import Select from "@/components/Select";
 
 type Log = { at: string; action: "open" | "export" | "redact"; by: string; conversation: string | null; title: string | null };
 type Report = { id: string; at: string; reason: string; message: string; conversation: string; by: string; author: string };
@@ -77,10 +78,8 @@ export default function Oversight({ projects }: { projects: MsgProject[] }) {
       <div className="mg-page-head noprint"><Link href="/messages" className="btn sm ghost">← {t("msg.title")}</Link><h1>{t("msg.oversight.title")}</h1></div>
       <p className="faint noprint">{t("msg.oversight.help")}</p>
       <label className="mg-field noprint"><span>{t("msg.project")}</span>
-        <select className="input" value={pid} onChange={(e) => setPid(e.target.value)}>
-          <option value="">{t("msg.chooseProject")}</option>
-          {projects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-        </select>
+        <Select value={pid} onChange={setPid} aria-label={t("msg.project")}
+          options={[{ value: "", label: t("msg.chooseProject") }, ...projects.map((x) => ({ value: x.id, label: x.name }))]} />
       </label>
       {p && (
         <div className="mg-over noprint">

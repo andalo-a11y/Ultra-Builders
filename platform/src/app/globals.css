@@ -1381,3 +1381,60 @@ html.ub-big .gs-a .gbadge { position: static; margin-left: auto; }
   .pl-break { flex-basis: 100%; width: 0; height: 0; margin: 0; }
 }
 @keyframes mg-up { from { transform: translateY(100%); } to { transform: none; } }
+
+/* ---- Dropdown (src/components/Select.tsx), modeled on the Hub's project picker (src/hub/picker.ts) ----
+   Button looks like the form fields around it; the list is a dark 95% box that grows from 96% out of the button
+   (--dur-pop in, --dur-out out, --ease-out), a bottom sheet on phones, nothing moves with Reduce Motion. */
+.ubs-btn { display: inline-flex; align-items: center; gap: 8px; text-align: left; cursor: pointer; min-width: 0; color: var(--ink);
+  transition: border-color .15s ease, background-color .15s ease, transform var(--dur-press) var(--ease-out); }
+.ubs-btn:active:not(:disabled) { transform: scale(.98); }
+.ubs-btn:disabled { opacity: .55; cursor: default; }
+.ubs-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.ubs-btn .ubs-cur { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ubs-btn .ubs-ph { opacity: .6; }
+.ubs-btn .ubs-chev { width: 14px; height: 14px; flex: none; opacity: .7; transition: transform var(--dur-pop) var(--ease-out); }
+.ubs-btn[aria-expanded="true"] .ubs-chev { transform: rotate(180deg); }
+.ubs-btn.ubs-sm { height: 30px; padding: 2px 8px; font-size: 13px; border-radius: 8px; }
+.ubs-btn.ubs-lg { height: 56px; padding: 0 16px; font-size: 18px; font-weight: 600; border-radius: 14px; }
+.ubs-req { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; margin: 0; padding: 0; border: 0; }
+.ubs-pop { position: fixed; z-index: 300; display: flex; flex-direction: column; min-width: 200px;
+  background: rgba(14, 14, 16, .95); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); color: #f3f2f0;
+  border: 1px solid rgba(255, 255, 255, .14); border-radius: 14px; box-shadow: 0 24px 60px rgba(0, 0, 0, .45), 0 2px 8px rgba(0, 0, 0, .3);
+  font-size: 14px; opacity: 0; transform: scale(.96); pointer-events: none;
+  transition: opacity var(--dur-out) var(--ease-out), transform var(--dur-out) var(--ease-out); }
+.ubs-pop.on { opacity: 1; transform: none; pointer-events: auto; transition-duration: var(--dur-pop); }
+.ubs-search { display: flex; align-items: center; gap: 8px; margin: 8px 8px 4px; padding: 0 10px; height: 38px; border-radius: 10px;
+  background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .1); }
+.ubs-search svg { width: 16px; height: 16px; opacity: .6; flex: none; }
+.ubs-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; font-size: 15px; }
+.ubs-search input::placeholder { color: rgba(255, 255, 255, .45); }
+.ubs-list { overflow: auto; padding: 4px; overscroll-behavior: contain; outline: none; flex: 1; min-height: 0; }
+.ubs-o { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; cursor: pointer; transition: background-color .12s ease; }
+.ubs-o .ubs-t { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.ubs-o b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ubs-o small { font-size: 12.5px; color: rgba(255, 255, 255, .55); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ubs-o .ubs-ok { flex: none; width: 16px; height: 16px; opacity: 0; }
+.ubs-o[aria-selected="true"] .ubs-ok { opacity: 1; }
+.ubs-o.act { background: rgba(255, 255, 255, .1); }
+.ubs-o.dis { opacity: .4; cursor: default; }
+.ubs-o mark { background: transparent; color: #fff; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.ubs-none { padding: 16px 12px; color: rgba(255, 255, 255, .55); text-align: center; }
+.ubs-scrim { position: fixed; inset: 0; z-index: 299; background: rgba(0, 0, 0, .35); opacity: 0; transition: opacity var(--dur-out) ease; }
+.ubs-scrim.on { opacity: 1; transition-duration: var(--dur-pop); }
+@media (max-width: 640px) {
+  .ubs-pop.ubs-sheet { left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 72vh; border-radius: 18px 18px 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px); transform: translateY(16px); transform-origin: bottom center; }
+  .ubs-pop.ubs-sheet.on { transform: none; }
+  .ubs-pop.ubs-sheet .ubs-o { padding: 12px 12px; font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ubs-pop, .ubs-pop.on, .ubs-scrim, .ubs-btn, .ubs-btn .ubs-chev { transition: none; }
+  .ubs-pop, .ubs-pop.ubs-sheet { transform: none; }
+}
+@media print { .ubs-pop, .ubs-scrim { display: none; } }
+.t-row .ubs-btn, .mg-filters .ubs-btn { width: auto; }
+.mg-filters .ubs-btn { max-width: 42%; }
+.tz-other { display: flex; flex-direction: column; gap: 6px; text-align: left; font-size: 15px; font-weight: 600; }
+.tz-other .input { height: 52px; font-size: 18px; }
+.tz-tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; vertical-align: 2px;
+  background: rgba(255, 255, 255, .12); color: inherit; }
