@@ -1,6 +1,6 @@
 // node scripts/hub-twoway.test.mjs — decision rules of the two-way sync
 import assert from "node:assert/strict";
-import { decide, fp, fileRefs } from "./hub-twoway.mjs";
+import { decide, fp, fileRefs, webOnly } from "./hub-twoway.mjs";
 const A = { data: { t: "a", n: 1 }, version: 3 }, B = { data: { n: 2, t: "b" }, version: 9 }, A2 = { data: { n: 1, t: "a" }, version: 7 };
 assert.equal(fp({ x: 1, y: [1, { b: 2, a: 1 }] }), fp({ y: [1, { a: 1, b: 2 }], x: 1 }), "key order must not matter");
 assert.equal(decide("p/1", A, A2, fp(A.data)).act, "same");
@@ -26,4 +26,12 @@ console.log("hub-twoway decision tests passed");
   assert.equal(refs.get(id1).contentType, "image/jpeg");
   assert.equal(fileRefs(null).size, 0);
   console.log("ok fileRefs");
+}
+
+// the Subcontractors directory is website-only: staff edits there never reach the Projects app sync (owner 2026-12-09)
+{
+  assert.ok(webOnly("subs/diaz-tile"));
+  assert.ok(!webOnly("projects/ar54/subs/x"), "only the top-level collection");
+  assert.ok(!webOnly("projects/ar54") && !webOnly("ops/apbills") && !webOnly("review/x"));
+  console.log("ok webOnly");
 }
