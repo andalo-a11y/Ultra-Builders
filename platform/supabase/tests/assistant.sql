@@ -84,40 +84,95 @@ set role authenticated; select pg_temp.login('91000000-0000-0000-0000-0000000000
 select pg_temp.check((select count(*) from public.assistant_messages) = 1, 'worker can''t read own messages');
 reset role;
 
--- ===== suggestions: only owner/admin approve; field can't suggest money changes =====
+-- ===== suggestions (0028): strictly per person; the person approves their own, with their own rights =====
+update public.profiles set full_name = 'Mia Money' where id = '91000000-0000-0000-0000-0000000000b4';
+update public.profiles set full_name = 'Al Field' where id = '91000000-0000-0000-0000-0000000000b3';
 set role authenticated; select pg_temp.login('91000000-0000-0000-0000-0000000000b3');
 select pg_temp.blocked($q$select public.assistant_propose('9d000000-0000-0000-0000-000000000001', null, 'projects/p1/invoices/i1', 'merge', '{"billStatus":"open"}', 3, 'x', '', '')$q$, 'field suggested a money change');
 select pg_temp.blocked($q$select public.assistant_propose('9d000000-0000-0000-0000-000000000001', (select v from ids where k='chatA'), '../etc', 'set', '{}', null, 'x', '', '')$q$, 'bad path suggested');
 insert into ids select 'pPunch', public.assistant_propose('9d000000-0000-0000-0000-000000000001', (select v from ids where k='chatA'), 'projects/p1/punch/k1', 'merge', '{"status":"done"}', 1, 'Mark flashing done', 'Foreman said so', '');
-select pg_temp.blocked($q$select public.assistant_decide((select v from ids where k='pPunch'), true)$q$, 'field approved own suggestion');
+insert into ids select 'pNew', public.assistant_propose('9d000000-0000-0000-0000-000000000001', (select v from ids where k='chatA'), 'projects/p1/punch/k9', 'set', '{"title":"Patch drywall","status":"todo"}', -1, 'Add punch item', 'Walkthrough', '');
+-- a non-money record field staff can't change by hand (not one of the field collections)
+insert into ids select 'pOther', public.assistant_propose('9d000000-0000-0000-0000-000000000001', null, 'projects/p1/contacts/c1', 'set', '{"name":"X"}', -1, 'Add contact', '', '');
 select pg_temp.blocked($q$update public.assistant_proposals set status = 'applied'$q$, 'direct status write');
+select pg_temp.blocked($q$select public.assistant_decide((select v from ids where k='pOther'), true)$q$, 'field applied a change they can''t make by hand');
+select pg_temp.blocked($q$select public.assistant_decide((select v from ids where k='pNew'), true, '', '{"title":"x","status":"todo","billStatus":"paid"}')$q$, 'edit added a field');
 reset role;
-set role authenticated; select pg_temp.login('91000000-0000-0000-0000-0000000000b4');   -- money switch: may suggest, not approve
+select pg_temp.check((select status from public.assistant_proposals where id = (select v from ids where k='pOther')) = 'pending', 'refused approval changed the status');
+select pg_temp.check(not exists (select 1 from public.hub_docs where path = 'projects/p1/contacts/c1'), 'refused approval wrote the record');
+set role authenticated; select pg_temp.login('91000000-0000-0000-0000-0000000000b4');   -- money switch: suggests and approves own
 insert into ids select 'pInv', public.assistant_propose('9d000000-0000-0000-0000-000000000001', null, 'projects/p1/invoices/i1', 'merge', '{"billStatus":"open"}', 3, 'Stone Ridge #7 → Billed and Not Funded', 'In Draw 25, not funded', 'https://mail.example/1');
-select pg_temp.blocked($q$select public.assistant_decide((select v from ids where k='pInv'), true)$q$, 'money-switch worker approved');
-select pg_temp.check((select count(*) from public.assistant_proposals) = 1, 'money-switch worker sees others'' suggestions');
+select pg_temp.check((select count(*) from public.assistant_proposals) = 1, 'money-switch worker sees others'' suggestions (should see only own)');
+select pg_temp.blocked($q$select public.assistant_decide((select v from ids where k='pPunch'), true)$q$, 'worker approved a coworker''s suggestion');
+select pg_temp.blocked($q$select public.assistant_undo((select v from ids where k='pPunch'))$q$, 'worker undid a coworker''s suggestion');
 reset role;
-set role authenticated; select pg_temp.login('91000000-0000-0000-0000-0000000000b2');   -- office: not an approver
-select pg_temp.blocked($q$select public.assistant_decide((select v from ids where k='pInv'), true)$q$, 'office approved (owner/admin only)');
+set role authenticated; select pg_temp.login('91000000-0000-0000-0000-0000000000b2');   -- office
+select pg_temp.check((select count(*) from public.assistant_proposals) = 0, 'office sees others'' suggestions');
+select pg_temp.blocked($q$select public.assistant_decide((select v from ids where k='pInv'), true)$q$, 'office approved someone else''s suggestion');
 reset role;
 set role authenticated; select pg_temp.login('91000000-0000-0000-0000-0000000000b5');   -- other company owner
 select pg_temp.check((select count(*) from public.assistant_proposals) = 0, 'other company sees C suggestions');
 select pg_temp.blocked($q$select public.assistant_decide((select v from ids where k='pInv'), true)$q$, 'other company approved');
+select pg_temp.blocked($q$select public.assistant_undo((select v from ids where k='pInv'))$q$, 'other company undid');
 reset role;
-set role authenticated; select pg_temp.login('91000000-0000-0000-0000-0000000000b1');   -- owner approves
-select pg_temp.check((select count(*) from public.assistant_proposals) = 2, 'owner should see both suggestions');
+set role authenticated; select pg_temp.login('91000000-0000-0000-0000-0000000000b1');   -- the owner: not even the owner
+select pg_temp.check((select count(*) from public.assistant_proposals) = 0, 'owner sees other people''s suggestions (per-person rule)');
+select pg_temp.blocked($q$select public.assistant_decide((select v from ids where k='pInv'), true)$q$, 'owner approved someone else''s suggestion');
+select pg_temp.blocked($q$select public.assistant_decide((select v from ids where k='pPunch'), false)$q$, 'owner rejected someone else''s suggestion');
+reset role;
+set role anon;
+select pg_temp.blocked($q$select public.assistant_decide((select v from ids where k='pInv'), true)$q$, 'signed-out approved');
+reset role;
+-- the money-switch worker applies their own money suggestion
+set role authenticated; select pg_temp.login('91000000-0000-0000-0000-0000000000b4');
 select pg_temp.check(public.assistant_decide((select v from ids where k='pInv'), true, 'ok') = 'applied', 'approve did not apply');
 select pg_temp.blocked($q$select public.assistant_decide((select v from ids where k='pInv'), true)$q$, 'approved twice');
 reset role;
 select pg_temp.check((select data->>'billStatus' from public.hub_docs where company_id = '9d000000-0000-0000-0000-000000000001' and path = 'projects/p1/invoices/i1') = 'open', 'approved change not in the Hub');
 select pg_temp.check((select data->>'vendor' from public.hub_docs where company_id = '9d000000-0000-0000-0000-000000000001' and path = 'projects/p1/invoices/i1') = 'Stone Ridge', 'merge lost other fields');
-select pg_temp.check((select actor_name from public.hub_changes where company_id = '9d000000-0000-0000-0000-000000000001' and path = 'projects/p1/invoices/i1' order by seq desc limit 1) = 'Olivia Owner (approved assistant suggestion)', 'history does not name the approver');
--- stale: the punch item changes after the suggestion was made
-update public.hub_docs set version = 2 where company_id = '9d000000-0000-0000-0000-000000000001' and path = 'projects/p1/punch/k1';
-set role authenticated; select pg_temp.login('91000000-0000-0000-0000-0000000000b1');
-select pg_temp.check(public.assistant_decide((select v from ids where k='pPunch'), true) = 'stale', 'stale suggestion applied over a newer edit');
+select pg_temp.check((select actor_name || '|' || source from public.hub_changes where company_id = '9d000000-0000-0000-0000-000000000001' and path = 'projects/p1/invoices/i1' order by seq desc limit 1) = 'Mia Money (approved assistant suggestion)|assistant', 'history does not name the approver');
+-- the money switch is turned off: their money suggestion disappears from view and can't be undone
+update public.company_members set money = false where user_id = '91000000-0000-0000-0000-0000000000b4';
+set role authenticated; select pg_temp.login('91000000-0000-0000-0000-0000000000b4');
+select pg_temp.check((select count(*) from public.assistant_proposals where money) = 0, 'money suggestion visible after the switch went off');
+select pg_temp.blocked($q$select public.assistant_undo((select v from ids where k='pInv'))$q$, 'undo of a money change without the switch');
 reset role;
-select pg_temp.check((select data->>'status' from public.hub_docs where company_id = '9d000000-0000-0000-0000-000000000001' and path = 'projects/p1/punch/k1') = 'todo', 'stale suggestion changed the record');
+update public.company_members set money = true where user_id = '91000000-0000-0000-0000-0000000000b4';
+-- field: edit before approve (a new punch item), then undo it
+set role authenticated; select pg_temp.login('91000000-0000-0000-0000-0000000000b3');
+select pg_temp.check(public.assistant_decide((select v from ids where k='pNew'), true, '', '{"title":"Patch drywall, hall","status":"todo"}') = 'applied', 'edited approve did not apply');
+reset role;
+select pg_temp.check((select data->>'title' from public.hub_docs where path = 'projects/p1/punch/k9') = 'Patch drywall, hall', 'edited value not saved');
+select pg_temp.check((select edited and data->>'title' = 'Patch drywall, hall' from public.assistant_proposals where id = (select v from ids where k='pNew')), 'edit not recorded on the suggestion');
+set role authenticated; select pg_temp.login('91000000-0000-0000-0000-0000000000b3');
+select pg_temp.check(public.assistant_undo((select v from ids where k='pNew')) = 'undone', 'undo of a created record failed');
+select pg_temp.blocked($q$select public.assistant_undo((select v from ids where k='pNew'))$q$, 'undone twice');
+reset role;
+select pg_temp.check(not exists (select 1 from public.hub_docs where path = 'projects/p1/punch/k9'), 'undo did not remove the created record');
+select pg_temp.check((select actor_name from public.hub_changes where path = 'projects/p1/punch/k9' order by seq desc limit 1) = 'Al Field (undid assistant change)', 'undo not in the history');
+-- field approves own punch change, someone edits the record, undo is refused (no overwrite of newer work)
+set role authenticated; select pg_temp.login('91000000-0000-0000-0000-0000000000b3');
+select pg_temp.check(public.assistant_decide((select v from ids where k='pPunch'), true) = 'applied', 'field could not apply own punch suggestion');
+reset role;
+select pg_temp.check((select data->>'status' from public.hub_docs where path = 'projects/p1/punch/k1') = 'done', 'punch change not applied');
+select private.hub_apply('9d000000-0000-0000-0000-000000000001', 'projects/p1/punch/k1', 'merge', '{"location":"Roof"}', null, null, 'Office', 'web');
+set role authenticated; select pg_temp.login('91000000-0000-0000-0000-0000000000b3');
+select pg_temp.blocked($q$select public.assistant_undo((select v from ids where k='pPunch'))$q$, 'undo overwrote a newer edit');
+reset role;
+select pg_temp.check((select data->>'location' from public.hub_docs where path = 'projects/p1/punch/k1') = 'Roof', 'refused undo changed the record');
+-- a field change (no newer edit) is undone back to what it was
+set role authenticated; select pg_temp.login('91000000-0000-0000-0000-0000000000b3');
+insert into ids select 'pLoc', public.assistant_propose('9d000000-0000-0000-0000-000000000001', null, 'projects/p1/punch/k1', 'merge', '{"location":"Attic"}', (select version from public.assistant_get('9d000000-0000-0000-0000-000000000001', array['projects/p1/punch/k1'])), 'Move', '', '');
+select pg_temp.check(public.assistant_decide((select v from ids where k='pLoc'), true) = 'applied', 'location change not applied');
+select pg_temp.check(public.assistant_undo((select v from ids where k='pLoc')) = 'undone', 'undo of a change failed');
+reset role;
+select pg_temp.check((select data->>'location' from public.hub_docs where path = 'projects/p1/punch/k1') = 'Roof', 'undo did not put the old value back');
+-- stale: a suggestion made on an old version is not applied over newer work
+set role authenticated; select pg_temp.login('91000000-0000-0000-0000-0000000000b3');
+insert into ids select 'pStale', public.assistant_propose('9d000000-0000-0000-0000-000000000001', null, 'projects/p1/punch/k1', 'merge', '{"status":"todo"}', 1, 'Reopen', '', '');
+select pg_temp.check(public.assistant_decide((select v from ids where k='pStale'), true) = 'stale', 'stale suggestion applied over a newer edit');
+reset role;
+select pg_temp.check((select data->>'status' from public.hub_docs where company_id = '9d000000-0000-0000-0000-000000000001' and path = 'projects/p1/punch/k1') = 'done', 'stale suggestion changed the record');
 
 -- ===== usage and budget =====
 set role authenticated; select pg_temp.login('91000000-0000-0000-0000-0000000000b3');
@@ -135,7 +190,7 @@ reset role;
 -- ===== retention: chats untouched for chat_days (30 now) are erased when a new chat starts =====
 update public.assistant_chats set updated_at = now() - interval '31 days' where id = (select v from ids where k='chatA');
 create temp table old_prop as select id from public.assistant_proposals
-  where company_id = '9d000000-0000-0000-0000-000000000001' and status <> 'pending' and id <> (select v from ids where k='pPunch') limit 1;
+  where company_id = '9d000000-0000-0000-0000-000000000001' and status <> 'pending' and id not in (select v from ids where k in ('pPunch', 'pOther')) limit 1;
 update public.assistant_proposals set decided_at = now() - interval '13 months' where id in (select id from old_prop);
 insert into public.assistant_usage (company_id, at, model, input_tokens, output_tokens, cost_usd)
   values ('9d000000-0000-0000-0000-000000000001', now() - interval '25 months', 'old', 1, 1, 0);
@@ -143,7 +198,7 @@ set role authenticated; select pg_temp.login('91000000-0000-0000-0000-0000000000
 select public.assistant_chat_new('9d000000-0000-0000-0000-000000000001', 'new');
 reset role;
 select pg_temp.check((select count(*) from public.assistant_chats where id = (select v from ids where k='chatA')) = 0, 'old chat kept past retention');
-select pg_temp.check((select count(*) from public.assistant_proposals where id = (select v from ids where k='pPunch')) = 1, 'retention removed a suggestion');
+select pg_temp.check((select count(*) from public.assistant_proposals where id = (select v from ids where k='pOther')) = 1, 'retention removed a waiting suggestion');
 select pg_temp.check((select count(*) from old_prop) = 1, 'no decided suggestion to age (test setup)');
 select pg_temp.check((select count(*) from public.assistant_proposals where id in (select id from old_prop)) = 0, 'decided suggestion kept past 1 year');
 select pg_temp.check((select count(*) from public.assistant_usage where model = 'old') = 0, 'usage kept past 2 years');
