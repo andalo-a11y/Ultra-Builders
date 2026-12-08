@@ -25,6 +25,7 @@ import { PORTAL_STYLE, portalHead, portalScript, type PortalCfg } from "@/hub/po
 import { langPickerUrl, needsLangChoice } from "@/lib/i18n/server";
 import { assistantOn } from "@/lib/menu";
 import { ASSISTANT_SCRIPT, ASSISTANT_STYLE } from "@/hub/assistant";
+import { NOTES_SCRIPT, NOTES_STYLE, withNotes } from "@/hub/notes";
 
 // The Hub page with the Job Cost tab added (office roles only). null if the artifact changed the
 // text the tab hooks into; the Hub then loads without the tab.
@@ -32,7 +33,8 @@ import { ASSISTANT_SCRIPT, ASSISTANT_STYLE } from "@/hub/assistant";
 const HUB_WITH_RFIS = withRfis(HUB_PAGE);
 // "From clients & subs" + "Add photos" (0020) hook into text the RFIs tab adds; null = the page loads without them.
 const HUB_WITH_GUESTS = withGuests(HUB_WITH_RFIS);
-const HUB_BASE = withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE);
+// Readable notes, link chips, photo fallback and "Open ↗" on files (src/hub/notes.ts); its hooks are skipped if their text changed.
+const HUB_BASE = withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE));
 const HUB_WITH_JOBCOST = withJobCost(HUB_BASE);
 
 export const dynamic = "force-dynamic";
@@ -108,8 +110,8 @@ export async function GET(req: NextRequest) {
   const look = `<style>.glass-bg{background:${isPhoto(wall) ? "linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3))," : ""}${wall}!important}a.me.has-logo{background:#fff!important;overflow:hidden;padding:0}a.me.has-logo img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}</style>`;
   const html = withCompanyName(jobCost ? HUB_WITH_JOBCOST! : HUB_BASE, ctx.active.name, logoUrl(branding), lang)
     .replace("<script>", () => `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">${hubI18nHead(lang)}${ADD_PROJECT_FLAG}${hubShim(ctx.name)}</script><script nonce="${nonce}">`)
-    .replace("</body>", () => `${homeButton(lang)}<script nonce="${nonce}">${HUB_I18N_SCRIPT}</script>${jobCost ? `<script nonce="${nonce}">${JOBCOST_SCRIPT}</script>` : ""}<script nonce="${nonce}">${NAV_SCRIPT}</script><script nonce="${nonce}">${SORTABLE_JS}</script><script nonce="${nonce}">${LAYOUT_SCRIPT}</script><script nonce="${nonce}">${BOARD_SCRIPT}</script><script nonce="${nonce}">${ADD_PROJECT_SCRIPT}</script><script nonce="${nonce}">${PICKER_SCRIPT}</script><script nonce="${nonce}">${ATTACH_SCRIPT}</script>${HUB_WITH_RFIS ? `<script nonce="${nonce}">${rfiScript(ctx.name ?? "")}</script>` : ""}${HUB_WITH_GUESTS ? `<script nonce="${nonce}">${guestsScript(ctx.name ?? "")}</script>` : ""}${manager ? `<script nonce="${nonce}">${SHARE_BUTTON_SCRIPT}</script>` : ""}</body>`)
-    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${PICKER_STYLE}${ATTACH_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${HUB_WITH_GUESTS ? GUESTS_STYLE : ""}${manager ? SHARE_BUTTON_STYLE : ""}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}</head>`);
+    .replace("</body>", () => `${homeButton(lang)}<script nonce="${nonce}">${HUB_I18N_SCRIPT}</script>${jobCost ? `<script nonce="${nonce}">${JOBCOST_SCRIPT}</script>` : ""}<script nonce="${nonce}">${NAV_SCRIPT}</script><script nonce="${nonce}">${SORTABLE_JS}</script><script nonce="${nonce}">${LAYOUT_SCRIPT}</script><script nonce="${nonce}">${BOARD_SCRIPT}</script><script nonce="${nonce}">${ADD_PROJECT_SCRIPT}</script><script nonce="${nonce}">${PICKER_SCRIPT}</script><script nonce="${nonce}">${ATTACH_SCRIPT}</script><script nonce="${nonce}">${NOTES_SCRIPT}</script>${HUB_WITH_RFIS ? `<script nonce="${nonce}">${rfiScript(ctx.name ?? "")}</script>` : ""}${HUB_WITH_GUESTS ? `<script nonce="${nonce}">${guestsScript(ctx.name ?? "")}</script>` : ""}${manager ? `<script nonce="${nonce}">${SHARE_BUTTON_SCRIPT}</script>` : ""}</body>`)
+    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${PICKER_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${HUB_WITH_GUESTS ? GUESTS_STYLE : ""}${manager ? SHARE_BUTTON_STYLE : ""}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}</head>`);
   // The assistant's "✦ Ask" in the top bar (src/hub/assistant.ts), only for roles that have it (NEXT_PUBLIC_ASSISTANT_ROLES).
   const page = assistantOn(ctx.active.role)
     ? html.replace("</head>", () => `${ASSISTANT_STYLE}</head>`).replace("</body>", () => `<script nonce="${nonce}">${ASSISTANT_SCRIPT}</script></body>`)
@@ -124,7 +126,7 @@ export async function GET(req: NextRequest) {
 // when they also work somewhere else). Owner / admin / office open it "as them" with ?as=<portal>. The data comes from
 // /api/portal/read, which the database fills with only what their portal allows; src/hub/portal.ts shows only their
 // screens and keeps the page read-only. Staff tools (board drag, layout, add project, share, staff inbox) are left out.
-const HUB_GUEST = withAttachments(HUB_WITH_RFIS ?? HUB_PAGE);
+const HUB_GUEST = withNotes(withAttachments(HUB_WITH_RFIS ?? HUB_PAGE));
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 type Ctx = Awaited<ReturnType<typeof getCtx>>;
 async function portalHub(req: NextRequest, ctx: Ctx): Promise<NextResponse | null> {
@@ -158,7 +160,7 @@ async function portalHub(req: NextRequest, ctx: Ctx): Promise<NextResponse | nul
   const want = wantRef && cfg.projects.some((p) => p.ref === wantRef) ? wantRef : null;
   const html = withCompanyName(HUB_GUEST, c.company.name, null, lang)
     .replace("<script>", () => `<script nonce="${nonce}">${portalHead(cfg, want)}${hubI18nHead(lang, true)}${shim}</script><script nonce="${nonce}">`)
-    .replace("</body>", () => `<script nonce="${nonce}">${HUB_I18N_SCRIPT}</script><script nonce="${nonce}">${NAV_SCRIPT}</script><script nonce="${nonce}">${PICKER_SCRIPT}</script><script nonce="${nonce}">${ATTACH_SCRIPT}</script>${HUB_WITH_RFIS ? `<script nonce="${nonce}">${rfiScript(c.org || c.name)}</script>` : ""}<script nonce="${nonce}">${portalScript(cfg)}</script></body>`)
-    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${PICKER_STYLE}${ATTACH_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${PORTAL_STYLE}${look}</head>`);
+    .replace("</body>", () => `<script nonce="${nonce}">${HUB_I18N_SCRIPT}</script><script nonce="${nonce}">${NAV_SCRIPT}</script><script nonce="${nonce}">${PICKER_SCRIPT}</script><script nonce="${nonce}">${ATTACH_SCRIPT}</script><script nonce="${nonce}">${NOTES_SCRIPT}</script>${HUB_WITH_RFIS ? `<script nonce="${nonce}">${rfiScript(c.org || c.name)}</script>` : ""}<script nonce="${nonce}">${portalScript(cfg)}</script></body>`)
+    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${PICKER_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${PORTAL_STYLE}${look}</head>`);
   return new NextResponse(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" } });
 }

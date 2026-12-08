@@ -1106,6 +1106,16 @@ const en = {
   "hub.portal.ask": "Ask a question",
   "hub.portal.note": "Leave a note",
   "hub.portal.addPhotos": "Add photos",
+  // readable notes, link chips and missing photos (src/hub/notes.ts)
+  "hub.notes.photoMissing": "Photo not available yet",
+  "hub.notes.openDropbox": "Open in Dropbox",
+  "hub.notes.email": "Email",
+  "hub.notes.emailTip": "Opens in Ricky's mailbox — office only",
+  "hub.notes.file": "File",
+  "hub.notes.open": "Open",
+  "hub.notes.more": "Show more",
+  "hub.notes.less": "Show less",
+  "hub.notes.sources": "Sources",
 } as const;
 
 export type Key = keyof typeof en;

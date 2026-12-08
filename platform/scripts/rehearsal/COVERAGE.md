@@ -146,6 +146,9 @@ Counts at the bottom.
 | Update line → Update Log | overview | — | overview (no line shown) | n/a | n/a |
 | KPI tiles open their tab | overview | — | — | n/a | n/a |
 | Company View: Needs Your Call opens the job | overview | — | n/a | n/a | n/a |
+| Needs Your Call detail readable: bullet lines, bold labels, link chips (Email ↗ office-only tip, QuickBooks ↗), Show more; `<img onerror>` text stays text | readable-notes | — | n/a (no box) | n/a | n/a |
+| Notes box → "Sources" chips (de-duplicated, attachments' source links, no javascript:) | readable-notes (invoice, draw) | — | — | n/a | n/a |
+| Open a record → its files with "Open ↗" (invoices, estimates, documents, draws, change orders; javascript: url defused) | readable-notes | — | ✗ readable-notes (reads no draws / change orders) | — | — |
 
 ## Punch list, RFIs, photos
 
@@ -159,6 +162,7 @@ Counts at the bottom.
 | RFIs: attach | attachments | — | attachments (sees it) | — | — |
 | RFIs: delete a draft (sent can't be) | rfis | — | rfis | — | — |
 | Site photos: upload / open (GPS stripped) | uploads | roles | roles | uploads | — |
+| Site photos: missing file → retried, then "Photo not available yet" tile + Open in Dropbox ↗, no broken image | readable-notes | — | — | — | n/a |
 
 ## Sharing, guests, website items
 
@@ -283,9 +287,9 @@ The `—` cells above fall into these groups:
 
 ## Counts
 
-- 109 actions (rows) × 5 roles = 545 cells.
-- **Covered: 267** (done and must succeed, or tried and must be refused and rolled back).
-- **Not covered: 163** (`—`, explained above).
-- Not applicable: 115 (`n/a`: the role has no such action, e.g. a sub has no time clock).
+- 113 actions (rows) × 5 roles = 565 cells.
+- **Covered: 272** (done and must succeed, or tried and must be refused and rolled back).
+- **Not covered: 172** (`—`, explained above).
+- Not applicable: 121 (`n/a`: the role has no such action, e.g. a sub has no time clock).
 - Rows covered for every role that has the action: 22. Rows with no coverage at all: 0.
 - Bugs found: 2 (A, B); the 3 checks that show them FAIL on purpose until they are fixed.
