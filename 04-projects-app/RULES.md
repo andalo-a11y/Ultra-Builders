@@ -218,6 +218,31 @@ Review item fields:
 - Long history (older AUTO lines) is kept in the record's change history, not in notes: when a run updates a note it
   rewrites it to the current short facts instead of appending another paragraph.
 
+## 9. Daily Dropbox sweep and inspection proof (owner, 2026-12-09 — standing rule)
+
+**Dropbox is checked thoroughly every day.** Every run walks every mapped job folder in "Jobsite Progress Photos
+Hub" (all months, all subfolders, every `list_folder` cursor until `has_more` is false) and compares it with each
+project in the Hub. Any photo or file that is in Dropbox but not on the project is added that same run:
+- Photos go onto the right project's Photos area, on that day's photo record, labelled with the building/area from
+  the folder names (e.g. "Main House", "ADU", "Interior Primary Bath"). 40 Mt Wilson Way: "Deck Project" → the deck
+  job, everything else → the bathroom remodel.
+- No duplicates: a photo already on the record (same Dropbox file id, name or file hash) is never added again. An
+  exact copy of a whole day folder is skipped.
+- Videos are not uploaded; they are listed in the run log (the Photos tab opens them in Dropbox). Unmapped job
+  folders are listed, never loaded.
+- Use `platform/scripts/dropbox-photo-audit.mjs` (RUNBOOK §3.6). A run is not done until its apply step prints
+  "0 failed" and the health check shows 0 missing files.
+- Dropbox stays read-only: temporary links only, never a shared link, never move/delete anything there.
+
+**Inspections always carry proof.** Every inspection record (`events`, type `inspection`) has the actual proof
+attached: the inspection report, PDF or photo from the email; or, when the result is only in the email text (county /
+town portal notices), the email rendered to a PDF (sender, date, subject, body). Its notes carry one labelled line:
+`Proof: Result … · <date> · <inspector or "inspector not named"> · <what is attached>`.
+- Leave out signatures, invoice pages and payment details (C3): attach the report pages only, with any signature
+  blacked out, and say so in the file name.
+- When nothing exists, the notes say `File: none found — <where you looked>`.
+- New inspection records get their proof the same run they are created.
+
 ## 7. Mailbox facts
 
 - Vendors email invoices to **ricky@**. Ricky forwards them to QuickBooks intake `ultra_builders_llc+expenses@assist.intuit.com`. Forwarded does not mean captured.
