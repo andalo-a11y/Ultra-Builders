@@ -31,7 +31,7 @@ async function login(b, who, phone, next) {
   const p = await open(b, phone);
   await p.goto(BASE + "/login" + (next ? "?next=" + encodeURIComponent(next) : ""));
   await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
-  await Promise.all([p.waitForURL((u) => !/\/login/.test(u.pathname), { timeout: 20000 }).catch(() => {}), p.click("form button.btn.primary")]);
+  await Promise.all([p.waitForURL((u) => !/\/login/.test(u.pathname) && u.pathname !== "/", { timeout: 20000 }).catch(() => {}), p.click("form button.btn.primary")]);
   await p.waitForLoadState("networkidle").catch(() => {}); await sleep(500);
   p.who = who;
   return p;
@@ -63,17 +63,19 @@ async function pickerLooks(p, label) {
   sql(`update profiles set lang = null where id in ${inList(WHO)}`);
   const b = await chromium.launch();
   try {
-    // ---- owner, computer: lands on the picker, picks Español, goes on to /home in Spanish ----
+    // ---- owner, computer: lands on the picker, picks Español, goes on to the Project Hub in Spanish ----
+    // (owner 2026-12-09: staff land in the Hub after sign-in, not on Home)
     const o = await login(b, "owner", false);
-    check("Owner (no language yet) lands on the picker after sign-in", PICKER.test(o.url()) && nextOf(o) === "/home", o.url());
+    check("Owner (no language yet) lands on the picker after sign-in (next = /hub)", PICKER.test(o.url()) && nextOf(o) === "/hub", o.url());
     await sleep(600); await pickerLooks(o, "Picker, computer");
     await o.screenshot({ path: SH + "picker-desktop.png" });
     await o.locator(".lp-opt[data-lang=es]").hover(); await o.screenshot({ path: SH + "picker-desktop-hover.png" });
-    await Promise.all([o.waitForURL(/\/home/, { timeout: 20000 }).catch(() => {}), o.click(".lp-opt[data-lang=es]")]);
+    await Promise.all([o.waitForURL(/\/hub/, { timeout: 20000 }).catch(() => {}), o.click(".lp-opt[data-lang=es]")]);
+    await o.waitForSelector("#v-overview, #v-company", { timeout: 20000 }).catch(() => {}); await sleep(1200);
     await o.waitForLoadState("networkidle").catch(() => {});
     check("Choosing Español saves it on the profile", langOf("owner") === "es", langOf("owner"));
-    check("…and goes on to /home", new URL(o.url()).pathname === "/home", o.url());
-    check("…with the app in Spanish", await o.evaluate(() => document.documentElement.lang) === "es" && (await o.locator("body").innerText()).includes("Inicio"));
+    check("…and goes on to the Project Hub", new URL(o.url()).pathname === "/hub", o.url());
+    check("…with the app in Spanish", await o.evaluate(() => document.documentElement.lang) === "es" && (await o.locator("body").innerText()).includes("Resumen"));
     await o.goto(BASE + "/home"); await sleep(400);
     check("Picker never shows again (/home)", new URL(o.url()).pathname === "/home", o.url());
     await o.goto(BASE + "/welcome/language?next=%2Fprojects"); await sleep(400);
@@ -130,11 +132,11 @@ async function pickerLooks(p, label) {
     await f2.goto(BASE + "/welcome/language?next=%2F%2Fevil.example%2F"); await sleep(400);
     await Promise.all([f2.waitForURL((u) => !PICKER.test(u.pathname), { timeout: 20000 }).catch(() => {}), f2.click(".lp-opt[data-lang=en]")]);
     await sleep(500);
-    check("?next= pointing at another site stays on this site (/home)", new URL(f2.url()).origin === new URL(BASE).origin && new URL(f2.url()).pathname === "/home", f2.url());
+    check("?next= pointing at another site stays on this site (the Project Hub)", new URL(f2.url()).origin === new URL(BASE).origin && new URL(f2.url()).pathname === "/hub", f2.url());
 
     // ---- someone who already has a language never sees it ----
     const o2 = await login(b, "owner", true);
-    check("Owner (language already chosen) goes straight in on a phone", !PICKER.test(o2.url()) && /\/home/.test(o2.url()), o2.url());
+    check("Owner (language already chosen) goes straight into the Project Hub on a phone", !PICKER.test(o2.url()) && /\/hub/.test(o2.url()), o2.url());
   } finally {
     sql(`update profiles set lang = 'en' where id in ${inList(WHO)}`);
     await b.close();

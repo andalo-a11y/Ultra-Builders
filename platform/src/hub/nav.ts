@@ -10,8 +10,10 @@
 import { NAV_KEY } from "@/lib/nav";
 
 // group names are word keys (src/lib/i18n, "hub.nav.…"); the page shows them in the person's language
+// "guests" (From clients & subs, src/hub/guests.ts) is per project: it sits with the project items, not on top of the
+// menu (owner 2026-12-09). Tabs not listed here stay where the page put them, i.e. above every group.
 const ORDER: [string, string[]][] = [
-  ["project", ["overview", "calendar", "schedule"]],
+  ["project", ["overview", "calendar", "schedule", "guests"]],
   ["field", ["documents", "rfis", "photos", "punch", "closeout"]],
   ["money", ["estimator", "invoices", "estimates", "changes", "draws", "budget", "jobcost"]],
 ];

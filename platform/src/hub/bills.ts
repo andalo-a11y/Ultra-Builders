@@ -128,7 +128,7 @@ td.st{padding-left:14px;white-space:nowrap}
   color-scheme:dark;
   --g-font:"Poppins",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --g-text:rgba(255,255,255,.96); --g-text-2:rgba(255,255,255,.7); --g-text-3:rgba(255,255,255,.5);
-  --g-fill:rgba(20,19,21,.74); --g-deep:rgba(16,15,17,.86); --g-ink:rgba(12,12,14,.72);
+  --g-fill:rgba(20,19,21,.95); --g-deep:rgba(16,15,17,.86); --g-ink:rgba(12,12,14,.72);
   --g-surface:rgba(255,255,255,.07); --g-surface-2:rgba(255,255,255,.12); --g-surface-3:rgba(255,255,255,.19);
   --g-stroke:rgba(255,255,255,.1); --g-stroke-2:rgba(255,255,255,.2);
   --g-accent:#6aa8ff; --g-green:#5ee69a; --g-red:#ff7d7d; --g-amber:#ffc95c; --g-violet:#9b8cff;
@@ -152,11 +152,11 @@ body .search,body .ap-sel{border-color:rgba(255,255,255,.16);border-radius:999px
 body .ghead{border-radius:14px}
 body .total{border-top-color:rgba(255,255,255,.5)}
 body .tabs{border:0;gap:6px;overflow:visible}
-body .tabs a,body .ap-btn{background:rgba(14,14,16,.82);color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:999px}
+body .tabs a,body .ap-btn{background:rgba(14,14,16,.95);color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:999px}
 body .tabs a:hover,body .ap-btn:hover{background:rgba(14,14,16,.94);border-color:rgba(255,255,255,.38)}
 body .tabs a[aria-current="page"]{background:#f2f2f4;color:#141416;border-color:#f2f2f4}
 </style>
-<style id="smooth">.glass-bg{transform:translateZ(0);will-change:transform;backface-visibility:hidden}body *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}body .wrap{background:rgba(24,23,25,.86);box-shadow:0 10px 28px -14px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08)}</style>
+<style id="smooth">.glass-bg{transform:translateZ(0);will-change:transform;backface-visibility:hidden}body *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}body .wrap{background:rgba(24,23,25,.95);box-shadow:0 10px 28px -14px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08)}</style>
 <style>
 /* added in the app: project filter, Print, the note when the Hub's tile was synced at another time, the pill back to the Hub */
 .ap-sel{padding:7px 12px;border:1px solid var(--rule);background:var(--bg);color:var(--fg);font:inherit;max-width:100%}
@@ -167,7 +167,7 @@ body .tabs a[aria-current="page"]{background:#f2f2f4;color:#141416;border-color:
 .ap-from{color:var(--faint);font-size:11px;margin:10px 0 0}
 .ap-msg{max-width:560px;margin:12vh auto;text-align:center}.ap-msg h1{font-size:20px}.ap-msg p{color:var(--muted)}
 #ub-hub{position:fixed;left:22px;bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:45;display:flex;align-items:center;gap:8px;height:42px;padding:0 16px 0 12px;border-radius:999px;
-background:rgba(14,14,16,.88);border:1px solid rgba(255,255,255,.12);color:#fff;font:500 14px "Poppins",system-ui,sans-serif;text-decoration:none;box-shadow:0 10px 24px -10px rgba(0,0,0,.6)}
+background:rgba(14,14,16,.95);border:1px solid rgba(255,255,255,.12);color:#fff;font:500 14px "Poppins",system-ui,sans-serif;text-decoration:none;box-shadow:0 10px 24px -10px rgba(0,0,0,.6)}
 #ub-hub:hover{background:rgba(32,31,34,.95)}#ub-hub svg{width:16px;height:16px}
 @media (max-width:760px){#ub-hub{left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));height:40px;width:40px;padding:0;justify-content:center}#ub-hub span{display:none}}
 </style>`;

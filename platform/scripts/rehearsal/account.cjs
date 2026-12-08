@@ -41,10 +41,12 @@ const menuShows = (p) => p.evaluate(() => { const items = [...document.querySele
   await Promise.all([p.waitForURL(/settings\/me/, { timeout: 8000 }).catch(() => {}), p.locator(".gs-memenu").getByRole("menuitem", { name: "My settings" }).click()]);
   check("My settings opens your settings", /\/settings\/me/.test(p.url()), p.url());
 
-  // Hub: the top-right circle goes to settings
+  // Hub: "My settings" (the top-right circle until 2026-12-09; now under Tools in the side menu, src/hub/topbar.ts)
   await p.goto(BASE + "/hub"); await sleep(2500);
-  const me = p.locator("header a.me");
-  check("Hub: the top-right circle is a link", await me.count() === 1 && await me.isVisible());
+  // icon-only menu: its one Tools button opens the menu with words first
+  if (!(await p.evaluate(() => document.body.classList.contains("ub-big")))) { await p.locator("#ub-t-tools").click(); await sleep(500); }
+  const me = p.locator("#ub-t-me");
+  check("Hub: My settings is in the side menu", await me.count() === 1 && await me.isVisible());
   await Promise.all([p.waitForURL(/settings\/me/, { timeout: 8000 }).catch(() => {}), me.click()]);
   check("Hub: pressing it opens your settings", /\/settings\/me/.test(p.url()), p.url());
 

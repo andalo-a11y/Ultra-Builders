@@ -65,7 +65,7 @@ body{background:#1c1a19;color:var(--t1);font:14px/1.45 var(--font);-webkit-font-
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .shows{display:flex;gap:6px;overflow-x:auto;padding:10px 0 2px;scrollbar-width:none}
 .shows::-webkit-scrollbar{display:none}
-.shows button,.btn{flex:none;min-height:38px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:rgba(14,14,16,.82);color:#fff;font:500 13px var(--font);cursor:pointer;white-space:nowrap}
+.shows button,.btn{flex:none;min-height:38px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:rgba(14,14,16,.95);color:#fff;font:500 13px var(--font);cursor:pointer;white-space:nowrap}
 .shows button[aria-pressed="true"]{background:#f2f2f4;color:#141416;border-color:#f2f2f4}
 .btn.primary{background:#f2f2f4;color:#141416;border-color:#f2f2f4;font-weight:600}
 .btn.danger{color:var(--red);border-color:rgba(255,125,125,.4)}
@@ -113,7 +113,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:70;max-width:calc(100vw - 24px);padding:10px 16px;border-radius:14px;
   background:rgba(14,14,16,.95);border:1px solid var(--line);color:#fff;font-size:13.5px}
 #ub-hub{position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:45;display:flex;align-items:center;gap:8px;height:42px;padding:0 16px 0 12px;border-radius:999px;
-  background:rgba(14,14,16,.88);border:1px solid rgba(255,255,255,.12);color:#fff;font:500 14px var(--font);text-decoration:none;box-shadow:0 10px 24px -10px rgba(0,0,0,.6)}
+  background:rgba(14,14,16,.95);border:1px solid rgba(255,255,255,.12);color:#fff;font:500 14px var(--font);text-decoration:none;box-shadow:0 10px 24px -10px rgba(0,0,0,.6)}
 #ub-hub svg{width:16px;height:16px}
 @media (min-width:700px){.ctl{grid-template-columns:2fr 1fr 1fr}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.f .line{grid-template-columns:1fr 1.4fr 1.6fr auto;align-items:end}
   .f .line.two{grid-template-columns:1.4fr 1.6fr auto}body{padding-left:24px;padding-right:24px}#ub-hub{left:22px;bottom:calc(22px + env(safe-area-inset-bottom,0px))}}

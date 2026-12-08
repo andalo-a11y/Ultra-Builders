@@ -17,7 +17,7 @@ export default async function Me() {
     <>
       <div className="top"><h1 style={{ fontSize: 18 }}>{t("off.me.title")}</h1></div>
       <div className="page stack" style={{ gap: 22, maxWidth: 760 }}>
-        <section id="language">
+        <section id="language" className="sbox">
           {/* first on the page: the "Choose your language" screen sends people here (owner request 2026-12-07) */}
           <div className="section-title"><h2>Language / Idioma</h2></div>
           <div className="card pad row" style={{ gap: 16, justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
@@ -28,7 +28,7 @@ export default async function Me() {
         <PrefsForm name={ctx.name} email={ctx.email} prefs={ctx.prefs}
           menu={menuItems(ctx, t.lang).map(({ href, label }) => ({ href, label, locked: locked.includes(href) }))} />
         {(ctx.active || ctx.guestOf[0]) && (
-          <section id="background">
+          <section id="background" className="sbox">
             <div className="section-title"><h2>{t("off.me.bg")}</h2></div>
             <div className="card pad stack" style={{ gap: 10 }}>
               <p className="faint" style={{ margin: 0 }}>{t("off.me.bgP")}</p>
@@ -38,7 +38,7 @@ export default async function Me() {
           </section>
         )}
         <PasswordForm />
-        <section>
+        <section className="sbox">
           <div className="section-title"><h2>{t("off.me.access")}</h2></div>
           <div className="card">
             <table className="t"><tbody>

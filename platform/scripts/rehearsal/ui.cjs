@@ -16,6 +16,8 @@ async function login(b, who, opts = {}) {
   p.on("pageerror", (e) => p.errs.push(e.message));
   await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
   await Promise.all([p.waitForURL(/home|my-work|hub/), p.click("form button.btn.primary")]);
+  // staff land in the Project Hub now (owner 2026-12-09); this suite is about the website's own menu, so open Home
+  await p.goto(BASE + "/home"); await sleep(400);
   return p;
 }
 const menuLabels = (p) => p.locator(".gside .gs-a .gs-l").allInnerTexts();
@@ -49,10 +51,12 @@ const menuLabels = (p) => p.locator(".gside .gs-a .gs-l").allInnerTexts();
   check("Hiding Time saves to my preferences", sql(`select prefs->'menu'->'hidden' from user_preferences up join auth.users u on u.id = up.user_id where u.email='owner@rehearsal.test'`).includes("/time"));
   check("Time is gone from my menu", !(await menuLabels(p)).includes("Time"));
   check("Home can't be turned off", await p.getByRole("switch", { name: "Show Home in my menu" }).isDisabled());
+  // two places up (the menu gained the Assistant page in 2026-12; compare with the order before, not a fixed neighbour)
+  const before2 = await menuLabels(p);
   await p.getByRole("button", { name: "Move Projects up" }).click(); await sleep(1200);
   await p.getByRole("button", { name: "Move Projects up" }).click(); await sleep(1200);
   const after = await menuLabels(p);
-  check("Moving Projects up changes my menu order", after.indexOf("Projects") < after.indexOf("My Work"), after.join(", "));
+  check("Moving Projects up changes my menu order", after.indexOf("Projects") === before2.indexOf("Projects") - 2 && after.length === before2.length, before2.join(", ") + " → " + after.join(", "));
   await p.screenshot({ path: SH + "ui-1-menu-editor.png" });
 
   await p.goto(BASE + "/time"); await sleep(600);

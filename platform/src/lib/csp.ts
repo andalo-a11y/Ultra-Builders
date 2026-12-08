@@ -1,9 +1,10 @@
 // Content-Security-Policy with a fresh nonce per request. Only scripts Next.js marks with the nonce
 // may run, so injected <script> tags can't execute. Images and API calls are limited to this site
 // and the Supabase project. Google Fonts are allowed for the Project Hub page's fonts.
-// The one page that may be framed, and only by this website: the assistant panel inside the Project Hub
-// (src/app/assistant/embed). Everything else: frame-ancestors 'none' (next.config.ts adds X-Frame-Options to match).
-export const FRAMEABLE_PATH = "/assistant/embed";
+// The only pages that may be framed, and only by this website: the assistant panel and the time clock inside the
+// Project Hub (src/app/assistant/embed, src/app/clock/embed). Everything else: frame-ancestors 'none'
+// (next.config.ts adds X-Frame-Options to match).
+export const FRAMEABLE_PATHS = ["/assistant/embed", "/clock/embed"];
 export function buildCsp(nonce: string, path = "") {
   const supa = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).origin : "";
   const ws = supa.replace(/^http/, "ws");
@@ -27,7 +28,7 @@ export function buildCsp(nonce: string, path = "") {
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    path === FRAMEABLE_PATH ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
+    FRAMEABLE_PATHS.includes(path) ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
     https ? "upgrade-insecure-requests" : "",
   ].filter(Boolean).join("; ");
 }

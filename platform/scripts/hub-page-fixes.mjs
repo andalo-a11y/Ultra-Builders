@@ -248,6 +248,41 @@ $("#f-payon").onclick = () => { const s = $("#f-status"); s.value = s.value === 
     find: 'sub("punch", v => { punch = v;',
     replace: 'sub("punch", v => { punch = v.map(x => x.status && !(x.status in {todo:1, doing:1, done:1}) ? {...x, status:"todo"} : x);',
   },
+  {
+    // Owner 2026-12-09: a milestone with an end date (e.g. a 14-month "Construction" milestone) filled every day of the
+    // calendar (month grid, mini calendar, lookahead, day pop-up). A milestone now shows on two days only: its start
+    // ("Start: <title>") and its end ("End: <title>"; words hub.cal.msStart / msEnd). Other multi-day items (site work,
+    // deliveries, punch items with a range) still show on each day. The Phases / Schedule chart keeps it as one bar.
+    name: "calendar-milestone-start-end-only",
+    find: "  items.forEach(x => {\n    const end = x.endDate && x.endDate > x.date ? x.endDate : x.date;",
+    replace: "  items.forEach(x => {\n    if (x.type === \"milestone\" && x.endDate && x.endDate > x.date){\n      [[x.date, \"hub.cal.msStart\"], [x.endDate, \"hub.cal.msEnd\"]].forEach(([d, k]) => { if (d >= from && d <= to) (m[d] = m[d] || []).push({...x, date:d, endDate:\"\", title:LB(k, {t:x.title})}); });\n      return;\n    }\n    const end = x.endDate && x.endDate > x.date ? x.endDate : x.date;",
+  },
+  {
+    // Same request: on the Phases / Schedule chart a milestone with an end date is one bar from start to end (it was a
+    // single diamond on the start day, and the chart's range ignored the end date). Style: .gmk.gspan in src/hub/look.ts.
+    name: "schedule-milestone-bar-range",
+    find: "concat(marks.map(m => m.date), [today])",
+    replace: "concat(marks.flatMap(m => m.endDate && m.endDate > m.date ? [m.date, m.endDate] : [m.date]), [today])",
+  },
+  {
+    name: "schedule-milestone-bar",
+    find: '${marks.map(m => `<button type="button" class="gmk" data-cal-open="event|${esc(m.id)}|${esc(pid)}" style="left:${pct(m.date)}%;--c:${CAL_T[m.type].c}" title="${esc(CAL_T[m.type].l + ": " + m.title + " · " + fdate(m.date))}"></button>`).join("")}',
+    replace: '${marks.map(m => { const sp = !!(m.endDate && m.endDate > m.date); return `<button type="button" class="gmk${sp ? " gspan" : ""}" data-cal-open="event|${esc(m.id)}|${esc(pid)}" style="left:${pct(m.date)}%;${sp ? `width:${Math.max(.8, pct(m.endDate) - pct(m.date))}%;` : ""}--c:${CAL_T[m.type].c}" title="${esc(CAL_T[m.type].l + ": " + m.title + " · " + fdate(m.date) + (sp ? " – " + fdate(m.endDate) : ""))}"></button>`; }).join("")}',
+  },
+  {
+    // Owner 2026-12-09: "From clients & subs" moved into the menu's Project group (src/hub/nav.ts). In Company View it asks
+    // which project, like the other per-project tabs; the picker now names it (and RFIs) in the person's words.
+    name: "pick-project-guests-rfis-label",
+    find: "const lab = ({invoices:1, estimates:1, budget:1, documents:1, draws:1, changes:1, closeout:1, schedule:1, photos:1, punch:1}[tab] ? LB(\"hub.tab.\" + tab) : tc(tab));",
+    replace: "const lab = ({invoices:1, estimates:1, budget:1, documents:1, draws:1, changes:1, closeout:1, schedule:1, photos:1, punch:1, rfis:1, guests:1}[tab] ? LB(\"hub.tab.\" + tab) : tc(tab));",
+  },  {
+    // Test hook (rehearsal calendar.cjs, owner 2026-12-09 long milestones): the calendar's own day lists for a date
+    // range, so the suite can check a 14-month milestone appears only on its start and end day. Read-only.
+    name: "hubapi-cal-days",
+    // (not on "renderPunch() };" — src/hub/rfis.ts hooks into that text)
+    find: "get pid(){ return pid; }, get COMPANY(){ return COMPANY; },",
+    replace: "get pid(){ return pid; }, get COMPANY(){ return COMPANY; }, calDays: (a, z) => itemsByDay(calItems(), a, z),",
+  },
 ];
 export function applyPageFixes(html) {
   for (const f of PAGE_FIXES) {
