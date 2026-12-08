@@ -5,14 +5,16 @@
 //  - Phones: a ✦ button in the top bar opens a bottom sheet; drag it down, tap the handle or the dimmed page to close.
 //  - The Project Hub isn't React: it shows this same panel in a frame from /assistant/embed (src/hub/assistant.ts).
 // Answers stream from the `assistant` Edge Function, called with the person's own login, so it sees only what they may.
-// It never changes anything itself: changes come back as suggestions that the owner/admin approves in /inbox.
+// It never changes anything itself: changes come back as cards in the chat (components/AssistantCard.tsx) that the
+// person approves, edits, rejects or undoes right there (0028). The /assistant page shows the same chat full size.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useLang, useT } from "@/components/I18n";
+import { PROPOSAL_COLS, ProposalCard, type Proposal } from "@/components/AssistantCard";
 
-type Msg = { role: "user" | "assistant"; text: string; proposals?: { id: string; summary: string }[]; error?: boolean };
+type Msg = { role: "user" | "assistant"; text: string; proposals?: { id: string; row?: Proposal }[]; error?: boolean };
+type Row = { role: "user" | "assistant"; text: string; created_at: string };
 type Chat = { id: string; title: string; updated_at: string };
 /** Where the person is (the Hub's current project and tab). Only `project` and `tab` are sent to the function. */
 export type AiContext = { project: string; name: string; tab?: string; tabLabel?: string };
@@ -31,9 +33,11 @@ export const isPhone = () => typeof window !== "undefined" && window.matchMedia(
 export const shortcut = () => (typeof navigator !== "undefined" && /Mac|iP(hone|ad|od)/.test(navigator.platform) ? "⌘J" : "Ctrl+J");
 
 /** The chat itself: header, messages, composer. Used in the app's dock and in the Hub's frame (embedded). */
-export function AssistantPanel({ companyId, canApprove, onClose, context, onClearContext, focusKey, embedded = false }: {
-  companyId: string; canApprove: boolean; onClose: () => void; context?: AiContext | null; onClearContext?: () => void;
-  focusKey?: number; embedded?: boolean;
+/** page: the full-size chat on /assistant (no close button; the page lists the past chats). openChat: the page asks
+ *  for a chat (id, or null for a new one; n changes each time). onChat: tells the page which chat is showing. */
+export function AssistantPanel({ companyId, onClose, context, onClearContext, focusKey, page = false, openChat, onChat }: {
+  companyId: string; onClose?: () => void; context?: AiContext | null; onClearContext?: () => void;
+  focusKey?: number; embedded?: boolean; page?: boolean; openChat?: { id: string | null; n: number }; onChat?: (id: string | null) => void;
 }) {
   const t = useT();
   const lang = useLang();
@@ -58,10 +62,29 @@ export function AssistantPanel({ companyId, canApprove, onClose, context, onClea
   // grow the message box with its text, up to 6 lines
   useEffect(() => { const b = box.current; if (!b) return; b.style.height = "auto"; b.style.height = Math.min(b.scrollHeight, 148) + "px"; }, [input]);
 
+  useEffect(() => { onChat?.(chat); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [chat]);
+  useEffect(() => {
+    if (!openChat?.n || busy) return;
+    if (openChat.id) loadChat(openChat.id); else { setChat(null); setMsgs([]); }
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, [openChat?.n]);
+
   async function loadChat(id: string) {
     if (busy) return;
-    const { data } = await sb.current.from("assistant_messages").select("role, text").eq("chat_id", id).order("id").limit(200);
-    setChat(id); setMsgs((data ?? []) as Msg[]);
+    const [{ data }, { data: props }] = await Promise.all([
+      sb.current.from("assistant_messages").select("role, text, created_at").eq("chat_id", id).order("id").limit(200),
+      sb.current.from("assistant_proposals").select(PROPOSAL_COLS).eq("chat_id", id).order("created_at").limit(100),
+    ]);
+    // each card goes under the answer it came with: the first answer saved after it was made
+    const rows = (data ?? []) as Row[];
+    const out: Msg[] = rows.map((r) => ({ role: r.role, text: r.text }));
+    for (const pr of (props ?? []) as Proposal[]) {
+      let i = rows.findIndex((r) => r.role === "assistant" && r.created_at >= pr.created_at);
+      if (i < 0) { for (i = out.length - 1; i >= 0 && out[i].role !== "assistant"; i--); }
+      if (i < 0) { out.push({ role: "assistant", text: "" }); i = out.length - 1; }
+      out[i].proposals = [...(out[i].proposals ?? []), { id: pr.id, row: pr }];
+    }
+    setChat(id); setMsgs(out);
   }
   async function deleteChat(id: string) {
     await sb.current.rpc("assistant_chat_delete", { p_chat: id });
@@ -102,7 +125,7 @@ export function AssistantPanel({ companyId, canApprove, onClose, context, onClea
           if (e.type === "chat") setChat(String(e.id));
           else if (e.type === "status") setStatus(String(e.text));
           else if (e.type === "text") { setStatus(""); patch((a) => ({ ...a, text: a.text + String(e.delta) })); }
-          else if (e.type === "proposal") patch((a) => ({ ...a, proposals: [...(a.proposals ?? []), { id: String(e.id), summary: String(e.summary ?? "") }] }));
+          else if (e.type === "proposal") patch((a) => ({ ...a, proposals: [...(a.proposals ?? []), { id: String(e.id) }] }));
           else if (e.type === "error") patch((a) => ({ ...a, text: a.text + (a.text ? "\n\n" : "") + String(e.message), error: true }));
         }
       }
@@ -113,12 +136,12 @@ export function AssistantPanel({ companyId, canApprove, onClose, context, onClea
 
   const where = context ? [context.name, context.tabLabel].filter(Boolean).join(" · ") : "";
   return (
-    <section className="ai-panel" aria-label={t("ai.title")} lang={lang}>
+    <section className={`ai-panel${page ? " page" : ""}`} aria-label={t("ai.title")} lang={lang}>
       <header className="ai-top">
         <span className="ai-mark">{SPARK}</span>
         <strong className="ai-h">{t("ai.title")}</strong>
         <button type="button" className="ai-chip-btn" onClick={() => { if (!busy) { setChat(null); setMsgs([]); } }} disabled={busy || !msgs.length}>{t("ai.new")}</button>
-        <button type="button" className="ai-ibtn" onClick={onClose} aria-label={t("ai.close")} title={`${t("ai.close")} (Esc)`}>{X}</button>
+        {onClose && <button type="button" className="ai-ibtn" onClick={onClose} aria-label={t("ai.close")} title={`${t("ai.close")} (Esc)`}>{X}</button>}
       </header>
       <div className="ai-body">
         {!msgs.length && (
@@ -126,7 +149,7 @@ export function AssistantPanel({ companyId, canApprove, onClose, context, onClea
             <div className="ai-hero">{SPARK}</div>
             <p>{t("ai.empty")}</p>
             <p className="ai-fine">{t("ai.private")}</p>
-            {!!chats.length && <><div className="ai-sec">{t("ai.past")}</div>
+            {!page && !!chats.length && <><div className="ai-sec">{t("ai.past")}</div>
               <div className="ai-chats">
                 {chats.map((c) => (
                   <div key={c.id} className="ai-chat-row">
@@ -139,13 +162,7 @@ export function AssistantPanel({ companyId, canApprove, onClose, context, onClea
         {msgs.map((m, i) => (
           <div key={i} className={`ai-msg ${m.role} ${m.error ? "err" : ""}`}>
             <div className="ai-text">{m.text}</div>
-            {m.proposals?.map((p) => (
-              <div key={p.id} className="ai-sugg">
-                <span>⏳ {t("ai.sugg")}: {p.summary}</span>
-                {canApprove && (embedded
-                  ? <a href="/inbox" target="_top" className="ai-link">{t("ai.inbox")}</a>
-                  : <Link href="/inbox" className="ai-link">{t("ai.inbox")}</Link>)}
-              </div>))}
+            {m.proposals?.map((p) => <ProposalCard key={p.id} id={p.id} initial={p.row} />)}
           </div>))}
         {status && <div className="ai-status"><span className="ai-dots" aria-hidden><i /><i /><i /></span>{status}</div>}
         <div ref={end} />
@@ -195,7 +212,7 @@ export function useSheetDrag(dock: React.RefObject<HTMLElement | null>, scrim: R
 }
 
 /** The top-bar button and the panel it opens (website pages). */
-export default function AssistantBar({ companyId, canApprove }: { companyId: string; canApprove: boolean }) {
+export default function AssistantBar({ companyId }: { companyId: string }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);   // the panel loads on first open, then stays (keeps the chat)
@@ -238,7 +255,7 @@ export default function AssistantBar({ companyId, canApprove }: { companyId: str
         <div ref={scrim} className="ai-scrim" data-open={open} onClick={() => show(false)} aria-hidden />
         <div ref={dock} id="ai-dock" className="ai-dock" data-open={open} inert={!open}>
           <div className="ai-grab" role="button" tabIndex={-1} aria-label={t("ai.handle")} {...drag}><span /></div>
-          <AssistantPanel companyId={companyId} canApprove={canApprove} onClose={() => show(false)} focusKey={focusKey} />
+          <AssistantPanel companyId={companyId} onClose={() => show(false)} focusKey={focusKey} />
         </div>
       </>, document.body)}
     </>

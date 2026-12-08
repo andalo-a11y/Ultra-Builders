@@ -191,7 +191,10 @@ Counts at the bottom.
 | Action | owner | office | field | sub | outsider |
 |---|---|---|---|---|---|
 | Ask; reads only what you may see; bank numbers masked | assistant | — | ✗ assistant (not shown; can't read bills) | — | ✗ assistant |
-| Suggestions wait; approve applies with history; stale not applied | assistant | — | ✗ assistant (can't suggest money) | n/a | n/a |
+| Suggestions wait as cards in the chat; approve applies with history; stale not applied | assistant | — | ✗ assistant (can't suggest money) | n/a | n/a |
+| Assistant page: past chats, draft a punch item, edit then approve, reject, What the assistant changed by day/project, undo | assistant-page | ✗ assistant-page (can't see, approve, reject, edit or undo the owner's, by API) | ✗ assistant-page (page refused; can't read the owner's by API) | n/a | n/a |
+| Owner can't see or decide another person's suggestions (0028, per person) | ✗ assistant-page | assistant-page (own suggestion) | n/a | n/a | n/a |
+| Clock-in reminder setting (Time → Reminders) | assistant-page | — | ✗ assistant-page (API) | n/a | n/a |
 | Chats private, reopen, delete; monthly cap; standing instructions | assistant | assistant (can't see owner's chats) | n/a | n/a | n/a |
 
 ## App routes outside the Hub

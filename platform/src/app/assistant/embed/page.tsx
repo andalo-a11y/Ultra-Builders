@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 import { getCtx } from "@/lib/context";
-import { isAdmin } from "@/lib/roles";
 import { assistantOn } from "@/lib/menu";
 import EmbedPanel from "./EmbedPanel";
 
@@ -13,5 +12,5 @@ export const metadata = { title: "Assistant", robots: { index: false } };
 export default async function AssistantEmbed() {
   const ctx = await getCtx();
   if (!ctx.active || !assistantOn(ctx.active.role)) notFound();
-  return <div className="ai-embed-root"><EmbedPanel companyId={ctx.active.id} canApprove={isAdmin(ctx.active.role)} /></div>;
+  return <div className="ai-embed-root"><EmbedPanel companyId={ctx.active.id} /></div>;
 }

@@ -112,12 +112,12 @@ Then, in the website, go to **Settings → Assistant** (`/settings/assistant`):
 
 ## Step 5 — Check it worked
 
-1. Sign in as yourself. You should see the **✦** button and **Suggestions** in the menu.
+1. Sign in as yourself. You should see the **✦** button and **Assistant** in the menu.
    (Office and field staff should **not** see them yet.)
 2. Click **✦** and ask: *"Which bills on 306 are billed and not funded?"* → it should answer and list its sources.
 3. Ask it to mark one of those bills paid → it should say it made a **suggestion**, not a change.
-   Open **Suggestions** → **Approve** → the Hub shows the change, with history
-   "Your Name (approved assistant suggestion)".
+   A card appears in the chat → **Approve** → the card says "Approved and saved"; the Hub shows the change, with
+   history "Your Name (approved assistant suggestion)". **Undo** on the card puts it back.
 4. **Settings → Assistant** shows a small amount spent this month.
 5. Supabase → **Edge Functions → assistant → Logs**: lines show only numbers (no questions or names).
 
