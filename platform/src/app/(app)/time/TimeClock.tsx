@@ -118,9 +118,22 @@ export default function TimeClock(props: {
 
   const open = entries.find((e) => !e.clock_out) ?? null;
   const missed = entries.filter((e) => e.out_status === "auto_closed" && !e.approved_at).sort((a, b) => a.clock_in.localeCompare(b.clock_in))[0] ?? null;
-  // the work day is the open shift's day: an evening shift still open after midnight lists its jobs at clock-out
-  const day = open ? dayOf(open.clock_in) : today();
-  const todays = useMemo(() => entries.filter((e) => dayOf(e.clock_in) === day && e.out_status !== "auto_closed").sort((a, b) => a.clock_in.localeCompare(b.clock_in)), [entries, day]);
+  // the work day is the day the open shift started. A job switch closes one entry and opens the next at the same moment,
+  // so walk back through entries that end where the next one starts (within 15 min): an evening shift that switched jobs
+  // and is still open after midnight lists all its jobs at clock-out, not just the ones after midnight (2026-12-08).
+  const shiftStart = useMemo(() => {
+    if (!open) return null;
+    let start = open.clock_in;
+    const closed = entries.filter((e) => e.clock_out && e.out_status !== "auto_closed");
+    for (let guard = 0; guard < 20; guard++) {
+      const prev = closed.find((e) => Math.abs(new Date(e.clock_out as string).getTime() - new Date(start).getTime()) <= 15 * 60000 && e.clock_in < start);
+      if (!prev) break;
+      start = prev.clock_in;
+    }
+    return start;
+  }, [entries, open]);
+  const day = shiftStart ? dayOf(shiftStart) : today();
+  const todays = useMemo(() => entries.filter((e) => (dayOf(e.clock_in) === day || (!!shiftStart && e.clock_in >= shiftStart)) && e.out_status !== "auto_closed").sort((a, b) => a.clock_in.localeCompare(b.clock_in)), [entries, day]);
   const hadLunch = todays.some((e) => e.lunch_start || e.lunch_answer);
   const dayMin = todays.reduce((s, e) => s + (e.clock_out ? new Date(e.clock_out).getTime() : now) / 60000 - new Date(e.clock_in).getTime() / 60000, 0);
   const onLunch = !!open?.lunch_start && !open.lunch_end;

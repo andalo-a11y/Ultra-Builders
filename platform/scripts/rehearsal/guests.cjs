@@ -121,7 +121,9 @@ async function loginCode(b, who, opts) {
   await cl.getByLabel("Title").fill("In town for the walkthrough");
   await cl.getByLabel("Date", { exact: true }).fill("2026-12-18"); await cl.getByLabel("Until (optional)").fill("2026-12-20");
   await cl.getByLabel("Anything else we should know? (optional)").fill("Staying at the house <b>Fri</b>");
-  await cl.getByRole("button", { name: /^Send to / }).click(); await sleep(1500);
+  await cl.getByRole("button", { name: /^Send to / }).click();
+  await cl.locator(".page").getByText("In town for the walkthrough").first().waitFor({ timeout: 15000 }).catch(() => {});
+  for (let i = 0; i < 20 && (await cl.locator(".page").innerText()).includes("Sending…"); i++) await sleep(500);
   const clText = await cl.locator(".page").innerText();
   check("Client's note is sent and listed", clText.includes("In town for the walkthrough") && clText.includes("Sent") && sql(`select count(*) from guest_notes where project_id='${P}' and kind='visit'`) === "1");
   check("Note text shows as typed (no HTML)", clText.includes("<b>Fri</b>"));
@@ -134,6 +136,7 @@ async function loginCode(b, who, opts) {
   await sub.getByRole("button", { name: /^Send to / }).click();
   // wait for the result, not a fixed time (a busy machine left it at "Sending…", 2026-12-08)
   await sub.locator(".page").getByText("Rough-in electrical").first().waitFor({ timeout: 15000 }).catch(() => {});
+  for (let i = 0; i < 20 && (await sub.locator(".page").innerText()).includes("Sending…"); i++) await sleep(500);
   const subText = await sub.locator(".page").innerText();
   check("Sub's note is sent", subText.includes("Rough-in electrical"), subText.slice(0, 600));
   check("Sub never sees the client's travel dates", !subText.includes("In town for the walkthrough"));
