@@ -10,7 +10,11 @@
 //     sees the copy under "Earlier versions", the opening is in the access log; the office "Remove" erases it for good;
 //   - bank / tax numbers are refused (page warning and the database API), report → office's list;
 //   - lock-screen preview switch: off → the push text is "1 new message", no message text;
-//   - oversight page and export (ZIP) for the office; field staff are sent away from it.
+//   - oversight page and export (ZIP) for the office; field staff are sent away from it;
+//   - attachments (owner request 2026-12-08): picking a photo, a file, a pasted picture, a dropped file or a voice note
+//     only adds a chip to the composer (nothing sent, nothing uploaded); text can be typed after it; a chip's x removes
+//     it (that file is never uploaded); Send (and Enter) sends the text and every file as one message;
+//   - New chat lists people by name across all of a person's projects, each once, with a search box.
 //   . <work dir>/env.sh && node scripts/rehearsal/messages.cjs        (MSG_SHOTS=<dir> for the screenshots)
 require("./media-guard.cjs");
 const { chromium } = require("playwright");
@@ -24,6 +28,7 @@ const lit = (s) => "'" + String(s).replace(/'/g, "''") + "'";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const res = [];
 const check = (n, ok, d = "") => { res.push(!!ok); console.log((ok ? "PASS " : "FAIL ") + n + (d !== "" && d !== undefined ? " — " + String(d).slice(0, 300) : "")); return !!ok; };
 const CO = "11111111-1111-1111-1111-111111111111", P = "33333333-3333-3333-3333-333333333333";
+const P2 = "33333333-3333-3333-3333-3333333333a2";   // a second job made for the New chat checks, removed at the end
 const uid = (who) => sql(`select id from auth.users where email = '${who}@rehearsal.test'`);
 const TAG = "(rehearsal " + Date.now().toString(36) + ")";
 
@@ -64,9 +69,16 @@ async function send(p, body) {
 const waitText = async (p, s, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if ((await text(p)).includes(s)) return true; await sleep(500); } return false; };
 
 const ids = {};
+// Volt (sub2) asks the database who it may message: our staff yes, Sam's Electric no (sub-to-sub is off).
+async function vPeopleCheck() {
+  const r = await rpc(await token("sub2"), "msg_people", { p_project: P });
+  const j = JSON.stringify(r.json || "");
+  return r.ok && j.includes(uid("field")) && !j.includes(uid("sub"));
+}
 function cleanup() {
   try {
-    sql(`delete from conversations where project_id = '${P}'`);
+    sql(`delete from conversations where project_id in ('${P}', '${P2}')`);
+    sql(`delete from projects where id = '${P2}'`);
     sql(`delete from message_access_log where project_id = '${P}'`);
     sql(`delete from message_settings where project_id = '${P}'`);
     sql(`delete from push_subscriptions where endpoint like 'https://fcm.googleapis.com/fcm/send/rehearsal-msg-%'`);
@@ -76,7 +88,8 @@ function cleanup() {
 
 (async () => {
   cleanup();
-  const b = await chromium.launch();
+  // fake microphone (voice notes) with no permission prompt
+  const b = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
   try {
     const OWNER = uid("owner"), OFFICE = uid("office"), FIONA = uid("field"), FRANK = uid("field2"), SAM = uid("sub"), VERA = uid("sub2");
     // ---------- signed out ----------
@@ -94,6 +107,75 @@ function cleanup() {
     check("Office opens Everyone on the project", ids.E && sql(`select kind from conversations where id = '${ids.E}'`) === "everyone");
     await send(office, `Concrete pour moved to Thursday ${TAG}`);
     check("Office's message reaches the database", await waitText(office, "Concrete pour moved") && sql(`select count(*) from messages where conversation_id = '${ids.E}' and body like 'Concrete pour%'`) === "1");
+
+    // ---------- attachments wait in the composer until Send (owner request 2026-12-08) ----------
+    {
+      const msgs = () => Number(sql(`select count(*) from messages where conversation_id = '${ids.E}'`));
+      const files = () => Number(sql(`select count(*) from message_files where conversation_id = '${ids.E}'`));
+      const chips = () => office.locator(".mg-compose .mg-chip").count();
+      const before = msgs();
+      await office.setInputFiles(".mg-compose input[type=file]", __dirname + "/photo.png");
+      await office.waitForSelector(".mg-compose .mg-chip", { timeout: 8000 }).catch(() => {});
+      await sleep(2000);
+      check("Attach: picking a photo adds a chip and sends nothing (nothing uploaded either)", await chips() === 1 && msgs() === before && files() === 0, `${await chips()} chips, ${msgs() - before} new, ${files()} files`);
+      check("Attach: the chip shows the picture and an x to remove it", (await office.locator(".mg-chip img").count()) === 1 && (await office.locator(".mg-chip .mg-chip-x").count()) === 1);
+      check("Attach: Send shows with only a file waiting", (await office.locator(".mg-compose .mg-ib.primary").count()) === 1);
+      await office.fill("textarea.mg-input", `Slab photo before the pour ${TAG}`);
+      await sleep(800);
+      check("Text after an attachment: typing keeps the chip and sends nothing", await chips() === 1 && msgs() === before);
+      // a second pick, a pasted picture, a dropped PDF
+      await office.setInputFiles(".mg-compose input[type=file]", { name: "rebar-notes.txt", mimeType: "text/plain", buffer: Buffer.from("rebar 18in o.c.") });
+      await office.evaluate(async () => {
+        const c = document.createElement("canvas"); c.width = 8; c.height = 8; const x = c.getContext("2d"); x.fillStyle = "#c33"; x.fillRect(0, 0, 8, 8);
+        const blob = await new Promise((r) => c.toBlob(r, "image/png"));
+        const dt = new DataTransfer(); dt.items.add(new File([blob], "pasted.png", { type: "image/png" }));
+        document.querySelector("textarea.mg-input").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+      });
+      await office.evaluate(() => {
+        const dt = new DataTransfer(); dt.items.add(new File(["%PDF-1.4\n%%EOF\n"], "dropped-detail.pdf", { type: "application/pdf" }));
+        const el = document.querySelector(".mg-chat");
+        el.dispatchEvent(new DragEvent("dragover", { dataTransfer: dt, bubbles: true, cancelable: true }));
+        el.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+      });
+      await sleep(1500);
+      check("Attach: another file, a pasted picture and a dropped PDF each add a chip, nothing sent", await chips() === 4 && msgs() === before && files() === 0, `${await chips()} chips`);
+      check("Attach: the typed text is still there", (await office.inputValue("textarea.mg-input")).startsWith("Slab photo before the pour"));
+      // voice note: record, stop → a chip, not a message
+      await office.click(".mg-compose .mg-mic"); await sleep(1800);
+      await office.click(".mg-compose .mg-mic"); await sleep(1500);
+      check("Voice note: stopping the recording adds a chip, sends nothing", await chips() === 5 && msgs() === before && (await office.locator(".mg-chip", { hasText: "Voice note" }).count()) === 1, `${await chips()} chips`);
+      await shot(office, "messages-attach-chips");
+      // remove one chip
+      await office.locator(".mg-chip", { hasText: "rebar-notes.txt" }).locator(".mg-chip-x").click(); await sleep(500);
+      check("Removing a chip takes that file off, nothing sent", await chips() === 4 && (await office.locator(".mg-chip", { hasText: "rebar-notes.txt" }).count()) === 0 && msgs() === before && files() === 0);
+      // Send: one message with the text and the four files
+      await office.click(".mg-compose .mg-ib.primary");
+      const t0 = Date.now(); while (msgs() === before && Date.now() - t0 < 30000) await sleep(500);
+      await sleep(1000);
+      const row = sql(`select body || '|' || cardinality(files) from messages where conversation_id = '${ids.E}' order by created_at desc limit 1`);
+      check("Send sends the text and every file as ONE message", msgs() === before + 1 && row.startsWith("Slab photo before the pour") && row.endsWith("|4"), row);
+      check("Sent files are stored and linked to it; the removed file was never uploaded",
+        sql(`select count(*) from message_files where conversation_id = '${ids.E}' and stored and message_id is not null`) === "4"
+        && files() === 4 && sql(`select count(*) from message_files where conversation_id = '${ids.E}' and name like 'rebar-notes%'`) === "0");
+      check("After Send the composer is empty (no chips, no text)", await chips() === 0 && (await office.inputValue("textarea.mg-input")) === "");
+      check("The sent picture shows in the chat", await office.locator(".mg-b.mine .mg-files img").first().isVisible().catch(() => false));
+      // Enter sends text + file too (desktop keyboard)
+      await office.setInputFiles(".mg-compose input[type=file]", __dirname + "/photo.png");
+      await office.waitForSelector(".mg-compose .mg-chip", { timeout: 8000 }).catch(() => {});
+      await office.fill("textarea.mg-input", `Second angle ${TAG}`);
+      await sleep(600);
+      check("Still nothing sent before Enter", msgs() === before + 1);
+      await office.press("textarea.mg-input", "Enter");
+      const t1 = Date.now(); while (msgs() === before + 1 && Date.now() - t1 < 30000) await sleep(500);
+      const row2 = sql(`select body || '|' || cardinality(files) from messages where conversation_id = '${ids.E}' order by created_at desc limit 1`);
+      check("Enter sends the text and the file together", row2.startsWith("Second angle") && row2.endsWith("|1"), row2);
+      // a chip removed before Send leaves nothing on the server; leaving the chat with a chip leaves nothing either
+      await office.setInputFiles(".mg-compose input[type=file]", __dirname + "/photo.png");
+      await office.waitForSelector(".mg-compose .mg-chip", { timeout: 8000 }).catch(() => {});
+      const filesNow = files();
+      await office.goto(BASE + "/messages"); await office.waitForLoadState("networkidle").catch(() => {});
+      check("Leaving the chat with a file waiting uploads and sends nothing", files() === filesNow && msgs() === before + 2);
+    }
 
     // ---------- Fiona on her phone: badge, list, chat ----------
     const fiona = await login(b, "field", true);
@@ -183,6 +265,35 @@ function cleanup() {
     const claim = sql(`select coalesce(json_agg(json_build_object('u', user_id, 'b', body)), '[]') from private.msg_push_claim(now() + interval '1 minute')`);
     const forSam = JSON.parse(claim).filter((x) => x.u === SAM);
     check("Push for Sam (previews off) says how many, never the text", forSam.length >= 1 && forSam.every((x) => /new message/.test(x.b) && !x.b.includes("ladder") && !x.b.includes(TAG)), JSON.stringify(forSam));
+
+    // ---------- New chat: people by name, across projects, each once (owner request 2026-12-08) ----------
+    {
+      // a second job with Fiona on it too, so she is on two of the office's projects
+      sql(`insert into projects (id, company_id, name, status) values ('${P2}', '${CO}', 'Rehearsal second job', 'active') on conflict (id) do nothing`);
+      sql(`insert into project_assignments (project_id, user_id, company_id) values ('${P2}', '${FIONA}', '${CO}') on conflict do nothing`);
+      await office.goto(BASE + "/messages/new"); await office.waitForLoadState("networkidle").catch(() => {});
+      await office.waitForSelector("label[data-person]", { timeout: 15000 }).catch(() => {});
+      check("New chat lists people by name without choosing a project first", (await office.locator(`label[data-person="${FIONA}"]`).count()) === 1
+        && (await office.locator(`label[data-person="${SAM}"]`).count()) === 1);
+      check("Each person is listed once", (await office.locator(".mg-pick label", { hasText: "Fiona Field" }).count()) === 1);
+      check("Nobody's email address is shown", !/@rehearsal\.test/.test(await text(office)));
+      await office.fill('.mg-new input[type="search"]', "fio");
+      await sleep(300);
+      check("Search narrows the list by name", (await office.locator(`label[data-person="${FIONA}"]`).count()) === 1 && (await office.locator(`label[data-person="${SAM}"]`).count()) === 0);
+      check("Under each name: the jobs you share", (await office.locator(`label[data-person="${FIONA}"]`).innerText()).includes("Rehearsal second job"));
+      await office.locator(`label[data-person="${FIONA}"] input`).check();
+      const which = office.locator("[data-which-job]");
+      check("Someone on two shared jobs: it asks which job, and Start waits for the answer", (await which.count()) === 1
+        && await office.locator(".mg-new button.btn.primary.block").isDisabled());
+      if (await which.count()) await which.selectOption(P);
+      await office.click(".mg-new button.btn.primary.block");
+      await office.waitForURL(/\/messages\/[0-9a-f-]{36}$/, { timeout: 15000 }).catch(() => {});
+      const nc = (office.url().match(/[0-9a-f-]{36}$/) || [""])[0];
+      check("Picking a name starts the 1:1 on a job they share", !!nc && sql(`select kind || '|' || project_id from conversations where id = '${nc}'`) === `direct|${P}`
+        && sql(`select count(*) from conversation_members where conversation_id = '${nc}' and user_id in ('${OFFICE}', '${FIONA}')`) === "2");
+      const vPeople = await vPeopleCheck();
+      check("A sub's New chat still hides the other sub (walls unchanged)", vPeople);
+    }
 
     // ---------- Volt sees only its own chats ----------
     check("Volt can't list Sam ↔ Fiona", !JSON.stringify((await rpc(tVera, "msg_conversations", { p_company: CO })).json || "").includes(ids.D));
