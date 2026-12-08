@@ -63,8 +63,8 @@ async function makePng(p, w, h) {
   check("Website background is now Dusk", /radial-gradient/.test(await wall(p)) && !/glass-wallpaper/.test(await wall(p)), (await wall(p)).slice(0, 80));
   await p.goto(BASE + "/hub"); await sleep(2500);
   check("Hub background follows (Dusk)", /radial-gradient/.test(await hubWall(p)), (await hubWall(p)).slice(0, 80));
-  const hubLogo = await p.evaluate(() => { const i = document.querySelector("header a.me img"); return i ? i.naturalWidth : 0; });
-  check("Hub's top-right circle shows the logo", hubLogo > 0);
+  const hubLogo = await p.evaluate(() => { const i = document.querySelector("#ub-t-me img"); return i ? i.naturalWidth : 0; });
+  check("Hub: My settings in the side menu shows the logo", hubLogo > 0);
   await p.screenshot({ path: SH + "look-2-hub.png" });
 
   // ---- background: upload your own ----

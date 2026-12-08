@@ -149,7 +149,7 @@ async function modal(p, sel, label, name) {
       if (!phone) {
         await modal(o, "#btn-add-inv", "Hub new invoice form (owner)", "hub-invoice-form-desktop");
         await hub(o, "draws"); await modal(o, "#btn-add-draw", "Hub new draw form (owner)", "hub-draw-form-desktop");
-        await hub(o, "overview"); await modal(o, "#btn-settings", "Hub project settings (owner)", "hub-settings-desktop");
+        await hub(o, "overview"); await modal(o, "#ub-t-settings", "Hub project settings (owner)", "hub-settings-desktop");
       }
       const web = ["/assistant", "/time/reminders", "/settings/company", "/settings/me", "/settings/assistant", "/settings/push-keys", "/time/review", "/time/report", "/time/sites", "/portals"];
       if (WEB_PROJ) web.push(`/projects/${WEB_PROJ}/client-view`);

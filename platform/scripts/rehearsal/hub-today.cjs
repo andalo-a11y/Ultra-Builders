@@ -1,7 +1,9 @@
 // Rehearsal: owner requests 2026-12-09. Staff land in the Project Hub (site root, sign-in), the "Today" boxes on its
 // overview (my clock, my to-dos, old Home page), clock in from inside the Hub (same clock as the Time page, started on
 // the open project; staff only, never clients or subs), "From clients & subs" in the menu's Project group, Settings /
-// Team sections in dark boxes, content boxes 95% dark. Made-up data only; cleans up its own time entries.
+// Team sections in dark boxes, content boxes 95% dark. A quieter top bar (src/hub/topbar.ts): only the project picker,
+// the clock and Ask; the rest under "Tools" in the side menu / the phone's More sheet, Needs Your Call's number with it.
+// Made-up data only; cleans up its own time entries and review items.
 require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const H = require("./hub-helpers.cjs");
 const { BASE, PROJ, sql, sleep, SH } = H;
@@ -14,7 +16,11 @@ const alpha = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c || ""); if (!m) retur
 (async () => {
   const F2 = uid("field2");
   const clean = () => sql(`delete from time_entries where user_id = '${F2}'; delete from time_consents where user_id = '${F2}'`);
-  clean(); process.on("exit", () => { try { clean(); } catch (e) {} });
+  const cleanRv = () => H.wipe("review", `doc_id like 'rv_today%'`);
+  clean(); cleanRv(); process.on("exit", () => { try { clean(); cleanRv(); } catch (e) {} });
+  // two open questions, so Needs Your Call has a number to carry into the menu
+  H.seed("review", "rv_today1", { kind: "new_invoice", title: "Rehearsal: new invoice (top bar test)", amount: 100, status: "open", rank: 1, createdAt: new Date().toISOString() });
+  H.seed("review", "rv_today2", { kind: "assign", title: "Rehearsal: which project (top bar test)?", status: "open", rank: 0, createdAt: new Date().toISOString() });
   const b = await H.chromium.launch();
   try {
     // ---- landing ----
@@ -28,6 +34,33 @@ const alpha = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c || ""); if (!m) retur
     check("Overview shows Today: my clock, my to-dos, who is on the clock (owner)", (await o.locator("#ub-today").isVisible()) && /My clock/i.test(today) && /My to-dos/i.test(today) && /On the clock now/.test(today), today.slice(0, 200));
     check("…and a link to the old Home page", (await o.locator('#ub-today a[href="/home"]').count()) === 1);
     await o.screenshot({ path: SH + "today-owner-desktop.png" });
+
+    // ---- a quieter top bar: project picker, clock, Ask; the rest under Tools in the side menu ----
+    const barItems = (p) => p.evaluate(() => [...document.querySelectorAll("header.topbar button, header.topbar a, header.topbar label")]
+      .filter((e) => !e.closest(".ub-moved") && e.getClientRects().length && getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).display !== "none")
+      .map((e) => e.id || e.className).sort().join(" "));
+    const ob = await barItems(o);
+    check("Top bar (desktop): only the project picker, the clock and Ask", ob === "ub-ask ub-clock ubp-btn", ob);
+    const tools = await o.evaluate(() => [...document.querySelectorAll(".ub-nav .ub-tool")].filter((b) => !b.hidden).map((b) => b.id));
+    check("Side menu: Tools has Needs Your Call, the lookahead, the update log, all projects, settings, search, my settings",
+      ["ub-t-bell", "ub-t-dates", "ub-t-log", "ub-t-home", "ub-t-settings", "ub-t-search", "ub-t-me"].every((x) => tools.includes(x)) && (await o.locator(".ub-tools-h").isVisible()), tools.join(" "));
+    const bellN = await H.waitFor(async () => { const a = (await o.locator("#top-bell-n").textContent().catch(() => "")).trim(), h = await o.locator("#top-bell-n").isHidden().catch(() => true);
+      const m = (await o.locator("#ub-t-bell .ub-tn").textContent()).trim(); return !h && a && a === m ? m : ""; }, 8000);
+    check("Needs Your Call's number shows on its menu entry", Number(bellN) >= 2, String(bellN));
+    await o.locator("#ub-t-bell").click(); await sleep(700);
+    const opened = await o.evaluate(() => [...document.querySelectorAll("#overlay:not([hidden]), .modal, [role=dialog], #v-overview")].some((e) => e.getClientRects().length && /which project \(top bar test\)|new invoice \(top bar test\)/i.test(e.innerText)));
+    check("…and opens Needs Your Call", opened);
+    await o.keyboard.press("Escape"); await sleep(300);
+    await o.evaluate(() => scrollTo(0, 0)); await sleep(200);
+    await o.screenshot({ path: SH + "topbar-desktop.png" });
+    // icon-only menu: one Tools button (with Needs Your Call's number) that opens the menu with words
+    await o.locator(".ub-shrink").click(); await sleep(500);
+    const mini = await o.evaluate(() => { const t = document.getElementById("ub-t-tools"), r = t.getBoundingClientRect(), n = document.querySelector("nav.side").getBoundingClientRect();
+      return { shown: !!t.getClientRects().length, inView: r.top >= 0 && r.bottom <= innerHeight, num: t.querySelector(".ub-tn").textContent, others: [...document.querySelectorAll(".ub-tool:not(.ub-tools-mini)")].filter((b) => b.getClientRects().length).length, fits: n.top >= 0 && n.bottom <= innerHeight + 1 }; });
+    check("Icon-only menu: one Tools button with the number, on screen; the tools themselves tucked away", mini.shown && mini.inView && Number(mini.num) >= 2 && mini.others === 0, JSON.stringify(mini));
+    await o.screenshot({ path: SH + "topbar-desktop-small-menu.png" });
+    await o.locator("#ub-t-tools").click(); await sleep(500);
+    check("…pressing it opens the menu with words", await o.evaluate(() => document.body.classList.contains("ub-big")) && (await o.locator("#ub-t-bell").isVisible()));
     await H.tab(o, "invoices"); await sleep(400);
     check("Today boxes only on the overview (hidden on other tabs)", !(await o.locator("#ub-today").isVisible()));
     await H.tab(o, "overview");
@@ -57,6 +90,21 @@ const alpha = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c || ""); if (!m) retur
     }
     await op.goto(BASE + "/hub"); await op.waitForSelector("#ub-today", { timeout: 15000 }).catch(() => {}); await sleep(1500);
     await op.screenshot({ path: SH + "today-owner-phone.png" });
+    const pb = await barItems(op);
+    check("Top bar (phone 390 px): only the project picker, the clock and Ask, all on screen", pb === "ub-ask ub-clock ubp-btn" &&
+      (await op.evaluate(() => [...document.querySelectorAll("header.topbar :is(#ubp-btn,#ub-clock,#ub-ask)")].every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }))), pb);
+    const pw = (await op.locator("#ubp-btn").boundingBox() || { width: 0 }).width;
+    check("…the project picker has room for the project's name", pw >= 150, String(pw));
+    const bottom = await op.evaluate(() => [...document.querySelectorAll("nav.side.ub-nav > *")].filter((e) => e.getClientRects().length && getComputedStyle(e).display !== "none").length);
+    check("Phone bottom bar: at most 5 items", bottom <= 5, String(bottom));
+    check("Phone: Needs Your Call's number shows on More", Number((await op.locator(".ub-more .ub-more-n").textContent()).trim()) >= 2 && (await op.locator(".ub-more .ub-more-n").isVisible()));
+    await op.locator(".ub-more").tap(); await sleep(600);
+    check("Phone: More lists the tools (with the number on Needs Your Call)", (await op.locator("#ub-t-bell").isVisible()) && (await op.locator("#ub-t-me").isVisible()) &&
+      Number((await op.locator("#ub-t-bell .ub-tn").textContent()).trim()) >= 2);
+    await op.screenshot({ path: SH + "topbar-phone-more.png" });
+    await op.locator("#ub-t-settings").tap(); await sleep(800);
+    check("Phone: a tool opens from More (project settings)", await op.evaluate(() => !!document.querySelector("#s-lender") && document.querySelector("#s-lender").getClientRects().length > 0));
+    await op.keyboard.press("Escape").catch(() => {}); await sleep(300);
 
     // ---- the clock inside the Hub (field worker on a phone) ----
     const f = await H.login(b, "field2", { stayInHub: true, viewport: PHONE, isMobile: true, hasTouch: true, geolocation: SITE, permissions: ["geolocation"] });

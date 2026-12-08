@@ -75,7 +75,7 @@ const days = (n) => { const d = new Date(Date.now() + n * 864e5); return d.toISO
   check("No page errors (owner)", !o.errs.length, o.errs.join(" | ").slice(0, 300));
 
   // top bar hover labels sit above the project title box
-  await o.locator("#top-bell").hover(); await sleep(400);
+  await o.locator("#ub-clock").hover(); await sleep(400);
   const z = await o.evaluate(() => { const t = document.querySelector("header.topbar"), cs = getComputedStyle(t); return cs.position + " " + cs.zIndex; });
   check("The top bar stays above the project title box", z === "relative 40", z);
   await o.screenshot({ path: SH + "rfis-tooltip.png", clip: { x: 0, y: 0, width: 1300, height: 200 } });

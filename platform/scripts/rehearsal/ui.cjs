@@ -51,10 +51,12 @@ const menuLabels = (p) => p.locator(".gside .gs-a .gs-l").allInnerTexts();
   check("Hiding Time saves to my preferences", sql(`select prefs->'menu'->'hidden' from user_preferences up join auth.users u on u.id = up.user_id where u.email='owner@rehearsal.test'`).includes("/time"));
   check("Time is gone from my menu", !(await menuLabels(p)).includes("Time"));
   check("Home can't be turned off", await p.getByRole("switch", { name: "Show Home in my menu" }).isDisabled());
+  // two places up (the menu gained the Assistant page in 2026-12; compare with the order before, not a fixed neighbour)
+  const before2 = await menuLabels(p);
   await p.getByRole("button", { name: "Move Projects up" }).click(); await sleep(1200);
   await p.getByRole("button", { name: "Move Projects up" }).click(); await sleep(1200);
   const after = await menuLabels(p);
-  check("Moving Projects up changes my menu order", after.indexOf("Projects") < after.indexOf("My Work"), after.join(", "));
+  check("Moving Projects up changes my menu order", after.indexOf("Projects") === before2.indexOf("Projects") - 2 && after.length === before2.length, before2.join(", ") + " → " + after.join(", "));
   await p.screenshot({ path: SH + "ui-1-menu-editor.png" });
 
   await p.goto(BASE + "/time"); await sleep(600);

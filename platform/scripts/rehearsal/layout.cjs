@@ -33,6 +33,11 @@ const keys = (p) => p.$$eval("#v-overview .boxes > .box", (bs) => bs.filter((b) 
   const k0 = await keys(p);
   check("Overview has boxes to arrange", k0.length >= 4, k0.join(", "));
   check("Customize layout button is there", await p.locator("#v-overview .lay-edit").isVisible());
+  // the quieter top bar (owner 2026-12-09, src/hub/topbar.ts): project picker, clock and Ask; the rest in the side menu
+  check("Top bar holds only the project picker, the clock and Ask; nothing covers Customize", await p.evaluate(() => {
+    const on = [...document.querySelectorAll("header.topbar :is(button,a,label)")].filter((e) => !e.closest(".ub-moved") && e.getClientRects().length && getComputedStyle(e).display !== "none").map((e) => e.id);
+    const c = document.querySelector("#v-overview .lay-edit").getBoundingClientRect(), hit = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2);
+    return on.sort().join() === "ub-ask,ub-clock,ubp-btn" && !!hit && !!hit.closest(".lay-edit"); }));
 
   // ---- mouse drag: mid-drag shows the dashed outline and a lifted copy, others already moved ----
   const g = p.locator("#v-overview .boxes > .box").first().locator(".grip");
@@ -94,6 +99,12 @@ const keys = (p) => p.$$eval("#v-overview .boxes > .box", (bs) => bs.filter((b) 
   await ph.evaluate(() => Object.keys(localStorage).filter((k) => /^ubp-(order|hide)-/.test(k)).forEach((k) => localStorage.removeItem(k)));
   await openOverview(ph);
   const pk0 = await keys(ph);
+  check("Phone: the top bar holds 3 controls on one row; bottom bar at most 5 items", await ph.evaluate(() => {
+    const on = [...document.querySelectorAll("header.topbar :is(button,a,label)")].filter((e) => !e.closest(".ub-moved") && e.getClientRects().length && getComputedStyle(e).display !== "none");
+    const tops = new Set(on.map((e) => Math.round(e.getBoundingClientRect().top / 8)));
+    const bar = [...document.querySelectorAll("nav.side.ub-nav > *")].filter((e) => e.getClientRects().length && getComputedStyle(e).display !== "none");
+    return on.length === 3 && tops.size === 1 && bar.length <= 5; }));
+  await ph.screenshot({ path: SH + "layout-0-phone-topbar.png" });
   const cdp = await ph.context().newCDPSession(ph);
   await ph.evaluate(() => { const w = document.querySelector("#v-overview .boxes"); window.scrollBy(0, w.getBoundingClientRect().top - 60); }); await sleep(400);
   const hb = await ph.locator("#v-overview .boxes > .box").first().locator(".grip").boundingBox();
