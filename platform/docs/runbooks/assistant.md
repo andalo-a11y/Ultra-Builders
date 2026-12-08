@@ -37,7 +37,8 @@ appear only for the roles listed in `NEXT_PUBLIC_ASSISTANT_ROLES` at deploy time
    (Or, from a computer with the Supabase CLI, inside the `platform` folder:
    `supabase functions deploy assistant --project-ref owxqtppmlwajfxphromd`, which bundles `_shared` itself and
    keeps Verify JWT on. If the dashboard won't take the `_shared` folder — `index.ts` and `agent.ts` import
-   `../_shared/ai.ts` — ask Claude for a one-folder copy.)
+   `../_shared/ai.ts` — use the one-file copy: `node scripts/assistant-onefile.mjs out.ts` folds agent.ts, mask.ts and
+   `_shared/ai.ts` into a single `index.ts` to paste into the dashboard editor; re-run it after any change to those files.)
    Owner checklist with click-by-click steps: `docs/runbooks/assistant-turn-on-checklist.md`.
 4. **Website.** Deploy with the assistant turned on for owner and admins:
    `NEXT_PUBLIC_ASSISTANT_ROLES=owner,admin bash scripts/deploy.sh`. A plain `bash scripts/deploy.sh` leaves it off.
