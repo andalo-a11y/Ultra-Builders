@@ -364,6 +364,27 @@
    "target": "w",
    "count": 1,
    "why": "Guest dialogs: title and words via esc(); bodies are fixed form markup built with esc() words (askRfi, leaveNote). Reviewed 2026-12-07."
+  },
+  {
+   "file": "src/hub/bills.ts",
+   "sink": "innerHTML",
+   "target": "el",
+   "count": 1,
+   "why": "Unpaid Bills groups/rows: every record value (vendor, project, ref, note, tags, group notes, status) goes through esc(); hrefs only https (safe()) and escaped; fixed words are the app word list, escaped too."
+  },
+  {
+   "file": "src/hub/bills.ts",
+   "sink": "innerHTML",
+   "target": "document.getElementById(\"method\")",
+   "count": 1,
+   "why": "Unpaid Bills footer: fixed headings and words through esc(); bill refs/vendors/howToRead escaped with esc(); amounts are numbers formatted by fmt()."
+  },
+  {
+   "file": "src/hub/bills.ts",
+   "sink": "innerHTML",
+   "target": "document.getElementById(\"stats\")",
+   "count": 1,
+   "why": "Unpaid Bills stats strip: labels from the word list and formatted numbers, all through esc()."
   }
  ]
 }
