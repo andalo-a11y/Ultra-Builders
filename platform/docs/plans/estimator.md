@@ -12,6 +12,17 @@ This plan answers the owner request of 2026-12-09:
 - a 3D walkthrough from plan sets that follows the owner's rules file;
 - "is this feasible?"
 
+## 0. Owner decisions (2026-12-09)
+- **Client transparency:** clients see the full estimate, including fee and contingency percentages. (Overrides the earlier "markup never shown to clients" default for estimates only.)
+- **Benchmarks page:** keep it in the client summary.
+- **Default markup:** 15% fee + 12% contingency.
+- **Builders FirstSource / Ace:** yes, their line items feed the cost book. Material prices rise over time, so the cost book keeps price history per item (date, vendor, source invoice) and shows the trend.
+- **Pricing method:** follow the "How we price" section of ultrabuildersllc.com.
+- **Rules docs:** none survive; owner will have the estimating chat write an MD file of the rules.
+- **Company P.O. Box:** 1084.
+- **Labor rates:** framing $40/hr. General and trim: Needs input.
+- **Still open:** who may accept new prices; whether the Benchmarks page shows other clients' names or is made anonymous.
+
 ## Flagged at the top
 - **Fee and contingency currently show in the client PDF.** The Appel Client Summary prints contingency 10% and fee 15%
   (`estimator-sources/format.md`, leak finding 1). The app's standing rule (DATA-MAP §8r "Locked forever") says markup and fee
