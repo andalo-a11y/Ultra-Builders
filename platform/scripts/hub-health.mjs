@@ -1,0 +1,93 @@
+// Daily health check of the LIVE Project Hub (read-only). Owner 2026-12-08: "things like this and anything
+// else that just makes the app not function correctly or requires more work for the user can't happen."
+// Catches the kinds of problems people would otherwise find themselves:
+//   files    every file/photo a record points to is really in website storage (broken photos, dead "Open" links)
+//   attach   documents / change orders / estimates / draws whose only copy is a Gmail link (RULES §8)
+//   notes    notes and Needs Your Call text that are walls of text (over 8 lines / 700 chars, raw links pasted inline)
+//   links    links that can't be opened by staff: javascript:, http:, or Gmail-only links on field-visible records
+//   shape    records missing the fields the screens need (title on documents, vendor/amount on invoices, date on
+//            events, number on draws) — they show as blank rows
+//   dupes    the same file attached twice to one record
+//
+//   node scripts/hub-health.mjs <workdir>    → <workdir>/health.json + a summary; exit 0 = healthy, 3 = problems
+// Env: SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY; sync key header via the network proxy (or HUB_SYNC_TOKEN).
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileRefs } from "./hub-twoway.mjs";
+
+const W = process.argv[2];
+if (!W) { console.error("usage: node scripts/hub-health.mjs <workdir>"); process.exit(1); }
+mkdirSync(W, { recursive: true });
+const URL_ = process.env.SUPABASE_URL, KEY = process.env.SUPABASE_PUBLISHABLE_KEY;
+const TOKEN = process.env.HUB_SYNC_TOKEN || "proxy-injected";
+const headers = { apikey: KEY, "content-type": "application/json", "x-hub-sync-token": TOKEN };
+async function rpc(name, body) {
+  for (let i = 1; ; i++) {
+    const r = await fetch(`${URL_}/rest/v1/rpc/${name}`, { method: "POST", headers, body: JSON.stringify(body) });
+    const t = await r.text();
+    if (r.ok) return t ? JSON.parse(t) : null;
+    if (i >= 3 || r.status < 500) throw new Error(`${name} ${r.status}: ${t.slice(0, 200)}`);
+    await new Promise((res) => setTimeout(res, 1000 * i));
+  }
+}
+const who = await rpc("hub_sync_whoami", {});
+if (!who) { console.error("sync key not accepted"); process.exit(1); }
+const state = (await rpc("hub_sync_get", { p_paths: ["ops/hubsync"] }))[0];
+const paths = Object.keys(state?.data?.h || {});
+const recs = new Map();
+for (let i = 0; i < paths.length; i += 400) for (const r of await rpc("hub_sync_get", { p_paths: paths.slice(i, i + 400) })) if (r.version !== -1) recs.set(r.path, r.data);
+
+const out = { at: new Date().toISOString(), records: recs.size, files: [], attach: [], notes: [], links: [], shape: [], dupes: [], mailOnly: [], newAttach: [], newNotes: [] };
+// "new" = written by a person or a run in the last 36 h: these break the standing rules and must be fixed now
+const SINCE = new Date(Date.now() - 36 * 3600e3).toISOString();
+const isNew = (d) => [d.autoAt, d.createdAt, d.updatedAt].some((t) => typeof t === "string" && t > SINCE);
+const GMAIL = /https:\/\/mail\.google\.com\//;
+const urlsIn = (s) => String(s || "").match(/https?:\/\/[^\s)|]+|javascript:[^\s"']+/gi) || [];
+const realFiles = (d) => (Array.isArray(d.attachments) ? d.attachments : []).filter((a) => a && (/^\/_blob\/[0-9a-f]{32}$/.test(a.url || "") || /^[0-9a-f]{32}$/.test(a.id || "")));
+
+// files: ask storage itself
+const refs = new Map(), where = new Map();
+for (const [p, d] of recs) for (const [id, f] of fileRefs(d)) { refs.set(id, f); if (!where.has(id)) where.set(id, p); }
+const ids = [...refs.keys()];
+for (let i = 0; i < ids.length; i += 10) {
+  await Promise.all(ids.slice(i, i + 10).map(async (id) => {
+    const r = await fetch(`${URL_}/storage/v1/object/info/hub-files/${who}/${id}`, { headers: { apikey: KEY, "x-hub-sync-token": TOKEN } });
+    if (!r.ok) out.files.push({ path: where.get(id), id, name: refs.get(id).name });
+  }));
+}
+
+for (const [p, d] of recs) {
+  const parts = p.split("/"), col = parts[0] === "projects" && parts.length === 4 ? parts[2] : parts[0] === "review" ? "review" : null;
+  if (!col || !d) continue;
+  // attach: a record about a document whose only copy is a Gmail link
+  if (["documents", "changeOrders", "estimates", "draws"].includes(col) && !realFiles(d).length && GMAIL.test(JSON.stringify(d))) {
+    out.attach.push({ path: p, label: d.title || d.vendor || d.number || d.description || "" });
+    if (isNew(d)) out.newAttach.push({ path: p, label: d.title || d.vendor || d.number || "" });
+  }
+  // notes / review detail readability
+  const field = col === "review" ? "detail" : "notes", t = d[field];
+  if (typeof t === "string" && t.trim() && !(col === "review" && d.status && d.status !== "open")) {
+    const lines = t.split("\n").filter((l) => l.trim()).length, inline = urlsIn(t).length && !/^Source: /m.test(t);
+    if (t.length > 700 || lines > 8 || inline) { out.notes.push({ path: p, chars: t.length, lines, inlineLinks: !!inline }); if (isNew(d)) out.newNotes.push({ path: p, chars: t.length }); }
+  }
+  // links that can't work
+  for (const a of Array.isArray(d.attachments) ? d.attachments : []) {
+    const u = String((a && a.url) || "");
+    if (/^javascript:/i.test(u) || /^http:\/\//i.test(u)) out.links.push({ path: p, url: u.slice(0, 80) });
+  }
+  if (["punch", "closeout", "events", "phases", "rfis"].includes(col) && GMAIL.test(JSON.stringify(d)) && !realFiles(d).length && (d.links || d.link || d.source || "").toString().match(GMAIL)) {
+    out.mailOnly.push({ path: p, why: "field-visible record whose only link is Ricky's mailbox" });
+  }
+  // shape
+  const need = { documents: ["title"], invoices: ["vendor", "amount"], events: ["title", "date"], draws: ["number"], estimates: ["vendor"], changeOrders: ["number"], punch: ["title"] }[col];
+  if (need) { const miss = need.filter((k) => d[k] === undefined || d[k] === null || d[k] === ""); if (miss.length) out.shape.push({ path: p, missing: miss }); }
+  // dupes
+  const seen = new Set();
+  for (const a of realFiles(d)) { const k = a.sha || `${a.name}|${a.size}`; if (seen.has(k)) { out.dupes.push({ path: p, name: a.name }); break; } seen.add(k); }
+}
+
+writeFileSync(join(W, "health.json"), JSON.stringify(out, null, 1));
+const counts = Object.fromEntries(["files", "attach", "notes", "links", "shape", "dupes", "mailOnly", "newAttach", "newNotes"].map((k) => [k, out[k].length]));
+console.log(`health: ${recs.size} records, ${refs.size} files · PROBLEMS: missing files ${counts.files}, bad links ${counts.links}, duplicate files ${counts.dupes}, new Gmail-only documents ${counts.newAttach}, new long notes ${counts.newNotes} · BACKLOG: Gmail-only documents ${counts.attach}, long/unlabeled notes ${counts.notes}, incomplete records ${counts.shape}, field items linking only to the mailbox ${counts.mailOnly}`);
+// exit 3 = something broke or a standing rule was broken in the last 36 h → the scheduled check notifies
+if (counts.files || counts.links || counts.dupes || counts.newAttach || counts.newNotes) process.exitCode = 3;
