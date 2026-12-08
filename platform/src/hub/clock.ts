@@ -17,7 +17,7 @@ const ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 export const CLOCK_STYLE = `<style>
 :root{--ub-ck-w:420px;--ub-ck-gap:18px;--ub-ck-ease:cubic-bezier(0.32,0.72,0,1);--ub-ck-out:cubic-bezier(0.23,1,0.32,1);--ub-ck-in-t:280ms;--ub-ck-out-t:200ms}
 #ub-clock{position:relative;display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 16px 0 13px;border-radius:999px;flex:none;
-  border:1px solid rgba(255,255,255,.16);background:rgba(20,19,21,.72);color:rgba(255,255,255,.92);font:inherit;font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap;
+  border:1px solid rgba(255,255,255,.16);background:rgba(20,19,21,.95);color:rgba(255,255,255,.92);font:inherit;font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap;
   -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);transition:background-color .15s ease,color .15s ease,transform 120ms var(--ub-ck-out)}
 #ub-clock svg{width:19px;height:19px;flex:none}
 #ub-clock:active{transform:scale(.97)}

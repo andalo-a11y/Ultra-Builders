@@ -79,7 +79,7 @@ export default function AssistantPage({ companyId, projects, tab: tab0, chat: ch
 
   return (
     <div className="aip">
-      <div className="aip-head">
+      <div className="aip-head sbox">
         <h1>{t("aip.title")}</h1>
         <div className="seg" role="group" aria-label={t("aip.title")}>
           <button type="button" aria-pressed={tab === "chat"} onClick={() => setTab("chat")}>{t("aip.tabChat")}</button>
@@ -107,7 +107,7 @@ export default function AssistantPage({ companyId, projects, tab: tab0, chat: ch
         <div className="aip-main"><AssistantPanel page companyId={companyId} openChat={openChat} onChat={onChat} focusKey={openChat.n} /></div>
       </div>
       {tab === "changes" && (
-        <section className="aip-changes" aria-label={t("aip.tabChanges")}>
+        <section className="aip-changes sbox" aria-label={t("aip.tabChanges")}>
           <p className="muted">{t("aip.changesIntro")}</p>
           {err && <div className="notice bad" role="alert">{err}</div>}
           {rows === null ? <p className="muted">{t("ai.card.loading")}</p> : !rows.length ? <p className="empty">{t("aip.noChanges")}</p> : groups.map(([day, projs]) => (

@@ -16,12 +16,14 @@ html body .panel,html body .kpi,html body .table-wrap,html body .draw{background
 html body .titleblock{background:rgba(20,19,21,.95)}
 html body .toolbar,html body .chips{background:rgba(18,18,20,.95)}
 html body .modal{background:rgba(16,15,17,.95)}
-body .tab,body .chip,body .btn,body .btn-ghost{background:rgba(14,14,16,.92)}
-body .btn-primary{background:rgba(14,14,16,.92)}
-body .side,.ibtn,.me{background:rgba(20,19,21,.9)}
+body .tab,body .chip,body .btn,body .btn-ghost{background:rgba(14,14,16,.95)}
+body .btn-primary{background:rgba(14,14,16,.95)}
+/* "Customize layout" sits straight on the photo: 95% dark like the boxes (owner 2026-12-09); "html body" beats the page's 88% */
+html body .lay-edit:not(:hover),html body .lay-done:not(:hover),html body .lay-reset:not(:hover){background:rgba(14,14,16,.95)}
+html body .side,html body .ibtn,html body .me{background:rgba(20,19,21,.95)}
 a.me{cursor:pointer;text-decoration:none;transition:box-shadow 120ms cubic-bezier(0.23,1,0.32,1)}a.me:hover,a.me:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(255,255,255,.4)}
-.pillnav{background:rgba(20,19,21,.88)}
-body #proj-sel{background:rgba(14,14,16,.92)}
+html body .pillnav{background:rgba(20,19,21,.95)}
+body #proj-sel{background:rgba(14,14,16,.95)}
 html body .kpi-go:hover,html body .box:hover,html body .box:focus-visible,html body :is(#v-overview,#v-company) .box:hover{background:rgba(32,31,34,.97)}
 /* a milestone with an end date: one bar on the Phases / Schedule chart (page fix schedule-milestone-bar) */
 body .gmk.gspan{margin-left:0;transform:none;border-radius:7px;opacity:.9}

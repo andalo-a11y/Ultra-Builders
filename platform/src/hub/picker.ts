@@ -11,7 +11,7 @@
 export const PICKER_STYLE = `<style>
 #top-proj.ubp-has{display:none!important}
 .ubp-btn{display:inline-flex;align-items:center;gap:8px;max-width:340px;height:var(--ubp-h,38px);padding:0 12px 0 12px;border-radius:999px;cursor:pointer;
- background:rgba(14,14,16,.82);color:#fff;border:1px solid rgba(255,255,255,.22);font:500 14px "IBM Plex Sans",system-ui,sans-serif;
+ background:rgba(14,14,16,.95);color:#fff;border:1px solid rgba(255,255,255,.22);font:500 14px "IBM Plex Sans",system-ui,sans-serif;
  transition:background-color .15s ease,transform 120ms cubic-bezier(.23,1,.32,1)}
 .ubp-btn:active{transform:scale(.97)}
 .ubp-btn:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(255,255,255,.3)}

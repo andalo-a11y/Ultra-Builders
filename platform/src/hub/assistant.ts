@@ -20,7 +20,7 @@ const SPARK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 export const ASSISTANT_STYLE = `<style>
 :root{--ub-ai-w:400px;--ub-ai-gap:18px;--ub-ai-ease:cubic-bezier(0.32,0.72,0,1);--ub-ai-out:cubic-bezier(0.23,1,0.32,1);--ub-ai-in-t:280ms;--ub-ai-out-t:200ms}
 #ub-ask{position:relative;display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 18px 0 15px;border-radius:999px;flex:none;
-  border:1px solid rgba(255,255,255,.16);background:rgba(20,19,21,.72);color:rgba(255,255,255,.92);font:inherit;font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap;
+  border:1px solid rgba(255,255,255,.16);background:rgba(20,19,21,.95);color:rgba(255,255,255,.92);font:inherit;font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap;
   -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);transition:background-color .15s ease,color .15s ease,transform 120ms var(--ub-ai-out)}
 #ub-ask svg{width:18px;height:18px;flex:none}
 #ub-ask:active{transform:scale(.97)}

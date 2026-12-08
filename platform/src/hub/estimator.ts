@@ -86,7 +86,7 @@ const STYLE = `<style>
 padding:0 max(14px,env(safe-area-inset-right,0px)) 90px max(14px,env(safe-area-inset-left,0px))}
 .glass-bg{position:fixed;inset:0;z-index:-1;pointer-events:none;background:#1c1a19}
 a{color:var(--link)}h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:22px 0 8px}h3{font-size:14px;margin:0 0 8px}
-.wrap{max-width:1400px;margin:20px auto;padding:24px clamp(14px,3vw,28px);background:rgba(24,23,25,.88);border:1px solid rgba(255,255,255,.14);border-radius:26px;
+.wrap{max-width:1400px;margin:20px auto;padding:24px clamp(14px,3vw,28px);background:rgba(24,23,25,.95);border:1px solid rgba(255,255,255,.14);border-radius:26px;
 box-shadow:0 10px 28px -14px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08)}
 .sub{color:var(--muted);margin:0 0 14px}.faint{color:var(--faint)}.muted{color:var(--muted)}.r{text-align:right}.nowrap{white-space:nowrap}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:14px 0}
@@ -98,10 +98,10 @@ input,select,textarea{font:inherit;color:var(--fg);background:rgba(0,0,0,.25);bo
 select option{background:#2a2829;color:#fff}textarea{width:100%;min-height:60px}
 input:focus-visible,select:focus-visible,textarea:focus-visible,.btn:focus-visible,a:focus-visible{outline:2px solid var(--link);outline-offset:2px}
 .btn{display:inline-flex;align-items:center;gap:6px;font:inherit;font-weight:600;font-size:13px;padding:7px 14px;border-radius:999px;cursor:pointer;text-decoration:none;
-background:rgba(14,14,16,.82);color:#fff;border:1px solid rgba(255,255,255,.22)}.btn:hover{border-color:rgba(255,255,255,.4)}
+background:rgba(14,14,16,.95);color:#fff;border:1px solid rgba(255,255,255,.22)}.btn:hover{border-color:rgba(255,255,255,.4)}
 .btn.primary{background:#f2f2f4;color:#141416;border-color:#f2f2f4}.btn.small{padding:3px 10px;font-size:12px}.btn.danger{color:var(--red)}
 .btn[disabled]{opacity:.5;cursor:default}
-.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.tabs a{padding:6px 14px;border-radius:999px;background:rgba(14,14,16,.82);border:1px solid rgba(255,255,255,.22);color:#fff;text-decoration:none}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.tabs a{padding:6px 14px;border-radius:999px;background:rgba(14,14,16,.95);border:1px solid rgba(255,255,255,.22);color:#fff;text-decoration:none}
 .tabs a[aria-current="page"]{background:#f2f2f4;color:#141416}
 .tw{overflow-x:auto;border:1px solid var(--rule);border-radius:14px}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:6px 8px;border-bottom:1px solid var(--rule);vertical-align:top;text-align:left}
@@ -115,7 +115,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}.grid2{display:grid;grid-template-co
 .grid2 label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}.grid2 .wide{grid-column:1/-1}
 #toast{position:fixed;right:18px;bottom:18px;background:#f2f2f4;color:#141416;padding:8px 14px;border-radius:12px;font-weight:600}
 #ub-hub{position:fixed;left:22px;bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:45;display:flex;align-items:center;gap:8px;height:42px;padding:0 16px 0 12px;border-radius:999px;
-background:rgba(14,14,16,.88);border:1px solid rgba(255,255,255,.12);color:#fff;font:500 14px var(--font);text-decoration:none}#ub-hub svg{width:16px;height:16px}
+background:rgba(14,14,16,.95);border:1px solid rgba(255,255,255,.12);color:#fff;font:500 14px var(--font);text-decoration:none}#ub-hub svg{width:16px;height:16px}
 .spark{display:block;width:100%;max-width:640px;height:auto}
 @media (max-width:760px){#ub-hub{left:12px;height:40px;width:40px;padding:0;justify-content:center}#ub-hub span{display:none}}
 @media print{.btn,#ub-hub,dialog,.noprint{display:none!important}.wrap{border:0;box-shadow:none}}
