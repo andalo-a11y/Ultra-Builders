@@ -366,6 +366,7 @@ The `—` cells above fall into these groups:
   not people. There is no user action besides reading. Field is refused (money) in `roles` ("every Hub tab opens").
   **Can't test yet** beyond opening it, because the rehearsal has no fake accounting sheet to compare against.
 - **"Unpaid Bills" / "Overdue" tiles in Company View (ops/apsheet):** covered by `unpaid-bills.cjs` (2026-12-09): both tiles open the in-app list `/hub/bills` (no new tab, nothing sent to claude.ai), built from `ops/apbills` imported from the made-up sheet `fake-ap-sheet.html`; totals, the sheet's rules, project filter, money gating per role. Side by side with the real sheet (local copy only, not kept): 60/60 rows, totals, groups and footer identical in both views.
+- **Subcontractors directory (subs/*, `/hub/subs`):** covered by `subs.cjs` (2026-12-09): staff-only page from the side menu, EAS Framing only under Our crew, search and filters, version-checked edits, C3 refusals, guests / other company / signed out refused on page and API; hostile `subs/*` record rendered for owner and field in `attacks14.cjs`; rules in `scripts/subs-import.test.mjs`.
 - **Dropbox photo links and anything that reaches Dropbox, Gmail, QuickBooks or Notion:** the rehearsal never touches
   real services. **Can't test.**
 - **Bot check on sign-in (Turnstile):** needs `REHEARSAL_CAPTCHA=1` and a separate setup; it runs as `captcha.cjs`,

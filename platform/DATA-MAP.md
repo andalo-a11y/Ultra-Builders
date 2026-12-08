@@ -452,6 +452,32 @@ No new table, policy or third party; no C3 (no bank, loan or check numbers are c
 - **Tested:** `scripts/drawdraft.test.mjs` (cutoff, duplicates, EAS Framing left off, totals, never "sent");
   browser `scripts/rehearsal/draw-draft.cjs` (money gating, field refused, no submitted/funded status ever set).
 
+### 8t. Subcontractors directory (owner request 2026-12-09) — no schema change
+
+A staff page, **Subcontractors** (`/hub/subs`, `src/hub/subs.ts`; linked from the Hub's side menu under "Company"),
+with the business contact info of every sub, supplier, designer / engineer and town we use. One record per business in
+a new top-level Hub collection `subs` (website only: the two-way sync with the Projects app skips it,
+`scripts/hub-twoway.mjs` `WEB_ONLY`). First filled by `scripts/subs-import.mjs` from `scripts/data/subs.json`, which
+was built from the businesses' own invoices (Hub invoice records, Gmail invoice PDFs / emails, read only), the
+QuickBooks A/P vendor list (read only) and public web pages. Every value carries its source. No new table, policy or
+third party. **No C3**: tax IDs / W-9 numbers, SSNs, bank / routing numbers and insurance policy numbers are refused by
+the save and the import (`src/lib/subs-core.ts` `c3Reason`); no money is stored (amounts stay on invoices).
+
+| Data | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Business: name, other names, type (sub / supplier / design-engineering / town-utility / our crew), trade, projects used on (Hub project ids), notes | Diaz Tile · Tile · 150 Fox Farm, 225 N Willow | `hub_docs` `subs/<id>` (not money), history in `hub_changes` | **C1** | All staff of the company (`hub_read` → `private.is_staff`), page `/hub/subs`; never guests (Portals read `projects/…` only; the page answers 404), never another company | `scripts/subs-import.mjs` with the sync key (`hub_sync_write` with the record's version; never overwrites a card staff edited), and in the page the money people (owner, admin, office, field with the money switch: `private.hub_can_write`) through `/api/hub/subs` (checks the card's `rev` just before `hub_write`) | Until removed on the page; history 1 year like other Hub records |
+| Business phones, emails, addresses (mailing / street), website, each with its source | (970) 901-0892 · diaztileac@gmail.com · 1837 Nichols Way, Montrose · "Invoice 4041, 10/30/26" | same record | **C2** (business contact info; some small businesses print a gmail address or an apartment address as their business contact — kept only when printed on their own invoice/email as the business contact) | as above | as above | as above |
+| Contact person printed on their paperwork or in our project records: name, role, source | Patrick Berge · Owner / countertops | same record | **C2** | as above | as above | as above |
+| Who last changed a card: `updatedBy` (staff name), `updatedAt`, `rev`, `origin` (import / staff) | Olivia Owner · 2026-12-09 | same record | C2 (staff name) | as above | set by the server | as above |
+| Data file for the import | `scripts/data/subs.json` (101 businesses) | git repository (not under `public/`, not served) | **C2** business contact info | People with repo access | Claude (built from read-only invoices / email / QuickBooks / web) | Kept with the code; replaceable |
+
+- EAS Framing is our payroll crew (owner rule): stored with type "our crew" only; the save, the import and the page
+  refuse or re-file it anywhere else.
+- **Tested:** `scripts/subs-import.test.mjs` (C3 refusals, https-only, EAS rule, sources on every value, merge rules
+  from `04-projects-app/RULES.md`, re-import keeps staff edits); browser `scripts/rehearsal/subs.cjs` (staff see it,
+  guests / other company / signed out get nothing from page or API, field without the switch can't change it, stale
+  version → 409, search and filters, phone layout); hostile `subs/*` record in `scripts/rehearsal/attacks14.cjs`.
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |
