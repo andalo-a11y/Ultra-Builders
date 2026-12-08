@@ -279,7 +279,7 @@ All money rules are enforced in the database (RLS + `can_money`), not just hidde
 
 | Phase | What | Status |
 |---|---|---|
-| 0 | Owner answers; DATA-MAP §8s; migration 0030 finalized | Done 2026-12-09 (migration not applied yet) |
+| 0 | Owner answers; DATA-MAP §8v; migration 0030 finalized | Done 2026-12-09 (migration not applied yet) |
 | 1 | Cost book page, import, price history and trend, review queue, unit aliases | **Built** |
 | 2 | Estimate grid (lines, notes, totals, status, freeze) + the 3 exports; Appel import | **Built** |
 | 3 | Invoice → cost book worker: read emailed invoices, extract lines, send them to the review queue (needs 8o Gmail connection live and the background worker below) | Not started |
@@ -296,5 +296,5 @@ Answered 2026-12-09 (see §0). Still open: the background worker service for pha
 and the Anthropic data terms (DATA-MAP Needs input) before any AI phase.
 
 ## 12. DATA-MAP
-Rows are in `DATA-MAP.md` §8s (built; migration not applied yet). There is also a note on the Anthropic row in §7:
+Rows are in `DATA-MAP.md` §8v (built; migration not applied yet). There is also a note on the Anthropic row in §7:
 plan images and cost-book excerpts would be sent to the AI provider.

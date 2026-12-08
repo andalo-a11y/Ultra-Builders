@@ -1,6 +1,6 @@
 # Runbook: turn on the Estimator (cost book + estimates), import the cost book and Appel
 
-Plan: `docs/plans/estimator.md`. Data: `DATA-MAP.md` §8s. Owner decisions 2026-12-09.
+Plan: `docs/plans/estimator.md`. Data: `DATA-MAP.md` §8v. Owner decisions 2026-12-09.
 
 ## 1. Database update (owner)
 Run **one file** in the Supabase SQL editor of the live project, after taking a backup:

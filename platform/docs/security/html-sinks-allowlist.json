@@ -387,6 +387,13 @@
    "why": "Unpaid Bills stats strip: labels from the word list and formatted numbers, all through esc()."
   },
   {
+   "file": "src/hub/drawdraft.ts",
+   "sink": "innerHTML",
+   "target": "o",
+   "count": 1,
+   "why": "Prepare next draw panel (shell()): every stored value (vendor, invoice #, dates, notes, skip reasons, draw number, client/scope/terms, section names, ids in data- attributes) goes through esc(); amounts through Intl money(); the rest is fixed markup. Reviewed 2026-12-09."
+  },
+  {
    "file": "src/hub/estimator.ts",
    "sink": "innerHTML",
    "target": "el",

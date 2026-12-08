@@ -1,5 +1,5 @@
 -- 0030: Estimator — cost book with price history, invoice-price review queue, per-project estimates, walkthrough models.
--- Plan: docs/plans/estimator.md (owner decisions 2026-12-09, §0). DATA-MAP §8s. Rules: the owner's Estimating System
+-- Plan: docs/plans/estimator.md (owner decisions 2026-12-09, §0). DATA-MAP §8v. Rules: the owner's Estimating System
 -- Playbook (estimator-sources/private/ESTIMATING_PLAYBOOK.md, git-ignored) wins over anything else.
 -- NOT APPLIED to production by Claude: the owner runs this file (docs/runbooks/estimator.md).
 --
@@ -48,7 +48,7 @@ create table public.estimator_settings (
   updated_by       uuid,
   updated_at       timestamptz not null default now()
 );
-comment on table public.estimator_settings is 'DATA-MAP §8s. Estimator defaults (fee 15%, contingency 12%, escalation 4%/yr), company facts for exports, observed tax and labor rates. Money people read; office/admin change.';
+comment on table public.estimator_settings is 'DATA-MAP §8v. Estimator defaults (fee 15%, contingency 12%, escalation 4%/yr), company facts for exports, observed tax and labor rates. Money people read; office/admin change.';
 
 -- ======================================================================================================
 -- Cost book
@@ -73,7 +73,7 @@ create table public.cost_items (
   unique (id, company_id)
 );
 create index cost_items_div on public.cost_items (company_id, div, category);
-comment on table public.cost_items is 'DATA-MAP §8s. Cost book catalog (name, unit, CSI division, category). Money people read; office/admin change (cost_item_save).';
+comment on table public.cost_items is 'DATA-MAP §8v. Cost book catalog (name, unit, CSI division, category). Money people read; office/admin change (cost_item_save).';
 
 -- Price history. source_ref = where it came from (hub path of the invoice, "costbook:<row>" for the imported Master Cost
 -- Book). line_hash = sha256 of the line; the same line arriving twice (forwarded, re-sent, re-imported) is stored once.
@@ -113,7 +113,7 @@ create table public.cost_observations (
 );
 create index cost_observations_item on public.cost_observations (company_id, item_id, observed_on desc);
 create index cost_observations_queue on public.cost_observations (company_id, created_at) where status = 'pending';
-comment on table public.cost_observations is 'DATA-MAP §8s. Price history: every unit price seen (vendor, date, project, source document, qty, unit, price). Invoice prices arrive pending; office/admin accept or reject (cost_observation_decide).';
+comment on table public.cost_observations is 'DATA-MAP §8v. Price history: every unit price seen (vendor, date, project, source document, qty, unit, price). Invoice prices arrive pending; office/admin accept or reject (cost_observation_decide).';
 
 -- Vendor spellings of units: "bx/50" → BOX ×50, "lin ft" → LF.
 create table public.cost_unit_aliases (
@@ -126,7 +126,7 @@ create table public.cost_unit_aliases (
   created_at  timestamptz not null default now(),
   unique (company_id, raw_key)
 );
-comment on table public.cost_unit_aliases is 'DATA-MAP §8s. Unit spellings → standard unit. Money people read; office/admin change (cost_unit_alias_save).';
+comment on table public.cost_unit_aliases is 'DATA-MAP §8v. Unit spellings → standard unit. Money people read; office/admin change (cost_unit_alias_save).';
 
 -- ======================================================================================================
 -- Estimates: one per plan set of a Hub project, in the playbook's format (§7 line schema, §10 markups, §13 workbook).
@@ -158,7 +158,7 @@ create table public.takeoffs (
   unique (id, company_id)
 );
 create index takeoffs_project on public.takeoffs (company_id, project_ref);
-comment on table public.takeoffs is 'DATA-MAP §8s. Estimates per Hub project (plan set, status, tax/contingency/fee, SF, project facts). Money people read and write.';
+comment on table public.takeoffs is 'DATA-MAP §8v. Estimates per Hub project (plan set, status, tax/contingency/fee, SF, project facts). Money people read and write.';
 
 create table public.takeoff_lines (
   id              uuid primary key default gen_random_uuid(),
@@ -194,7 +194,7 @@ create table public.takeoff_lines (
   unique (takeoff_id, line_id),
   foreign key (takeoff_id, company_id) references public.takeoffs (id, company_id) on delete cascade
 );
-comment on table public.takeoff_lines is 'DATA-MAP §8s. Estimate lines (CSI, qty, unit, our unit cost, basis, cost source, confidence, plan ref, takeoff math, source, ask-a-sub). Extended computed by the database.';
+comment on table public.takeoff_lines is 'DATA-MAP §8v. Estimate lines (CSI, qty, unit, our unit cost, basis, cost source, confidence, plan ref, takeoff math, source, ask-a-sub). Extended computed by the database.';
 
 -- The other tabs: Assumptions & RFIs, Exclusions, Alternates & Risk, PM notes, Plan Index, REV2 sections.
 create table public.takeoff_notes (
@@ -217,7 +217,7 @@ create table public.takeoff_notes (
   foreign key (takeoff_id, company_id) references public.takeoffs (id, company_id) on delete cascade
 );
 create index takeoff_notes_takeoff on public.takeoff_notes (takeoff_id, kind, sort);
-comment on table public.takeoff_notes is 'DATA-MAP §8s. Assumptions, RFIs, exclusions, alternates, risks, PM notes, plan index and prior-estimate sections of an estimate. Money people read and write.';
+comment on table public.takeoff_notes is 'DATA-MAP §8v. Assumptions, RFIs, exclusions, alternates, risks, PM notes, plan index and prior-estimate sections of an estimate. Money people read and write.';
 
 -- ======================================================================================================
 -- Walkthrough models (JSON the viewer draws; no money). Written by the worker in a later phase.
@@ -233,7 +233,7 @@ create table public.walkthrough_models (
   warnings        text[] not null default '{}' check (private.text_list_ok(warnings, 100, 300)),
   created_at      timestamptz not null default now()
 );
-comment on table public.walkthrough_models is 'DATA-MAP §8s. 3D walkthrough geometry built from plan sheets (walls, floors, rooms). Staff read; worker writes.';
+comment on table public.walkthrough_models is 'DATA-MAP §8v. 3D walkthrough geometry built from plan sheets (walls, floors, rooms). Staff read; worker writes.';
 
 -- ---------- RLS and grants ----------
 do $$

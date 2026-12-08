@@ -3,6 +3,9 @@
 // POST (pg_cron, every 5 min between 5 and 7 pm Denver): asks the database which open shifts are due their one
 // 5:30 pm reminder (public.push_claim_due marks them, so a repeat call sends nothing twice), sends each a Web Push,
 // and tells the database to forget devices the push service says are gone (404/410).
+// POST {"kind":"clock-in"} (pg_cron, every 5 min in the morning; migration 0028, docs/runbooks/clock-in-reminder.md):
+// the same for the morning clock-in reminder (public.push_claim_clock_in: work days, the company's time, people who use
+// the time clock and haven't clocked in yet; one per person per day).
 // GET: returns the public VAPID key so the Time page can turn reminders on. Nothing else is exposed.
 //
 // Runs inside Supabase. It reads, from Supabase's own settings (never from code):
@@ -66,8 +69,17 @@ export function message(d: Due) {
     : { title: "Sigues marcado", body: job ? `Sigues marcado en ${job}. Toca para marcar SALIDA.` : "Sigues marcado. Toca para marcar SALIDA.", url: "/time", tag: `clock-out-${d.entry_id}` };
 }
 
-export async function sendOne(d: Due, pub: string, priv: string, subject: string, f: typeof fetch = fetch) {
-  const body = await encrypt(enc.encode(JSON.stringify(message(d))), d.p256dh, d.auth);
+// Morning reminder (0028). Spanish unless the person chose English (same rule as the clock-out reminder).
+export type DueIn = { endpoint: string; p256dh: string; auth: string; lang: string; day: string };
+export function messageIn(d: DueIn) {
+  return d.lang === "en"
+    ? { title: "Time to clock in", body: "Good morning! You haven’t clocked in yet. Tap to clock in.", url: "/time", tag: `clock-in-${d.day}` }
+    : { title: "Hora de marcar ENTRADA", body: "¡Buenos días! Todavía no has marcado tu ENTRADA. Toca para marcar.", url: "/time", tag: `clock-in-${d.day}` };
+}
+
+export async function sendOne(d: Due | DueIn, pub: string, priv: string, subject: string, f: typeof fetch = fetch) {
+  const msg = "entry_id" in d ? message(d) : messageIn(d);
+  const body = await encrypt(enc.encode(JSON.stringify(msg)), d.p256dh, d.auth);
   const r = await f(d.endpoint, {
     method: "POST", body,
     headers: { Authorization: await vapidAuth(d.endpoint, pub, priv, subject), "Content-Encoding": "aes128gcm",
@@ -93,7 +105,8 @@ if (typeof Deno !== "undefined") {
       if (!r.ok) throw new Error(`${fn} ${r.status}`);
       return r.json();
     };
-    const due = (await rpc("push_claim_due", {})) as Due[];
+    const kind = ((await req.json().catch(() => null)) as { kind?: unknown } | null)?.kind === "clock-in" ? "clock-in" : "clock-out";
+    const due = (await rpc(kind === "clock-in" ? "push_claim_clock_in" : "push_claim_due", {})) as (Due | DueIn)[];
     const subject = env("VAPID_SUBJECT") || "https://ultra-builders-app.netlify.app";
     const gone: string[] = []; let sent = 0, failed = 0;
     await Promise.all(due.map(async (d) => {
@@ -104,7 +117,7 @@ if (typeof Deno !== "undefined") {
     }));
     if (gone.length) await rpc("push_drop", { p_endpoints: gone });
     // counts only: no endpoints, names or jobs in the logs
-    console.log(JSON.stringify({ due: due.length, sent, failed, gone: gone.length }));
+    console.log(JSON.stringify({ kind, due: due.length, sent, failed, gone: gone.length }));
     return Response.json({ due: due.length, sent, failed, gone: gone.length });
   });
 }

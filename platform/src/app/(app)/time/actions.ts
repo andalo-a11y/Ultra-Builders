@@ -86,3 +86,9 @@ export async function pushOn(sub: { endpoint: string; p256dh: string; auth: stri
   return call("push_subscribe", { p_endpoint: sub.endpoint, p_p256dh: sub.p256dh, p_auth: sub.auth, p_device: device.slice(0, 60) }, []);
 }
 export async function pushOff(endpoint: string) { return call("push_unsubscribe", { p_endpoint: endpoint }, []); }
+
+// ---- 0028: morning clock-in reminder (company setting; owner / admin / office) ----
+export async function saveReminders(on: boolean, at: string, days: number[]) {
+  if (!/^\d{2}:\d{2}$/.test(at)) return { ok: false as const, error: "Pick a time." };
+  return call("time_reminders_set", { p_company: await company(), p_on: on, p_at: at, p_days: days }, ["/time", "/time/reminders"]);
+}

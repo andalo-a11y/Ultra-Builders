@@ -1,4 +1,4 @@
--- Estimator (0030, DATA-MAP §8s). Attack cases first: other company read/write, staff without the money switch, money
+-- Estimator (0030, DATA-MAP §8v). Attack cases first: other company read/write, staff without the money switch, money
 -- switch without office/admin (may not approve prices), anon, direct writes to worker-only tables, spoofed creator /
 -- company / source, generated totals, frozen delivered estimates, the sync-key imports, C3 backstops, number bounds,
 -- the review queue, price history view and retention. Run by scripts/test-db.sh.

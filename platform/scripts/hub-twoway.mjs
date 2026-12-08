@@ -33,6 +33,10 @@ import { join } from "node:path";
 export const STATE_PATH = "ops/hubsync";
 const SEG = /^[A-Za-z0-9_.~:@+-]{1,200}$/;
 const okPath = (p) => typeof p === "string" && p.split("/").length % 2 === 0 && p.split("/").every((s) => SEG.test(s) && s !== "." && s !== "..");
+// Collections that live on the website only and are never copied to the Projects app: the Subcontractors directory
+// (subs/*, src/hub/subs.ts). Staff edits there must not reach the plan (it would stop with "collection not exported").
+export const WEB_ONLY = new Set(["subs"]);
+export const webOnly = (p) => typeof p === "string" && WEB_ONLY.has(p.split("/")[0]);
 
 // ---- pure decision logic (unit-tested in scripts/hub-twoway.test.mjs) ----
 export function canon(x) {
@@ -226,9 +230,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (cmd === "feed") {
     const rows = []; let seq = state.seq;
     for (;;) { const r = await rpc("hub_sync_changes", { p_after: seq, p_limit: 1000 }); if (!r.length) break; rows.push(...r); seq = r[r.length - 1].seq; }
-    const people = rows.filter((r) => r.source !== "sync" && r.path !== STATE_PATH && okPath(r.path));
+    const people = rows.filter((r) => r.source !== "sync" && r.path !== STATE_PATH && okPath(r.path) && !webOnly(r.path));
     // also re-check records left over from the last run (refused writes, open "Needs your call" items)
-    const paths = [...new Set(people.map((r) => r.path).concat(state.pending))];
+    const paths = [...new Set(people.map((r) => r.path).concat(state.pending.filter((p) => !webOnly(p))))];
     write("feed.json", { from: state.seq, to: seq, paths, who: people.map((r) => ({ path: r.path, op: r.op, by: r.actor_name, at: r.at })) });
     const projects = [...new Set(Object.keys(state.h).filter((p) => /^projects\/[^/]+$/.test(p)).concat(paths.filter((p) => /^projects\/[^/]+$/.test(p))))];
     const all = new Set(["projects", "review", "runs", "ops"]);

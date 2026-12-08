@@ -37,7 +37,6 @@ export const JOBS = {
 const IMG = /\.(jpe?g|png|heic|heif|webp)$/i, VID = /\.(mov|mp4|m4v|avi|3gp)$/i;
 const MONTH = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{4}$/i;
 const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
-const title = (s) => String(s || "").toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
 const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const enc = (p) => p.split("/").filter(Boolean).map(encodeURIComponent).join("/");
 const display = (ns) => ROOT + ns.slice(NS.length);
@@ -140,7 +139,7 @@ async function audit(listingPath, W) {
     const have = new Set(thumbs.flatMap((t) => [t.id, t.name]).filter(Boolean));
     const missing = imgs.filter((f) => !have.has(f.file_id) && !have.has(f.name));
     const latest = d.files.map((f) => f.modified_time || "").sort().pop() || "";
-    plan.days.push({ path, exists: !!cur, project: d.project, date: d.date, dateFrom: d.dateFrom, building: d.building ? title(d.building) : null,
+    plan.days.push({ path, exists: !!cur, project: d.project, date: d.date, dateFrom: d.dateFrom, building: d.building || null,
       folder: pd, folderId: null, count: imgs.length + vids.length, latestModified: latest,
       jobUrl: "https://www.dropbox.com/home/" + enc(ROOT + d.job), folderUrl: "https://www.dropbox.com/home/" + enc(pd),
       onHub: thumbs.length, missing: missing.map((f) => ({ id: f.file_id, name: f.name, size: f.file?.size || 0, url: "https://www.dropbox.com/preview/" + enc(display(f.path)) })) });
