@@ -145,6 +145,13 @@ select pg_temp.check(exists (select 1 from public.hub_sync_changes(0, 1000) wher
 insert into pg_temp.v select 'n1', version from public.hub_sync_get(array['projects/p1/punch/n1']);
 -- stale version: refused (a person changed it since)
 select pg_temp.blocked($q$select public.hub_sync_write('projects/p1/punch/n1', 'merge', '{"status":"done"}', 1)$q$, 'sync overwrites with a stale version');
+-- …and refused with PT409 (HTTP 409 at once), not 40001, which the database API retries forever (0026, bug D)
+do $$ begin
+  perform public.hub_sync_write('projects/p1/punch/n1', 'merge', '{"status":"done"}', 1);
+  insert into pg_temp.failures values ('stale write was not refused');
+exception when sqlstate 'PT409' then null;
+  when others then insert into pg_temp.failures values ('stale write refused with ' || sqlstate || ', expected PT409');
+end $$;
 select pg_temp.blocked($q$select public.hub_sync_write('projects/p1/punch/n1', 'set', '{"title":"x"}', -1)$q$, 'sync creates over an existing record');
 select pg_temp.blocked($q$select public.hub_sync_write('projects/p1/punch/n1', 'merge', '{"status":"done"}', null)$q$, 'sync writes without a version');
 select pg_temp.allowed($q$select public.hub_sync_write('projects/p1/punch/n1', 'merge', '{"status":"done"}', (select n from pg_temp.v where k = 'n1'))$q$, 'sync writes with the current version');
