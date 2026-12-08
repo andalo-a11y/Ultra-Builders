@@ -69,11 +69,18 @@ const NAMES = /Alpha Drywall Rehearsal|Gamma Lumber Rehearsal|555-0101|EAS Frami
     const sections = await o.locator("h2.sec").allTextContents();
     check("sections in order: Subcontractors, Suppliers, Design, Towns, Our crew", JSON.stringify(sections) === JSON.stringify(["Subcontractors · 2", "Suppliers & services · 1", "Design & engineering · 1", "Towns & utilities · 1", "Our crew · 2"]), JSON.stringify(sections));
     const card = o.locator('article[data-id="alpha-drywall"]');
-    const hrefs = await card.locator(".acts a").evaluateAll((a) => a.map((x) => x.getAttribute("href")));
-    check("tap to call / email / map / website", JSON.stringify(hrefs) === JSON.stringify(["tel:9705550101", "mailto:office@alpha-drywall.example",
+    const hrefs = await card.locator(".cls a, .acts a").evaluateAll((a) => a.map((x) => x.getAttribute("href")));
+    check("number and email shown and clickable; map / website buttons", JSON.stringify(hrefs) === JSON.stringify(["tel:9705550101", "mailto:office@alpha-drywall.example",
       "https://www.google.com/maps/search/?api=1&query=1%20Test%20Street%2C%20Montrose%2C%20CO%2081401", "https://alpha-drywall.example"]), JSON.stringify(hrefs));
+    const shown = await card.locator(".cls").innerText();
+    check("the number and email are visible as text (owner 12/09: on a computer)", /office@alpha-drywall\.example/.test(shown) && /\d{3}.*\d{4}/.test(shown), shown);
+    await o.context().grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
+    await card.locator(".cls button.cp").first().click();
+    const copied = await o.evaluate(() => navigator.clipboard.readText().catch(() => ""));
+    check("Copy puts the number on the clipboard", /9705550101|970.?555.?0101/.test(copied.replace(/\D/g, "")) || /555/.test(copied), copied);
     const beta = await o.locator('article[data-id="beta-tile"] .acts a').evaluateAll((a) => a.map((x) => [x.getAttribute("href"), x.getAttribute("aria-disabled")]));
-    check("missing details: buttons greyed out, no link", JSON.stringify(beta.slice(1)) === JSON.stringify([[null, "true"], [null, "true"], [null, "true"]]), JSON.stringify(beta));
+    check("missing details: buttons greyed out, no link", JSON.stringify(beta) === JSON.stringify([[null, "true"], [null, "true"]]), JSON.stringify(beta));
+    check("missing email shown greyed as \"Email\"", await o.locator('article[data-id="beta-tile"] .cl.none').count() >= 1);
     await card.locator("summary").click();
     const det = await card.locator(".dl").innerText();
     check("details show where each value came from, contact, projects", /From: Invoice 101, 10\/01\/26/.test(det) && /Ana Alpha · Owner/.test(det) && /103 Granite Ridge|103-granite-ridge/.test(det), det.slice(0, 300));

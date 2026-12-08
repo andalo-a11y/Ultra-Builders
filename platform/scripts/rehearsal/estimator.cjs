@@ -188,6 +188,21 @@ const EST_PROJ = "rehearsal-estimate-house-made-up";
     await o.goto(BASE + "/hub#estimator"); await sleep(2500);
     const tabTxt = await o.locator("#v-estimator").textContent().catch(() => "");
     check("Hub: Estimate tab lists the project's estimate with a link", /Rehearsal Estimate House/.test(tabTxt) && (await o.locator('#v-estimator a[href*="/hub/estimate?id="]').count()) === 1, tabTxt.slice(0, 200));
+    // owner 2026-12-08: "Estimate / takeoff" in the menu opens the general page (no project needed)
+    const sideBtn = o.locator('.side-btn[data-tab="estimator"]');
+    check("Hub menu says Estimate / takeoff", /Estimate \/ takeoff/.test((await sideBtn.textContent().catch(() => "")) || ""));
+    await sideBtn.click().catch(() => {}); await o.waitForURL(/\/hub\/estimate/, { timeout: 8000 }).catch(() => {});
+    check("menu opens the general estimate page", /\/hub\/estimate(\?|$)/.test(o.url()), o.url());
+    await o.goto(BASE + "/hub/estimate"); await sleep(800);
+    const allN = await o.locator(".est-item").count();
+    const opts = await o.locator("#pf option").evaluateAll((xs) => xs.map((x) => x.value));
+    check("general page lists every estimate; the filter offers only projects with an estimate", allN >= 2 && opts[0] === "" && opts.includes(EST_PROJ) && opts.length === new Set(opts).size, JSON.stringify({ allN, opts }));
+    const newOpts = await o.locator('#new select[name="project"] option').count();
+    check("New estimate: project dropdown lists the Hub projects", newOpts >= 2, String(newOpts));
+    await o.selectOption("#pf", EST_PROJ); await sleep(200);
+    const shown = await o.locator(".est-item:not([hidden])").evaluateAll((xs) => xs.map((x) => x.getAttribute("data-project")));
+    check("filter shows only that project's estimates", shown.length >= 1 && shown.every((x) => x === EST_PROJ), JSON.stringify(shown));
+    check("filter preselects that project for a new estimate", (await o.locator('#new select[name="project"]').inputValue()) === EST_PROJ);
     await f.goto(BASE + "/hub"); await sleep(1500);
     check("Hub: field without the switch has no Estimate tab", !(await f.locator('.side-btn[data-tab="estimator"]').isVisible().catch(() => false)));
 

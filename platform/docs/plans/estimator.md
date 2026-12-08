@@ -292,6 +292,16 @@ All money rules are enforced in the database (RLS + `can_money`), not just hidde
 PDF rendering and LibreOffice. Supabase Edge Functions have short time limits and no LibreOffice. This is a new service; it
 needs a DATA-MAP §7 row and owner OK before it is chosen.
 
+### Owner requests 2026-12-08 (queued)
+
+- **Estimate / takeoff page (built 12/08):** the menu entry is "Estimate / takeoff" and opens `/hub/estimate`, a general
+  page with every estimate, a project filter (only projects that have an estimate) and "New estimate" with a project
+  dropdown (the Hub's projects). An estimate still belongs to one project (`takeoffs.project_ref` is required).
+- **Cost book page = the cost book artifact (next, when usage allows):** lay `/hub/costbook` out exactly like the cost book
+  artifact: its menus, the full item list, and the duplicates view, plus a price-increase section with graphs (trend per
+  item and per trade, biggest movers). Read the artifact only (never edit it). Use the app's own design: dark 95% boxes,
+  MOTION.md tokens, the same dropdown style. Make it very detailed.
+
 ## 11. Questions for the owner (plain)
 Answered 2026-12-09 (see §0). Still open: the background worker service for phases 3, 4 and 6 (see the infrastructure note),
 and the Anthropic data terms (DATA-MAP Needs input) before any AI phase.
