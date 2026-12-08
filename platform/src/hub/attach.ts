@@ -36,6 +36,9 @@ const FORMS: Fix[][] = [
 ];
 
 // The existing upload spots (invoices, estimates, documents, punch items) take the new types and size too.
+// Since the Spanish fixes (scripts/hub-i18n-fixes.mjs, hub-i18n-office.mjs) the hints, the size / type errors and the
+// punch label come from the word list (hub.m.pdfImg, hub.m.pdfPhoto, hub.m.up.tooBig, hub.m.up.badType, hub.p.upload
+// in src/lib/i18n/en.ts / es.ts), which carries this wording; the text fixes below only apply to an untranslated page.
 const WORDING: Fix[] = [
   { name: "att-accept-slots", find: 'accept="application/pdf,image/*"', replace: `accept="${ACCEPT_ALL}"` },
   { name: "att-accept-punch", find: 'accept="image/*,video/*,application/pdf"', replace: `accept="${ACCEPT_ALL}"` },

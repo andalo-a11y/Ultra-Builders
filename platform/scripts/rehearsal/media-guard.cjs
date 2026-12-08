@@ -6,15 +6,18 @@
 // Pictures from other hosts are not checked (the rehearsal machine has no promise of internet access); same-site and
 // file-storage pictures are. Requests made with page.request / context.request (suites checking that a file is
 // REFUSED to someone) are not browser traffic and are never counted.
-// A suite that opens a refused file in the page on purpose calls guard.expect(pageOrContext, /pattern/) first.
+// A suite that opens a refused file in the page on purpose calls guard.expect(pageOrContext, /pattern/) first; a suite
+// that breaks one exact file on purpose for every person it signs in calls guard.allow(url) before launching a browser.
 // Each problem prints "FAIL broken file: …" when it happens; at exit the suite's exit code becomes 1.
 const pw = require("playwright");
 
-const problems = [], seen = new Set();
+const problems = [], seen = new Set(), allowed = [];
 const FILE_URL = /\/_blob\/[^/?#]*|\/storage\/v1\/object\/(?:sign|public|authenticated)\/hub-files\//;
 function report(where, what, url, ctx) {
   const pats = (ctx && ctx.__mgExpect) || [];
   if (pats.some((r) => r.test(url))) return;
+  let path = ""; try { path = new URL(url, "http://x").pathname; } catch (e) {}
+  if (allowed.includes(path)) return;
   const k = what + " " + url.replace(/[?#].*$/, "");
   if (seen.has(k)) return;
   seen.add(k); problems.push(k);
@@ -98,6 +101,9 @@ process.on("exit", () => {
 module.exports = {
   problems,
   silent: false,   // a suite checking the guard itself sets this while it breaks a picture on purpose
+  // guard.allow("/_blob/<id>"): this one file is broken on purpose in this suite (exact path; query/hash ignored).
+  // Every other file stays checked. Only for a suite's own made-up broken file, never to hide a real failure.
+  allow(path) { if (!/^\/_blob\/[^/?#]+$/.test(path)) throw new Error("media-guard.allow takes one exact /_blob/<id> path"); allowed.push(path); },
   expect(target, re) { const c = target && target.context ? target.context() : target; c.__mgExpect = (c.__mgExpect || []).concat([re]); },
   scanPage,
 };

@@ -33,6 +33,8 @@ async function makePng(p, w, h) {
   const C = sql(`select id from companies where name = 'Ultra Builders (rehearsal)'`), Y = sql(`select id from companies where name = 'Other Builders Co'`);
   sql(`update companies set branding = '{"bg": "photo:classic", "chosen": true}' where id = '${C}'`);
   sql(`update user_preferences set prefs = prefs - 'background'`);
+  // this suite reads the English labels (Slate, Dusk, Upload logo…): an earlier suite (time.cjs) leaves field in Spanish
+  sql(`update profiles set lang = 'en' where id in (select id from auth.users where email in ('owner@rehearsal.test','field@rehearsal.test','outsider@rehearsal.test'))`);
   sql(`delete from storage.objects where bucket_id = 'branding'`);
   const b = await chromium.launch();
   const p = await login(b, "owner");
