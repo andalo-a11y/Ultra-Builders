@@ -17,7 +17,7 @@ declare -A RES; LOG="$WORK/logs"; mkdir -p "$LOG"
 suite() { local name=$1; shift; local t=$SECONDS; "$@" >"$LOG/$name.log" 2>&1; local rc=$?
   RES[$name]="$rc"; echo "$([ $rc = 0 ] && echo PASS || echo FAIL) $name ($((SECONDS-t))s) — $(grep -E 'PASSED|FAILED|checks passed|passed|failed' "$LOG/$name.log" | tail -1 | cut -c1-160)"; }
 suite database bash scripts/test-db.sh
-suite units bash -c 'node --no-warnings --experimental-strip-types src/lib/views.test.mjs && (cd supabase/functions/assistant && node --no-warnings --experimental-strip-types agent.test.mjs)'
+suite units bash -c 'node --no-warnings --experimental-strip-types src/lib/views.test.mjs && (cd supabase/functions/assistant && node --no-warnings --experimental-strip-types agent.test.mjs) && (cd supabase/functions/clock-out-reminders && node --no-warnings --experimental-strip-types reminders.test.mjs)'
 # the Claude scripts' own rules (owner 2026-12-08): sync decisions + file references, note-rewrite guards
 suite script-units bash -c 'node scripts/hub-twoway.test.mjs && node scripts/hub-notes.test.mjs && node scripts/ap-import.test.mjs && node --no-warnings scripts/drawdraft.test.mjs'
 suite playbooks bash -c 'node --no-warnings --experimental-strip-types --test supabase/functions/_shared/playbooks/*.test.ts supabase/functions/_shared/connectors/*/*.test.ts'
@@ -58,6 +58,7 @@ suite clicks node scripts/rehearsal/clicks.cjs
 suite time node scripts/rehearsal/time.cjs
 suite assistant node scripts/rehearsal/assistant.cjs
 suite assistant-bar node scripts/rehearsal/assistant-bar.cjs
+suite assistant-page node scripts/rehearsal/assistant-page.cjs
 suite ui node scripts/rehearsal/ui.cjs
 suite views node scripts/rehearsal/views.cjs
 suite guests node scripts/rehearsal/guests.cjs

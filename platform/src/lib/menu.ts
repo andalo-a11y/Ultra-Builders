@@ -22,12 +22,13 @@ export function menuItems(ctx: Ctx, lang: Lang = "en"): NavItem[] {
     { href: "/home", label: t(lang, "nav.home"), icon: "home" },
     { href: "/time", label: t(lang, "nav.time"), icon: "time" },
     { href: "/my-work", label: t(lang, "nav.myWork"), icon: "work" },
+    // Assistant page (0028): past chats, the chat, and what the assistant changed. Each person sees only their own.
+    ...(assistantOn(role) ? [{ href: "/assistant", label: t(lang, "nav.assistant"), icon: "spark" as const }] : []),
     { href: "/hub", label: t(lang, "nav.hub"), icon: "hub", plain: true },
     { href: "/projects", label: t(lang, "nav.projects"), icon: "projects" },
     // Portals (0024): what each client, sub and architect sees in the Hub. Owner / admin / office only.
     ...(isManager(role) ? [{ href: "/portals", label: t(lang, "nav.portals"), icon: "portals" as const }] : []),
     { href: "/settings/company", label: isAdmin(role) ? t(lang, "nav.team") : t(lang, "nav.company"), icon: "team" },
-    ...(assistantOn(role) && isAdmin(role) ? [{ href: "/inbox", label: t(lang, "nav.suggestions"), icon: "inbox" as const }] : []),
   ];
 }
 

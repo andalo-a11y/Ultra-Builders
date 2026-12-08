@@ -2,7 +2,6 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCtx, initials } from "@/lib/context";
-import { isAdmin } from "@/lib/roles";
 import { ToastProvider } from "@/components/Toast";
 import { CompanySwitcher, MobileNav, SideNav, TopNav, type NavItem } from "@/components/Nav";
 import { NAV_KEY, applyMenu } from "@/lib/nav";
@@ -52,7 +51,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <CompanySwitcher companies={ctx.companies} active={ctx.active?.id ?? null} />
         <TopNav items={items} />
         <QuickSearch pages={menuItems(ctx, lang).map(({ href, label, plain }) => ({ href, label, plain }))} siteProjects={(siteProjects ?? []) as { id: string; name: string }[]} hasHub={!!ctx.active} />
-        {showAi && ctx.active && <AssistantBar companyId={ctx.active.id} canApprove={isAdmin(role)} />}
+        {showAi && ctx.active && <AssistantBar companyId={ctx.active.id} />}
         <Link href="/settings/me" className="gme" title={`${ctx.name} · ${t(lang, "nav.mySettings")}`} aria-label={t(lang, "nav.mySettings")}>{initials(ctx.name)}</Link>
       </header>
       <main className="gmain"><ToastProvider>{children}</ToastProvider></main>

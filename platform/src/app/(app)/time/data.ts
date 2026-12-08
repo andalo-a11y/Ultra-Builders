@@ -8,6 +8,11 @@ export async function hubProjects(sb: SupabaseClient, companyId: string) {
     .filter((p) => p.name)
     .sort((a, b) => a.name.localeCompare(b.name));
 }
+// "08:00:00" → "8:00 AM" / "8:00 a. m." (a wall-clock time of day, no time zone involved)
+export function fmtClock(hhmm: string, lang: string) {
+  const [h, m] = hhmm.split(":").map(Number);
+  return new Date(Date.UTC(2000, 0, 1, h || 0, m || 0)).toLocaleTimeString(lang === "es" ? "es-US" : "en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
+}
 // names of everyone on the team (profiles are visible to people who share a company)
 export async function teamNames(sb: SupabaseClient, companyId: string) {
   const { data: mem } = await sb.from("company_members").select("user_id, role").eq("company_id", companyId);

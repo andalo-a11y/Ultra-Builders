@@ -5,6 +5,8 @@ import { section } from "@/lib/i18n";
 
 // Opt-in clock-out reminder for THIS device (migration 0010). Off until the person taps the button.
 // At 5:30 pm, if they're still clocked in, the phone shows one reminder that opens the Time page.
+// 0028: also one in the morning (the company's time, work days) if they haven't clocked in yet. inAt = that time,
+// shown in the words; null when the company turned the morning reminder off.
 // words: src/lib/i18n (keys "remind.…")
 const TXT = { en: section("en", "remind."), es: section("es", "remind.") };
 type State = "loading" | "off" | "on" | "denied" | "ios" | "none";
@@ -25,7 +27,7 @@ function b64uBytes(s: string) {
   return Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
 }
 
-export default function Reminders({ lang }: { lang: "en" | "es" }) {
+export default function Reminders({ lang, inAt = null }: { lang: "en" | "es"; inAt?: string | null }) {
   const t = TXT[lang];
   const [state, setState] = useState<State>("loading");
   const [msg, setMsg] = useState<string | null>(null);
@@ -74,9 +76,10 @@ export default function Reminders({ lang }: { lang: "en" | "es" }) {
   if (state === "loading" || state === "none") return null;
   return (
     <div className="h-panel tz-card" style={{ marginTop: 12 }}>
-      <div style={{ fontWeight: 600 }}>{t.title}</div>
+      <div style={{ fontWeight: 600 }}>{inAt ? t.titleBoth : t.title}</div>
       <p className="tz-small" style={{ margin: "6px 0 10px" }}>
-        {state === "on" ? t.on : state === "denied" ? t.denied : state === "ios" ? t.ios : t.off}
+        {state === "on" ? (inAt ? t.onBoth.replace("{at}", inAt) : t.on) : state === "denied" ? t.denied : state === "ios" ? t.ios
+          : inAt ? t.offBoth.replace("{at}", inAt) : t.off}
       </p>
       {state === "off" && <button className="btn" disabled={busy} onClick={turnOn}>{t.turnOn}</button>}
       {state === "on" && <button className="btn ghost sm" disabled={busy} onClick={turnOff}>{t.turnOff}</button>}
