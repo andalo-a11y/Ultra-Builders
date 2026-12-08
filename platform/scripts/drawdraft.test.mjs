@@ -1,5 +1,6 @@
 // Unit tests for "Prepare next draw" (src/hub/drawdraft-core.ts): cutoff, which bills go on, duplicates,
-// EAS Framing left off, grouping, totals, numbering, names. Made-up data only.
+// EAS Framing billed as labor (owner 2026-12-09), fee default 12%, crew labor from the time clock, the cumulative
+// sheet, grouping, totals, numbering, names, en/es words. Made-up data only.
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { readFileSync } from "node:fs";
@@ -33,13 +34,15 @@ const p = DD.plan({ draws, invoices: inv, project: { name: "Test" }, company: "U
 assert.equal(p.last.id, "d2", "the last SENT draw is the cutoff, not the draft");
 assert.equal(p.cutoff, "2026-11-01");
 const on = Object.fromEntries(p.lines.map((l) => [l.invoiceId, l]));
-assert.deepEqual(Object.keys(on).sort(), ["b", "c", "h"], JSON.stringify(p.lines.map((l) => l.invoiceId)));
+assert.deepEqual(Object.keys(on).sort(), ["b", "c", "d", "d2b", "h"], JSON.stringify(p.lines.map((l) => l.invoiceId)));
+// EAS Framing: billed on the draw as labor, in its own section (still payroll, never a sub)
+assert.equal(on.d.section, DD.LABOR_EAS.id); assert.equal(on.d.eas, true); assert.match(on.d.note, /payroll crew/);
+assert.equal(on.d2b.section, DD.LABOR_EAS.id);
 assert.equal(on.b.flag, "new");
 assert.equal(on.c.flag, "earlier");
 assert.match(on.c.note, /before Draw 2 went out/);
 assert.match(on.c.note, /No invoice file/);
 const why = Object.fromEntries(p.skipped.map((s) => [s.invoiceId, s.reason]));
-assert.match(why.d, /payroll crew/); assert.match(why.d2b, /payroll crew/);
 assert.match(why.e, /Possible duplicate .* Draw 2/);
 assert.match(why.f, /hold/i); assert.match(why.g, /Retainage/); assert.match(why.h2, /twice/);
 assert.match(why.i, /Owner-direct/); assert.match(why.j, /own company/); assert.match(why.k, /draft Draw 3/); assert.match(why.l, /statement/);
@@ -64,24 +67,68 @@ assert.equal(DD.nextNumber([{ number: "Phase Two - Draw Nineteen", status: "subm
 assert.equal(DD.nextNumber([{ number: "Draw Twenty-Two", status: "submitted", requestedDate: "2026-11-23" }]), "Draw Twenty-Three");
 assert.equal(DD.nextNumber([{ number: "22 R2", status: "funded", requestedDate: "2026-11-24" }, { number: "23", status: "submitted", requestedDate: "2026-12-04" }]), 24);
 
-// Sections: project categories when it has them, else the sheet's standard list; Materials last, "To place" before it.
+// Sections: project categories when it has them, else the sheet's standard list; crew labor and EAS labor sections
+// after "GC Labor" (or at the end); Materials last, "To place" before it.
 const proj = { categories: [{ id: "c1", name: "Operating Expenses" }, { id: "c2", name: "Materials" }, { id: "c3", name: "Plumbing" }] };
-const g = DD.group([{ vendor: "Z", section: "c3", invoiceDate: "2026-11-02" }, { vendor: "A", section: "c3", invoiceDate: "2026-11-03" }, { vendor: "M", section: "c2" }, { vendor: "Q", section: "" }, { vendor: "B", section: "c1" }],
-  [{ section: "c1", label: "Project Management", amount: 100 }], proj);
-assert.deepEqual(J(g.map((s) => s.name)), ["Operating Expenses", "Plumbing", DD.TO_PLACE, "Materials"]);
-assert.deepEqual(J(g[1].items.map((x) => x.line.vendor)), ["A", "Z"]);
+assert.deepEqual(J(DD.sections(proj).map((s) => s.id)), ["c1", "c2", "c3", "labor:crew", "labor:eas"]);
+assert.equal(DD.sections({}).length, DD.STANDARD_SECTIONS.length + 2);
+assert.equal(DD.sections({})[DD.STANDARD_SECTIONS.indexOf("GC Labor") + 1].id, "labor:crew");
+const g = DD.group([{ vendor: "Z", section: "c3", invoiceDate: "2026-11-02" }, { vendor: "A", section: "c3", invoiceDate: "2026-11-03" }, { vendor: "M", section: "c2" }, { vendor: "Q", section: "" }, { vendor: "B", section: "c1" }, { vendor: "EAS Framing", section: "labor:eas" }],
+  [{ section: "c1", label: "Project Management", amount: 100 }], proj,
+  [{ kind: "past", rank: 0, line: { vendor: "Old Plumber", invoiceDate: "2026-01-02", section: "c3", draw: "Draw 1" } }, { kind: "past", rank: 1, line: { vendor: "Nobody Knows", section: "", draw: "Draw 2" } }],
+  [{ userId: "u1", name: "Ana", hours: 10, rate: 40, amount: 400, trade: "framing" }]);
+assert.deepEqual(J(g.map((s) => s.name)), ["Operating Expenses", "Plumbing", DD.LABOR_CREW.name, DD.LABOR_EAS.name, DD.PAST_UNPLACED, DD.TO_PLACE, "Materials"]);
+assert.deepEqual(J(g[1].items.map((x) => x.kind + ":" + x.line.vendor)), ["past:Old Plumber", "bill:A", "bill:Z"], "earlier draws' lines first (cumulative), then this draw's");
 assert.equal(g[0].items[1].kind, "extra");
-assert.ok(g[3].materials);
-assert.equal(DD.sections({}).length, DD.STANDARD_SECTIONS.length);
+assert.ok(g[2].crew && g[2].items[0].kind === "labor"); assert.ok(g[3].eas);
+assert.ok(g[6].materials);
 
-// Totals in cents; no fee % = no total (never guessed).
+// Cumulative history: bills on sent draws (no amounts), plus lines of earlier app drafts that went out.
+const hist = DD.history({ draws: [...draws, { id: "d0", number: 0, status: "funded", requestedDate: "2026-09-01", prepared: { by: "app" }, extra: [{ label: "PM (4 weeks)", section: "std:Operating Expenses" }], labor: [{ name: "Ana", hours: 2, rate: 40, amount: 80, trade: "framing" }] }],
+  invoices: inv, project: {}, draftId: "dd" });
+assert.ok(hist.some((h) => h.line.vendor === "Rehearsal Steel" && h.line.draw === "Draw 2"), "bill a on Draw 2 is listed");
+assert.ok(hist.some((h) => h.line.label === "PM (4 weeks)") && hist.some((h) => /^Ana — 2\.00 h/.test(h.line.label || "")), JSON.stringify(hist));
+assert.ok(hist.every((h) => h.line.amount === undefined), "earlier lines never carry an amount");
+
+// Fee %: the project's setting, else the company default 12% (owner 2026-12-09); a draft's own % is a one-off.
+assert.equal(DD.feeOf({}, {}), 12);
+assert.equal(DD.feeOf({}, { drawSettings: { feePct: 15 } }), 15);
+assert.equal(DD.feeOf({ feePct: 10 }, { drawSettings: { feePct: 15 } }), 10);
+assert.equal(DD.settings({}).feeFromProject, false);
+
+// Crew labor: approved hours per person x the rate for the trade Nicole picked; no trade = Needs input, no amount.
+const ent = [{ userId: "u1", name: "Ana", minutes: 600, approved: true }, { userId: "u1", name: "Ana", minutes: 30, approved: true },
+  { userId: "u2", name: "Beto", minutes: 480, approved: true }, { userId: "u3", name: "Caro", minutes: 240, approved: false }];
+const lab = DD.laborLines(ent, { drawSettings: { crewTrade: { u1: "framing" }, laborRates: { trim: 65 } } }, [{ userId: "u2", trade: "trim" }]);
+assert.deepEqual(J(lab.people.map((x) => [x.name, x.hours, x.trade, x.rate, x.amount])), [["Ana", 10.5, "framing", 40, 420], ["Beto", 8, "trim", 65, 520]]);
+assert.deepEqual(J(lab.unapproved), { n: 1, hours: 4 });
+const lab2 = DD.laborLines(ent, {}, []);
+assert.equal(lab2.people[0].amount, null, "no trade picked: no amount, never a guessed rate");
+assert.deepEqual(J(DD.reprice([{ userId: "u2", name: "Beto", minutes: 480, trade: "general" }], {}).map((x) => x.amount)), [400]);
+assert.deepEqual(J(DD.settings({}).rates), { framing: 40, general: 50, trim: 60 });
+assert.deepEqual(J(DD.laborPeriod("2026-11-23", "2026-12-09")), { from: "2026-11-24", to: "2026-12-09" });
+
+// Totals in cents (labor included); no fee % = no total (never guessed).
 assert.deepEqual({ ...DD.totals([{ amount: 151826.26 }], [], 12, 0) }, { hard: 151826.26, fee: 18219.15, retainer: 0, total: 170045.41 });   // 306 N Willow Draw 25
 assert.deepEqual({ ...DD.totals([{ amount: 10236.19 }], [], 24, 0) }, { hard: 10236.19, fee: 2456.69, retainer: 0, total: 12692.88 });       // Peaks 617 Draw 4
 assert.equal(DD.totals([{ amount: 10 }], [], null, 0).total, null);
 assert.equal(DD.totals([{ amount: 100 }], [{ amount: 50 }], 10, 15).total, 150);
-const n = DD.needs({ lines: [{ vendor: "X", section: "" }], extra: [{ label: "GC Labor", amount: "" }] });
-assert.ok(n.some((s) => /fee %/.test(s)) && n.some((s) => /Section for X/.test(s)) && n.some((s) => /Amount for GC Labor/.test(s)) && n.some((s) => /billing date/.test(s)));
-assert.deepEqual([...DD.needs({ feePct: 0, billingDate: "2026-12-09", client: "C", terms: "T", lines: [{ vendor: "X", section: "c1" }], extra: [] })], []);
+assert.equal(DD.totals([{ amount: 100 }], [], 10, 0, [{ amount: 400 }, { amount: null }]).total, 550);
+const n = DD.needs({ lines: [{ vendor: "X", section: "" }], extra: [{ label: "GC Labor", amount: "" }], labor: [{ name: "Beto", trade: "" }], laborState: "loaded", laborUnapproved: { n: 2, hours: 3 } }, {});
+assert.ok(!n.some((s) => /fee %/.test(s)), "the 12% default applies: no 'fee %' needed");
+assert.ok(n.some((s) => /Section for X/.test(s)) && n.some((s) => /Amount for GC Labor/.test(s)) && n.some((s) => /billing date/.test(s)) && n.some((s) => /Trade .* for Beto/.test(s)) && n.some((s) => /2 time entries/.test(s)), JSON.stringify(n));
+assert.ok(DD.needs({ laborState: "office" }, {}).some((s) => /only owner, admin or office/.test(s)));
+assert.deepEqual([...DD.needs({ billingDate: "2026-12-09", client: "C", terms: "T", lines: [{ vendor: "X", section: "c1" }], extra: [], laborState: "loaded" }, {})], []);
+
+// Spanish: every English word has a Spanish one; placeholders match.
+const en = DD.WORDS.en, es = DD.WORDS.es;
+const ph = (t) => (String(t).match(/\{\w+\}/g) || []).sort().join();
+for (const k of Object.keys(en)) {
+  assert.ok(es[k], "Spanish missing: " + k);
+  assert.equal(ph(es[k]), ph(en[k]), "placeholders differ: " + k);
+}
+assert.equal(DD.T("es", "ui.btn"), "Preparar el siguiente cobro");
+assert.equal(DD.say("es", p.skipped.find((s) => s.invoiceId === "l").code), "Builders FirstSource se cobra por estado de cuenta mensual");
 
 // Names like the files Nicole sends.
 assert.equal(DD.fileBase("Ultra Builders", "Peaks 617", 5, "2026-12-09"), "Ultra Builders_Peaks 617_Draw 5_12092026");
@@ -94,5 +141,6 @@ const UI = readFileSync(new URL("../src/hub/drawdraft.ts", import.meta.url), "ut
 assert.doesNotMatch(UI, /status\s*:\s*["'](submitted|funded)["']/, "the app must never mark a draw submitted/funded");
 assert.doesNotMatch(UI, /\.(send|sendMessage)\(/, "the app must never send anything");
 assert.match(UI, /if \(k !== "status" && k !== "fundedDate" && k !== "fundedAmount"\) p\[k\] = patch\[k\]; \}\);\n  p\.status = "draft";/);
-assert.equal((UI.match(/\.set\(/g) || []).length, 1, "one write path for draws (saveDraft)");
+assert.equal((UI.match(/\.set\(/g) || []).length, 2, "two writes: saveDraft (draws) and saveSettings (only the project's drawSettings)");
+assert.match(UI, /\.set\(\{drawSettings:/);
 console.log("drawdraft core tests passed");
