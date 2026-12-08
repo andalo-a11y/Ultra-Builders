@@ -63,7 +63,7 @@ export async function hubSummary(sb: SupabaseClient, companyId: string): Promise
     for (const a of albums) {
       const t = (Array.isArray(a.thumbs) ? a.thumbs : []) as Record<string, unknown>[];
       const f = t.map((x) => str(x.f)).find((u) => /^\/_blob\/[0-9a-f]{32}$/.test(u));
-      if (f) { cover = f; break; }
+      if (f) { cover = f + "?s=t"; break; }   // the small preview (src/app/_blob), not the full photo
     }
     const dropbox = albums.map((a) => str(a.jobUrl)).find((u) => u.startsWith("https://www.dropbox.com/")) ?? null;
     cards.push({ id: p.doc_id, name, town, cover, dropbox, open: todo + doing, todo, doing, done });

@@ -2,40 +2,40 @@ import { headers } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { ACTIVE_COMPANY_COOKIE, getCtx } from "@/lib/context";
-import { HUB_PAGE } from "@/hub/page";
 import { hubShim } from "@/hub/shim";
 import { LOOK_STYLE } from "@/hub/look";
-import { NAV_SCRIPT, NAV_STYLE } from "@/hub/nav";
-import { LAYOUT_SCRIPT, LAYOUT_STYLE } from "@/hub/layout";
-import { SORTABLE_JS } from "@/hub/sortable";
-import { BOARD_SCRIPT, BOARD_STYLE } from "@/hub/board";
-import { ADD_PROJECT_FLAG, ADD_PROJECT_SCRIPT } from "@/hub/addproject";
-import { RFI_STYLE, rfiScript, withRfis } from "@/hub/rfis";
-import { ATTACH_SCRIPT, ATTACH_STYLE, withAttachments } from "@/hub/attach";
-import { GUESTS_STYLE, guestsScript, withGuests } from "@/hub/guests";
-import { SHARE_BUTTON_SCRIPT, SHARE_BUTTON_STYLE } from "@/hub/share";
-import { PICKER_SCRIPT, PICKER_STYLE } from "@/hub/picker";
+import { NAV_STYLE } from "@/hub/nav";
+import { LAYOUT_STYLE } from "@/hub/layout";
+import { BOARD_STYLE } from "@/hub/board";
+import { ADD_PROJECT_FLAG } from "@/hub/addproject";
+import { RFI_STYLE, rfiScript } from "@/hub/rfis";
+import { ATTACH_STYLE } from "@/hub/attach";
+import { GUESTS_STYLE, guestsScript } from "@/hub/guests";
+import { SHARE_BUTTON_STYLE } from "@/hub/share";
+import { PICKER_STYLE } from "@/hub/picker";
 import { isManager } from "@/lib/roles";
 import { effectiveBackground, isPhoto, logoUrl } from "@/lib/branding";
-import { JOBCOST_SCRIPT, JOBCOST_STYLE, withJobCost } from "@/hub/jobcost";
-import { HUB_I18N_SCRIPT, hubI18nHead } from "@/hub/i18n";
+import { JOBCOST_STYLE } from "@/hub/jobcost";
+import { hubI18nHead } from "@/hub/i18n";
 import { getLang } from "@/lib/i18n/server";
 import { t, type Lang } from "@/lib/i18n";
 import { PORTAL_STYLE, portalHead, portalScript, type PortalCfg } from "@/hub/portal";
 import { langPickerUrl, needsLangChoice } from "@/lib/i18n/server";
 import { assistantOn } from "@/lib/menu";
-import { ASSISTANT_SCRIPT, ASSISTANT_STYLE } from "@/hub/assistant";
-import { NOTES_SCRIPT, NOTES_STYLE, withNotes } from "@/hub/notes";
+import { ASSISTANT_STYLE } from "@/hub/assistant";
+import { NOTES_STYLE } from "@/hub/notes";
+import { HUB_WITH_GUESTS, HUB_WITH_RFIS, JS, PAGE_BASE, PAGE_GUEST, PAGE_JOBCOST, type HubVariant } from "@/hub/bundle";
+import { MAIN_MARK } from "@/hub/speed";
+import type { HubAsset } from "@/hub/speed";
 
-// The Hub page with the Job Cost tab added (office roles only). null if the artifact changed the
-// text the tab hooks into; the Hub then loads without the tab.
-// The RFIs tab (all staff) goes in first; null if the artifact changed the text it hooks into (then no RFIs tab).
-const HUB_WITH_RFIS = withRfis(HUB_PAGE);
-// "From clients & subs" + "Add photos" (0020) hook into text the RFIs tab adds; null = the page loads without them.
-const HUB_WITH_GUESTS = withGuests(HUB_WITH_RFIS);
-// Readable notes, link chips, photo fallback and "Open ↗" on files (src/hub/notes.ts); its hooks are skipped if their text changed.
-const HUB_BASE = withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE));
-const HUB_WITH_JOBCOST = withJobCost(HUB_BASE);
+// The page variants (Job Cost tab for office roles, RFIs, "From clients & subs", readable notes, photo previews) are
+// built once in src/hub/bundle.ts; their code is sent as files the browser keeps (src/hub/speed.ts).
+// A code file as a <script> (same order and nonce as the inline scripts it replaced).
+const ext = (a: HubAsset, nonce: string) => `<script nonce="${nonce}" src="${a.url}"></script>`;
+// The page's own code: where it was, after the inline head scripts (shim etc.); inline if the page couldn't be split.
+function withMain(v: HubVariant, html: string, head: string, nonce: string) {
+  return v.main ? html.replace(MAIN_MARK, () => `${head}${ext(v.main!, nonce)}`) : html.replace("<script>", () => `${head}<script nonce="${nonce}">`);
+}
 
 export const dynamic = "force-dynamic";
 
@@ -78,11 +78,12 @@ const fieldHashGuard = (nonce: string) => `<script nonce="${nonce}">(function(){
 
 // The Project Hub: the Projects artifact's own page, unchanged, on top of this site's database.
 export async function GET(req: NextRequest) {
-  const ctx = await getCtx();
+  // Who is asking and whether they still have to pick a language: one database round trip together (speed, 2026-12-09).
+  const [ctx, pickLang] = await Promise.all([getCtx(), needsLangChoice()]);
   const site = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
   // Never picked a language: "Choose your language" first, then back to the Hub (the browser keeps the #tab;
   // ?as= / ?project= / ?guest= ride along in next).
-  if (await needsLangChoice()) return NextResponse.redirect(new URL(langPickerUrl(req.nextUrl.pathname + req.nextUrl.search), site));
+  if (pickLang) return NextResponse.redirect(new URL(langPickerUrl(req.nextUrl.pathname + req.nextUrl.search), site));
   const portal = await portalHub(req, ctx);   // Portals (0024): clients, subs, architects, and "Open as them" (never the assistant)
   if (portal) return portal;
   if (!ctx.active) {
@@ -96,27 +97,33 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(new URL("/onboarding", site));
   }
   const sb = await supabaseServer();
-  const { error } = await sb.rpc("hub_last_sync", { p_company: ctx.active.id });
+  // Field staff see no money tabs unless the office turned on their "Can handle money" switch (0009).
+  const [{ error }, moneyRes, lang] = await Promise.all([
+    sb.rpc("hub_last_sync", { p_company: ctx.active.id }),
+    ctx.active.role === "field" ? sb.rpc("my_money", { p_company: ctx.active.id }) : Promise.resolve(null),
+    getLang(),   // the person's language (profile, then this device); fixed words only
+  ]);
   if (error) return new NextResponse("The Project Hub isn't set up yet.", { status: 503 });
   const nonce = (await headers()).get("x-nonce") ?? "";
-  const lang = await getLang();   // the person's language (profile, then this device); fixed words only
-  // Field staff see no money tabs unless the office turned on their "Can handle money" switch (0009).
-  const money = ctx.active.role !== "field" || (await sb.rpc("my_money", { p_company: ctx.active.id })).data === true;
+  const money = moneyRes === null || moneyRes.data === true;
   const field = !money;
   const manager = isManager(ctx.active.role);   // owner/admin/office: the Share button (share builder, 0018)
-  const jobCost = !field && HUB_WITH_JOBCOST !== null;
+  const jobCost = !field && PAGE_JOBCOST !== null;
+  const v = jobCost ? PAGE_JOBCOST! : PAGE_BASE;
   // function replacements: the inserted scripts contain "$" patterns that a plain string replacement would expand
   // the company's (or the person's own) background and the company logo (lib/branding.ts, Team → Look)
   const branding = ctx.active.branding ?? {};
   const wall = effectiveBackground(branding, ctx.prefs.background).replace(/[<>]/g, "");
   const look = `<style>.glass-bg{background:${isPhoto(wall) ? "linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3))," : ""}${wall}!important}a.me.has-logo{background:#fff!important;overflow:hidden;padding:0}a.me.has-logo img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}</style>`;
-  const html = withCompanyName(jobCost ? HUB_WITH_JOBCOST! : HUB_BASE, ctx.active.name, logoUrl(branding), lang)
-    .replace("<script>", () => `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">${hubI18nHead(lang)}${ADD_PROJECT_FLAG}${hubShim(ctx.name)}</script><script nonce="${nonce}">`)
-    .replace("</body>", () => `${homeButton(lang)}<script nonce="${nonce}">${HUB_I18N_SCRIPT}</script>${jobCost ? `<script nonce="${nonce}">${JOBCOST_SCRIPT}</script>` : ""}<script nonce="${nonce}">${NAV_SCRIPT}</script><script nonce="${nonce}">${SORTABLE_JS}</script><script nonce="${nonce}">${LAYOUT_SCRIPT}</script><script nonce="${nonce}">${BOARD_SCRIPT}</script><script nonce="${nonce}">${ADD_PROJECT_SCRIPT}</script><script nonce="${nonce}">${PICKER_SCRIPT}</script><script nonce="${nonce}">${ATTACH_SCRIPT}</script><script nonce="${nonce}">${NOTES_SCRIPT}</script>${HUB_WITH_RFIS ? `<script nonce="${nonce}">${rfiScript(ctx.name ?? "")}</script>` : ""}${HUB_WITH_GUESTS ? `<script nonce="${nonce}">${guestsScript(ctx.name ?? "")}</script>` : ""}${manager ? `<script nonce="${nonce}">${SHARE_BUTTON_SCRIPT}</script>` : ""}</body>`)
+  // The browser's copy of the Hub lists is kept per person + company + role + money switch (src/hub/shim.ts).
+  const cache = { scope: [ctx.userId, ctx.active.id, ctx.active.role, money ? "m" : "n"].join(":"), company: ctx.active.id };
+  const head = `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">window.UB_CO_NAME=${jsStr(ctx.active.name)};${hubI18nHead(lang)}${ADD_PROJECT_FLAG}${hubShim(ctx.name, null, cache)}</script>`;
+  const html = withMain(v, withCompanyName(v.shell, ctx.active.name, logoUrl(branding), lang), head, nonce)
+    .replace("</body>", () => `${homeButton(lang)}${ext(JS.i18n, nonce)}${jobCost ? ext(JS.jobcost, nonce) : ""}${ext(JS.nav, nonce)}${ext(JS.sortable, nonce)}${ext(JS.layout, nonce)}${ext(JS.board, nonce)}${ext(JS.addProject, nonce)}${ext(JS.picker, nonce)}${ext(JS.attach, nonce)}${ext(JS.notes, nonce)}${HUB_WITH_RFIS ? `<script nonce="${nonce}">${rfiScript(ctx.name ?? "")}</script>` : ""}${HUB_WITH_GUESTS ? `<script nonce="${nonce}">${guestsScript(ctx.name ?? "")}</script>` : ""}${manager ? ext(JS.share, nonce) : ""}</body>`)
     .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${PICKER_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${HUB_WITH_GUESTS ? GUESTS_STYLE : ""}${manager ? SHARE_BUTTON_STYLE : ""}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}</head>`);
   // The assistant's "✦ Ask" in the top bar (src/hub/assistant.ts), only for roles that have it (NEXT_PUBLIC_ASSISTANT_ROLES).
   const page = assistantOn(ctx.active.role)
-    ? html.replace("</head>", () => `${ASSISTANT_STYLE}</head>`).replace("</body>", () => `<script nonce="${nonce}">${ASSISTANT_SCRIPT}</script></body>`)
+    ? html.replace("</head>", () => `${ASSISTANT_STYLE}</head>`).replace("</body>", () => `${ext(JS.assistant, nonce)}</body>`)
     : html;
   return new NextResponse(page, {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" },
@@ -128,7 +135,6 @@ export async function GET(req: NextRequest) {
 // when they also work somewhere else). Owner / admin / office open it "as them" with ?as=<portal>. The data comes from
 // /api/portal/read, which the database fills with only what their portal allows; src/hub/portal.ts shows only their
 // screens and keeps the page read-only. Staff tools (board drag, layout, add project, share, staff inbox) are left out.
-const HUB_GUEST = withNotes(withAttachments(HUB_WITH_RFIS ?? HUB_PAGE));
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 type Ctx = Awaited<ReturnType<typeof getCtx>>;
 async function portalHub(req: NextRequest, ctx: Ctx): Promise<NextResponse | null> {
@@ -160,9 +166,9 @@ async function portalHub(req: NextRequest, ctx: Ctx): Promise<NextResponse | nul
   const act = !asPortal && c.kind === "sub" ? `/api/portal/act?c=${c.company.id}` : null;
   const shim = hubShim(c.org || c.name, { read, act, words: { viewOnly: t(lang, "hub.portal.viewOnly"), cantSave: t(lang, "hub.portal.cantSave") } });
   const want = wantRef && cfg.projects.some((p) => p.ref === wantRef) ? wantRef : null;
-  const html = withCompanyName(HUB_GUEST, c.company.name, null, lang)
-    .replace("<script>", () => `<script nonce="${nonce}">${portalHead(cfg, want)}${hubI18nHead(lang, true)}${shim}</script><script nonce="${nonce}">`)
-    .replace("</body>", () => `<script nonce="${nonce}">${HUB_I18N_SCRIPT}</script><script nonce="${nonce}">${NAV_SCRIPT}</script><script nonce="${nonce}">${PICKER_SCRIPT}</script><script nonce="${nonce}">${ATTACH_SCRIPT}</script><script nonce="${nonce}">${NOTES_SCRIPT}</script>${HUB_WITH_RFIS ? `<script nonce="${nonce}">${rfiScript(c.org || c.name)}</script>` : ""}<script nonce="${nonce}">${portalScript(cfg)}</script></body>`)
+  const head = `<script nonce="${nonce}">window.UB_CO_NAME=${jsStr(c.company.name)};${portalHead(cfg, want)}${hubI18nHead(lang, true)}${shim}</script>`;
+  const html = withMain(PAGE_GUEST, withCompanyName(PAGE_GUEST.shell, c.company.name, null, lang), head, nonce)
+    .replace("</body>", () => `${ext(JS.i18n, nonce)}${ext(JS.nav, nonce)}${ext(JS.picker, nonce)}${ext(JS.attach, nonce)}${ext(JS.notes, nonce)}${HUB_WITH_RFIS ? `<script nonce="${nonce}">${rfiScript(c.org || c.name)}</script>` : ""}<script nonce="${nonce}">${portalScript(cfg)}</script></body>`)
     .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${PICKER_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${PORTAL_STYLE}${look}</head>`);
   return new NextResponse(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" } });
 }

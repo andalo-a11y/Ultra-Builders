@@ -98,7 +98,8 @@ do $$ declare bad text; begin
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname in ('public', 'graphql_public') and has_function_privilege('anon', p.oid, 'execute')
      and p.proname not in ('hub_sync_docs', 'hub_sync_files', 'hub_sync_whoami', 'hub_files_missing', 'hub_mark_stored',
-                           'hub_sync_finish', 'hub_sync_changes', 'hub_sync_get', 'hub_sync_write', 'hub_sync_go_live');
+                           'hub_sync_finish', 'hub_sync_changes', 'hub_sync_get', 'hub_sync_write', 'hub_sync_go_live',
+                           'hub_sync_thumb_todo', 'hub_sync_thumb_add');   -- 0032 photo previews (sync key only; tests/thumbs.sql)
   if bad is not null then insert into pg_temp.failures values ('1a signed-out visitors can call: ' || bad); end if;
 end $$;
 -- 1b. ...and none of the sync functions does anything without the sync key (signed out, no key header)
@@ -108,6 +109,8 @@ select pg_temp.check(coalesce((select public.hub_sync_whoami()), '00000000-0000-
   or false, '1b sync whoami answers without the key');
 select pg_temp.blocked($q$select public.hub_sync_write('projects/hp1/invoices/i1', 'merge', '{"amount":1}', null)$q$, '1b sync write without the key');
 select pg_temp.blocked($q$select public.hub_sync_go_live()$q$, '1b go-live without the key');
+select pg_temp.check(not exists (select 1 from public.hub_sync_thumb_todo(0)), '1b photo list without the key');
+select pg_temp.blocked($q$select public.hub_sync_thumb_add(repeat('a',32), repeat('b',32), 1000)$q$, '1b preview add without the key');
 select pg_temp.check(not exists (select 1 from public.hub_sync_get(array['projects/hp1/invoices/i1']) g where g.data is not null), '1b sync read without the key');
 select pg_temp.check(pg_temp.n('select 1 from public.hub_docs') + pg_temp.n('select 1 from public.companies') + pg_temp.n('select 1 from public.profiles') + pg_temp.n('select 1 from public.invitations') = 0, '1b signed-out can read tables');
 reset role;

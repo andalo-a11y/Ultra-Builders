@@ -9,6 +9,7 @@ import { isAdmin, isManager } from "@/lib/roles";
 import { ChooseBackgroundPrompt } from "@/components/LookSettings";
 import { getT } from "@/lib/i18n/server";
 import { fmtDate, labelOf, type T } from "@/lib/i18n";
+import { prefetchUrls } from "@/hub/bundle";
 export async function generateMetadata() { return { title: (await getT())("nav.home") }; }
 
 // Home: the company dashboard in the Project Hub's look. Today's due items, the next two weeks,
@@ -80,6 +81,8 @@ export default async function Home() {
       </div>
       {ctx.active.branding?.chosen !== true && isAdmin(ctx.active.role) && <ChooseBackgroundPrompt companyId={ctx.active.id} />}
 
+      {/* the Project Hub's code files (src/hub/speed.ts), fetched while the browser is idle so the first Hub visit has them */}
+      {prefetchUrls(ctx.active.role !== "field").map((u) => <link key={u} rel="prefetch" href={u} as="script" />)}
       <OnClock sb={sb} companyId={ctx.active.id} userId={ctx.userId} manager={isManager(ctx.active.role)} />
 
       <GuestNotesCard sb={sb} companyId={ctx.active.id} today={today} />

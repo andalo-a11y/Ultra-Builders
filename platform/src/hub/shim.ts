@@ -10,11 +10,94 @@ import { PREP_JS } from "@/lib/file-types";
 // (/api/portal/act), and live updates re-read the open lists every ~15 seconds (guests have no change feed).
 export interface GuestShim { read: string; act: string | null; words: { viewOnly: string; cantSave: string } }
 
-export function hubShim(me: string, guest: GuestShim | null = null) {
+// Speed (owner 2026-12-09, "way too slow loading in or switching over to the project hub"):
+//  - the browser keeps a copy of the lists it has opened (IndexedDB "ub-hub"), so the Hub draws at once from it and
+//    then refreshes every list from the server as before (stale-while-revalidate; saves, the live feed and refused-save
+//    rollbacks are unchanged). The copy is per person + company + role + money switch (`scope`): a different person,
+//    company, role or money setting never reads it, and opening the Hub removes every other scope's copy. Loan numbers
+//    (the one C3 field in records) are never written to it. It is deleted on sign-out (login page) and after 14 days
+//    unused. Guests (portals) get no copy. DATA-MAP §8 "Browser copy of the Hub".
+//  - the lists the page asked for first last time are asked for straight away, before the page's own code has even
+//    loaded, in one request (`ubh-pre:<scope>` in localStorage: list names only, no record data).
+//  - photo uploads also store a small preview (≤ 512 px) named "<file id>.thumb.jpg"; pictures in lists and grids ask
+//    for it with /_blob/<id>?s=t (window.ubT), the viewer still opens the full photo.
+export interface CacheScope { scope: string; company: string }
+
+export function hubShim(me: string, guest: GuestShim | null = null, cache: CacheScope | null = null) {
   return `(function(){
 ${PREP_JS}
   var ME = ${JSON.stringify(me).replace(/</g, "\\u003c")};
   var GUEST = ${JSON.stringify(guest).replace(/</g, "\\u003c")};
+  var SCOPE = GUEST ? null : ${JSON.stringify(cache ? cache.scope : null)};
+  var CO = GUEST ? '' : ${JSON.stringify(cache ? "c=" + encodeURIComponent(cache.company) + "&" : "")};   // the company the page was built for: the server reads it without looking the person up again (the database still checks)
+  // a small preview for pictures shown in lists and grids (falls back to the full file on the server when there is none)
+  window.ubT = function(u){ return typeof u === 'string' && /^\\/_blob\\/[0-9a-f]{32}$/.test(u) ? u + '?s=t' : u; };
+
+  // ---- the browser's copy of the lists (see the note in src/hub/shim.ts) ----
+  var DAY = 864e5, KEEP = 14 * DAY, idbP = null;
+  function idb(){
+    if (!SCOPE || !window.indexedDB) return Promise.resolve(null);
+    if (!idbP) idbP = new Promise(function(ok){
+      try {
+        var r = indexedDB.open('ub-hub', 1);
+        r.onupgradeneeded = function(){ r.result.createObjectStore('cols'); };
+        r.onsuccess = function(){ ok(r.result); }; r.onerror = function(){ ok(null); }; r.onblocked = function(){ ok(null); };
+      } catch (e) { ok(null); }
+    });
+    return idbP;
+  }
+  // All of this person's copies in one read: one answer early, instead of ~15 answers queued between the page's
+  // scripts as they load (measured: the last list arrived ~900 ms after the first). Each kept list carries its name (p).
+  var allP = null;
+  function cacheAll(){
+    if (!allP) allP = idb().then(function(db){
+      if (!db) return {};
+      return new Promise(function(ok){
+        try {
+          var q = db.transaction('cols').objectStore('cols').getAll(IDBKeyRange.bound(SCOPE + '|', SCOPE + '|\uffff'));
+          q.onsuccess = function(){
+            var o = {}, old = Date.now() - KEEP;
+            (q.result || []).forEach(function(v){ if (v && typeof v.p === 'string' && v.at > old && v.m && typeof v.m === 'object') o[v.p] = v.m; });
+            ok(o);
+          };
+          q.onerror = function(){ ok({}); };
+        } catch (e) { ok({}); }
+      });
+    }).catch(function(){ return {}; });
+    return allP;
+  }
+  function cacheGet(parent){
+    return cacheAll().then(function(o){ var m = o[parent]; delete o[parent]; return m || null; });   // each copy is used once (the server's answer replaces it)
+  }
+  var NO_KEEP = {loanNumber:1, loanNo:1, loanno:1};   // C3 (DATA-MAP): never kept on the device
+  function keepable(parent, m){
+    if (parent !== 'projects') return m;
+    var o = {}; Object.keys(m).forEach(function(id){ var d = m[id], c = {}; if (d && typeof d === 'object') { Object.keys(d).forEach(function(k){ if (!NO_KEEP[k]) c[k] = d[k]; }); o[id] = c; } else o[id] = d; });
+    return o;
+  }
+  var putT = {}, putQ = {};
+  function cachePut(parent){
+    if (!SCOPE) return;
+    putQ[parent] = 1;
+    if (putT.t) return;
+    putT.t = setTimeout(function(){
+      var list = Object.keys(putQ); putQ = {}; putT.t = null;
+      idb().then(function(db){
+        if (!db) return;
+        try { var s = db.transaction('cols', 'readwrite').objectStore('cols'); list.forEach(function(p){ if (cols[p]) s.put({at: Date.now(), p: p, m: keepable(p, cols[p])}, SCOPE + '|' + p); }); } catch (e) {}
+      });
+    }, 400);
+  }
+  function cachePrune(){   // other people's / companies' / roles' copies and old ones go
+    idb().then(function(db){
+      if (!db) return;
+      try {
+        var s = db.transaction('cols', 'readwrite').objectStore('cols'), c = s.openCursor();
+        c.onsuccess = function(){ var x = c.result; if (!x) return; var k = String(x.key); if (k.indexOf(SCOPE + '|') !== 0 || !x.value || x.value.at < Date.now() - KEEP) x.delete(); x.continue(); };
+      } catch (e) {}
+    });
+  }
+  if (SCOPE) setTimeout(cachePrune, 4000);
   try { if (ME && !localStorage.getItem('ubp-me')) localStorage.setItem('ubp-me', ME); } catch (e) {}
   function clone(v){ return v === undefined || v === null ? v : JSON.parse(JSON.stringify(v)); }
   function same(a, b){ return JSON.stringify(a) === JSON.stringify(b); }
@@ -31,7 +114,7 @@ ${PREP_JS}
   function fetchMany(){
     var batch = queue; queue = []; queueT = null;
     var parents = batch.map(function(q){ return q.parent; });
-    fetch((GUEST ? GUEST.read : '/api/hub/read?') + 'parents=' + parents.map(encodeURIComponent).join('%7C'), {credentials:'same-origin', cache:'no-store'})
+    fetch((GUEST ? GUEST.read : '/api/hub/read?' + CO) + 'parents=' + parents.map(encodeURIComponent).join('%7C'), {credentials:'same-origin', cache:'no-store'})
       .then(function(r){ return r.ok ? r.json() : bad(r); })
       .then(function(all){ batch.forEach(function(q){ q.ok(all[q.parent] || []); }); }, function(e){ batch.forEach(function(q){ q.fail(e); }); });
   }
@@ -41,11 +124,30 @@ ${PREP_JS}
       if (queue.length >= 40) { clearTimeout(queueT); fetchMany(); } else if (!queueT) queueT = setTimeout(fetchMany, 15);
     });
   }
+  function toMap(rows){ var m = {}; rows.forEach(function(x){ m[x.id] = x.data; }); return m; }
+  // The server's answer replaces the browser's copy, except records with own saves still on the way (they show the
+  // newer local version until the save lands and the live feed brings it back).
+  function fresh(parent, m){
+    var was = cols[parent] || {};
+    Object.keys(busy).forEach(function(p){ var i = p.lastIndexOf('/'); if (p.slice(0, i) === parent) { var id = p.slice(i + 1); if (id in was) m[id] = was[id]; else delete m[id]; } });
+    cols[parent] = m;
+    if (!same(was, m)) notify(parent);
+  }
+  // From the browser's copy at once when there is one; from the server always (it replaces the copy when it arrives).
   function load(parent){
     if (cols[parent]) return Promise.resolve(cols[parent]);
-    if (!loading[parent]) loading[parent] = fetchCol(parent)
-      .then(function(rows){ var m = {}; rows.forEach(function(x){ m[x.id] = x.data; }); if (!cols[parent]) cols[parent] = m; startLive(); return cols[parent]; })
-      .catch(function(e){ delete loading[parent]; throw e; });
+    if (!loading[parent]) loading[parent] = new Promise(function(ok, fail){
+      var given = false;
+      fetchCol(parent).then(function(rows){
+        var m = toMap(rows);
+        if (!cols[parent]) cols[parent] = m; else fresh(parent, m);
+        cachePut(parent); startLive();
+        if (!given) { given = true; ok(cols[parent]); }
+      }, function(e){
+        if (!given) { given = true; delete loading[parent]; fail(e); }   // already shown from the copy: the live feed keeps trying
+      });
+      cacheGet(parent).then(function(m){ if (m && !given && !cols[parent]) { cols[parent] = m; given = true; ok(m); } });
+    });
     return loading[parent];
   }
   function colSnap(m){ var ids = Object.keys(m).sort(); return {size: ids.length, empty: !ids.length, docs: ids.map(function(id){ var d = m[id]; return {id: id, exists: true, data: function(){ return clone(d); }}; })}; }
@@ -57,6 +159,7 @@ ${PREP_JS}
     });
   }
   function listen(parent, id, cb, err){
+    asked(parent);
     var l = {parent: parent, id: id, cb: cb}; listeners.push(l);
     load(parent).then(function(m){ if (listeners.indexOf(l) >= 0) cb(id === null ? colSnap(m) : docSnap(m, id)); }, function(e){ if (err) err(e); });
     return function(){ var i = listeners.indexOf(l); if (i >= 0) listeners.splice(i, 1); };
@@ -65,6 +168,7 @@ ${PREP_JS}
     var m = cols[parent]; if (!m) return;
     if (data === undefined ? !(id in m) : same(m[id], data)) return;
     if (data === undefined) delete m[id]; else m[id] = data;
+    cachePut(parent);
     if (!quiet) notify(parent, id);
   }
   // Saving works like the artifact: the change shows on screen at once and the call returns right
@@ -83,7 +187,7 @@ ${PREP_JS}
   }
   function reload(parent){
     return fetchCol(parent)
-      .then(function(rows){ var m = {}; rows.forEach(function(x){ m[x.id] = x.data; }); var was = cols[parent]; cols[parent] = m; if (!GUEST || !same(was, m)) notify(parent); })
+      .then(function(rows){ var m = {}; rows.forEach(function(x){ m[x.id] = x.data; }); var was = cols[parent]; cols[parent] = m; cachePut(parent); if (!GUEST || !same(was, m)) notify(parent); })
       .catch(function(){});
   }
   addEventListener('beforeunload', function(e){ if (Object.keys(busy).length) { e.preventDefault(); e.returnValue = ''; } });
@@ -133,7 +237,7 @@ ${PREP_JS}
   function collection(parent){
     return {
       onSnapshot: function(cb, err){ return listen(parent, null, cb, err); },
-      get: function(){ return load(parent).then(colSnap); },
+      get: function(){ asked(parent); return load(parent).then(colSnap); },
       add: function(data){ var id = newId(); return save(parent + '/' + id, 'set', data).then(function(){ return doc(parent + '/' + id); }); },
       doc: function(id){ return doc(parent + '/' + (id || newId())); }
     };
@@ -143,7 +247,7 @@ ${PREP_JS}
     return {
       id: id,
       onSnapshot: function(cb, err){ return listen(parent, id, cb, err); },
-      get: function(){ return load(parent).then(function(m){ return docSnap(m, id); }); },
+      get: function(){ asked(parent); return load(parent).then(function(m){ return docSnap(m, id); }); },
       set: function(data, opt){ return save(path, opt && opt.merge ? 'merge' : 'set', data); },
       update: function(data){ return save(path, 'merge', data); },
       delete: function(){ return save(path, 'delete'); }
@@ -155,7 +259,7 @@ ${PREP_JS}
   function poll(){
     if (cursor === null || polling) return;
     polling = true;
-    fetch('/api/hub/changes?after=' + cursor, {credentials:'same-origin', cache:'no-store'})
+    fetch('/api/hub/changes?' + CO + 'after=' + cursor, {credentials:'same-origin', cache:'no-store'})
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(j){
         if (!j) return;
@@ -178,16 +282,60 @@ ${PREP_JS}
       setInterval(function(){ if (!document.hidden) Object.keys(cols).forEach(function(p){ reload(p); }); }, 15000);
       return;
     }
-    fetch('/api/hub/changes?after=-1', {credentials:'same-origin', cache:'no-store'})
+    fetch('/api/hub/changes?' + CO + 'after=-1', {credentials:'same-origin', cache:'no-store'})
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(j){ if (!j) return; cursor = j.head; timer = setInterval(function(){ if (!document.hidden) poll(); }, 10000); });
     document.addEventListener('visibilitychange', function(){ if (!document.hidden) poll(); });
     addEventListener('focus', poll);
   }
 
+  // ---- the first lists, asked for before the page's own code has loaded ----
+  // What the page asked for in its first 4 s last time (list names only; the open project's id written as {p}) is
+  // asked for here at once, in one request, for the project the page will open (the one it remembers).
+  var T0 = Date.now(), PRE = 'ubh-pre:' + SCOPE, firstAsked = {}, LIST = /^[A-Za-z0-9_.~:@+-]{1,200}(\\/[A-Za-z0-9_.~:@+-]{1,200}){0,14}$/;
+  var openPid = ''; try { openPid = localStorage.getItem('ubp-project') || ''; } catch (e) {}
+  function asked(parent){ if (SCOPE && Date.now() - T0 < 4000) firstAsked[parent] = 1; }
+  if (SCOPE) {
+    try {
+      var pre = JSON.parse(localStorage.getItem(PRE) || '[]');
+      if (Array.isArray(pre)) pre.slice(0, 120).forEach(function(p){
+        if (typeof p !== 'string') return;
+        if (p.indexOf('{p}') >= 0) { if (!openPid || !LIST.test(openPid)) return; p = p.split('{p}').join(openPid); }
+        if (LIST.test(p)) load(p).catch(function(){});
+      });
+    } catch (e) {}
+    setTimeout(function(){
+      var pref = openPid ? 'projects/' + openPid + '/' : null;
+      var list = Object.keys(firstAsked).map(function(p){ return pref && p.indexOf(pref) === 0 ? 'projects/{p}/' + p.slice(pref.length) : p; });
+      try { if (list.length) localStorage.setItem(PRE, JSON.stringify(list.slice(0, 120))); } catch (e) {}
+    }, 4500);
+  }
+
   var db = {collection: collection, doc: doc};
 
   // ---- files ----
+  // A preview (≤ 512 px, JPEG) of a photo just uploaded, stored as its own file "<id>.thumb.jpg" with the same money
+  // setting; /_blob/<id>?s=t serves it to anyone who may open the photo itself. Small pictures need none.
+  var THUMB = 512;
+  function thumbFor(id, blob, money){
+    return createImageBitmap(blob).then(function(bmp){
+      if (Math.max(bmp.width, bmp.height) <= THUMB * 1.25 && blob.size < 150000) { bmp.close && bmp.close(); return null; }
+      var s = Math.min(1, THUMB / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(bmp.width * s)); c.height = Math.max(1, Math.round(bmp.height * s));
+      var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height);
+      bmp.close && bmp.close();
+      return new Promise(function(res){ c.toBlob(res, 'image/jpeg', 0.74); });
+    }).then(function(t){
+      if (!t) return;
+      return fetch('/api/hub/upload', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({name: id + '.thumb.jpg', type: 'image/jpeg', size: t.size, money: money})})
+        .then(function(r){ return r.ok ? r.json() : null; })
+        .then(function(k){
+          if (!k) return;
+          return fetch(k.url, {method:'PUT', headers:{'content-type':'image/jpeg', 'x-upsert':'false'}, body: t})
+            .then(function(r){ if (r.ok) return fetch('/api/hub/upload', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({done: k.id})}); });
+        });
+    }).catch(function(){});
+  }
   var assets = {
     // Every file goes through ubPrep first: allowed types only, up to 500 MB, photos redrawn so GPS/camera data never leaves the device.
     // A file is a money file (office only) when it goes on an invoice, estimate, change order, draw or budget, or is
@@ -212,7 +360,11 @@ ${PREP_JS}
               x.send(p.blob);
             })
               .then(function(){ return fetch('/api/hub/upload', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({done: j.id})}); })
-              .then(function(r){ return r.ok ? {id: j.id, url: '/_blob/' + j.id, name: p.name, contentType: p.type, sizeBytes: p.blob.size} : bad(r); });
+              .then(function(r){
+                if (!r.ok) return bad(r);
+                if (/^image\\/(jpeg|png|webp)$/.test(p.type)) thumbFor(j.id, p.blob, money);   // in the background; a failure only means no preview
+                return {id: j.id, url: '/_blob/' + j.id, name: p.name, contentType: p.type, sizeBytes: p.blob.size};
+              });
           });
       });
     },
