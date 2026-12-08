@@ -13,7 +13,7 @@ Every agent gets this file, RULES.md, and the input path the orchestrator gives 
 - **Output** goes to the file path the orchestrator names: `{agent, project|null, window, proposals:[...], review:[...], gaps:[...], counts:{...}}`.
   - `files` are attachments to upload (RULES §8), each `{path, file, name, source, kind}`.
   - `proposals` are writes for the orchestrator to check, each `{collection, doc_id|null, op:"add"|"update", fields, source, what}`. `what` is one plain line for the update log.
-  - `review` items follow RULES §5.
+  - `review` items follow RULES §5, written structured (title ≤ 70, question, summary, facts[], assumptions[], opinion[], source; owner 12/09).
 - **Reply** in under 120 words: the counts, anything urgent, and the biggest gaps.
 
 ---
@@ -65,7 +65,7 @@ Do all of the following for this one job:
 2. **Payment check (Nick, 12/02: "no stone unturned").** For every draw that became FUNDED since the last run:
    - list every sub invoice billed in that draw;
    - check that each one has a payment (QuickBooks bill payment or an online confirmation), or is on the sheet marked HOLDING or Paid by other sub;
-   - output one `review` item per funded draw: kind `issue`, title "Payment check: <job> Draw <n>", detail listing **paid / still unpaid / paid twice / paid but not in the draw**, rank 0 if anything is unpaid more than 3 days after funding.
+   - output one `review` item per funded draw: kind `issue`, title "Payment Check: <job> Draw <n> - …" (≤ 70 characters), structured per RULES §5 with `facts` lines labelled **Paid: / Unpaid: / Paid twice: / Not in the draw:**, rank 0 if anything is unpaid more than 3 days after funding.
 3. **Sheet versus draws.** Find bills whose sheet status disagrees with their draw's funding state, and propose the status fixes as one company `conflict` item. Never edit the sheet.
 4. **Invoices nowhere.** Find invoices in email (any vendor except Builders First Source and Ace Hardware) that are on no sheet row, not in QuickBooks and not paid. Propose them for the Daily A/P markup list as a company `issue` item.
 
@@ -89,7 +89,7 @@ Nicole builds every draw. This agent double-checks her work; it never rewrites a
 4. **Output one `review` item per draw:**
    - kind `issue`, rank 0 if anything is missing or duplicated, otherwise rank 2;
    - title "Draw check: <job> Draw <n> — <N> to look at" (or "— looks complete");
-   - detail with the lists above.
+   - structured per RULES §5 (question, one-line summary, `facts` one line each — `Missing: …`, `Duplicate: …`, `Wrong amount: …`, `Math: …` — assumptions, opinion), with `detail` as the same labelled text.
    - Wording is factual and calm. Nicole reads these.
 
 ---

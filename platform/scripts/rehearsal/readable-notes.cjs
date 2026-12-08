@@ -1,6 +1,7 @@
 // Rehearsal: readable notes and photos on the Project Hub (owner requests 2026-12-08; src/hub/notes.ts).
 //  - A long "Needs Your Call" detail shows as a short list: bold labels, link chips (Email ↗ with the office-only tip,
-//    QuickBooks ↗), first 3 lines + Show more; record text never adds HTML (an <img onerror> string stays text).
+//    QuickBooks ↗), Facts / Opinion as section headings (since 12/09, see review-cards.cjs); record text never adds HTML
+//    (an <img onerror> string stays text).
 //  - An invoice's Notes box gets a "Sources" row with one chip per link (de-duplicated) and the attachments' source links.
 //  - Every record type opens with its files listed and an "Open ↗" link: invoices, estimates, documents, draws and change
 //    orders (draws / change orders are money: field staff don't get them at all).
@@ -45,10 +46,13 @@ const cleanup = () => { for (const [c, id] of Object.entries(MINE)) H.wipe(c, `d
   await openTab(o, "overview");
   const rv = o.locator(`#v-overview [data-rv="projects/${PROJ}/review/rv_rn1"]`);
   await waitFor(async () => (await rv.locator(".ubn-lines").count()) === 1, 8000);
-  const lines = await rv.locator(".ubn-lines > li").allInnerTexts();
-  check("Detail shows as a list, one line per bullet / heading", lines.length === 5, JSON.stringify(lines).slice(0, 300));
+  // since 2026-12-09 (review-cards.cjs): "Facts" / "Opinion" are section headings; the bracket after "Facts" and each
+  // " • " bullet are lines of the Facts section
+  const lines = await rv.locator(".ubn-facts > .ubn-lines > li").allInnerTexts();
+  check("Detail shows as a list, one line per bullet (Facts: bracket split at ';' + 3 bullets; Opinion: 1)", lines.length === 5 && (await rv.locator(".ubn-opinion li").count()) === 1, JSON.stringify(lines).slice(0, 300));
   const bold = await rv.locator(".ubn-lines > li > b").allInnerTexts();
-  check("…with the labels in bold (Facts, Math:, Missing:, Job to confirm:, Opinion)", ["Facts", "Math:", "Missing:", "Job to confirm:", "Opinion"].every((x) => bold.includes(x)), bold.join(" | "));
+  const heads = (await rv.locator(".ubn-h").allTextContents()).map((h) => h.trim());
+  check("…with the labels in bold (Math:, Missing:, Job to confirm:) and the Facts / Opinion headings", ["Math:", "Missing:", "Job to confirm:"].every((x) => bold.includes(x)) && heads.join() === "Facts,Opinion", bold.join(" | ") + " / " + heads.join());
   const email = rv.locator(".ubn-lines a.ubn-chip", { hasText: "Email ↗" });
   check("Gmail link → an 'Email ↗' chip with the office-only tip", (await email.count()) === 1 && /Ricky's mailbox — office only/.test(await email.getAttribute("title")) && (await email.getAttribute("href")) === GMAIL);
   const qb = rv.locator(".ubn-lines a.ubn-chip", { hasText: "QuickBooks ↗" });
@@ -56,9 +60,8 @@ const cleanup = () => { for (const [c, id] of Object.entries(MINE)) H.wipe(c, `d
   const raw = await rv.locator(".rv-d").innerText();
   check("No raw link text left in the detail", !/https?:\/\//.test(raw), raw.slice(0, 200));
   check("The <img onerror> text stays text: no element added, no alert", (await rv.locator(".rv-d img").count()) === 0 && /<img src=x onerror=alert\(1\)>/.test(raw) && dialogs.length === 0);
-  check("Long detail: only the first 3 lines show, with 'Show more'", (await rv.locator(".ubn-lines > li:visible").count()) === 3 && (await rv.locator("button.ubn-more").innerText()) === "Show more");
-  await rv.locator("button.ubn-more").click(); await sleep(200);
-  check("…'Show more' opens all lines, then reads 'Show less'", (await rv.locator(".ubn-lines > li:visible").count()) === 5 && (await rv.locator("button.ubn-more").innerText()) === "Show less");
+  // computers show every line; phones fold long sections behind "Show more" (checked in review-cards.cjs at 390 px)
+  check("Computer: every line shows, no 'Show more'", (await rv.locator(".ubn-sec > .ubn-lines > li:visible").count()) === 6 && !(await rv.locator("button.ubn-more").isVisible().catch(() => false)));
   check("The Source link is still there", (await rv.locator("a.ilink", { hasText: "Source" }).count()) === 1);
   check("Stored detail unchanged (display only)", (H.row(`projects/${PROJ}/review/rv_rn1`) || {}).detail === DETAIL);
 

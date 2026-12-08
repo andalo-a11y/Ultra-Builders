@@ -84,6 +84,19 @@ for (const [p, d] of recs) {
     const lines = t.split("\n").filter((l) => l.trim()).length, inline = urlsIn(t).length && !/^Source: /m.test(t);
     if (t.length > 700 || lines > 8 || inline) { out.notes.push({ path: p, chars: t.length, lines, inlineLinks: !!inline }); if (isNew(d)) out.newNotes.push({ path: p, chars: t.length }); }
   }
+  // new open review items must be written structured (RULES §5, owner 2026-12-09): title ≤ 70, question, one-line
+  // summary, facts[] (each one line), assumptions[] / opinion[] as arrays
+  if (col === "review" && (!d.status || d.status === "open") && isNew(d)) {
+    const arr = (v) => v === undefined || (Array.isArray(v) && v.every((x) => typeof x === "string"));
+    const why = [];
+    if (String(d.title || "").length > 70) why.push("title over 70 characters");
+    if (!String(d.question || "").trim()) why.push("no question");
+    if (!String(d.summary || "").trim() || /\n/.test(d.summary)) why.push("no one-line summary");
+    if (!Array.isArray(d.facts) || !d.facts.length) why.push("no facts[]");
+    else if (d.facts.some((f) => typeof f !== "string" || f.length > 160)) why.push("a fact longer than one line (160)");
+    if (!arr(d.assumptions) || !arr(d.opinion)) why.push("assumptions / opinion not lists");
+    if (why.length) out.newNotes.push({ path: p, unstructured: why.join("; ") });
+  }
   // links that can't work
   for (const a of Array.isArray(d.attachments) ? d.attachments : []) {
     const u = String((a && a.url) || "");

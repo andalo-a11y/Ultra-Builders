@@ -1181,6 +1181,10 @@ const en = {
   "hub.notes.more": "Show more",
   "hub.notes.less": "Show less",
   "hub.notes.sources": "Sources",
+  "hub.notes.needFromYou": "What we need from you",
+  "hub.notes.facts": "Facts",
+  "hub.notes.assumptions": "Assumptions",
+  "hub.notes.opinion": "Opinion",
   // ---------- plan-spanish step 2: office & money (Hub screens: hub.m.*) ----------
   "hub.jc.agreed": "Agreed vs. paid",
   "hub.jc.amount": "Amount",

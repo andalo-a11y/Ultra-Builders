@@ -1159,6 +1159,10 @@ const es: Record<Key, string> = {
   "hub.notes.more": "Mostrar más",
   "hub.notes.less": "Mostrar menos",
   "hub.notes.sources": "Fuentes",
+  "hub.notes.needFromYou": "Lo que necesitamos de usted",
+  "hub.notes.facts": "Hechos",
+  "hub.notes.assumptions": "Supuestos",
+  "hub.notes.opinion": "Opinión",
   // ---------- plan-spanish step 2: office & money (Hub screens: hub.m.*) ----------
   "hub.jc.agreed": "Acordado vs. pagado",
   "hub.jc.amount": "Monto",

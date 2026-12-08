@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import NoteText from "@/components/NoteText";
 import { getCtx } from "@/lib/context";
 import { loadProject } from "@/lib/data";
 import { guestL, isManager, statusesFor } from "@/lib/roles";
@@ -96,7 +97,7 @@ export default async function ClientViews({ params, searchParams }: {
                     return (
                       <div key={i.id} className={`lrow ${fields.includes("status") && isClosed(i) ? "done" : ""}`} style={{ cursor: "default", flexWrap: "wrap" }}>
                         {fields.includes("status") && <span className="chip"><span className="dot" style={{ background: st?.color }} />{st && labelOf(t.lang, "status." + st.id, st.label)}</span>}
-                        <div className="grow"><b>{i.title}</b>{fields.includes("description") && i.description && <div className="faint" style={{ whiteSpace: "pre-wrap" }}>{i.description.slice(0, 300)}</div>}</div>
+                        <div className="grow"><b>{i.title}</b>{fields.includes("description") && i.description && <NoteText className="faint" text={i.description} max={300} />}</div>
                         <span className="faint">{[
                           fields.includes("location") && i.location && `📍 ${i.location}`,
                           fields.includes("due") && i.due_date && t("off.cv.due", { date: fmtDate(i.due_date) }),

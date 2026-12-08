@@ -173,9 +173,29 @@ Owner of every judgement call: **Nick**. The app's **Needs Your Call** list is h
 | `issue` | Short pay, double payment, missing lien waiver for a paid sub, paid-but-no-check, bill in QuickBooks with no document, invoice in email not in QuickBooks. |
 
 Review item fields:
-- `{kind, rank (0 urgent … 5 low), title (one line), detail (plain words, the facts and their sources), question (what Nick must decide), proposed (machine-readable change applied on "Yes"), needsNote (true when the answer must be typed, e.g. which project), notePrompt, amount, source (https URL), status:"open", createdAt, runId}`.
+- `{kind, rank (0 urgent … 5 low), title, question, summary, facts, assumptions, opinion, source, sources, detail, proposed (machine-readable change applied on "Yes"), needsNote (true when the answer must be typed, e.g. which project), notePrompt, amount, status:"open", createdAt, runId}`.
 - Doc id: a stable key, `<kind>-<vendor-first-word>-<ref or date>`, so the same question is never raised twice.
-- Keep separate in `detail`: **Facts** (dated, documented), **Assumptions**, **Opinion**.
+
+**Every new review item is written structured (owner, 2026-12-09 — standing rule).** People read these on a phone; the
+website shows the question first, then the summary, then Facts / Assumptions / Opinion as short bullets.
+
+| Field | Rule | Example |
+|---|---|---|
+| `title` | Title Case, **at most 70 characters**, says what it is about | `Bruin 48943 (122 Adams): Second Receipt 11/11, Amount Unknown` |
+| `question` | what Nick must decide or do, one or two short sentences | `Is the 11/11 payment a new invoice or a double payment?` |
+| `summary` | **one line** (≤ 140 characters), the situation in plain words | `A second Bruin receipt for the 122 Adams toilet has no amount.` |
+| `facts` | list of strings, **each one line** (≤ 140 characters), **dated**, documented; `Label: value` when it helps (`Paid 11/16: …`, `Open: …`) | `["$321 paid 11/10/2026 (invoice 2797426)", "Second receipt dated 11/11/2026 is in Trash; amount unknown"]` |
+| `assumptions` | list of strings (may be empty `[]`) | `["It may pay the next 4-week invoice"]` |
+| `opinion` | list of strings (may be empty `[]`) | `["Check the Bruin portal for account 48943"]` |
+| `source` | the main https link (Gmail message, QuickBooks bill, …) | |
+| `sources` | other https links, if any (never the same link twice) | |
+| `detail` | the same content as labelled text, for the Projects artifact: `Summary: …` / `Facts: a • b • c` / `Assumptions: …` / `Opinion: …` / `Source: <url>` lines (≤ ~6 lines). Write it with `noteToText()` from `platform/src/lib/notefmt.ts` or by hand in exactly that form | |
+
+- Facts, assumptions and opinion are never mixed: a guess goes in `assumptions`, a recommendation in `opinion`.
+- No paragraphs: one fact per bullet; split numbered points "(1) … (2) …" into separate bullets.
+- If the ArtifactData shape refuses the extra fields, write `detail` in the labelled form above — the website reads it
+  the same way (`platform/src/lib/notefmt.ts`).
+- Old items written as one paragraph are re-arranged (not reworded) by `platform/scripts/review-tidy.mjs`.
 
 ## 6. Writing records
 
@@ -213,6 +233,10 @@ Review item fields:
   `Fee: 10% ($24,993.72) — contract says 12%; draw marked "Discounted"`
 - At most ~5 lines / 400 characters in a record's notes; `detail` of a review item at most ~6 lines. Keep
   Facts / Assumptions / Opinion as labels (`Facts:` …) rather than paragraphs.
+- **One label per line** (owner, 2026-12-09): never two labels on one line, never `|` or ` • ` run-ons in notes, no
+  `Source:` in the middle of a line. Common labels: `Paid:`, `Open:`, `Missing:`, `Proof:`, `File:`, `Date fixed <date>:`,
+  `Updated <YYYY-MM-DD>:`, `Source:`. The website shows each label bold on its own line (and Facts / Assumptions /
+  Opinion as short sections), so a note written this way needs no other formatting.
 - Put URLs on their own line as `Source: <url>` (the website turns them into buttons). Never paste the same URL twice.
 - Don't repeat what the record's own fields already show (vendor, amount, date, status).
 - Long history (older AUTO lines) is kept in the record's change history, not in notes: when a run updates a note it

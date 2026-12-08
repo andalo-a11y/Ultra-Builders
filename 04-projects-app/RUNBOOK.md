@@ -52,7 +52,7 @@ For every `review` item (company level and per project) with `status` "accepted"
   - For a schedule draft (`proposed.collection:"phases"`), add every phase (doc id `ph_<slug>`). If `setBaseline` is set, also set baselineStart/baselineFinish = start/finish.
   - If his note changes a date or phase, apply his version. Add the decision to `ops/state.decisions` when it is a standing rule ("always", "from now on").
 - **ignored**: set `{appliedAt:now}`, and record its key in `ops/state.checked` so it is never raised again.
-- If the answer is ambiguous, leave the item open. Add one line to its `detail` saying what is unclear.
+- If the answer is ambiguous, leave the item open. Add one fact to its `facts` (and the same line to `detail`) saying what is unclear, dated: `Unclear <YYYY-MM-DD>: …`.
 
 ## 3. Update run — sweep the sources
 
@@ -196,6 +196,13 @@ Daily and thorough (RULES §9): every mapped job folder, every month, every curs
 
 1. Batch the writes (≤ 50 per batch, `if_version` pinned).
 2. For new review items, use the stable keys from RULES §5. Skip a key that already exists with any status.
+   - Write every new item **structured** (RULES §5, owner 12/09): `title` ≤ 70 characters, `question`, one-line
+     `summary`, `facts[]` (one dated line each), `assumptions[]`, `opinion[]`, `source` (+ `sources[]`), and `detail`
+     as the same content in labelled text (`Summary:` / `Facts: a • b` / `Assumptions:` / `Opinion:` / `Source:` lines).
+     Never a paragraph that mixes them.
+   - Notes you write or update: one `Label: value` per line (RULES §8).
+   - The daily health check (`platform/scripts/hub-health.mjs`) lists a new open review item that misses any of these
+     under "new long notes"; fix it the same run.
 3. Write the run log: ArtifactData `set` collection `runs`, doc `<YYYYMMDD>-<am|pm|audit>`, with `{at:now ISO, kind:"update"|"audit", ok:true|false, summary:"<one or two plain sentences>", changes:[...], asked:<count>, problems:[...]}`.
    - If the run failed partway, `ok:false` and say what was not done.
    - Keep the latest 60 run docs; delete older ones.

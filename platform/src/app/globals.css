@@ -995,6 +995,12 @@ li.dnd-item.dnd-ph > * { visibility: hidden; }
 .share-preview { border: 1px dashed var(--line); border-radius: var(--radius); padding: 12px; }
 .shared-check { margin: 0; padding-left: 4px; list-style: none; display: grid; gap: 2px; font-size: 14px; }
 .shared-check li.done { color: var(--ink-3); text-decoration: line-through; }
+/* notes laid out like the Hub's (components/NoteText.tsx, owner 2026-12-09) */
+.note-text { display: grid; gap: 6px; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.note-h { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+.note-lines, .note-sub { margin: 0; padding-left: 16px; display: grid; gap: 2px; }
+.note-lines b { font-weight: 600; }
+.note-srcs { display: flex; flex-wrap: wrap; gap: 4px; }
 
 /* shared Hub photos (0019) */
 .shared-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px}
