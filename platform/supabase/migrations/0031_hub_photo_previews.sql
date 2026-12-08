@@ -1,4 +1,4 @@
--- 0032: small previews of existing Hub photos (speed, owner complaint 2026-12-09: "the website's still way too slow
+-- 0031: small previews of existing Hub photos (speed, owner complaint 2026-12-09: "the website's still way too slow
 -- … reconsider … the photos"). NEEDS THE OWNER'S OK BEFORE IT RUNS ON THE LIVE DATABASE (functions only: no new
 -- table, column or policy; no new kind of data — a preview is a smaller copy of a photo already stored).
 --

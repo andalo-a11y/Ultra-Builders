@@ -51,7 +51,7 @@ smaller in both columns.
 
 ## Owner steps (in order)
 
-1. OK and run migration `supabase/migrations/0032_hub_photo_previews.sql`. It adds two functions only, usable only with
+1. OK and run migration `supabase/migrations/0031_hub_photo_previews.sql`. It adds two functions only, usable only with
    the Hub sync key; tests are in `supabase/tests/thumbs.sql`.
 2. Deploy as usual (`bash scripts/deploy.sh`).
 3. One-time preview backfill for the photos already stored. It is safe to re-run and only does photos that have no

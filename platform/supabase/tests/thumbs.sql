@@ -1,4 +1,4 @@
--- 0032 photo previews (speed, 2026-12-09): only the company's own sync key can list photos or register previews;
+-- 0031 photo previews (speed, 2026-12-09): only the company's own sync key can list photos or register previews;
 -- a preview keeps its photo's money setting (field staff never get a preview of a money photo, in the table or in
 -- storage); previews never take over another file's id; the website roles can't write hub_files rows themselves, so
 -- an empty created_by (the trusted "made by the Hub's sync" marker the /_blob preview rule relies on) can't be forged.

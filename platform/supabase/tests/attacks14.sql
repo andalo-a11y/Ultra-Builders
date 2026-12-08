@@ -99,7 +99,7 @@ do $$ declare bad text; begin
    where n.nspname in ('public', 'graphql_public') and has_function_privilege('anon', p.oid, 'execute')
      and p.proname not in ('hub_sync_docs', 'hub_sync_files', 'hub_sync_whoami', 'hub_files_missing', 'hub_mark_stored',
                            'hub_sync_finish', 'hub_sync_changes', 'hub_sync_get', 'hub_sync_write', 'hub_sync_go_live',
-                           'hub_sync_thumb_todo', 'hub_sync_thumb_add');   -- 0032 photo previews (sync key only; tests/thumbs.sql)
+                           'hub_sync_thumb_todo', 'hub_sync_thumb_add');   -- 0031 photo previews (sync key only; tests/thumbs.sql)
   if bad is not null then insert into pg_temp.failures values ('1a signed-out visitors can call: ' || bad); end if;
 end $$;
 -- 1b. ...and none of the sync functions does anything without the sync key (signed out, no key header)

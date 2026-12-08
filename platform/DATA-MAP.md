@@ -430,7 +430,7 @@ numbers. **EAS Framing** is our payroll crew: the database refuses it as a conta
 - The old share-v2 pages (§8p, never live) are removed by `0024`; their save functions are retired.
 - **Tested** in `supabase/tests/portals.sql`; browser: `scripts/rehearsal/portals.cjs`.
 
-### 8s. Speed: browser copy of Hub lists, photo previews, cached page code (2026-12-09, owner complaint "way too slow") — `0032_hub_photo_previews.sql` (functions only; **needs owner OK**)
+### 8s. Speed: browser copy of Hub lists, photo previews, cached page code (2026-12-09, owner complaint "way too slow") — `0031_hub_photo_previews.sql` (functions only; **needs owner OK**)
 
 | Data | Example | Where | Class | Who can read | Who writes | Retention |
 |---|---|---|---|---|---|---|

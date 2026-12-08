@@ -1,7 +1,7 @@
 // Makes small previews (≤ 512 px JPEG) of the Project Hub photos already stored, so lists, grids and the Overview
 // load ~40 KB per photo instead of 2–3 MB (speed, owner complaint 2026-12-09). New uploads make their own preview in
 // the browser (src/hub/shim.ts); this is for the photos stored before that. Safe to run again: it only does the
-// photos that still have no stored preview. Needs migration 0032 (owner's OK) on the database first.
+// photos that still have no stored preview. Needs migration 0031 (owner's OK) on the database first.
 //
 //   node scripts/hub-thumbs.mjs [--dry-run] [--min-kb 300]
 //
