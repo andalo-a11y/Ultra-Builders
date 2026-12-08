@@ -452,27 +452,32 @@ numbers. **EAS Framing** is our payroll crew: the database refuses it as a conta
 
 A button in a project's Invoices section (`src/hub/drawdraft.ts`, added by the route only for staff who can handle
 money) prepares a **draft** draw for Nicole: the bills that came in after the last draw that went out (and earlier
-never-billed ones, flagged), EAS Framing's invoices as labor (Ultra payroll, never a sub in A/P or audits), our crew's
-labor from the time clock, the project's fee %, and a cumulative sheet. It is stored as an ordinary record in the
+never-billed ones, flagged), EAS Framing's invoices as labor (Ultra payroll, never a sub in A/P or audits) and our crew's
+labor from the time clock (this project's approved entries only), both in the sheet's "Framing / GC Labor" section, the
+project's fee %, and a cumulative sheet. **Per-person crew lines and hours are office-only** (owner, admin, office —
+owner 2026-12-09), enforced where the data is served: they come only from `/api/hub/draw-labor` (403 for anyone else)
+and are never written to the draft, so field staff with the money switch (who can read drafts) get only crew totals. It is stored as an ordinary record in the
 existing `draws` collection with status `draft`; the app never sets submitted/funded and never sends anything. Plan and
 history: `docs/plans/draw-history-map.md`. No new table, policy or third party; no C3 (no bank, loan or check numbers).
 
 | Data | Example | Where | Class | Who can read | Who writes | Retention |
 |---|---|---|---|---|---|---|
 | Draft draw: number, status `draft`, notes, `prepared` {by "app", byName, at, label}, `review` (draft / ready), `readyAt`, `readyBy`, `basedOn` {drawId, number, sentDate}, `cutoff`, `billingDate`, `cumulative` | Draw 26 · Draft — for Nicole · bills after Draw 25 (sent 11/23/2026) | `hub_docs` `projects/<id>/draws/<id>` (money collection) | **C1-financial** (`byName`/`readyBy`: staff name, C2) | Owner, admin, office, field with the money switch (`hub_is_money`) | Money staff in the page (`/api/hub/write`) | Until Nicole deletes it, or as any draw once she submits it; copied to the Projects artifact by the two-way sync |
-| Draft lines: invoice id, vendor, invoice #, date, amount, section (incl. "Labor — EAS Framing"), flag, notes; `removed` invoice ids | EAS Framing 11202026 · $4,000 · Labor — EAS Framing | same record | **C1-financial** | as above | as above | as above |
-| **Crew labor totals** (`labor`): per person — user id, name, paid minutes and hours in the period, number of entries, trade (framing / general / trim), hourly rate, amount; `laborUnapproved` {n, hours}; `laborState`, `laborFrom`, `laborTo` | Ana R. · 18.00 h × $40 (Framing) = $720 | same record | **C2** (hours of a named person) + C1-financial | as above — **note: field staff with the money switch see these per-person totals on the draft**, though they can't load the time clock | Money staff in the page; hours only from the time clock (below) | as above |
+| Draft lines: invoice id, vendor, invoice #, date, amount, section (EAS Framing in "Framing / GC Labor"), flag, notes; `removed` invoice ids | EAS Framing 11202026 · $4,000 · Framing / GC Labor | same record | **C1-financial** | as above | as above | as above |
+| **Crew labor totals only**: `laborTotal` ($), `laborHours` (all crew together), `laborPeople` (count), `laborOpen` (count still needing a trade), `laborUnapproved` {n, hours}; `laborState`, `laborFrom`, `laborTo`. **No names, user ids or per-person hours** (the round-2 `labor` list is cleared to null on the next save) | $720.00 · 18 h · 1 person · 0 open | same record | C1-financial (no person named) | as above | Totals written by owner/admin/office from the live lines; others can't load them | as above |
 | Nicole's own entries: `extra` lines (label, section, amount), one-off `feePct`, `retainerCredit`, `client` block, `scope`, `terms`; at Ready: `totals`, `feePctUsed`, `requestedAmount`, `requestedDate` | PM (5 weeks) $1,750 · 10% one-off · "PAYMENT TERMS: DUE IN 14 DAYS" | same record | **C1-financial**; client block is C2 (business name/address) | as above | as above | as above |
-| Project draw settings (`drawSettings`): fee % (default 12%), hourly rates per trade (defaults framing $40, general $50, trim $60 — owner-confirmed 2026-12-09), trade per person (`crewTrade`: user id → trade) | 12% · framing $40 · {user: framing} | `hub_docs` `projects/<id>` (the project record) | **C1-financial**; `crewTrade` links a person to a billing rate (C2) | Money staff only: `hub_view` already gives people without the switch only name/address/team/contacts of a project | Money staff in the page | With the project |
-| Time-clock entries read for the period (date, person, paid minutes, approved yes/no, work types) | 12/02 · Ana R. · 8.00 h · framing | Read from `time_entries` by `/api/hub/draw-labor` (owner/admin/office only, 403 for others; the user's own session, RLS applies) | C2 | Owner, admin, office | — (read only) | **Not stored**: shown in the panel and printed on the LABOR SUPPORT page of the downloaded backup PDF. No locations, notes or lunch details are read |
+| Project draw settings (`drawSettings`): fee % (default 12%), hourly rates per trade (defaults framing $40, general $50, trim $60 — owner-confirmed 2026-12-09), trade per person (`crewTrade`: user id → trade) | 12% · framing $40 · {user: framing} | `hub_docs` `projects/<id>` (the project record) | **C1-financial**; `crewTrade` links a person to a billing rate (C2) | Money staff only: `hub_view` already gives people without the switch only name/address/team/contacts of a project. `crewTrade` holds no hours or amounts | Owner/admin/office in the panel (rates and trades are hidden from others) | With the project |
+| Time-clock entries read for the period (date, person, paid minutes, approved yes/no, work types) | 12/02 · Ana R. · 8.00 h · framing | Read from `time_entries` by `/api/hub/draw-labor` (owner/admin/office only, 403 for others; the user's own session, RLS applies) | C2 | Owner, admin, office | — (read only) | **Not stored**: per-person lines shown in the panel (office only) and printed on the LABOR SUPPORT page of the backup PDF (office only). No locations, notes or lunch details are read |
 | Bills on the draft | invoice `drawId` = the draft's id | existing `invoices` records | C1-financial | as invoices | as invoices | unchanged |
-| Downloaded sheet (.xlsx / PDF) and supporting-invoices PDF (incl. LABOR SUPPORT page listing time entries) | `Ultra Builders_Peaks 617_Draw 5_12092026.pdf` | Built in the browser, saved to the person's device | C1-financial; C2 (crew hours) | The person who downloads | — | Not stored by us |
+| Downloaded sheet (.xlsx / PDF) and supporting-invoices PDF ("FRAMING / GC LABOR" divider; LABOR SUPPORT page listing time entries for owner/admin/office only; others get one "Crew labor (office only)" total line and no LABOR SUPPORT page) | `Ultra Builders_Peaks 617_Draw 5_12092026.pdf` | Built in the browser, saved to the person's device | C1-financial; C2 (crew hours, office downloads only) | The person who downloads | — | Not stored by us |
 
 - PDFs are made in the browser with **pdf-lib 1.17.1** (MIT), served from our own site (`public/vendor/`, SRI-pinned).
   No third party receives any data.
 - **Tested:** `scripts/drawdraft.test.mjs` (cutoff, duplicates, EAS as labor, fee default/one-off, crew labor, cumulative
-  sheet, totals, en/es words, never "sent"); browser `scripts/rehearsal/draw-draft.cjs` (money gating, crew-hours API
-  office-only, field refused, no submitted/funded status ever set, Spanish panel).
+  sheet, totals, en/es words, never "sent", per-person crew lines never written to the draft); browser
+  `scripts/rehearsal/draw-draft.cjs` (money gating, crew-hours API office-only, crew hours per project, field with the
+  money switch reads a draft with crew totals only and gets no crew table / LABOR SUPPORT page, field refused, no
+  submitted/funded status ever set, Spanish panel).
 
 ### 8u. Subcontractors directory (owner request 2026-12-09) — no schema change
 

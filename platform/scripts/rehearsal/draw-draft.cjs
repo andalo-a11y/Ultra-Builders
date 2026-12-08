@@ -1,12 +1,14 @@
 // Rehearsal: "Prepare next draw" in a project's Invoices section (owner request 2026-12-09, owner answers 2026-12-09).
 // The button collects the bills that came in after the last draw that went out into a DRAFT draw for Nicole to check:
 // cutoff = the last submitted/funded draw's date; earlier never-billed bills come along flagged; EAS Framing invoices
-// go on as labor in their own section (payroll, not a sub); statement vendors, holds, retainage and possible
+// go on as labor in the "Framing / GC Labor" section, like the past 225 sheets (payroll, not a sub); statement vendors, holds, retainage and possible
 // duplicates of bills already on a sent draw are left off with the reason. Our crew's labor comes from the time clock
-// (approved hours after the cutoff), one line per person at the project's rate for the trade Nicole picks. Fee % is
+// (approved hours of THIS project after the cutoff), one line per person at the project's rate for the trade Nicole
+// picks, in the same section. Per-person crew lines and hours are office-only (owner 2026-12-09): never stored on the
+// draft (totals only), served only by /api/hub/draw-labor to owner/admin/office. Fee % is
 // the project's (default 12%), changeable for the project or as a one-off. The sheet is cumulative (Draw 2's bills
 // listed without amounts). Nicole removes/adds lines, downloads the sheet (Excel/PDF) and the supporting-invoices PDF
-// (LABOR SUPPORT page, EAS divider), marks it ready, or deletes it. The app NEVER sets a draw to submitted or funded.
+// (FRAMING / GC LABOR divider, LABOR SUPPORT page, EAS divider), marks it ready, or deletes it. The app NEVER sets a draw to submitted or funded.
 // Only staff who can handle money get the button; only owner/admin/office can load crew hours; field staff without
 // the switch get neither button nor data, and their writes are refused by the database. Made-up data only.
 require("./media-guard.cjs");   // broken pictures / file links fail the suite
@@ -42,8 +44,8 @@ const panel = (p) => p.locator("#dd-overlay");
 const FIELD = () => sql("select id from auth.users where email = 'field@rehearsal.test'");
 const NOTE = "Rehearsal DD crew hours";
 // a closed shift on this project: start `ago` days back, `h` hours long
-const shift = (ago, h, approved) => sql(`insert into public.time_entries(company_id, user_id, project_ref, project_name, clock_in, clock_out, notes, approved_at)
-  values ('${CO_ID}', '${FIELD()}', ${lit(PROJ)}, '103 Granite Ridge', now() - interval '${ago} days', now() - interval '${ago} days' + interval '${h} hours', ${lit(NOTE)}, ${approved ? "now()" : "null"})`);
+const shift = (ago, h, approved, proj) => sql(`insert into public.time_entries(company_id, user_id, project_ref, project_name, clock_in, clock_out, notes, approved_at)
+  values ('${CO_ID}', '${FIELD()}', ${lit(proj || PROJ)}, '103 Granite Ridge', now() - interval '${ago} days', now() - interval '${ago} days' + interval '${h} hours', ${lit(NOTE)}, ${approved ? "now()" : "null"})`);
 async function dl(p, sel) { const [d] = await Promise.all([p.waitForEvent("download", { timeout: 30000 }), p.locator(sel).click()]); const f = await d.path(); return { name: d.suggestedFilename(), buf: fs.readFileSync(f), file: f }; }
 function pdfText(f) { try { return execFileSync("pdftotext", ["-layout", f, "-"]).toString(); } catch (e) { return null; } }
 async function setField(p, sel, v) { await p.fill(sel, v); await p.press(sel, "Tab"); await sleep(800); }
@@ -60,6 +62,7 @@ const apiLabor = (p, from, to) => p.evaluate(async ([pr, f, t]) => { const r = a
   shift(25, 9, true);   // before the cutoff: on Draw 2's period, not this one
   shift(5, 8, true); shift(4, 6, true);
   shift(3, 4, false);   // not approved yet
+  shift(2, 7, true, "rehearsal_other_job");   // another job: never on this project's draw
   const fieldName = sql(`select coalesce(nullif(full_name, ''), split_part(email, '@', 1)) from profiles where id = '${FIELD()}'`);
   const b = await H.chromium.launch();
   try {
@@ -96,27 +99,30 @@ const apiLabor = (p, from, to) => p.evaluate(async ([pr, f, t]) => { const r = a
     check("…marked as prepared by the app, for Nicole", made && made.data.prepared && made.data.prepared.by === "app" && made.data.review === "draft");
     check("…based on Draw 2 with Draw 2's sent date as the cutoff", made && made.data.cutoff === SENT && made.data.basedOn && made.data.basedOn.drawId === "dd_d2");
     check("…with exactly the four bills (EAS included)", made && JSON.stringify(made.data.lines.map((l) => l.invoiceId).sort()) === JSON.stringify([...ON].sort()));
-    check("…EAS Framing in the 'Labor — EAS Framing' section", made && made.data.lines.some((l) => l.invoiceId === "dd_eas" && l.section === "labor:eas"));
+    check("…EAS Framing placed in a section (Framing / GC Labor)", made && made.data.lines.some((l) => l.invoiceId === "dd_eas" && l.section));
     check("Those bills are linked to the draft", await waitFor(() => ON.every((i) => (row(I(i)) || {}).drawId === id)));
     check("The left-off bills are not linked", ["dd_bfs", "dd_dup", "dd_hold", "dd_ret"].every((i) => !(row(I(i)) || {}).drawId));
     check("Bills already on Draw 2 stay on Draw 2", (row(I("dd_on2")) || {}).drawId === "dd_d2");
 
     // ---- crew hours from the time clock (loaded on create) ----
     const lab1 = await waitFor(() => { const r = row(D(id)) || {}; return r.laborState === "loaded" && r; }, 15000);
-    check("Crew hours loaded on create: one line for the field worker, 14 approved hours after the cutoff", lab1 && (lab1.labor || []).length === 1 && lab1.labor[0].minutes === 840 && lab1.labor[0].name === fieldName, JSON.stringify(lab1 && lab1.labor));
+    check("Crew hours loaded on create: one person, 14 approved hours of this project after the cutoff (the other job's 7 h not counted)", lab1 && lab1.laborPeople === 1 && lab1.laborHours === 14, JSON.stringify(lab1 && { p: lab1.laborPeople, h: lab1.laborHours }));
     check("…the shift before the cutoff is not counted; the unapproved one is listed, not counted", lab1 && lab1.laborUnapproved && lab1.laborUnapproved.n === 1 && lab1.laborUnapproved.hours === 4);
-    await sleep(600);
+    check("…the draft stores no per-person crew line (no names, no 'labor' list)", lab1 && !Array.isArray(lab1.labor) && !JSON.stringify(lab1).includes(fieldName) && !JSON.stringify(lab1).includes(FIELD()));
+    await sleep(1200);
+    check("Owner sees the per-person crew table (one line, 14.00 h)", await waitFor(async () => (await panel(o).locator("#dd-crew-t tbody tr").count()) === 1 && /14\.00/.test(await panel(o).locator("#dd-crew-t").innerText()), 10000));
     let ed = await panel(o).innerText();
+    check("EAS Framing shows under 'Framing / GC Labor' (no separate EAS section)", /Framing \/ GC Labor/.test(ed) && !/Labor — EAS Framing/.test(ed) && (await panel(o).locator('select[data-dd-sec="dd_eas"] option:checked').innerText()) === "Framing / GC Labor");
     check("The draft opens: 'Draft — for Nicole' and the Needs input list (trade, unapproved hours, client, terms)", /Draft — for Nicole/.test(ed) && /Needs input/.test(ed) && /Trade .*for /.test(ed) && /not approved yet/.test(ed) && /Client block/.test(ed), ed.slice(0, 900));
     check("Fee: the company default 12% applies, no 'Needs the fee %'", /Contractor.s fee \(12%\)/.test(ed) && !/Needs the fee/.test(ed) && /company default/.test(ed));
-    check("No rate guessed before a trade is picked (no amount on the crew line)", lab1.labor[0].amount === null);
+    check("No rate guessed before a trade is picked (no crew amount; one person open)", !lab1.laborTotal && lab1.laborOpen === 1);
     // approve the 4 h in Time review (here: the database), then reload
     sql(`update public.time_entries set approved_at = now() where notes = ${lit(NOTE)} and approved_at is null`);
     await panel(o).locator("[data-dd-crew]").click();
-    check("Reload crew hours: 18 h, nothing waiting for approval", await waitFor(() => { const r = row(D(id)) || {}; return (r.labor || [])[0] && r.labor[0].minutes === 1080 && r.laborUnapproved.n === 0; }, 15000));
+    check("Reload crew hours: 18 h, nothing waiting for approval", await waitFor(() => { const r = row(D(id)) || {}; return r.laborHours === 18 && r.laborUnapproved.n === 0; }, 15000));
     await sleep(600);
     await panel(o).locator("select[data-dd-trade]").selectOption("framing"); await sleep(1200);
-    check("Pick the trade: framing $40/h → 18 h × $40 = $720.00", await waitFor(() => { const r = row(D(id)) || {}; return (r.labor || [])[0] && r.labor[0].trade === "framing" && r.labor[0].amount === 720; }));
+    check("Pick the trade: framing $40/h → 18 h × $40 = $720.00 (the draft keeps only the total)", await waitFor(() => { const r = row(D(id)) || {}; return r.laborTotal === 720 && r.laborOpen === 0 && !Array.isArray(r.labor); }));
     check("…remembered for this person on this project", await waitFor(() => (((row(P) || {}).drawSettings || {}).crewTrade || {})[FIELD()] === "framing"));
 
     // ---- Nicole's edits ----
@@ -163,14 +169,14 @@ const apiLabor = (p, from, to) => p.evaluate(async ([pr, f, t]) => { const r = a
     const x = await dl(o, "[data-dd-xlsx]");
     check("Download sheet (Excel): named like our files, a real .xlsx", /_Draw 3_\d{8}\.xlsx$/.test(x.name), x.name);
     const xs = x.buf.toString("utf8");
-    check("…this draw's lines, EAS as labor, the crew line (hours × rate) and the DRAFT line", x.buf.slice(0, 2).toString() === "PK" && xs.includes(V + "Electric") && xs.includes("Labor (EAS Framing)") && xs.includes("18.00 h × $40.00/h (Framing)") && /DRAFT/.test(xs));
+    check("…this draw's lines, EAS and the crew line (hours × rate) under 'Framing / GC Labor', and the DRAFT line", x.buf.slice(0, 2).toString() === "PK" && xs.includes(V + "Electric") && xs.includes("Framing / GC Labor") && !xs.includes("Labor — EAS Framing") && xs.includes("Labor (EAS Framing)") && xs.includes("18.00 h × $40.00/h (Framing)") && /DRAFT/.test(xs));
     check("…cumulative: Draw 2's bills listed (no amount), marked Draw 2", xs.includes(V + "Tile " + mmdd(days(-24))) && xs.includes(">Draw 2<"));
     const pdf = await dl(o, "[data-dd-pdf]");
     check("Download sheet (PDF)", /_Draw 3_\d{8}\.pdf$/.test(pdf.name) && pdf.buf.slice(0, 5).toString() === "%PDF-", pdf.name);
     const bk = await dl(o, "[data-dd-backup]");
     check("Download supporting invoices (PDF)", /Supporting Invoices_\d{8}\.pdf$/.test(bk.name) && bk.buf.slice(0, 5).toString() === "%PDF-", bk.name);
     const bt = pdfText(bk.file);
-    check("…with a LABOR SUPPORT page (time entries, 18 h × $40) and a 'LABOR - EAS FRAMING' section", bt === null || (/LABOR SUPPORT/.test(bt) && /Total 18\.00 h x \$40\.00 = \$720\.00/.test(bt) && /LABOR - EAS FRAMING/.test(bt) && /EAS Framing/.test(bt)), (bt || "pdftotext missing").slice(0, 300));
+    check("…'FRAMING / GC LABOR' divider, then LABOR SUPPORT (18 h × $40), then 'LABOR - EAS FRAMING'", bt === null || (/FRAMING \/ GC LABOR[\s\S]*LABOR SUPPORT[\s\S]*Total 18\.00 h x \$40\.00 = \$720\.00[\s\S]*LABOR - EAS FRAMING/.test(bt) && /EAS Framing/.test(bt)), (bt || "pdftotext missing").slice(0, 300));
 
     // ---- ready / back / never sent ----
     await panel(o).locator("[data-dd-ready]").click();
@@ -188,7 +194,7 @@ const apiLabor = (p, from, to) => p.evaluate(async ([pr, f, t]) => { const r = a
     await o.locator(`[data-edit-draw="${id}"]`).click(); await sleep(400);
     await o.fill("#d-notes", "Checked lines 1-4"); await o.locator("#d-save").click();
     check("Saving the draft in the Loan Draws editor keeps its lines, labor, fee % and extra lines",
-      await waitFor(() => { const r = row(D(id)) || {}; return r.notes === "Checked lines 1-4" && (r.lines || []).length === 4 && (r.labor || []).length === 1 && r.feePct === 10 && (r.extra || []).length === 1 && r.status === "draft"; }));
+      await waitFor(() => { const r = row(D(id)) || {}; return r.notes === "Checked lines 1-4" && (r.lines || []).length === 4 && r.laborTotal === 720 && r.feePct === 10 && (r.extra || []).length === 1 && r.status === "draft"; }));
     check("No draw was ever set to submitted or funded by the app", sentStatus().length === 0, JSON.stringify(sentStatus()).slice(0, 200));
     check("Draws 1 and 2 untouched", row(D("dd_d1")).status === "funded" && row(D("dd_d2")).status === "submitted" && row(D("dd_d2")).requestedDate === SENT);
 
@@ -213,6 +219,18 @@ const apiLabor = (p, from, to) => p.evaluate(async ([pr, f, t]) => { const r = a
       const f2 = await login(b, "field2"); await openTab(f2, "invoices");
       check("Field + money switch: sees the button", await f2.locator("#btn-prep-draw").isVisible());
       check("Field + money switch: can't load everyone's crew hours (office only, 403)", (await apiLabor(f2, SENT, days(0))) === 403);
+      // what the server hands them: the draft, with no per-person crew line, name or hours
+      const f2r = await H.apiRead(f2, `projects/${PROJ}/draws`);
+      const f2d = (f2r.rows || []).map((r) => JSON.stringify(r)).join(" ");
+      check("Field + money switch: the draft they read has the crew total only (no names, no per-person hours)", f2r.status === 200 && f2d.includes(id) && f2d.includes("laborTotal") && !f2d.includes(fieldName) && !f2d.includes(FIELD()) && !/"labor":\[/.test(f2d), f2d.slice(0, 300));
+      await f2.locator("#btn-prep-draw").click(); await sleep(1200);
+      const fp = await panel(f2).innerText();
+      check("Field + money switch: no crew table, trade or rate boxes; one 'Crew labor (office only)' total", (await panel(f2).locator("#dd-crew-t, select[data-dd-trade], #dd-rate-framing").count()) === 0 && /Crew labor \(office only\)/.test(fp) && fp.includes("$720.00") && !fp.includes(fieldName), fp.slice(0, 400));
+      const fx = await dl(f2, "[data-dd-xlsx]"), fxs = fx.buf.toString("utf8");
+      check("…their Excel sheet: one 'Crew labor (office only)' line, no person or hours", fxs.includes("Crew labor (office only)") && !fxs.includes(fieldName) && !/\d+\.\d\d h × \$/.test(fxs));
+      const fb = await dl(f2, "[data-dd-backup]"), fbt = pdfText(fb.file);
+      check("…their backup PDF: no LABOR SUPPORT page", fbt === null || (!/LABOR SUPPORT/.test(fbt) && /FRAMING \/ GC LABOR/.test(fbt) && !fbt.includes(fieldName)), (fbt || "").slice(0, 300));
+      await panel(f2).locator("[data-dd-close]").first().click();
     } finally {
       sql(`update company_members set money = false where user_id = (select id from auth.users where email = 'field2@rehearsal.test')`);
     }
