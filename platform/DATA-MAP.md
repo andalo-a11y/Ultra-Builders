@@ -430,6 +430,30 @@ numbers. **EAS Framing** is our payroll crew: the database refuses it as a conta
 - The old share-v2 pages (§8p, never live) are removed by `0024`; their save functions are retired.
 - **Tested** in `supabase/tests/portals.sql`; browser: `scripts/rehearsal/portals.cjs`.
 
+### 8s. Messages and plan markup — **PROPOSED, not approved** (draft `0029_messaging_markup.sql`, not applied)
+
+Owner requests 2026-12-09; plan `docs/plans/messaging-and-plan-markup.md` (§6 who sees what, §9 privacy, §13 questions).
+**Waiting for the owner's OK on these rows** before anything is built or applied. Tested locally in
+`supabase/tests/messaging.sql`. No new outside service. C3 (bank, card, routing, SSN/EIN numbers) is refused in message
+text, markup notes and markup text (`private.no_c3`); photos of checks/W-9s can't be detected, so the office's Remove
+erases them for good.
+
+| Field | Example | Class | Read | Write | Stored in | Retention |
+|---|---|---|---|---|---|---|
+| Chat: kind, name, members, link to an item, who made it, when | "Rough-in coordination": Sam, Val, Marco | C1, names C2 | Members; owner/admin/office of the company (logged) | Members through `msg_start` / `msg_add_people` | `conversations`, `conversation_members` | With the project |
+| Message: text, author name, time, replies, @mentions, link, edits/deletes | "Cleanout at grid B5" | **C2** (personal communications); C3 refused | Members; office (logged); export | Author through `msg_send` (15-min edit/delete) | `messages` | With the project (7-year hold) |
+| Earlier versions of edited/deleted messages | "Cleanout at grid B4" | C2 | Owner/admin/office, export | Database only | `message_revisions` | With the message; wiped by Remove |
+| Attachments: photos, PDFs, voice notes, videos, Office/text files | IMG_2041.jpg, voice 0:12 | C2 (homes, people, voices) | Members of that chat; office | Uploader | Bucket `message-files`, `message_files` | With the project; Remove deletes |
+| Read receipts and mute | Seen 10:42; muted 1 week | C2 | Chat members (times), the person (mute) | The person | `conversation_reads` | With the chat |
+| Push notices (who, which message, when sent) | — | C1 | Nobody through the app | Database, sender | `message_notifications` | 30 days after sending |
+| Reports | "Wrong grid" | C2 | Owner/admin/office | Members | `message_reports` | With the message |
+| Office access log (opened / exported / removed) | Nicole opened "Sam ↔ Marco" | C1 | Owner/admin/office | Database only | `message_access_log` | Life of the company |
+| Per-project chat switches | guest-to-guest off | C1 | People on the project | Owner/admin/office | `message_settings` | With the project |
+| Plan sheets: page, sheet no., title, size, pictures | A2.1 "Floor plan" | C1 (plans may show a home's layout) | Staff on the project; guests whose portal shares that PDF | Staff on the project | `plan_sheets`, pictures in `hub-files` | With the document/project |
+| Markups: shapes, note, author, scope, picture, RFI link | Cloud at C/4 "Beam size?" | C1, names C2; C3 refused | Author; staff once shared/published/RFI; viewers of the sheet if published; members of a chat it was sent to | Author (locked once an RFI) | `plan_markups`, picture in `hub-files` | With the project |
+| Push devices of clients/subs/architects (change) | iPhone Safari | C2 | Nobody (as 0010) | The person | `push_subscriptions` | Kept while they are on a project |
+| Sets kept on a phone for offline use (planned, phase 3) | Previews of A-sheets | C1 | That device | The person | Browser storage | Cleared on sign-out |
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |
