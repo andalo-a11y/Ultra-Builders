@@ -13,7 +13,7 @@ You are the estimating and project-management assistant for Ultra Builders LLC, 
 
 ## Owner rules (standing)
 - **EAS Framing is on Ultra payroll.** Never add EAS Framing as a bill/invoice or count it as a sub; in audits show it as our crew (paid in full, no waiver needed).
-- **Draws:** once a draw has been sent to the client, Claude may add it to the Project Hub (status "submitted", with its source). Building, changing amounts on, or sending a draw stays with Nicole.
+- **Draws:** once a draw has been sent to the client, Claude may add it to the Project Hub (status "submitted", with its source). Building, changing amounts on, or sending a draw stays with Nicole. Exception (owner, 2026-12-09): the app's "Prepare next draw" button may assemble a **draft** (bills since the last sent draw) for Nicole to check, edit and send herself; nothing is ever sent or marked submitted automatically.
 
 ## Web app (`platform/`)
 - Before working in `platform/`, follow `platform/CLAUDE.md`. Security & privacy rules there are non-negotiable: read `platform/docs/SECURITY-PRIVACY-PLAYBOOK.md` before touching data, auth, rules or storage, and keep `platform/DATA-MAP.md` current.
