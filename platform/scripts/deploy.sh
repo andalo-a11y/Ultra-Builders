@@ -21,6 +21,9 @@ printf '[build]\n  command = "npm run build"\n  publish = ".next"\n' > "$D/netli
 cd "$D" && npm ci --no-audit --no-fund >/dev/null
 npx -y netlify-cli@27.23.0 build --offline >/dev/null
 test -f .netlify/functions-internal/___netlify-server-handler/node_modules/next/dist/server/lib/start-server.js || { echo "STOP: server bundle is missing Next.js"; exit 1; }
+# Speed (2026-12-09): Next's code files have the content's hash in their name, so they never change; without this rule
+# Netlify serves them "max-age=0, must-revalidate" and every page load re-asks for each of them. Public code only.
+printf '\n/_next/static/*\n  Cache-Control: public, max-age=31536000, immutable\n' >> .netlify/static/_headers
 npx -y netlify-cli@27.23.0 deploy --no-build --site "$SITE" --dir .netlify/static --json 2>/dev/null > draft.json
 ID=$(python3 -c "import json;print(json.load(open('draft.json'))['deploy_id'])"); URL=$(python3 -c "import json;print(json.load(open('draft.json'))['deploy_url'])")
 echo "preview: $URL"
@@ -29,5 +32,7 @@ for p in /login /invite/x /setup /auth/callback /home /hub /api/hub/read?parent=
   if [ "$code" -ge 500 ] || grep -q "has crashed" page.out; then echo "STOP: $p → $code on the preview; live site untouched"; exit 1; fi
   echo "  ok $code $p"
 done
+chunk=$(curl -s "$URL/login" | grep -o '/_next/static/[^"]*\.js' | head -1 || true)
+[ -z "$chunk" ] || curl -sI "$URL$chunk" | grep -qi 'cache-control:.*immutable' || echo "  note: code files are not served immutable (check .netlify/static/_headers)"
 curl -sf -X POST -H "Authorization: Bearer $NETLIFY_AUTH_TOKEN" "https://api.netlify.com/api/v1/sites/$SITE_ID/deploys/$ID/restore" >/dev/null
 echo "LIVE: deploy $ID"

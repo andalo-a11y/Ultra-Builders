@@ -72,7 +72,7 @@ function render(){
       + '<a class="btn btn-sm" href="' + esc(url) + '" target="_blank" rel="noopener">Open file ↗</a>'
       + (x.status !== "done" ? '<button class="btn btn-sm" type="button" data-gst-done="' + esc(x.id) + '">Mark handled</button>' : '<button class="btn btn-sm" type="button" data-gst-undo="' + esc(x.id) + '">Mark new</button>');
     return '<article class="gst panel' + (x.status === "done" ? " done" : "") + '" data-gst="' + esc(x.id) + '">'
-      + (img ? '<a class="gst-th" href="' + esc(url) + '" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="' + esc(url) + '" alt="' + esc(f.name || "Photo") + '"></a>' : '<a class="gst-th file" href="' + esc(url) + '" target="_blank" rel="noopener"><span>' + esc(((/\\.([a-z0-9]{1,4})$/i.exec(f.name || "") || [])[1] || "file").toUpperCase()) + '</span></a>')
+      + (img ? '<a class="gst-th" href="' + esc(url) + '" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="' + esc(url + '?s=t') + '" alt="' + esc(f.name || "Photo") + '"></a>' : '<a class="gst-th file" href="' + esc(url) + '" target="_blank" rel="noopener"><span>' + esc(((/\\.([a-z0-9]{1,4})$/i.exec(f.name || "") || [])[1] || "file").toUpperCase()) + '</span></a>')
       + '<div class="gst-main"><div class="gst-h"><b>' + esc(f.name || "File") + '</b><span class="pill ' + (x.status === "done" ? "paid" : "submitted") + '">' + (x.status === "done" ? "Handled" : "New") + '</span></div>'
       + '<div class="faint">' + esc([x.byName || ROLE[x.role] || "Guest", target, when(x.at), size(f.size)].filter(Boolean).join(" · ")) + '</div>'
       + (x.note ? '<p class="gst-note">' + esc(x.note) + '</p>' : '')

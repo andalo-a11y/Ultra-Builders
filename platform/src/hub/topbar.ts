@@ -102,8 +102,9 @@ html body header.topbar .tb-l{min-width:0}
 @media print{.ub-tool,.ub-tools-h,.ub-tpop,.ub-projbar{display:none!important}}
 </style>`;
 
-export const topbarScript = (assistant: boolean) => `(function(){
-var MOVE=${JSON.stringify(MOVE)},HIDE=${JSON.stringify(HIDE)},ASSIST=${assistant ? "true" : "false"};
+// window.__ubAssist (set inline by src/app/hub/route.ts) says whether this person has the assistant; the script itself is a fixed, cached file.
+export const TOPBAR_SCRIPT = `(function(){
+var MOVE=${JSON.stringify(MOVE)},HIDE=${JSON.stringify(HIDE)},ASSIST=window.__ubAssist===true;
 var bar=document.querySelector("header.topbar"),nav=document.querySelector("nav.side.ub-nav");if(!bar||!nav)return;
 function L(k,en){var s=window.UBL?window.UBL(k):k;return s===k?en:s;}
 function hideEl(el){if(!el||el.classList.contains("ub-moved"))return;el.classList.add("ub-moved");el.setAttribute("tabindex","-1");el.setAttribute("aria-hidden","true");}
