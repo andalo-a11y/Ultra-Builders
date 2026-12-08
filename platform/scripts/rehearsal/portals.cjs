@@ -261,8 +261,8 @@ function clean() {
     }
     async function accept(who, url, phone = false) {
       const g = await login(b, who, phone); all.push(g);
-      await g.goto(url); await sleep(800);
-      await g.locator("button.btn.primary").first().click(); await g.waitForURL(/\/hub/, { timeout: 15000 }).catch(() => {});
+      // the invite page accepts by itself now (owner 2026-12-08); no button to press
+      await g.goto(url); await g.waitForURL(/\/hub/, { timeout: 20000 }).catch(() => {});
       await hubReady(g);
       return g;
     }
@@ -270,7 +270,7 @@ function clean() {
     check("Copy their sign-in link gives a one-person link", /\/invite\/pt_[0-9a-f]{48}$/.test(samLink), samLink);
     // the wrong person can't use it
     const wrongP = await login(b, "sub2"); all.push(wrongP);
-    await wrongP.goto(samLink); await sleep(600); await wrongP.locator("button.btn.primary").first().click(); await sleep(1500);
+    await wrongP.goto(samLink); await wrongP.getByText("different email").first().waitFor({ timeout: 15000 }).catch(() => {});
     check("Someone else's link is refused", (await text(wrongP)).includes("different email") && !sql(`select count(*) from portal_users where portal_id = '${sam}'`).startsWith("1"));
     const s = await accept("sub", samLink);
     check("Sam signs in through the link and lands in the Project Hub", s.url().includes("/hub") && sql(`select count(*) from portal_users where portal_id = '${sam}'`) === "1");
