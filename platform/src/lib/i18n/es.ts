@@ -1084,5 +1084,15 @@ const es: Record<Key, string> = {
   "hub.portal.ask": "Hacer una pregunta",
   "hub.portal.note": "Dejar una nota",
   "hub.portal.addPhotos": "Agregar fotos",
+  // readable notes, link chips and missing photos (src/hub/notes.ts)
+  "hub.notes.photoMissing": "Foto aún no disponible",
+  "hub.notes.openDropbox": "Abrir en Dropbox",
+  "hub.notes.email": "Correo",
+  "hub.notes.emailTip": "Se abre en el correo de Ricky — solo oficina",
+  "hub.notes.file": "Archivo",
+  "hub.notes.open": "Abrir",
+  "hub.notes.more": "Mostrar más",
+  "hub.notes.less": "Mostrar menos",
+  "hub.notes.sources": "Fuentes",
 };
 export default es;

@@ -79,6 +79,7 @@ var size = function(n){ n = +n || 0; return n >= 1048576 ? (n / 1048576).toFixed
 var kind = function(t, n){ t = String(t || ""); var e = (/\\.([a-z0-9]+)$/i.exec(n || "") || [])[1] || "";
   return /^image\\/(jpeg|png|webp|gif|heic|heif)$/.test(t) ? "photo" : t === "application/pdf" ? "pdf" : /^video/.test(t) ? "video" : e ? e.slice(0, 4) : "file"; };
 var ME = function(){ try { return localStorage.getItem("ubp-me") || ""; } catch(e){ return ""; } };
+var OPEN = (function(){ var s = window.UBL ? window.UBL("hub.notes.open") : ""; return s && s !== "hub.notes.open" ? String(s) : "Open"; })();
 var toast = function(t){ var h = window.__hubAPI; if (h && h.toast) h.toast(t); };
 
 // The save handlers copy d.attachments into what they store (window.__ubAttOut, added to each form's save).
@@ -98,6 +99,7 @@ window.__ubAttMount = function(d, money){
       + '<ul>' + d.attachments.map(function(a, i){
         var id = String(a.id || ""), url = a.url && /^\\/_blob\\/[0-9a-f]{32}$/.test(a.url) ? a.url : /^[0-9a-f]{32}$/.test(id) ? "/_blob/" + id : "";
         return '<li><span class="k">' + esc(kind(a.contentType, a.name)) + '</span>' + (url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener" title="' + esc(a.name) + '">' + esc(a.name) + '</a>' : '<span>' + esc(a.name) + '</span>')
+          + (url ? '<a class="ubn-open" href="' + esc(url) + '" target="_blank" rel="noopener" style="flex:none">' + esc(OPEN) + ' ↗</a>' : '')
           + '<small>' + esc(size(a.size)) + (a.by ? ' · ' + esc(a.by) : '') + '</small><button type="button" data-att-rm="' + i + '" aria-label="Remove ' + esc(a.name) + '" title="Remove from this item">×</button></li>';
       }).join("") + busy.map(function(b){ return '<li><span class="k">…</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(b.name) + '</span><span class="bar"><i style="width:' + Math.round(b.p * 100) + '%"></i></span></li>'; }).join("") + '</ul>'
       + '<label class="btn btn-sm">' + (d.attachments.length ? "Attach more" : "Attach files") + '<input type="file" multiple hidden accept="' + esc(ACCEPT) + '"></label>';
