@@ -4,6 +4,7 @@ import { fmtDate } from "@/lib/format";
 import { STATUS_LABEL, DOC_TYPES, money, type GuestRow, type HubPage } from "@/lib/hub-share";
 import SharedPhotos, { type SharedFile } from "./SharedPhotos";
 import GuestUpload from "./GuestUpload";
+import NoteText from "./NoteText";
 
 // What this client or sub sent themselves (0020): seen by them and our office until the office adds it to an item.
 export type MyUpload = { item: string | null; note?: string; at?: string; file: { id: string; name?: string; type?: string } };
@@ -49,7 +50,7 @@ export default function HubSharedList({ page, rows, empty, projectId, canUpload 
           <div className="row" style={{ gap: 8, alignItems: "flex-start" }}><b className="grow">{page === "hub-photos" ? fmtDate(s(r.date)) : r.title || "Untitled"}</b>{page !== "hub-draws" && page !== "hub-invoices" && statusChip(r.status)}</div>
           {page === "hub-punch" && <>
             {(s(r.location) || s(r.due) || s(r.priority)) && <div className="faint">{[s(r.location), s(r.due) && `Due ${fmtDate(s(r.due))}${s(r.endDate) ? ` – ${fmtDate(s(r.endDate))}` : ""}`, s(r.priority) && `${s(r.priority)} priority`].filter(Boolean).join(" · ")}</div>}
-            {s(r.description) && <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{s(r.description)}</p>}
+            {s(r.description) && <NoteText text={s(r.description)} />}
             {Array.isArray(r.checklist) && r.checklist.length > 0 && <ul className="shared-check">{(r.checklist as { t: string; done: boolean }[]).map((c, i) => <li key={i} className={c.done ? "done" : ""}>{c.done ? "✓ " : "○ "}{c.t}</li>)}</ul>}
             {files(r.files).length > 0 && <SharedPhotos files={files(r.files)} projectId={projectId} label={r.title || "Photo"} />}
           </>}
@@ -59,13 +60,13 @@ export default function HubSharedList({ page, rows, empty, projectId, canUpload 
           </>}
           {page === "hub-documents" && <>
             <div className="faint">{[DOC_TYPES.find((t) => t.id === s(r.type))?.label, s(r.discipline), s(r.rev) && `Rev ${s(r.rev)}`, s(r.date) && fmtDate(s(r.date)), s(r.from) && `From ${s(r.from)}`].filter(Boolean).join(" · ")}</div>
-            {s(r.notes) && <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{s(r.notes)}</p>}
+            {s(r.notes) && <NoteText text={s(r.notes)} />}
             {files(r.files).length > 0 && <SharedPhotos files={files(r.files)} projectId={projectId} label={r.title || "Document"} />}
           </>}
           {page === "hub-phases" && <>
             {(s(r.start) || s(r.finish)) && <div className="faint">{[s(r.start) && fmtDate(s(r.start)), s(r.finish) && fmtDate(s(r.finish))].filter(Boolean).join(" – ")}</div>}
             {typeof r.progress === "number" && <div className="meter" aria-label={`${r.progress}% done`}><i style={{ width: `${Math.max(0, Math.min(100, r.progress))}%` }} /></div>}
-            {s(r.notes) && <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{s(r.notes)}</p>}
+            {s(r.notes) && <NoteText text={s(r.notes)} />}
           </>}
           {page === "hub-rfis" && <>
             {s(r.reference) && <div className="faint">Reference: {s(r.reference)}</div>}
@@ -77,11 +78,11 @@ export default function HubSharedList({ page, rows, empty, projectId, canUpload 
           </>}
           {page === "hub-closeout" && <>
             {(s(r.type) || s(r.due)) && <div className="faint">{[CL_TYPE[s(r.type)] ?? s(r.type), s(r.due) && `Due ${fmtDate(s(r.due))}`].filter(Boolean).join(" · ")}</div>}
-            {s(r.notes) && <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{s(r.notes)}</p>}
+            {s(r.notes) && <NoteText text={s(r.notes)} />}
             {files(r.files).length > 0 && <SharedPhotos files={files(r.files)} projectId={projectId} label={r.title || "Closeout"} />}
           </>}
           {page === "hub-changeorders" && <>
-            {s(r.description) && <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{s(r.description)}</p>}
+            {s(r.description) && <NoteText text={s(r.description)} />}
             {(typeof r.amount === "number" || s(r.signedOn)) && <div className="faint">{[typeof r.amount === "number" && <b key="a" className="shared-amt">{money(r.amount)}</b>, s(r.signedOn) && `Signed ${fmtDate(s(r.signedOn))}`].filter(Boolean).map((x, i) => <span key={i}>{i ? " · " : ""}{x}</span>)}</div>}
           </>}
           {page === "hub-draws" && <>
