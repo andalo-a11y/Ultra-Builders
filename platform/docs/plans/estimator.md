@@ -20,8 +20,11 @@ This plan answers the owner request of 2026-12-09:
 - **Pricing method:** follow the "How we price" section of ultrabuildersllc.com.
 - **Rules docs:** none survive; owner will have the estimating chat write an MD file of the rules.
 - **Company P.O. Box:** 1084.
-- **Labor rates:** framing $40/hr. General and trim: Needs input.
-- **Still open:** who may accept new prices; whether the Benchmarks page shows other clients' names or is made anonymous.
+- **Labor rates:** framing $40/hr, general $50/hr, trim $60/hr (confirmed).
+- **Who accepts new prices from invoices:** office and admin only.
+- **Estimator is a per-project feature:** an estimate starts when a new plan set comes in for a (new) project. Appel is added as a new project with its existing estimate; other past estimates are not imported — new ones are created as plans arrive.
+- **Rules source:** the owner's Estimating System Playbook (received 2026-12-09; kept at `estimator-sources/private/ESTIMATING_PLAYBOOK.md`, git-ignored because it names clients). It wins over the rules recovered from the session.
+- **Benchmarks names:** not decided; default = anonymous (size/type/year), since they are other clients' totals.
 
 ## Flagged at the top
 - **Fee and contingency currently show in the client PDF.** The Appel Client Summary prints contingency 10% and fee 15%
