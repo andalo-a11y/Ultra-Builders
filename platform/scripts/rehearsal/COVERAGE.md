@@ -363,6 +363,7 @@ The `—` cells above fall into these groups:
 - **Job Cost tab:** read-only. It shows the nightly accounting sheet (`jobcost`, `ops/apsheet`), which the sync writes,
   not people. There is no user action besides reading. Field is refused (money) in `roles` ("every Hub tab opens").
   **Can't test yet** beyond opening it, because the rehearsal has no fake accounting sheet to compare against.
+- **Estimator (cost book, review queue, estimates, exports):** covered by `estimator.cjs` (2026-12-09, 83 checks): owner and office edit; office/admin accept or reject prices, field with the money switch sees the queue read-only and is refused by the API and the database; field without the switch, sub, outsider and signed out see no page, no tab, no export and no rows through the database API.
 - **"Unpaid Bills" / "Overdue" tiles in Company View (ops/apsheet):** covered by `unpaid-bills.cjs` (2026-12-09): both tiles open the in-app list `/hub/bills` (no new tab, nothing sent to claude.ai), built from `ops/apbills` imported from the made-up sheet `fake-ap-sheet.html`; totals, the sheet's rules, project filter, money gating per role. Side by side with the real sheet (local copy only, not kept): 60/60 rows, totals, groups and footer identical in both views.
 - **Dropbox photo links and anything that reaches Dropbox, Gmail, QuickBooks or Notion:** the rehearsal never touches
   real services. **Can't test.**

@@ -1,8 +1,9 @@
 # Plan: Estimator page, cost book, takeoff from plans, 3D walkthrough
 
-Status: **PLAN, waiting for owner OK.** Nothing is built or deployed. The draft migration
-`supabase/migrations/0030_estimator_costbook.sql` is **not approved and not applied**. Its attack tests
-(`supabase/tests/estimator.sql`) pass locally under `bash scripts/test-db.sh`.
+Status: **Phases 1–2 BUILT (2026-12-09), not deployed.** Owner approved the build on 2026-12-09 (decisions in §0).
+The migration `supabase/migrations/0030_estimator_costbook.sql` is **written and tested but not applied**: the owner runs it
+(runbook `docs/runbooks/estimator.md`). Tests: `supabase/tests/estimator.sql` (under `bash scripts/test-db.sh`) and the
+rehearsal suite `scripts/rehearsal/estimator.cjs` (made-up data, `REHEARSAL_STACK=7`).
 
 This plan answers the owner request of 2026-12-09:
 - an Estimator page with the Ultra Builders cost book imported;
@@ -27,16 +28,45 @@ This plan answers the owner request of 2026-12-09:
 - **Benchmarks names:** not decided; default = anonymous (size/type/year), since they are other clients' totals.
 
 ## Flagged at the top
-- **Fee and contingency currently show in the client PDF.** The Appel Client Summary prints contingency 10% and fee 15%
-  (`estimator-sources/format.md`, leak finding 1). The app's standing rule (DATA-MAP §8r "Locked forever") says markup and fee
-  never go to clients. The plan keeps them **hidden by default** (`takeoffs.show_markup = false`) until the owner decides.
-  This is owner question 1.
-- **Other clients' totals in client output.** The Benchmarks page of the client PDF lists other projects' totals and $/SF
-  (format.md, leak finding 2). The plan leaves it out of client output unless the owner says otherwise.
-- **The full cost database is inside the xlsx.** The Appel workbook embeds DB Rates, DB Invoice Items, DB Vendors and related
-  tabs: 9,451 + 16,330 rows of our prices and vendors. That workbook must be internal only. Any spreadsheet a client gets is
-  values-only, without the DB tabs (format.md, leak finding 4).
+- **Clients see fee and contingency** (owner decision 2026-12-09). The Client Summary PDF prints the full estimate with
+  fee and contingency, like the Appel PDF. This is the one place the DATA-MAP §8r "markup never to clients" rule does not
+  apply; it applies to estimates only.
+- **Benchmarks are anonymous** (type, size, year) by default because they are other clients' totals. Switch to addresses only
+  if the owner chooses it in Cost book → Settings.
+- **The full workbook contains the cost database tabs** (our vendor prices). It is internal only. Use "Workbook (estimate tabs
+  only)" or the PDFs for anything that leaves the company.
 - No contract, notice-deadline, liquidated-damages, pay-when-paid or no-damage-for-delay language is involved in this work.
+
+All money rules are enforced in the database (RLS + `can_money`, office/admin-only functions), not just hidden in the page.
+
+## What is built (phases 1–2)
+- **Cost book page** `/hub/costbook` (money people only): items with search, CSI division filter and paging; each item opens
+  its price history (every price with vendor, project, date, qty, unit, tax, source) with a trend chart, median, latest and
+  low/high; **review queue** where office/admin accept or reject pending prices (others see it read-only); add a price by
+  hand (office/admin); labor rates and observed tax rates; estimate defaults and company facts (fee, contingency,
+  escalation, benchmark naming, P.O. Box, team, payment terms).
+- **Cost book import** `scripts/costbook-import.mjs` reads a saved copy of the Master Cost Book artifact page (read-only)
+  and loads items, accepted prices (Builders FirstSource and Ace lines included), labor, taxes and the source list through
+  the sync key. Adds the owner's labor rates (framing $40, general $50, trim $60 /hr). Safe to rerun (row hashes).
+- **Estimate tab** on each project in the Hub (money people only) lists the project's estimates and starts a new one.
+- **Estimate page** `/hub/estimate?id=…`: totals, markups (tax %, contingency %, fee %, escalation, SF), lines grouped by
+  playbook package with Line IDs `<PKG>-<NNN>`, line editor with cost-book search (fills the price and the cost trace),
+  PM removal with reason and restore, notes (assumptions, RFIs, PM notes, exclusions, alternates, risks, plan index),
+  status, and freeze when delivered.
+- **Exports** (built on request, never stored): the workbook per playbook §13 (20 tabs, live formulas), "workbook (estimate
+  tabs only)" without the cost database, Line Item Detail PDF, and Client Summary PDF.
+- **Appel import**: `scripts/estimate-extract.py` reads the Appel REV workbook into JSON (git-ignored), and
+  `scripts/estimate-import.mjs` creates Appel as a new Hub project with its estimate.
+- Strings in English and Spanish (exports are English only).
+
+## Known limits (phases 1–2)
+- No native Excel charts in the workbook: Dashboard uses tables and data bars.
+- Workbook cost-database tabs have their header on row 5 (Appel reference: row 4).
+- Lines the PM removed in the Appel workbook come in as 1 LS at their original amount, with the removal reason.
+- The cost-book import skips rows that look like card/bank numbers (e.g. long spaced product codes); the import prints them.
+  Odd units are cleaned (e.g. "bx of 50" becomes `BXOF50`); fix them with unit aliases.
+- New estimates start with tax 0 % until someone enters the rate (**Needs input** per project).
+- The owner counts as admin for accepting prices.
 
 ## 1. Is it feasible? (plain answer)
 
@@ -245,37 +275,26 @@ build.
 All money rules are enforced in the database (RLS + `can_money`), not just hidden in the page, and they are tested in
 `supabase/tests/estimator.sql`.
 
-## 10. Phased build (after owner OK)
+## 10. Phased build
 
-| Phase | What | Time |
+| Phase | What | Status |
 |---|---|---|
-| 0 | Owner answers §3 / §11. DATA-MAP §8s approved. Migration 0030 finalized | — |
-| 1 | Cost book page: import REV14, search and filter, item → price history (median, latest, sources), unit aliases. Money-gated | 1–1.5 weeks |
-| 2 | Invoice line extractor + review queue (needs 8o Gmail connection live) | 1.5–2 weeks |
-| 3 | Estimate grid (lines, notes, totals, status, freeze) + the 3 exports with leak and tie-out checks. Built from format.md; can be used with hand-entered lines first | 2–3 weeks |
-| 4 | AI takeoff worker: page images, package agents with cost-book tools, PM pass, "Ask subs" screen with Gmail drafts. Spend limits | 3–4 weeks |
-| 5 | Walkthrough viewer (phase A) | 1 week |
-| 6 | Automatic walkthrough builder (phase B), vector PDFs only | 2–3 weeks |
-
-Total: about 11–15 weeks of focused build. Phases 1 and 3 give value without AI.
+| 0 | Owner answers; DATA-MAP §8s; migration 0030 finalized | Done 2026-12-09 (migration not applied yet) |
+| 1 | Cost book page, import, price history and trend, review queue, unit aliases | **Built** |
+| 2 | Estimate grid (lines, notes, totals, status, freeze) + the 3 exports; Appel import | **Built** |
+| 3 | Invoice → cost book worker: read emailed invoices, extract lines, send them to the review queue (needs 8o Gmail connection live and the background worker below) | Not started |
+| 4 | AI takeoff worker: page images, package agents with cost-book tools, PM pass, "Ask subs" screen with Gmail drafts. Spend limits | Not started |
+| 5 | Walkthrough viewer (phase A) | Not started |
+| 6 | Automatic walkthrough builder (phase B), vector PDFs only | Not started |
 
 **Infrastructure note.** Phases 2, 4 and 6 need a background worker that can run long jobs (minutes) with Python or Node,
 PDF rendering and LibreOffice. Supabase Edge Functions have short time limits and no LibreOffice. This is a new service; it
 needs a DATA-MAP §7 row and owner OK before it is chosen.
 
 ## 11. Questions for the owner (plain)
-1. Should clients see the fee and contingency percentages on the summary? The Appel PDF shows them. Our app rule says hide
-   them. Which do you want?
-2. Should the client summary keep the "Benchmarks" page with other projects' totals, made anonymous, or drop it?
-3. Which fee and contingency do we start with: 15% fee + 10% contingency (Appel), or 12% fee then 10% contingency (Sawpit)?
-4. Builders FirstSource and Ace invoices aren't itemized in project invoices. Should their line items still feed the cost book?
-   They are our biggest price source.
-5. Who should be allowed to accept new prices into the cost book: only you and the office, or field leads with the money
-   switch too?
-6. Do you have a copy of the estimating repo's rules docs, or of the CostDB folder from Nick's computer? They were never uploaded
-   anywhere I can reach.
-7. Is the P.O. Box 1084 or 1835?
+Answered 2026-12-09 (see §0). Still open: the background worker service for phases 3, 4 and 6 (see the infrastructure note),
+and the Anthropic data terms (DATA-MAP Needs input) before any AI phase.
 
 ## 12. DATA-MAP
-Proposed rows are in `DATA-MAP.md` §8s, marked **PROPOSED, pending owner OK**. There is also a note on the Anthropic row in §7:
+Rows are in `DATA-MAP.md` §8s (built; migration not applied yet). There is also a note on the Anthropic row in §7:
 plan images and cost-book excerpts would be sent to the AI provider.

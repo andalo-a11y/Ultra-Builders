@@ -385,6 +385,27 @@
    "target": "document.getElementById(\"stats\")",
    "count": 1,
    "why": "Unpaid Bills stats strip: labels from the word list and formatted numbers, all through esc()."
+  },
+  {
+   "file": "src/hub/estimator.ts",
+   "sink": "innerHTML",
+   "target": "el",
+   "count": 4,
+   "why": "Hub Estimate tab: fixed words through esc(), estimate names/status/dates through esc(), ids through encodeURIComponent, totals through Intl.NumberFormat; the loading message is a fixed word through esc()."
+  },
+  {
+   "file": "src/hub/estimator.ts",
+   "sink": "innerHTML",
+   "target": "document.getElementById(\"cbres\")",
+   "count": 1,
+   "why": "Clears the cost-book search results in the line editor (empty string)."
+  },
+  {
+   "file": "src/hub/estimator.ts",
+   "sink": "innerHTML",
+   "target": "box",
+   "count": 1,
+   "why": "Cost-book search results: item name, source, unit and count through esc(), median through Number().toFixed, fixed words escaped on the server (escHtml / JSON.stringify)."
   }
  ]
 }
