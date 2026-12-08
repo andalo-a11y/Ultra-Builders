@@ -58,8 +58,8 @@ export async function addStop(project: string, fromLoc: string, toLoc: string, w
   return call<string>("time_add_stop", { p_company: await company(), p_project: project, p_from: fromLocal(fromLoc).toISOString(), p_to: fromLocal(toLoc).toISOString(), p_work: work, ...P(project, place) });
 }
 export async function dispute(entry: string, text: string) { return call("time_dispute", { p_entry: entry, p_text: text }); }
-export async function crewIn(project: string, users: string[], loc: Loc) {
-  return call<number>("time_crew_in", { p_company: await company(), p_project: project, p_users: users, ...L(loc) });
+export async function crewIn(project: string, users: string[], loc: Loc, place?: string | null) {
+  return call<number>("time_crew_in", { p_company: await company(), p_project: project, p_users: users, ...L(loc), ...P(project, place) });
 }
 export async function crewOut(users: string[], loc: Loc, lunchAns: Lunch) {
   return call<number>("time_crew_out", { p_company: await company(), p_users: users, ...L(loc), p_lunch: lunchAns });

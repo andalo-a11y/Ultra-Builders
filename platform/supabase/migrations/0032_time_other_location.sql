@@ -6,16 +6,18 @@
 -- Design (the smallest change that fits the existing functions):
 --   * A reserved project_ref '_other' (it already passes the 0006 pattern check, so the column and every index stay as
 --     they are). private.hub_project_name() now answers NULL for '_other', so every function that only takes a Hub
---     project (crew clock-in, job pins, …) keeps refusing it with "Unknown project", and nothing can pin a job site to it.
+--     project (job pins, …) keeps refusing it with "Unknown project", and nothing can pin a job site to it.
 --   * A new column other_place: the place the person typed (2–120 characters, one line, no C3 numbers). It is required
 --     when project_ref = '_other' and must be NULL otherwise (table constraint, not only the functions).
 --   * project_name is set to the same text. Every screen, export and the Hub already show project_name, and the app
 --     reads only columns that existed before this migration, so the website keeps working whether or not 0032 has been
 --     run yet; the app adds an "Other location" tag where project_ref = '_other'.
---   * One helper, private.time_where(), validates "which job or which place" for the five functions that take a job:
---     time_clock_in, time_switch, time_add_stop (worker) and time_correct, time_add (office). Each gets one new last
+--   * One helper, private.time_where(), validates "which job or which place" for the six functions that take a job:
+--     time_clock_in, time_switch, time_add_stop (worker), time_crew_in (foreman, owner answer 2026-12-09: a foreman
+--     may clock the crew in at "Other location" too) and time_correct, time_add (office). Each gets one new last
 --     argument p_place text default null; the old signatures are dropped first so calls without p_place still resolve
---     to exactly one function (the app sends p_place only when "Other location" is chosen).
+--     to exactly one function (the app sends p_place only when "Other location" is chosen). The crew gets the same
+--     place on every entry.
 --   * GPS: there is no job-site pin for '_other', so the existing site_check answers 'no_pin' (or 'no_location' without
 --     a reading). Never 'off_site'.
 --   * Who sees it: other_place lives on the entry, so the 0006 policy applies unchanged (the person and owner/admin/
@@ -187,15 +189,40 @@ begin
   return e.id;
 end $$;
 
+-- ---------- foreman clocks the crew in (job or "Other location") ----------
+drop function public.time_crew_in(uuid, text, uuid[], double precision, double precision, real);
+create function public.time_crew_in(p_company uuid, p_project text, p_users uuid[], p_lat double precision, p_lng double precision, p_acc real,
+  p_place text default null)
+returns int language plpgsql volatile security definer set search_path = '' as $$
+declare u uuid; e public.time_entries; w record; c record; n int := 0;
+begin
+  if not (private.is_foreman(p_company) or private.is_manager(p_company)) then raise exception 'Not allowed' using errcode = '42501'; end if;
+  if cardinality(p_users) not between 1 and 60 then raise exception 'Pick the crew' using errcode = '22023'; end if;
+  select * into w from private.time_where(p_company, p_project, p_place, null);
+  perform private.time_sweep(p_company);
+  select * into c from private.site_check(p_company, p_project, p_lat, p_lng, p_acc);
+  foreach u in array p_users loop
+    if not private.crewable(p_company, u) then raise exception 'Not on your crew' using errcode = '42501'; end if;
+    continue when exists (select 1 from public.time_entries where company_id = p_company and user_id = u and clock_out is null);
+    insert into public.time_entries (company_id, user_id, project_ref, project_name, other_place, clock_in, in_lat, in_lng, in_acc_m, in_dist_m, in_flag, source, clocked_by)
+    values (p_company, u, p_project, w.pname, w.oplace, now(), p_lat, p_lng, p_acc, c.dist, c.flag, 'foreman', (select auth.uid())) returning * into e;
+    perform private.time_log(e, 'foreman_in', null, null);
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+
 -- ---------- grants ----------
 revoke all on function private.hub_project_name(uuid, text), private.time_where(uuid, text, text, text) from public, anon, authenticated;
 revoke all on function public.time_clock_in(uuid, text, double precision, double precision, real, text),
   public.time_switch(uuid, text, double precision, double precision, real, text[], text, text),
   public.time_add_stop(uuid, text, timestamptz, timestamptz, text[], text),
   public.time_correct(uuid, text, timestamptz, timestamptz, int, text, text, text),
-  public.time_add(uuid, uuid, text, timestamptz, timestamptz, int, text, text, text) from public, anon;
+  public.time_add(uuid, uuid, text, timestamptz, timestamptz, int, text, text, text),
+  public.time_crew_in(uuid, text, uuid[], double precision, double precision, real, text) from public, anon;
 grant execute on function public.time_clock_in(uuid, text, double precision, double precision, real, text),
   public.time_switch(uuid, text, double precision, double precision, real, text[], text, text),
   public.time_add_stop(uuid, text, timestamptz, timestamptz, text[], text),
   public.time_correct(uuid, text, timestamptz, timestamptz, int, text, text, text),
-  public.time_add(uuid, uuid, text, timestamptz, timestamptz, int, text, text, text) to authenticated;
+  public.time_add(uuid, uuid, text, timestamptz, timestamptz, int, text, text, text),
+  public.time_crew_in(uuid, text, uuid[], double precision, double precision, real, text) to authenticated;

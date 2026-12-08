@@ -1,6 +1,7 @@
 -- Time clock "Other location" (0032): a typed place instead of a Hub project. Attack cases first:
 -- other company, anon, bad values (empty, too short/long, control characters, C3 numbers), a place on a real project,
--- '_other' through functions that only take Hub projects, direct writes, coworkers reading the place.
+-- '_other' through job pins, direct writes, coworkers reading the place. A foreman may clock the crew in at Other
+-- (owner answer 2026-12-09) with the same rules.
 \set ON_ERROR_STOP 1
 set client_min_messages = warning;
 create temp table failures (why text);
@@ -98,16 +99,41 @@ select pg_temp.allowed($q$select public.time_add_stop('32c00000-0000-0000-0000-0
 select pg_temp.check((select count(*) from public.time_entries where other_place = 'Ace Hardware' and clock_out is not null) = 1, 'added Other stop missing');
 select pg_temp.check((select project_ref = 'willow' and other_place is null from public.time_entries where clock_out is null), 'back-to-job entry lost its job');
 
--- ===== '_other' through functions that only take Hub projects =====
+-- ===== foreman clocks the crew in at Other: same rules as clocking yourself in =====
 select pg_temp.login('32000000-0000-0000-0000-0000000000a5');
 select pg_temp.blocked($q$select public.time_crew_in('32c00000-0000-0000-0000-000000000001','_other',array['32000000-0000-0000-0000-0000000000a4']::uuid[],null,null,null)$q$, 'foreman crew-in to Other (no place)');
+select pg_temp.blocked($q$select public.time_crew_in('32c00000-0000-0000-0000-000000000001','_other',array['32000000-0000-0000-0000-0000000000a4']::uuid[],null,null,null,'  ')$q$, 'foreman crew-in to Other (blank place)');
+select pg_temp.blocked($q$select public.time_crew_in('32c00000-0000-0000-0000-000000000001','_other',array['32000000-0000-0000-0000-0000000000a4']::uuid[],null,null,null,'y')$q$, 'foreman crew-in to Other (1 character)');
+select pg_temp.blocked($q$select public.time_crew_in('32c00000-0000-0000-0000-000000000001','_other',array['32000000-0000-0000-0000-0000000000a4']::uuid[],null,null,null,repeat('b',121))$q$, 'foreman crew-in to Other (121 characters)');
+select pg_temp.blocked($q$select public.time_crew_in('32c00000-0000-0000-0000-000000000001','_other',array['32000000-0000-0000-0000-0000000000a4']::uuid[],null,null,null,'Yard' || chr(7))$q$, 'foreman crew-in to Other (control character)');
+select pg_temp.blocked($q$select public.time_crew_in('32c00000-0000-0000-0000-000000000001','_other',array['32000000-0000-0000-0000-0000000000a4']::uuid[],null,null,null,'acct 102000021 routing')$q$, 'C3: foreman crew-in with a routing number');
+select pg_temp.blocked($q$select public.time_crew_in('32c00000-0000-0000-0000-000000000001','fox',array['32000000-0000-0000-0000-0000000000a4']::uuid[],null,null,null,'Home Depot')$q$, 'foreman crew-in: a place on a real project');
+select pg_temp.blocked($q$select public.time_crew_in('32c00000-0000-0000-0000-000000000001','_other',array['32000000-0000-0000-0000-0000000000a7']::uuid[],null,null,null,'Shop')$q$, 'foreman crew-in of another company''s worker at Other');
+select pg_temp.blocked($q$select public.time_crew_in('32c00000-0000-0000-0000-000000000001','_other',array['32000000-0000-0000-0000-0000000000a2']::uuid[],null,null,null,'Shop')$q$, 'foreman crew-in of the office at Other');
+select pg_temp.check((select count(*) from public.time_crew('32c00000-0000-0000-0000-000000000001') where project_ref = '_other') = 0, 'a refused crew-in left an entry');
+select pg_temp.login('32000000-0000-0000-0000-0000000000a4');
+select pg_temp.blocked($q$select public.time_crew_in('32c00000-0000-0000-0000-000000000001','_other',array['32000000-0000-0000-0000-0000000000a4']::uuid[],null,null,null,'Shop')$q$, 'worker (not foreman) crew-in at Other');
+select pg_temp.login('32000000-0000-0000-0000-0000000000a6');
+select pg_temp.blocked($q$select public.time_crew_in('32c00000-0000-0000-0000-000000000001','_other',array['32000000-0000-0000-0000-0000000000a4']::uuid[],null,null,null,'Shop')$q$, 'other company owner crew-in at Other');
+select pg_temp.login('32000000-0000-0000-0000-0000000000a5');
+-- far from every pin, with a reading: no_pin, never off_site
+select pg_temp.allowed($q$select public.time_crew_in('32c00000-0000-0000-0000-000000000001','_other',array['32000000-0000-0000-0000-0000000000a4']::uuid[],10,10,5,'  Shop   yard ')$q$, 'foreman crew-in at Other');
+reset role;
+select pg_temp.check((select project_ref = '_other' and other_place = 'Shop yard' and project_name = 'Shop yard' and in_flag = 'no_pin'
+                        and source = 'foreman' and clocked_by = '32000000-0000-0000-0000-0000000000a5'
+                        from public.time_entries where user_id = '32000000-0000-0000-0000-0000000000a4' and clock_out is null), 'crew-in at Other stored wrong');
+select pg_temp.check((select count(*) from public.time_entry_changes where action = 'foreman_in' and entry_user = '32000000-0000-0000-0000-0000000000a4') = 1, 'crew-in at Other not logged');
+set role authenticated;
+select pg_temp.allowed($q$select public.time_crew_out('32c00000-0000-0000-0000-000000000001',array['32000000-0000-0000-0000-0000000000a4']::uuid[],null,null,null,'none')$q$, 'foreman clocks the crew out of Other');
+
+-- ===== '_other' through job pins =====
 select pg_temp.login('32000000-0000-0000-0000-0000000000a1');
 select pg_temp.blocked($q$select public.time_set_site('32c00000-0000-0000-0000-000000000001','_other',38.0,-107.0,300,'manual')$q$, 'job pin on Other');
 
 -- ===== who can read the place =====
 select pg_temp.login('32000000-0000-0000-0000-0000000000a4');
 select pg_temp.check((select count(*) from public.time_entries where user_id = '32000000-0000-0000-0000-0000000000a3') = 0, 'coworker read A''s entries');
-select pg_temp.check((select count(*) from public.time_entry_changes) = 0, 'coworker read A''s history (places)');
+select pg_temp.check((select count(*) from public.time_entry_changes where entry_user <> '32000000-0000-0000-0000-0000000000a4') = 0, 'coworker read A''s history (places)');
 select pg_temp.blocked($q$update public.time_entries set other_place = 'Hacked' where project_ref = '_other'$q$, 'direct write of the place');
 select pg_temp.login('32000000-0000-0000-0000-0000000000a3');
 select pg_temp.blocked($q$update public.time_entries set other_place = 'Moved' where other_place = 'Shop'$q$, 'worker rewrote own place directly');

@@ -5,8 +5,7 @@ import { useToast } from "@/components/Toast";
 import { dur, fmtTime } from "@/lib/time";
 import { section } from "@/lib/i18n";
 import { crewIn, crewOut } from "./actions";
-import { Ic, LunchQ, TX, Where, getLocation, type Lang } from "./TimeClock";
-import Select from "@/components/Select";
+import { Ic, JobPick, LunchQ, OTHER, TX, Where, cleanPlace, getLocation, placeOk, type Lang, type Proj } from "./TimeClock";
 
 // Foreman screen: today's crew (from time_crew: names and what they're clocked into now; no history, pay or locations).
 export type CrewRow = { user_id: string; name: string; foreman: boolean; entry_id: string | null; project_ref: string | null; project_name: string | null;
@@ -15,7 +14,7 @@ export type CrewRow = { user_id: string; name: string; foreman: boolean; entry_i
 const C = { es: section("es", "crew."), en: section("en", "crew.") };
 const ini = (n: string) => n.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
-export default function Crew({ rows, projects, lang }: { rows: CrewRow[]; projects: { id: string; name: string }[]; lang: Lang }) {
+export default function Crew({ rows, projects, lang }: { rows: CrewRow[]; projects: Proj[]; lang: Lang }) {
   const router = useRouter();
   const toast = useToast();
   const [pending, start] = useTransition();
@@ -23,23 +22,24 @@ export default function Crew({ rows, projects, lang }: { rows: CrewRow[]; projec
   const [sel, setSel] = useState<string[]>([]);
   const [step, setStep] = useState<"list" | "in" | "out">("list");
   const [job, setJob] = useState("");
+  const [place, setPlace] = useState("");   // "Other location": typed once for the whole crew, not remembered
   const [lunchAns, setLunchAns] = useState<"30" | "45" | "60" | "none" | "skip" | null>(null);
   const chosen = rows.filter((r) => sel.includes(r.user_id));
   const toIn = chosen.filter((r) => !r.entry_id), toOut = chosen.filter((r) => r.entry_id);
   const go = (fn: () => Promise<{ ok: boolean; error?: string; data?: unknown }>, word: string) => start(async () => {
     const r = await fn();
     if (!r.ok) { toast.show(r.error ?? t.error); return; }
-    toast.show(`${r.data ?? 0} ${word}`); setSel([]); setStep("list"); setLunchAns(null); router.refresh();
+    toast.show(`${r.data ?? 0} ${word}`); setSel([]); setStep("list"); setLunchAns(null); setPlace(""); router.refresh();
   });
-  const runIn = () => start(async () => { const { loc } = await getLocation(); go(() => crewIn(job, toIn.map((r) => r.user_id), loc), c.inN); });
+  const runIn = () => start(async () => { const { loc } = await getLocation(); go(() => crewIn(job, toIn.map((r) => r.user_id), loc, job === OTHER ? cleanPlace(place) : null), c.inN); });
   const runOut = () => start(async () => { const { loc } = await getLocation(); go(() => crewOut(toOut.map((r) => r.user_id), loc, lunchAns === "skip" ? null : lunchAns), c.outN); });
 
   if (step === "in") return (
     <div className="h-panel tz-card">
       <div className="tz-q">{c.at}</div>
-      {/* crew clock-in is for Hub projects only ("Other location" is each person's own choice) */}
-      <Select size="lg" aria-label={c.at} options={projects.map((p) => ({ value: p.id, label: p.name }))} value={job} onChange={setJob} placeholder={t.pickPh} searchPlaceholder={t.searchJobs} />
-      <button className="tz-btn go" disabled={pending || !job} onClick={runIn}><Ic k="play" />{c.inAll} · {toIn.length}</button>
+      {/* a job, or "Other location" with a typed place for the whole crew (owner 2026-12-09); same picker as clocking yourself in */}
+      <JobPick t={t} projects={projects} value={job} onChange={setJob} place={place} onPlace={setPlace} label={c.at} />
+      <button className="tz-btn go" disabled={pending || !job || (job === OTHER && !placeOk(place))} onClick={runIn}><Ic k="play" />{c.inAll} · {toIn.length}</button>
       <button className="tz-link" onClick={() => setStep("list")}>{t.cancel}</button>
     </div>
   );

@@ -11,7 +11,7 @@ import Crew, { type CrewRow } from "./Crew";
 import Select, { type Opt } from "@/components/Select";
 import Reminders from "./Reminders";
 
-type Proj = { id: string; name: string; pinned: boolean; address?: string };
+export type Proj = { id: string; name: string; pinned: boolean; address?: string };
 // "Other location" (0032, owner 2026-12-09): not a project; the person types where they are. Stored as project_ref "_other";
 // project_name holds the typed place, so every list shows it. Never billed to a project.
 export const OTHER = "_other";

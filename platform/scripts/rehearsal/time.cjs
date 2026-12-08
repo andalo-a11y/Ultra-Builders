@@ -177,6 +177,26 @@ const pickJob = async (p, name) => {
   const odl = await owner.context().request.get(BASE + `/api/hub/draw-labor?project=_other&from=&to=${today}`);
   check("“_other” is never a draw project (400)", odl.status() === 400);
 
+  // a foreman may clock the crew in at "Other location" too (owner 2026-12-09): one typed place for everyone picked
+  await f2.reload(); await sleep(1000);
+  await tap(f2, "Crew", 600);
+  await f2.locator(".tz-crew li", { hasText: fname }).locator("input").check();
+  await f2.getByRole("button", { name: /^CLOCK IN · 1/ }).click(); await sleep(400);
+  await pickJob(f2, "Other location");
+  const crewGo = f2.getByRole("button", { name: /^CLOCK IN · 1/ });
+  const crewOff = await crewGo.isDisabled();
+  await f2.locator(".tz-other input").fill("  Shop   yard "); await sleep(150);
+  await f2.screenshot({ path: SH + "t2-crew-other.png", fullPage: true });
+  await crewGo.click(); await sleep(3000);
+  check("Foreman clocks a worker in at Other (place typed, no pin, logged as foreman)", crewOff &&
+    sql(`select project_ref || '|' || other_place || '|' || in_flag || '|' || source || '|' || (clocked_by = '${F2}') from time_entries where user_id='${F}' and clock_out is null`) === "_other|Shop yard|no_pin|foreman|true");
+  await tap(f2, "Crew", 600);
+  await f2.locator(".tz-crew li", { hasText: fname }).locator("input").check();
+  await f2.getByRole("button", { name: /^CLOCK OUT · 1/ }).click(); await sleep(400);
+  await tap(f2, "Already recorded", 200);
+  await f2.getByRole("button", { name: /^CLOCK OUT · 1/ }).click(); await sleep(3000);
+  check("Foreman clocks the worker out of Other", sql(`select count(*) from time_entries where user_id='${F}' and clock_out is null`) === "0");
+
   // ---- office ----
   // the review page shows one week (Mon–Sun). Early in the morning the backdated shifts land on the evening before, and
   // the missed shift two days ago is in last week on a Monday or Tuesday: open each entry's own week, as the office would
@@ -190,7 +210,7 @@ const pickJob = async (p, name) => {
     rev.includes("Needs a look") && rev.includes("Disputed") && rev.includes("Worker said when they left") && rev.includes("away from the job pin"));
   await owner.screenshot({ path: SH + "t2-review.png", fullPage: true });
   // the Other entry has no flag, so it is not under "Needs a look": open the worker's row in that entry's week
-  const oWeek = sql(`select to_char(clock_in at time zone 'America/Denver', 'YYYY-MM-DD') from time_entries where user_id='${F}' and project_ref='_other'`);
+  const oWeek = sql(`select to_char(min(clock_in) at time zone 'America/Denver', 'YYYY-MM-DD') from time_entries where user_id='${F}' and project_ref='_other'`);
   await owner.goto(BASE + "/time/review?w=" + oWeek); await sleep(1500);
   await owner.locator("button.t-name", { hasText: fname }).first().click(); await sleep(400);
   const revO = await owner.locator("body").innerText();
