@@ -1,6 +1,6 @@
 // node scripts/hub-twoway.test.mjs — decision rules of the two-way sync
 import assert from "node:assert/strict";
-import { decide, fp, fileRefs, webOnly } from "./hub-twoway.mjs";
+import { decide, fp, fileRefs, webOnly, feedRows } from "./hub-twoway.mjs";
 const A = { data: { t: "a", n: 1 }, version: 3 }, B = { data: { n: 2, t: "b" }, version: 9 }, A2 = { data: { n: 1, t: "a" }, version: 7 };
 assert.equal(fp({ x: 1, y: [1, { b: 2, a: 1 }] }), fp({ y: [1, { a: 1, b: 2 }], x: 1 }), "key order must not matter");
 assert.equal(decide("p/1", A, A2, fp(A.data)).act, "same");
@@ -32,6 +32,33 @@ console.log("hub-twoway decision tests passed");
 {
   assert.ok(webOnly("subs/diaz-tile"));
   assert.ok(!webOnly("projects/ar54/subs/x"), "only the top-level collection");
-  assert.ok(!webOnly("projects/ar54") && !webOnly("ops/apbills") && !webOnly("review/x"));
+  assert.ok(!webOnly("projects/ar54") && !webOnly("review/x") && !webOnly("ops/state"));
+  assert.ok(webOnly("ops/apbills"), "Unpaid Bills list stays on the website (ap-import.mjs)");
+  assert.ok(webOnly("projects/ar54/guestphotos/g_1"), "guests' file inbox stays on the website");
+  assert.ok(!webOnly("projects/ar54/photos/ph_20261208"));
   console.log("ok webOnly");
+}
+
+// feed: records other scripts wrote through the sync door reach the run; the sync's own writes don't echo (2026-12-08)
+{
+  const D = { vendor: "Prospect Steel", invoiceNo: "11320", amount: 4000 }, D2 = { ...D, attachments: [{ id: "a".repeat(32), name: "x.pdf" }] };
+  const h = { "projects/p/invoices/tracked": fp(D), "projects/p/photos/ph_1": fp({ count: 1 }) };
+  const row = (path, source, op, after, seq = 1) => ({ seq, path, source, op, after });
+  const got = feedRows([
+    row("projects/p/invoices/new", "sync", "set", D),               // records fix / backfill: untracked → in
+    row("projects/p/invoices/tracked", "sync", "set", D),           // the sync's own write, matches the commit → out (no echo)
+    row("projects/p/invoices/tracked", "sync", "set", D2),          // hub-attach added a file to a tracked record → in
+    row("projects/p/photos/ph_1", "sync", "set", { count: 1 }),     // own write → out
+    row("projects/p/invoices/gone", "sync", "delete", null),        // deletes through the sync door → out (full run asks)
+    row("projects/p/punch/x", "web", "set", { t: 1 }),              // a person → in
+    row("projects/p/punch/y", "web", "delete", null),               // a person deleted → in
+    row("ops/apbills", "sync", "set", { bills: [] }),               // web-only → out
+    row("subs/diaz-tile", "web", "set", { name: "Diaz" }),          // web-only → out
+    row("projects/p/guestphotos/g_1", "web", "set", { n: 1 }),      // web-only → out
+    row("ops/hubsync", "sync", "set", { seq: 1 }),                  // the sync's state → out
+    row("bad", "web", "set", {}),                                   // not a record path → out
+  ], h).map((r) => `${r.path}:${r.op}`);
+  assert.deepEqual(got, ["projects/p/invoices/new:set", "projects/p/invoices/tracked:set", "projects/p/punch/x:set", "projects/p/punch/y:delete"]);
+  assert.equal(feedRows([row("projects/p/invoices/tracked", "sync", "set", D2)], h)[0].after, D2);
+  console.log("ok feedRows");
 }
