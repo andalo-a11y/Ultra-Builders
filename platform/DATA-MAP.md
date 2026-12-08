@@ -431,6 +431,27 @@ numbers. **EAS Framing** is our payroll crew: the database refuses it as a conta
 - The old share-v2 pages (§8p, never live) are removed by `0024`; their save functions are retired.
 - **Tested** in `supabase/tests/portals.sql`; browser: `scripts/rehearsal/portals.cjs`.
 
+### 8s. "Prepare next draw" (owner request 2026-12-09) — no schema change, **awaiting owner OK**
+
+A button in a project's Invoices section (`src/hub/drawdraft.ts`, added by the route only for staff who can handle
+money) prepares a **draft** draw for Nicole: the bills that came in after the last draw that went out (and earlier
+never-billed ones, flagged). It is stored as an ordinary record in the existing `draws` collection with status
+`draft`; the app never sets submitted/funded and never sends anything. Plan and history: `docs/plans/draw-history-map.md`.
+No new table, policy or third party; no C3 (no bank, loan or check numbers are copied onto the draft).
+
+| Data | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Draft draw: number, status `draft`, notes, `prepared` {by "app", byName, at, label}, `review` (draft / ready), `readyAt`, `readyBy`, `basedOn` {drawId, number, sentDate}, `cutoff`, `billingDate` | Draw 26 · Draft — for Nicole · bills after Draw 25 (sent 11/23/2026) | `hub_docs` `projects/<id>/draws/<id>` (money collection) | **C1-financial** (`byName`/`readyBy`: staff name, C2) | Owner, admin, office, field with the money switch (`hub_is_money`) | Money staff in the page (`/api/hub/write`) | Until Nicole deletes it, or as any draw once she submits it; copied to the Projects artifact by the two-way sync |
+| Draft lines: invoice id, vendor, invoice #, date, amount, section, flag (new / earlier / added), note; `removed` invoice ids | Prospect Steel 11202026 · $14,030.77 · Steel | same record | **C1-financial** | as above | as above | as above |
+| Nicole's own entries: `extra` lines (label, section, amount: labor, PM, insurance, materials), `feePct`, `retainerCredit`, `client` block, `scope`, `terms`, `totals` | GC Labor (223 h) $13,380 · 12% · "PAYMENT TERMS: DUE IN 14 DAYS" | same record | **C1-financial**; client block is C2 (business name/address) | as above | as above (never pre-filled by the app except from her previous app draft) | as above |
+| Bills on the draft | invoice `drawId` = the draft's id | existing `invoices` records | C1-financial | as invoices | as invoices | unchanged |
+| Downloaded sheet (.xlsx / PDF) and supporting-invoices PDF | `Ultra Builders_Peaks 617_Draw 5_12092026.pdf` | Built in the browser, saved to the person's device | C1-financial | The person who downloads | — | Not stored by us |
+
+- PDFs are made in the browser with **pdf-lib 1.17.1** (MIT), served from our own site (`public/vendor/`, SRI-pinned).
+  No third party receives any data.
+- **Tested:** `scripts/drawdraft.test.mjs` (cutoff, duplicates, EAS Framing left off, totals, never "sent");
+  browser `scripts/rehearsal/draw-draft.cjs` (money gating, field refused, no submitted/funded status ever set).
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |
