@@ -5,7 +5,8 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { ENTRY_COLS, addDays, fromLocal, mondayOf, today, type TimeEntry } from "@/lib/time";
 import { hubProjects, teamNames } from "../data";
 import Report from "./Report";
-export const metadata = { title: "Client hours" };
+import { getT } from "@/lib/i18n/server";
+export async function generateMetadata() { return { title: (await getT())("off.rp.meta") }; }
 
 const isDay = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s));
 

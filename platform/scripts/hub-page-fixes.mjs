@@ -2,6 +2,7 @@
 // Each one names the exact text it replaces; if the artifact changes that text, the copy stops with
 // an error instead of silently skipping the fix. Fixes should also be made in the artifact itself.
 import { HUB_I18N_FIXES } from "./hub-i18n-fixes.mjs";
+import { HUB_I18N_OFFICE_FIXES } from "./hub-i18n-office.mjs";
 export const PAGE_FIXES = [
   {
     // Check 11 (found by attacks14.cjs): the Overview's status pills put the status into the class attribute unescaped, so a
@@ -234,9 +235,13 @@ $("#f-payon").onclick = () => { const s = $("#f-status"); s.value = s.value === 
   // plan-spanish step 1 (2026-12-07): the Hub's fixed words in the person's language (LB() / LOC, from src/hub/i18n.ts).
   // Kept last and self-contained: they match the page text after every fix above.
   ...HUB_I18N_FIXES,
+  // plan-spanish step 2 (2026-12-08): office & money words (invoices, estimates, budget, draws, documents, changes,
+  // closeout, settings, Overview). Region fixes ({name, apply}): each region must match exactly or the copy stops.
+  ...HUB_I18N_OFFICE_FIXES,
 ];
 export function applyPageFixes(html) {
   for (const f of PAGE_FIXES) {
+    if (f.apply) { html = f.apply(html); continue; }
     const n = html.split(f.find).length - 1;
     if (n !== 1) throw new Error(`page fix "${f.name}": expected the text once, found it ${n} times`);
     html = html.replace(f.find, () => f.replace);

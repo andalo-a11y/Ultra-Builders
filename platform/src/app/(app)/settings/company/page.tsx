@@ -2,11 +2,12 @@ import { redirect } from "next/navigation";
 import { getCtx } from "@/lib/context";
 import { supabaseServer } from "@/lib/supabase/server";
 import { nameOf } from "@/lib/data";
-import { isAdmin, ROLE_HELP, ROLE_LABEL } from "@/lib/roles";
+import { isAdmin, roleHelpL, roleL, ROLE_LABEL } from "@/lib/roles";
+import { getT } from "@/lib/i18n/server";
 import type { CompanyRole } from "@/lib/types";
 import { CompanyBackground, LogoPicker } from "@/components/LookSettings";
 import { CompanyName, DomainAccess, HubSyncKey, InviteStaff, MemberRow, PendingInvite } from "./TeamClient";
-export const metadata = { title: "Team" };
+export async function generateMetadata() { return { title: (await getT())("off.tm.team") }; }
 
 export default async function Team() {
   const ctx = await getCtx();
@@ -14,6 +15,7 @@ export default async function Team() {
   const co = ctx.active;
   const admin = isAdmin(co.role);
   const sb = await supabaseServer();
+  const t = await getT();
   const [{ data: members }, { data: invites }, { data: hubKeySince }, { data: domainRows }] = await Promise.all([
     sb.from("company_members").select("user_id, role, title, money").eq("company_id", co.id),
     admin ? sb.from("invitations").select("id, email, role, expires_at").eq("company_id", co.id).is("project_id", null).is("accepted_at", null) : Promise.resolve({ data: [] }),
@@ -29,24 +31,24 @@ export default async function Team() {
 
   return (
     <>
-      <div className="top"><h1 style={{ fontSize: 18 }}>{admin ? "Team" : "Company"}</h1></div>
+      <div className="top"><h1 style={{ fontSize: 18 }}>{admin ? t("off.tm.team") : t("off.tm.company")}</h1></div>
       <div className="page stack" style={{ gap: 22, maxWidth: 900 }}>
         <CompanyName id={co.id} name={co.name} canEdit={admin} />
 
         <section id="look">
-          <div className="section-title"><h2>Look</h2></div>
+          <div className="section-title"><h2>{t("off.tm.look")}</h2></div>
           <div className="card pad stack" style={{ gap: 22 }}>
             <LogoPicker companyId={co.id} name={co.name} branding={co.branding ?? {}} canEdit={admin} />
             <CompanyBackground companyId={co.id} branding={co.branding ?? {}} canEdit={admin} />
-            {!admin && <p className="faint" style={{ margin: 0 }}>Only owners and admins can change these.</p>}
+            {!admin && <p className="faint" style={{ margin: 0 }}>{t("off.tm.onlyAdmins")}</p>}
           </div>
         </section>
 
         <section>
-          <div className="section-title"><h2>People</h2><span className="chip">{rows.length}</span></div>
+          <div className="section-title"><h2>{t("off.tm.people")}</h2><span className="chip">{rows.length}</span></div>
           <div className="card" style={{ overflowX: "auto" }}>
             <table className="t">
-              <thead><tr><th>Name</th><th>Role</th><th title="Can see and change bills, invoices, draws, budget and job cost">Money</th><th /></tr></thead>
+              <thead><tr><th>{t("off.tm.name")}</th><th>{t("off.tm.role")}</th><th title={t("off.tm.moneyTip")}>{t("off.tm.money")}</th><th /></tr></thead>
               <tbody>
                 {rows.map((r) => <MemberRow key={r.id} member={r} me={ctx.userId} canEdit={admin} viewerIsOwner={co.role === "owner"} />)}
                 {(invites ?? []).map((i) => <PendingInvite key={i.id} invite={i as { id: string; email: string; role: CompanyRole; expires_at: string }} />)}
@@ -59,34 +61,34 @@ export default async function Team() {
 
         {admin && (
           <section>
-            <div className="section-title"><h2>Automatic access</h2></div>
+            <div className="section-title"><h2>{t("off.tm.auto")}</h2></div>
             <DomainAccess companyId={co.id} current={domainNow} suggested={process.env.NEXT_PUBLIC_GOOGLE_WORKSPACE_DOMAIN ?? ""} isOwner={co.role === "owner"} />
           </section>
         )}
 
         {admin && (
           <section>
-            <div className="section-title"><h2>Project Hub nightly copy</h2></div>
+            <div className="section-title"><h2>{t("off.tm.nightly")}</h2></div>
             <HubSyncKey companyId={co.id} since={(hubKeySince as string | null) ?? null} />
           </section>
         )}
 
         <section>
-          <div className="section-title"><h2>What each role can do</h2></div>
+          <div className="section-title"><h2>{t("off.tm.roles")}</h2></div>
           <div className="card">
             <table className="t"><tbody>
-              {(Object.keys(ROLE_LABEL) as CompanyRole[]).map((r) => <tr key={r}><td style={{ fontWeight: 700, width: 140 }}>{ROLE_LABEL[r]}</td><td className="muted">{ROLE_HELP[r]}</td></tr>)}
+              {(Object.keys(ROLE_LABEL) as CompanyRole[]).map((r) => <tr key={r}><td style={{ fontWeight: 700, width: 140 }}>{roleL(t, r)}</td><td className="muted">{roleHelpL(t, r)}</td></tr>)}
             </tbody></table>
           </div>
         </section>
 
         {admin && (
           <section>
-            <div className="section-title"><h2>Your data</h2></div>
+            <div className="section-title"><h2>{t("off.tm.data")}</h2></div>
             <div className="card pad stack">
-              <p className="muted">Your company’s records belong to you. Download everything — projects, items, comments, costs, file list and the full change history — as one file, any time.</p>
-              <div><a className="btn" href="/api/export" download>Download all company data (JSON)</a></div>
-              <p className="faint">Every change is recorded in a history that nobody, including admins, can edit or delete.</p>
+              <p className="muted">{t("off.tm.dataP")}</p>
+              <div><a className="btn" href="/api/export" download>{t("off.tm.download")}</a></div>
+              <p className="faint">{t("off.tm.history")}</p>
             </div>
           </section>
         )}

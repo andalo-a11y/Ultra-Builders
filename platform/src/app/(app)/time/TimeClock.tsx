@@ -5,7 +5,8 @@ import { useToast } from "@/components/Toast";
 import { FLAG_LABEL, NOTICE, NOTICE_ES, WORK, WORK_LABEL, addDays, dayOf, dur, fmtDay as fmtDayIn, fmtTime as fmtTimeIn, fromLocal, mondayOf, today, toLocal, workedMin, type TimeEntry } from "@/lib/time";
 import { addStop, agree, clockIn, dispute, finish, lunch, reportOut, setWork, switchTo } from "./actions";
 import { section } from "@/lib/i18n";
-import { useSwitchLang } from "@/components/I18n";
+import { useSwitchLang, useT } from "@/components/I18n";
+import { hasKey as hasWord, type Key as WordKey } from "@/lib/i18n";
 import Crew, { type CrewRow } from "./Crew";
 import Reminders from "./Reminders";
 
@@ -27,9 +28,10 @@ export function getLocation(): Promise<{ loc: Loc; why?: string }> {
 }
 
 export function Flag({ f }: { f: string | null }) {
+  const tr = useT();
   if (!f) return null;
   const cls = f === "ok" ? "p-green" : f === "manual" ? "p-blue" : "p-amber";
-  return <span className={`h-pill ${cls}`}>{FLAG_LABEL[f] ?? f}</span>;
+  return <span className={`h-pill ${cls}`}>{hasWord("off.flag." + f) ? tr(("off.flag." + f) as WordKey) : FLAG_LABEL[f] ?? f}</span>;
 }
 
 // The words live in the app's word list (src/lib/i18n/en.ts / es.ts, keys "time.…").

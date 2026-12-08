@@ -41,6 +41,8 @@ body .lay-editing .box .box-open{display:none}
 
 export const LAYOUT_SCRIPT = `(function(){
   var H = window.__hubAPI; if (typeof Sortable === "undefined" || !H) return;
+  // plan-spanish step 2: shown words from the Hub word list (keys hub.lay.*); screen-reader announcements stay English
+  var W = function(k, v){ return window.UBL ? window.UBL("hub.lay." + k, v) : k; };
   var reduce = function(){ return matchMedia("(prefers-reduced-motion: reduce)").matches; };
   var MOVE_MS = 220, EASE = "cubic-bezier(0.77, 0, 0.175, 1)";   /* = --dur-move / --ease-in-out in globals.css */
   var hideKey = function(id){ return "ubp-hide-" + id; };
@@ -67,10 +69,10 @@ export const LAYOUT_SCRIPT = `(function(){
     var b = wrap.previousElementSibling;
     if (!b || !b.classList.contains("lay-bar")){
       b = document.createElement("div"); b.className = "lay-bar";
-      b.innerHTML = '<span class="lay-tip">Drag the ⋮⋮ handle to move a box. Press Hide on anything you don\\u2019t need here.</span>'
-        + '<button class="btn btn-sm lay-reset" type="button">Reset to default</button>'
-        + '<button class="btn btn-sm lay-edit" type="button" aria-pressed="false">Customize layout</button>'
-        + '<button class="btn btn-sm lay-done" type="button">Done</button>';
+      b.innerHTML = '<span class="lay-tip">' + W("tip") + '</span>'
+        + '<button class="btn btn-sm lay-reset" type="button">' + W("reset") + '</button>'
+        + '<button class="btn btn-sm lay-edit" type="button" aria-pressed="false">' + W("customize") + '</button>'
+        + '<button class="btn btn-sm lay-done" type="button">' + W("done") + '</button>';
       wrap.parentNode.insertBefore(b, wrap);
     }
     b.dataset.id = id; b.classList.toggle("on", !!editing[id]);
@@ -89,14 +91,14 @@ export const LAYOUT_SCRIPT = `(function(){
       var key = box.dataset.key, off = !!key && hidden.indexOf(key) >= 0;
       box.classList.toggle("lay-hidden", off);
       var g = box.querySelector(".grip");
-      if (g){ var t = titleOf(box); g.setAttribute("aria-label", "Move " + t + ". Drag, or press Enter then the arrow keys."); g.title = "Drag to move"; }
+      if (g){ var t = titleOf(box); g.setAttribute("aria-label", W("moveAria", {t: t})); g.title = W("drag"); }
       var head = box.querySelector(".panel-head");
       if (head && key){
         var eye = head.querySelector(".lay-eye");
         if (!eye){ eye = document.createElement("button"); eye.type = "button"; eye.className = "lay-eye"; head.appendChild(eye); }
         eye.setAttribute("aria-pressed", off ? "false" : "true");
-        eye.textContent = off ? "Show" : "Hide";
-        eye.setAttribute("aria-label", (off ? "Show " : "Hide ") + titleOf(box));
+        eye.textContent = off ? W("show") : W("hide");
+        eye.setAttribute("aria-label", W(off ? "showAria" : "hideAria", {t: titleOf(box)}));
       }
     });
     if (wrap._sortable) return;
@@ -109,7 +111,7 @@ export const LAYOUT_SCRIPT = `(function(){
       onStart: function(){ H.dragS = { sortable: true }; document.body.classList.add("is-dragging"); },
       onEnd: function(e){
         var w = e.from, changed = e.oldIndex !== e.newIndex;
-        if (changed){ H.saveOrder(w.dataset.layId, keysOf(w)); H.toast("Layout saved"); say(titleOf(e.item) + " moved."); }
+        if (changed){ H.saveOrder(w.dataset.layId, keysOf(w)); H.toast(W("saved")); say(titleOf(e.item) + " moved."); }
         finish();
       }
     });
@@ -128,10 +130,10 @@ export const LAYOUT_SCRIPT = `(function(){
     }
     var b = t.closest(".lay-bar"), id2 = b.dataset.id, w2 = b.nextElementSibling;
     if (t.classList.contains("lay-edit")){ editing[id2] = true; attach(w2, id2); var d = b.querySelector(".lay-done"); if (d) d.focus(); return; }
-    if (t.classList.contains("lay-done")){ editing[id2] = false; attach(w2, id2); var n = loadHidden(id2).length; H.toast(n ? "Layout saved · " + n + " hidden" : "Layout saved"); var ed = b.querySelector(".lay-edit"); if (ed) ed.focus(); return; }
+    if (t.classList.contains("lay-done")){ editing[id2] = false; attach(w2, id2); var n = loadHidden(id2).length; H.toast(n ? W("savedHidden", {n: n}) : W("saved")); var ed = b.querySelector(".lay-edit"); if (ed) ed.focus(); return; }
     if (t.classList.contains("lay-reset")){
       try { localStorage.removeItem(H.orderKey(id2)); localStorage.removeItem(hideKey(id2)); if (id2 !== H.COMPANY){ localStorage.removeItem(H.orderKey("_lastproj")); localStorage.removeItem(hideKey("_lastproj")); } } catch(err){}
-      H.toast("Layout reset"); H.render();
+      H.toast(W("resetDone")); H.render();
     }
   }, true);
 
@@ -140,7 +142,7 @@ export const LAYOUT_SCRIPT = `(function(){
   function drop(save){
     if (!kb) return; var k = kb; kb = null;
     k.box.classList.remove("kb-picked"); k.grip.setAttribute("aria-pressed", "false");
-    if (save){ if (keysOf(k.wrap).join() !== k.start.join()){ H.saveOrder(k.wrap.dataset.layId, keysOf(k.wrap)); H.toast("Layout saved"); } say(titleOf(k.box) + " dropped."); }
+    if (save){ if (keysOf(k.wrap).join() !== k.start.join()){ H.saveOrder(k.wrap.dataset.layId, keysOf(k.wrap)); H.toast(W("saved")); } say(titleOf(k.box) + " dropped."); }
     else { flipMove(k.wrap, function(){ k.start.forEach(function(key){ var el = [].slice.call(k.wrap.children).find(function(c){ return c.dataset.key === key; }); if (el) k.wrap.appendChild(el); }); }); say("Move cancelled."); }
     k.grip.focus(); finish();
   }

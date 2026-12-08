@@ -205,6 +205,16 @@ Counts at the bottom.
 | Account menu, My settings, rename company | account, fixes | — | — | — | — |
 | Saves from another website refused | ✗ roles | — | — | — | — |
 
+## Language (Spanish, plan-spanish.md)
+
+Each screen opened in Spanish on a computer and a phone fails on leftover English fixed words, raw word keys, buttons or
+table headers whose words don't fit, broken images, page errors or a page language other than `es`.
+
+| Action | owner | office | field | sub | outsider |
+|---|---|---|---|---|---|
+| Step 1 screens (sign-in, Home, My Work, Time clock, menu, Hub punch / schedule / photos / RFIs), switch back to English | spanish | spanish | spanish | — | n/a |
+| Step 2 office & money screens (Hub Overview, Invoices, Estimates, Budget, Documents, Draws, Change orders, Closeout, Job Cost, Hub forms; Needs Your Call, Team, My settings, Assistant settings, Reminder keys, Review time, Client hours, Job pins, Portals, Client & sub views); English unchanged | spanish-office | spanish-office | spanish-office (without and with "Can handle money") | — | n/a |
+
 ## Bugs found
 
 ### Bug A: field staff are shown "+ Add item" on Closeout, but every save is refused — FIXED (0023)
@@ -284,12 +294,14 @@ The `—` cells above fall into these groups:
   not nightly (see README).
 - **Sub and outsider on the time clock:** subs have no time-clock screens. The outsider is covered only as "another
   company" in crowd. **Not covered** with the actual logins.
+- **Sub in Spanish** (Language rows): clients and subs see the Hub through Portals; Portals words are Spanish since step 1,
+  but no suite signs a guest in with `lang = es` yet. **Not covered yet.**
 
 ## Counts
 
-- 113 actions (rows) × 5 roles = 565 cells.
-- **Covered: 272** (done and must succeed, or tried and must be refused and rolled back).
-- **Not covered: 172** (`—`, explained above).
-- Not applicable: 121 (`n/a`: the role has no such action, e.g. a sub has no time clock).
+- 115 actions (rows) × 5 roles = 575 cells.
+- **Covered: 278** (done and must succeed, or tried and must be refused and rolled back).
+- **Not covered: 174** (`—`, explained above).
+- Not applicable: 123 (`n/a`: the role has no such action, e.g. a sub has no time clock).
 - Rows covered for every role that has the action: 22. Rows with no coverage at all: 0.
 - Bugs found: 2 (A, B); the 3 checks that show them FAIL on purpose until they are fixed.

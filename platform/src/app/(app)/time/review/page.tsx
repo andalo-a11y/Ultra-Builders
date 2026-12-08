@@ -5,7 +5,8 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { ENTRY_COLS, addDays, fromLocal, mondayOf, today, type TimeEntry } from "@/lib/time";
 import { hubProjects, teamNames } from "../data";
 import Review, { type Change } from "./Review";
-export const metadata = { title: "Review time" };
+import { getT } from "@/lib/i18n/server";
+export async function generateMetadata() { return { title: (await getT())("off.rv.title") }; }
 
 // Office view of one week: hours per person, flags, fixes with a reason, approve the week.
 export default async function ReviewPage({ searchParams }: { searchParams: Promise<{ w?: string }> }) {

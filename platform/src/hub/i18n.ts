@@ -44,4 +44,10 @@ ${json(STATIC)}.forEach(function(x){document.querySelectorAll(x[0]).forEach(func
 ${json(TB_LABELS)}.forEach(function(x){var v=document.querySelector(x[0]);var l=v&&v.parentNode.querySelector(".label");if(l)l.textContent=L(x[1]);});
 document.querySelectorAll(".side-btn[data-tab]").forEach(function(b){var k="hub.tab."+b.dataset.tab,s=L(k);if(s===k)return;
   b.setAttribute("aria-label",s);if(b.hasAttribute("data-tip"))b.setAttribute("data-tip",s);set(b.querySelector(".side-lbl"),"text",s);});
+// plan-spanish step 2: static HTML marked by scripts/hub-i18n-office.mjs (data-l = first text, keeping a trailing
+// space before a badge; data-l-ph / -aria / -title = that attribute). Plain text and attributes only, never HTML.
+document.querySelectorAll("[data-l]").forEach(function(el){var n=el.firstChild,s=L(el.getAttribute("data-l"));
+  if(n&&n.nodeType===3){n.nodeValue=s+(/\\s$/.test(n.nodeValue)?" ":"");}else el.insertBefore(document.createTextNode(s),el.firstChild);});
+[["data-l-ph","placeholder"],["data-l-aria","aria-label"],["data-l-title","title"]].forEach(function(a){
+  document.querySelectorAll("["+a[0]+"]").forEach(function(el){el.setAttribute(a[1],L(el.getAttribute(a[0])));});});
 })();`;

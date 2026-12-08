@@ -10,6 +10,7 @@ import { DragDropProvider, DragOverlay } from "@dnd-kit/react";
 import { isSortable, useSortable } from "@dnd-kit/react/sortable";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useT } from "@/components/I18n";
 
 const MOVE_MS = 220, EASE = "cubic-bezier(0.77, 0, 0.175, 1)";   // = --dur-move / --ease-in-out in globals.css
 const reduce = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -20,13 +21,14 @@ function Row({ id, index, label, className, children, upDown }: {
   id: string; index: number; label: string; className?: string; upDown: { first: boolean; last: boolean; move: (d: -1 | 1) => void };
   children: (tools: RowTools) => ReactNode;
 }) {
+  const t = useT();
   const { ref, handleRef, isDragSource } = useSortable({ id, index, transition: reduce() ? null : { duration: MOVE_MS, easing: EASE } });
   const tools: RowTools = {
-    handle: <button type="button" ref={handleRef} className="dnd-handle" aria-label={`Move ${label}. Drag, or press Space then the arrow keys.`} title="Drag to move">
+    handle: <button type="button" ref={handleRef} className="dnd-handle" aria-label={t("off.sl.handle", { label })} title={t("off.sl.drag")}>
       <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>
     </button>,
-    up: <button type="button" className="btn sm ghost icon" aria-label={`Move ${label} up`} disabled={upDown.first} onClick={() => upDown.move(-1)}>↑</button>,
-    down: <button type="button" className="btn sm ghost icon" aria-label={`Move ${label} down`} disabled={upDown.last} onClick={() => upDown.move(1)}>↓</button>,
+    up: <button type="button" className="btn sm ghost icon" aria-label={t("off.sl.up", { label })} disabled={upDown.first} onClick={() => upDown.move(-1)}>↑</button>,
+    down: <button type="button" className="btn sm ghost icon" aria-label={t("off.sl.down", { label })} disabled={upDown.last} onClick={() => upDown.move(1)}>↓</button>,
   };
   return <li ref={ref} data-id={id} className={`${className ?? ""} dnd-item${isDragSource ? " dnd-ph" : ""}`}>{children(tools)}</li>;
 }
