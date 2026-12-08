@@ -1,6 +1,6 @@
 "use client";
 // Schedule notes from clients and subs (0013). Guests: add/change/delete their own. Staff: read all, mark status.
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { deleteGuestNote, markGuestNote, saveGuestNote, type GuestNoteKind } from "@/app/actions";
 import { fmtDate } from "@/lib/format";
@@ -133,13 +133,26 @@ function StaffSide({ projectId, notes, names }: { projectId: string; notes: Gues
   const [pending, start] = useTransition();
   const router = useRouter();
   const { show } = useToast();
-  const mark = (n: GuestNote, s: Status) => start(async () => {
-    const r = await markGuestNote(projectId, n.id, s);
-    if (!r.ok) return show(r.error);
-    router.refresh();
-  });
-  const open = notes.filter((n) => n.status === "new" || n.status === "seen");
-  const closed = notes.filter((n) => n.status === "scheduled" || n.status === "dismissed");
+  // the note moves to its new list at once; the server answer only puts it back if the change failed
+  // (only while the server still shows the status it had at the click: any later change, e.g. a sub editing the
+  // note, wins)
+  const [moved, setMoved] = useState<Record<string, { from: Status; to: Status }>>({});
+  const mark = (n: GuestNote, s: Status) => {
+    setMoved((m) => ({ ...m, [n.id]: { from: n.status, to: s } }));
+    start(async () => {
+      const r = await markGuestNote(projectId, n.id, s);
+      if (!r.ok) { setMoved((m) => { const c = { ...m }; delete c[n.id]; return c; }); return show(r.error); }
+      router.refresh();
+    });
+  };
+  // once the server shows the new status, forget the local move (so a later change back to "new" shows)
+  useEffect(() => {
+    const done = notes.filter((n) => moved[n.id] && moved[n.id].to === n.status).map((n) => n.id);
+    if (done.length) setMoved((m) => { const c = { ...m }; for (const id of done) delete c[id]; return c; });
+  }, [notes, moved]);
+  const shown = notes.map((n) => (moved[n.id] && moved[n.id].from === n.status ? { ...n, status: moved[n.id].to } : n));
+  const open = shown.filter((n) => n.status === "new" || n.status === "seen");
+  const closed = shown.filter((n) => n.status === "scheduled" || n.status === "dismissed");
   const who = (n: GuestNote) => [names[n.author_id] ?? "Someone no longer on the project", n.author_role === "sub" ? n.author_org || "Subcontractor" : "Client"].join(" · ");
   const row = (n: GuestNote) => (
     <li key={n.id} className={`card gn-item${n.status === "new" ? " gn-new" : ""}`}>
