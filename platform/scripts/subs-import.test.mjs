@@ -64,7 +64,9 @@ assert.equal(subSlug("!!!"), "business");
   }
   // companies the rules keep apart stay apart (04-projects-app/RULES.md)
   const names = new Set(records.map((r) => r.data.name));
-  for (const n of ["Service Professionals LLC", "Pro Services LLC", "Pro Services CO, LLC", "West Co Electric, Inc", "San Juan Electric", "Telluride Custom Millworks",
+  // Pro Services LLC and Pro Services CO, LLC are one company (owner 12/09): one card, LLC as an alias
+  assert.ok(!names.has("Pro Services LLC") && records.find((r) => r.data.name === "Pro Services CO, LLC")?.data.aliases.includes("Pro Services LLC"), "Pro Services merged");
+  for (const n of ["Service Professionals LLC", "Pro Services CO, LLC", "Rocky Mountain Rebar", "Rocky Mountain Building Solutions", "West Co Electric, Inc", "San Juan Electric", "Telluride Custom Millworks",
     "Telluride Engineering", "Telluride Plumbing", "Telluride Rocks Works", "Montrose Millwork"]) assert.ok(names.has(n), `${n} has its own card`);
   // re-running the import is a no-op; staff edits are never overwritten
   const again = buildRecords(file, "2026-12-10T00:00:00Z").records;
