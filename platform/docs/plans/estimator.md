@@ -17,6 +17,7 @@ This plan answers the owner request of 2026-12-09:
 - **Client transparency:** clients see the full estimate, including fee and contingency percentages. (Overrides the earlier "markup never shown to clients" default for estimates only.)
 - **Benchmarks page:** keep it in the client summary.
 - **Default markup:** 15% fee + 12% contingency.
+- **Sales tax (owner 2026-12-09):** "it changes on each item; refer to the Ace Hardware or Builders FirstSource invoices." So the tax rate is never typed in from memory: it is taken from the latest BFS / Ace invoices for a job in the same tax area, applied to material lines only, and shown with its source invoice. Rates seen on invoices (cost book tax table): BFS Telluride 2.9% / 3.15% / 3.97% (unincorporated San Miguel County jobs, changing over time), 8.65%–9.47% (Town of Telluride jobs); Ace 8.62%–9.48% (town). Appel (Lot 95 Aldasoro Ranch, county) imported at the workbook's 3.15%, which matches BFS invoices on other county jobs (125 Russell Dr, 121 Adams Way, 110 Lawson Overlook). To build: per-vendor, per-area suggestion from the newest invoices when an estimate is made; office can override per line.
 - **Builders FirstSource / Ace:** yes, their line items feed the cost book. Material prices rise over time, so the cost book keeps price history per item (date, vendor, source invoice) and shows the trend.
 - **Pricing method:** follow the "How we price" section of ultrabuildersllc.com.
 - **Rules docs:** none survive; owner will have the estimating chat write an MD file of the rules.
