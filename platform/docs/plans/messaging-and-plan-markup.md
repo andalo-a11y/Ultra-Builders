@@ -1,10 +1,10 @@
 # Plan: Messages (WhatsApp-style) and plans you can mark up
 
-Status: **PROPOSED, waiting for the owner's OK** (owner requests 2026-12-09). Nothing is built in the app yet.
-Drafted with it: `supabase/migrations/0029_messaging_markup.sql` (**not applied** anywhere) and its attack tests
-`supabase/tests/messaging.sql`, which pass locally with `bash scripts/test-db.sh` (with the rest of the suite and the
-standing 14-attacks sweeps). The draft exists to show the design really holds up. It goes live only after the
-answers below, the DATA-MAP OK and the build steps in §12.
+Status: **APPROVED by the owner 2026-12-09 ("approve all") and BUILT on a branch, not deployed.** Migration
+`supabase/migrations/0029_messaging_markup.sql` is final (not applied anywhere yet); its attack tests
+`supabase/tests/messaging.sql` run in `bash scripts/test-db.sh`. Pages: `/messages` (list, chat, new chat, chat info,
+`/messages/settings`, `/messages/oversight`) and `/plans` (sheets, viewer, markup). Push: Edge Function
+`supabase/functions/message-push`. Go-live steps: `docs/runbooks/messages.md`. The owner's answers are in §13.
 
 ## 1. In plain words
 
@@ -413,7 +413,22 @@ Working days of build time, each step ending with its tests, the nightly run and
 
 Phases 1–2 can go live before plans; 3–4 can follow without waiting for 5.
 
-## 13. Questions for the owner
+## 13. Questions for the owner — answered 2026-12-09
+
+**Owner's answers (2026-12-09), as built:**
+1. **Client in "Everyone on <project>"** only when the office switches it on for that project (Chat settings →
+   "Client is in Everyone"). Otherwise the client has their own chat with the office.
+2. **Reading every chat on a project** (for disputes): owner, admin **and** office. Each opening of a chat they are
+   not in is logged (Oversight & export → Access log), and everyone sees the first-open notice in Messages.
+3. **Deleted messages** are hidden in the chat; a copy is kept that only the office (in the chat: "Earlier versions")
+   and the export can see. The office's "Remove" truly erases text and files, and keeps only who, when and why.
+4. **Subs and architects** may submit a markup as an RFI even if their portal hides the RFIs tab. It arrives as
+   "Submitted"; answers come back in Messages ("RFI: <subject>" chat). Clients still need RFIs in their portal
+   (decision 2026-12-07); without it they use "Send to…".
+5. **Lock-screen previews** show the message text by default; each person can turn previews off (Messages → ⋯ →
+   "Show the message text on the lock screen"). Off: "2 new messages" only.
+
+The questions as they were asked:
 
 1. **Client in the project-wide chat?** Proposal: "Everyone on <project>" is our staff, subs and architect. The client
    is added only when the office switches it on for that project, and you talk to the client in their own chat.

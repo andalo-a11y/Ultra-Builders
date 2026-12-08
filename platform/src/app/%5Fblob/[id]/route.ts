@@ -26,6 +26,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!company && p && /^[0-9a-f-]{36}$/.test(p)) {
     const { data: c } = await sb.rpc("guest_hub_file", { p_project: p, p_file: id });
     if (typeof c === "string") company = c;
+    // Plan sheet pictures and marked-up pictures (0029): for whoever may see that sheet or markup right now.
+    if (!company) {
+      const { data: pc } = await sb.rpc("plan_file", { p_project: p, p_file: id });
+      if (typeof pc === "string") company = pc;
+    }
   }
   // Portal guests (0024) open the Hub itself, whose pages link files as plain /_blob/<id>: try each of their projects
   // (the database answers only for a file on a record their portal shows them right now).
