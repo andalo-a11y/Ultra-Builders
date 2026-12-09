@@ -72,15 +72,17 @@ export async function GET(req: NextRequest) {
   const v = sp.get("view");
   const view = v === "build" || v === "done" ? v : manager ? "build" : "done";
   return new NextResponse(wtListPage({ nonce, lang, wall, manager, projects, rows: (rows ?? []) as unknown as WtRow[], pick, view,
-    docs: manager ? await pdfDocs(sb, cid) : [] }), { headers: HTML });
+    docs: manager ? await pdfDocs(sb, cid, projects) : [] }), { headers: HTML });
 }
 
-// The PDFs on every project's Documents (not money documents), for "From this project's Documents" in the build form.
-async function pdfDocs(sb: Awaited<ReturnType<typeof supabaseServer>>, cid: string): Promise<WtDoc[]> {
-  const { data } = await sb.from("hub_docs").select("parent, doc_id, data").eq("company_id", cid).eq("money", false).like("parent", "projects/%/documents").limit(3000);
+// The PDFs on every project's Documents, for "From this project's Documents" in the build form. hub_docs has no direct
+// read (0003), so through hub_read per project like the Hub itself; walkthrough_save checks the pick again (not money,
+// on that project, a stored PDF).
+async function pdfDocs(sb: Awaited<ReturnType<typeof supabaseServer>>, cid: string, projects: { ref: string }[]): Promise<WtDoc[]> {
   const out: WtDoc[] = [];
-  for (const d of (data ?? []) as { parent: string; doc_id: string; data: Record<string, unknown> }[]) {
-    const project = d.parent.split("/")[1];
+  const lists = await Promise.all(projects.slice(0, 300).map((p) =>
+    sb.rpc("hub_read", { p_company: cid, p_parent: `projects/${p.ref}/documents` }).then((r) => ({ project: p.ref, rows: (r.data ?? []) as { doc_id: string; data: Record<string, unknown> }[] }))));
+  for (const { project, rows } of lists) for (const d of rows) {
     const atts = Array.isArray(d.data?.attachments) ? d.data.attachments as Record<string, unknown>[] : [];
     for (const a of atts) {
       if (!a || typeof a !== "object") continue;
