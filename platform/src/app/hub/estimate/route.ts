@@ -7,7 +7,21 @@ import { effectiveBackground } from "@/lib/branding";
 import { isManager } from "@/lib/roles";
 import { loadEstimate, loadProject, loadProjects, loadSettings } from "@/lib/estimator/data";
 import { totals, type Line } from "@/lib/estimator/model";
-import { estimatePage, estimatesPage, messagePage } from "@/hub/estimator";
+import { estimatePage, estimatesPage, messagePage, type Proposal } from "@/hub/estimator";
+import { HUB_DEFAULT_CATEGORIES, HUB_PROJECT_TYPES } from "@/hub/projectdefaults";
+import { SELECTS_SCRIPT, SELECTS_STYLE } from "@/hub/selects";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+// The Hub's proposals (projects/<ref>/estimates) of some projects, read through hub_read as the signed-in person.
+async function proposalsOf(sb: SupabaseClient, cid: string, projects: { ref: string; name: string }[]): Promise<Proposal[]> {
+  const out = await Promise.all(projects.map(async (p) => {
+    const { data } = await sb.rpc("hub_read", { p_company: cid, p_parent: `projects/${p.ref}/estimates` });
+    return ((data ?? []) as { doc_id: string; data: Record<string, unknown> }[])
+      .filter((r) => r.data && typeof r.data === "object" && !Array.isArray(r.data))
+      .map((r) => ({ id: r.doc_id, project: p.ref, project_name: p.name, data: r.data }));
+  }));
+  return out.flat();
+}
 
 export const dynamic = "force-dynamic";
 const HTML = { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" };
@@ -15,7 +29,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PROJ = /^[A-Za-z0-9_.~:@+-]{1,200}$/;
 
 // /hub/estimate?id=<estimate>   one estimate (grid, markups, notes, exports)
-// /hub/estimate                 all estimates (filter by project) and "New estimate" (?project=<ref> preselects)
+// /hub/estimate                 the one Estimate / Takeoff page (owner 2026-12-09): project dropdown, New project, Cost Book,
+//                               Takeoff | Estimates & Proposals. ?project=<ref> preselects, ?view=takeoff|proposals picks
+//                               the switch, ?takeoff=<id>&add=1 opens "Add a proposal" linked to that takeoff
 // Money people only: the my_money switch here, and row-level security in the database for every row shown.
 export async function GET(req: NextRequest) {
   const ctx = await getCtx();
@@ -34,8 +50,11 @@ export async function GET(req: NextRequest) {
     const est = await loadEstimate(sb, cid, id).catch(() => null);
     if (!est) return new NextResponse(messagePage(lang, wall, "notFound"), { status: 404, headers: HTML });
     const p = await loadProject(sb, cid, est.takeoff.project_ref);
+    const project = p ?? { ref: est.takeoff.project_ref, name: est.takeoff.project_ref, address: "" };
+    // the proposals linked to this takeoff (owner 2026-12-09: "a takeoff can show its linked proposals")
+    const linked = (await proposalsOf(sb, cid, [project])).filter((x) => x.data.takeoffId === est.takeoff.id);
     return new NextResponse(estimatePage({ nonce, lang, wall, takeoff: est.takeoff, lines: est.lines, notes: est.notes, manager: isManager(ctx.active.role),
-      project: p ?? { ref: est.takeoff.project_ref, name: est.takeoff.project_ref, address: "" } }), { headers: HTML });
+      project, proposals: linked }), { headers: HTML });
   }
   // The general "Estimate / takeoff" page (owner 2026-12-08): every estimate, a project filter (projects that have one),
   // and "New estimate" with a project dropdown. ?project=<ref> only preselects that project.
@@ -57,5 +76,10 @@ export async function GET(req: NextRequest) {
   });
   const defaults = await loadSettings(sb, cid, ctx.active.name);
   const pick = project && PROJ.test(project) && pname.has(project) ? project : "";
-  return new NextResponse(estimatesPage({ nonce, lang, wall, projects, list, defaults, pick }), { headers: HTML });
+  const v = req.nextUrl.searchParams.get("view"), tk = req.nextUrl.searchParams.get("takeoff");
+  const view = v === "proposals" || v === "takeoff" ? v : "";
+  const addFor = req.nextUrl.searchParams.get("add") === "1" && tk && UUID.test(tk) && list.some((x) => x.id === tk) ? tk : "";
+  const proposals = await proposalsOf(sb, cid, projects);
+  return new NextResponse(estimatesPage({ nonce, lang, wall, projects, list, defaults, pick, view, proposals, addFor,
+    cats: HUB_DEFAULT_CATEGORIES, types: HUB_PROJECT_TYPES, selects: { style: SELECTS_STYLE, script: SELECTS_SCRIPT } }), { headers: HTML });
 }

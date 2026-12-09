@@ -14,6 +14,7 @@ import {
   type Line, type Note, type Takeoff,
 } from "@/lib/estimator/model";
 import type { ObsRow, RateRow, Settings } from "@/lib/estimator/data";
+import { PREP_JS } from "@/lib/file-types";
 
 export const escHtml = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 /** JSON for a <script type="application/json"> block: no "<", and no U+2028/2029 (they end lines in some parsers). */
@@ -60,29 +61,41 @@ function paint(el, list){
       '<a class="btn" href="/hub/estimate?id=' + encodeURIComponent(e.id) + '">' + esc(W("open")) + '</a></div>';
   }).join("");
 }
-// Owner 2026-12-08: "Takeoff" in the menu opens the general page (no project needed); an open project is
-// preselected in its "New estimate" form. The in-project panel below stays for the #estimator link.
+// Owner 2026-12-09: "Estimate / Takeoff" in the menu is ONE page, /hub/estimate (Takeoff | Estimates & Proposals,
+// a project dropdown, New project), never the "Pick a Project" screen. An open project is preselected there.
+var q = function(view){ var pid = window.__ubPid || ""; return "/hub/estimate?view=" + view + (pid && pid.indexOf("__") !== 0 ? "&project=" + encodeURIComponent(pid) : ""); };
 document.addEventListener("click", function(e){
-  var b = e.target && e.target.closest && e.target.closest('[data-tab="estimator"]'); if (!b) return;
+  var b = e.target && e.target.closest && e.target.closest('[data-tab="estimator"],.side-btn[data-tab="estimates"],.side-btn[data-tab="costbook"]'); if (!b) return;
   e.preventDefault(); e.stopPropagation();
-  var pid = window.__ubPid || "";
-  location.assign("/hub/estimate" + (pid && pid.indexOf("__") !== 0 ? "?project=" + encodeURIComponent(pid) : ""));
+  var t = b.getAttribute("data-tab");
+  location.assign(t === "costbook" ? "/hub/costbook" : t === "estimator" ? q("takeoff") : q(""));
 }, true);
 // one menu entry: the Estimates & Proposals button is labeled "Estimate / Takeoff"; the Takeoff button itself is hidden
 (function(){ var b = document.querySelector('.side-btn[data-tab="estimates"]'); if (!b) return; var l = W("menu");
   b.setAttribute("aria-label", l); if (b.hasAttribute("data-tip")) b.setAttribute("data-tip", l);
-  var sl = b.querySelector(".side-lbl"), n = sl && sl.firstChild; if (n && n.nodeType === 3) n.nodeValue = l; })();
-// the switch at the top of Estimates & Proposals: "Sub Proposals" (this tab) | "Takeoff" (the takeoff page)
+  var sl = b.querySelector(".side-lbl"), n = sl && sl.firstChild; if (n && n.nodeType === 3) n.nodeValue = l;
+  // Cost Book, right after Estimate / Takeoff in the Money group (owner 2026-12-09: "on the iPhone … it's hard to find
+  // the cost book"). Not a Hub tab: it opens /hub/costbook. src/hub/nav.ts puts it in its place (this runs first).
+  if (document.querySelector('.side-btn[data-tab="costbook"]')) return;
+  var c = document.createElement("button"); c.type = "button"; c.className = "side-btn ub-cb"; c.setAttribute("data-tab", "costbook");
+  var cl = (window.UBL && window.UBL("hub.tab.costbook")) || "Cost Book"; c.setAttribute("aria-label", cl); if (b.hasAttribute("data-tip")) c.setAttribute("data-tip", cl);
+  var NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+  [["viewBox","0 0 24 24"],["fill","none"],["stroke","currentColor"],["stroke-width","1.8"],["stroke-linecap","round"],["stroke-linejoin","round"],["aria-hidden","true"]].forEach(function(a){ svg.setAttribute(a[0], a[1]); });
+  ["M5 4.5h11a3 3 0 0 1 3 3v12H8a3 3 0 0 1-3-3z","M5 16.5a3 3 0 0 1 3-3h11","M9 8h6"].forEach(function(d){ var p = document.createElementNS(NS, "path"); p.setAttribute("d", d); svg.appendChild(p); });
+  var sp = document.createElement("span"); sp.className = "side-lbl"; sp.textContent = cl; c.appendChild(svg); c.appendChild(sp);
+  b.parentNode.insertBefore(c, b.nextSibling); })();
+// the switch at the top of a project's Estimates & Proposals tab (reached from links inside the Hub): "Estimates &
+// Proposals" (this tab) | "Takeoff" (the one Estimate / Takeoff page)
 function estSwitch(){
   var sec = document.getElementById("v-estimates"); if (!sec || sec.querySelector(".ub-estsw")) return;
   var bar = document.createElement("div"); bar.className = "ub-estsw"; bar.setAttribute("role", "navigation"); bar.setAttribute("aria-label", W("menu"));
   var cur = document.createElement("span"); cur.textContent = W("swProposals"); cur.setAttribute("aria-current", "page");
   var go = document.createElement("a"); go.textContent = W("swTakeoff"); go.id = "ub-sw-takeoff";
-  go.href = "/hub/estimate" + (window.__ubPid && window.__ubPid.indexOf("__") !== 0 ? "?project=" + encodeURIComponent(window.__ubPid) : "");
+  go.href = q("takeoff");
   bar.appendChild(go); bar.insertBefore(cur, go); sec.insertBefore(bar, sec.firstChild);
 }
 (function(){ var sec = document.getElementById("v-estimates"); if (!sec) return; estSwitch();
-  new MutationObserver(function(){ estSwitch(); var a = document.getElementById("ub-sw-takeoff"); if (a) a.href = "/hub/estimate" + (window.__ubPid && window.__ubPid.indexOf("__") !== 0 ? "?project=" + encodeURIComponent(window.__ubPid) : ""); }).observe(sec, {childList: true}); })();
+  new MutationObserver(function(){ estSwitch(); var a = document.getElementById("ub-sw-takeoff"); if (a) a.href = q("takeoff"); }).observe(sec, {childList: true}); })();
 window.__ubEstimator = function(pid, view){
   window.__ubPid = pid;
   if (view !== "estimator" || !pid || pid.indexOf("__") === 0) return;
@@ -149,6 +162,16 @@ dialog::backdrop{background:rgba(0,0,0,.55)}.grid2{display:grid;grid-template-co
 #ub-hub{position:fixed;left:22px;bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:45;display:flex;align-items:center;gap:8px;height:42px;padding:0 16px 0 12px;border-radius:999px;
 background:rgba(14,14,16,.95);border:1px solid rgba(255,255,255,.12);color:#fff;font:500 14px var(--font);text-decoration:none}#ub-hub svg{width:16px;height:16px}
 .spark{display:block;width:100%;max-width:640px;height:auto}
+[hidden]{display:none!important}
+.ehead{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;justify-content:space-between}.ehead h1,.ehead h2{margin:0}.ehead-b{display:flex;gap:8px;flex-wrap:wrap}
+.epick select{min-width:240px;max-width:100%;height:40px}
+.bigsw{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:6px;margin:14px 0 6px;border-radius:20px;background:rgba(14,14,16,.95);border:1px solid rgba(255,255,255,.18);max-width:640px}
+.bigsw-b{min-height:52px;border:0;border-radius:15px;background:transparent;color:rgba(255,255,255,.85);font:inherit;font-size:15.5px;font-weight:600;cursor:pointer;padding:6px 10px;
+transition:background-color 120ms cubic-bezier(0.23,1,0.32,1),color 120ms cubic-bezier(0.23,1,0.32,1)}
+.bigsw-b:hover{background:rgba(255,255,255,.1);color:#fff}.bigsw-b[aria-selected="true"]{background:#f4f1ec;color:#141316}
+.bigsw-b:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.lchip{display:inline-block;margin-top:4px;padding:1px 9px;border-radius:999px;background:rgba(106,168,255,.18);color:#cfe1ff;font-size:11.5px;font-weight:600}
+@media (max-width:760px){.epick,.epick label,.epick select{width:100%;min-width:0}.bigsw{max-width:none}.pr-item,.est-item{gap:8px}#new label{flex:1 1 100%;min-width:0}#new input,#new select,#new textarea{width:100%;max-width:100%;min-width:0;box-sizing:border-box}}
 @media (max-width:760px){#ub-hub{left:12px;height:40px;width:40px;padding:0;justify-content:center}#ub-hub span{display:none}}
 .estsw{display:inline-flex;gap:4px;padding:4px;margin:0 0 12px;border-radius:999px;background:rgba(14,14,16,.95);border:1px solid rgba(255,255,255,.14)}
 .estsw a,.estsw span{display:inline-flex;align-items:center;height:34px;padding:0 16px;border-radius:999px;font-weight:500;text-decoration:none;color:rgba(255,255,255,.8)}
@@ -176,37 +199,182 @@ function done(){ toast(WORDS.saved); setTimeout(function(){ location.reload(); }
 function fail(e){ toast(e && e.message ? e.message : WORDS.err); }
 function formObj(f){ var o = {}; new FormData(f).forEach(function(v, k){ o[k] = v; }); return o; }`;
 
-// ---------------------------------------------------------------- Takeoff: every estimate + "New estimate"
-// Owner 2026-12-08: a general page, not tied to an open project. The filter lists the projects that have an estimate;
-// "New estimate" picks its project from the Hub's project list (an estimate always belongs to one project).
+// ---------------------------------------------------------------- Estimate / Takeoff: ONE page (owner 2026-12-09)
+// "This needs to be one page where I can just select the project within that page. And then there's clear buttons for
+// estimate and takeoff." The page has a project dropdown (All Projects + every Hub project), "New project" (the Hub's
+// own Add a Project record, for a job that is only being estimated), a Cost Book button, and two large switch buttons:
+//  - Takeoff: every takeoff (filtered by the dropdown) with how many proposals are linked to it, and "New estimate";
+//  - Estimates & Proposals: the Hub's per-project proposals (projects/<id>/estimates, the same records as a project's
+//    Estimates & Proposals tab) across all projects, with Add / Edit and an optional link to one takeoff of the same
+//    project (field takeoffId, DATA-MAP §8z). Saves go through /api/hub/write (hub_write), files through /api/hub/upload,
+//    exactly like the Hub; nothing new is stored anywhere else.
+export type Proposal = { id: string; project: string; project_name: string; data: Record<string, unknown> };
 type ListRow = { id: string; project: string; project_name: string; name: string; status: string; lines: number; total_cents: number; updated_at: string };
-export function estimatesPage(o: { nonce: string; lang: Lang; wall: string; projects: { ref: string; name: string }[]; list: ListRow[]; defaults: Settings; pick: string }) {
+const PR_STATUS = ["open", "accepted", "superseded", "declined"] as const;
+const PR_TYPES = ["Proposal", "Estimate", "Quote", "Bid", "Contract"];
+const s_ = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String(v));
+const prState = (d: Record<string, unknown>, today: string) => { const st = s_(d.status) || "open"; return st === "open" && s_(d.expires) && s_(d.expires) < today ? "expired" : st; };
+const typeWord = (lang: Lang, ty: string) => { const k = ty.toLowerCase(); return ["proposal", "estimate", "quote", "bid", "contract"].includes(k) ? t(lang, `hub.m.et.${k}` as Key) : ty; };
+const FILE_ID = /^[0-9a-f]{32}$/;
+export function prFiles(d: Record<string, unknown>) {
+  return (Array.isArray(d.attachments) ? d.attachments : []).filter((a): a is { id: string; name?: string } => !!a && typeof a === "object" && FILE_ID.test(s_((a as { id?: unknown }).id)));
+}
+const money0 = (n: unknown) => { const v = Number(n); return Number.isFinite(v) ? "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"; };
+/** One proposal row (also used on a takeoff's page for its linked proposals). */
+export function proposalRow(lang: Lang, p: Proposal, takeoffName: string | null, today: string, withProject = true) {
+  const d = p.data, st = prState(d, today), files = prFiles(d);
+  const bits = [withProject ? p.project_name : "", typeWord(lang, s_(d.type) || "Estimate"), s_(d.number), s_(d.date), t(lang, `hub.m.es.${st}` as Key)].filter(Boolean).map(escHtml).join(" · ");
+  return `<div class="panel row pr-item" data-project="${escHtml(p.project)}" data-id="${escHtml(p.id)}" data-takeoff="${escHtml(s_(d.takeoffId))}" style="align-items:center">
+<div style="flex:1;min-width:200px"><b>${escHtml(s_(d.vendor) || "—")}</b><div class="faint">${bits}</div>${s_(d.description) ? `<div class="faint">${escHtml(s_(d.description))}</div>` : ""}${takeoffName ? `<div><span class="lchip">${L(lang, "est.pr.linkedTo", { name: takeoffName })}</span></div>` : ""}</div>
+<b class="nowrap">${money0(d.amount)}</b>${files.length ? `<a class="btn small" href="/_blob/${files[0].id}" target="_blank" rel="noopener">${L(lang, "est.pr.openFile")}</a>` : ""}
+<button class="btn small" type="button" data-pr-edit="${escHtml(p.id)}">${L(lang, "est.pr.edit")}</button></div>`;
+}
+
+export function estimatesPage(o: { nonce: string; lang: Lang; wall: string; projects: { ref: string; name: string }[]; list: ListRow[]; defaults: Settings; pick: string;
+  view: "takeoff" | "proposals" | ""; proposals: Proposal[]; cats: { id: string; name: string; budget: number }[] | null; types: string[]; addFor: string; selects: { style: string; script: string } }) {
   const { lang } = o;
-  const withEst = [...new Map(o.list.map((e) => [e.project, e.project_name])).entries()].sort((x, y) => x[1].localeCompare(y[1]));
+  const today = new Date().toISOString().slice(0, 10);
   const opt = (v: string, label: string, sel: boolean) => `<option value="${escHtml(v)}"${sel ? " selected" : ""}>${escHtml(label)}</option>`;
-  const filterSel = o.pick && withEst.some(([r]) => r === o.pick) ? o.pick : "";
-  const rows = o.list.map((e) => `<div class="panel row est-item" data-project="${escHtml(e.project)}" style="align-items:center"${filterSel && e.project !== filterSel ? " hidden" : ""}><div style="flex:1;min-width:200px"><b>${escHtml(e.name)}</b><div class="faint">${escHtml(e.project_name)} · ${L(lang, `est.st.${e.status}` as Key)} · ${L(lang, "hub.est.lines", { n: e.lines })} · ${escHtml(e.updated_at.slice(0, 10))}</div></div><b class="nowrap">${usd(e.total_cents)}</b><a class="btn" href="/hub/estimate?id=${encodeURIComponent(e.id)}">${L(lang, "hub.est.open")}</a></div>`).join("");
-  const sw = `<nav class="estsw noprint" aria-label="${L(lang, "hub.est.menu")}"><span aria-current="page">${L(lang, "hub.est.swTakeoff")}</span><a href="/hub#estimates">${L(lang, "hub.est.swProposals")}</a></nav>`;
-  const body = `<div class="wrap">${sw}<h1>${L(lang, "est.allTitle")}</h1><p class="sub">${L(lang, "est.allLead")} <a href="/hub/costbook">${L(lang, "est.costbook")}</a></p>
-<div class="row noprint" style="align-items:center;margin:6px 0 4px"><label>${L(lang, "est.f.filter")}<select id="pf">${opt("", t(lang, "est.f.allProjects"), !filterSel)}${withEst.map(([r, n]) => opt(r, n, r === filterSel)).join("")}</select></label></div>
-<div id="est-list">${rows || `<div class="panel muted">${L(lang, "est.noneAll")}</div>`}</div>
+  const pick = o.pick && o.projects.some((p) => p.ref === o.pick) ? o.pick : "";
+  const tkName = new Map(o.list.map((x) => [x.id, x.name]));
+  const linkedN = new Map<string, number>();
+  for (const p of o.proposals) { const k = s_(p.data.takeoffId); if (k && tkName.has(k)) linkedN.set(k, (linkedN.get(k) ?? 0) + 1); }
+  const hide = (proj: string) => (pick && proj !== pick ? " hidden" : "");
+  const rows = o.list.map((e) => `<div class="panel row est-item" data-project="${escHtml(e.project)}" style="align-items:center"${hide(e.project)}><div style="flex:1;min-width:200px"><b>${escHtml(e.name)}</b><div class="faint">${escHtml(e.project_name)} · ${L(lang, `est.st.${e.status}` as Key)} · ${L(lang, "hub.est.lines", { n: e.lines })} · ${escHtml(e.updated_at.slice(0, 10))}</div>${linkedN.get(e.id) ? `<div><span class="lchip">${L(lang, linkedN.get(e.id) === 1 ? "est.tk.linked1" : "est.tk.linked", { n: linkedN.get(e.id)! })}</span></div>` : ""}</div><b class="nowrap">${usd(e.total_cents)}</b><a class="btn" href="/hub/estimate?id=${encodeURIComponent(e.id)}">${L(lang, "hub.est.open")}</a></div>`).join("");
+  const prs = o.proposals.slice().sort((a, b) => s_(b.data.date).localeCompare(s_(a.data.date)) || s_(a.data.vendor).localeCompare(s_(b.data.vendor)))
+    .map((p) => proposalRow(lang, p, tkName.get(s_(p.data.takeoffId)) ?? null, today).replace('class="panel row pr-item"', `class="panel row pr-item"${hide(p.project)}`)).join("");
+  const view = o.view === "proposals" || o.addFor ? "proposals" : o.view === "takeoff" ? "takeoff" : "";
+  const sw = (id: string, label: string, on: boolean) => `<button type="button" role="tab" class="bigsw-b" id="sw-${id}" aria-controls="p-${id}" aria-selected="${on}">${label}</button>`;
+  const typeOpts = o.types.map((x, i) => `<option value="${escHtml(x)}">${L(lang, `hub.m.pt.${i}` as Key)}</option>`).join("");
+  const body = `<div class="wrap">
+<div class="ehead"><h1>${L(lang, "hub.est.menu")}</h1><div class="ehead-b noprint"><a class="btn" id="cb-btn" href="/hub/costbook">${L(lang, "est.page.costbook")}</a>${o.cats ? `<button class="btn primary" type="button" id="np-btn">${L(lang, "est.np.btn")}</button>` : ""}</div></div>
+<p class="sub">${L(lang, "est.page.lead")}</p>
+<div class="row noprint epick"><label>${L(lang, "est.f.filter")}<select id="pf">${opt("", t(lang, "est.f.allProjects"), !pick)}${o.projects.map((x) => opt(x.ref, x.name, x.ref === pick)).join("")}</select></label></div>
+<div class="bigsw noprint" role="tablist" aria-label="${L(lang, "hub.est.menu")}">${sw("takeoff", L(lang, "hub.est.swTakeoff"), view !== "proposals")}${sw("proposals", L(lang, "hub.est.swProposals"), view === "proposals")}</div>
+<section id="p-takeoff" role="tabpanel" aria-labelledby="sw-takeoff"${view === "proposals" ? " hidden" : ""}>
+<h2>${L(lang, "est.tk.title")}</h2>
+<div id="est-list">${rows}<div class="panel muted est-none"${o.list.some((e) => !hide(e.project)) ? " hidden" : ""}>${L(lang, "est.noneAll")}</div></div>
 <h2>${L(lang, "est.newTitle")}</h2><p class="note">${L(lang, "est.newLead")} (${L(lang, "cb.set.fee")} ${o.defaults.fee_pct} · ${L(lang, "cb.set.cont")} ${o.defaults.contingency_pct})</p>
-<form id="new" class="panel row"><label>${L(lang, "est.f.project")}<select name="project" required>${opt("", t(lang, "est.f.pickProject"), !o.pick)}${o.projects.map((x) => opt(x.ref, x.name, x.ref === o.pick)).join("")}</select></label>
+<form id="new" class="panel row"><label>${L(lang, "est.f.project")}<select name="project" required>${opt("", t(lang, "est.f.pickProject"), !pick)}${o.projects.map((x) => opt(x.ref, x.name, x.ref === pick)).join("")}</select></label>
 <label>${L(lang, "est.f.name")}<input name="name" required maxlength="160" size="34"></label>
 <label>${L(lang, "est.f.planSet")}<input name="plan_set_label" maxlength="160" size="30"></label><button class="btn primary" type="submit">${L(lang, "est.f.create")}</button></form>
-<p class="note">${L(lang, "est.f.noProject")}</p></div>`;
+</section>
+<section id="p-proposals" role="tabpanel" aria-labelledby="sw-proposals"${view === "proposals" ? "" : " hidden"}>
+<div class="ehead"><h2>${L(lang, "est.pr.title")}</h2><button class="btn primary noprint" type="button" id="pr-add">${L(lang, "est.pr.add")}</button></div>
+<p class="note">${L(lang, "est.pr.lead")}</p>
+<div id="pr-list">${prs}<div class="panel muted pr-none"${o.proposals.some((p) => !hide(p.project)) ? " hidden" : ""}>${L(lang, "est.pr.none")}</div></div>
+</section></div>
+<dialog id="npd"><form id="npf" method="dialog"><h3>${L(lang, "est.np.title")}</h3><p class="note">${L(lang, "est.np.lead")}</p><div class="grid2">
+<label class="wide">${L(lang, "est.np.name")}<input name="name" maxlength="160" autocomplete="off"></label>
+<label class="wide">${L(lang, "est.np.type")}<select name="type" data-native><option value="">${L(lang, "est.np.choose")}</option>${typeOpts}</select></label></div>
+<p class="bad" id="np-err" hidden></p><div class="row" style="margin-top:12px"><button class="btn primary" value="save" id="np-save">${L(lang, "est.np.create")}</button><button class="btn" value="cancel" formnovalidate>${L(lang, "est.g.cancel")}</button></div></form></dialog>
+<dialog id="prd"><form id="prf" method="dialog"><h3 id="pr-h">${L(lang, "est.pr.newTitle")}</h3><div class="grid2">
+<label class="wide">${L(lang, "est.f.project")}<select name="project" data-native>${opt("", t(lang, "est.f.pickProject"), true)}${o.projects.map((x) => opt(x.ref, x.name, false)).join("")}</select></label>
+<label class="wide">${L(lang, "est.pr.takeoff")}<select name="takeoffId" data-native></select></label>
+<label class="wide">${L(lang, "est.pr.vendor")}<input name="vendor" maxlength="200" autocomplete="off"></label>
+<label>${L(lang, "est.pr.type")}<select name="type" data-native>${PR_TYPES.map((x) => `<option value="${x}">${escHtml(typeWord(lang, x))}</option>`).join("")}</select></label>
+<label>${L(lang, "est.pr.number")}<input name="number" maxlength="60"></label>
+<label>${L(lang, "est.pr.date")}<input name="date" type="date"></label><label>${L(lang, "est.pr.expires")}<input name="expires" type="date"></label>
+<label>${L(lang, "est.pr.amount")}<input name="amount" inputmode="decimal" placeholder="0.00"></label>
+<label>${L(lang, "est.pr.status")}<select name="status" data-native>${PR_STATUS.map((x) => `<option value="${x}">${L(lang, `hub.m.es.${x}` as Key)}</option>`).join("")}</select></label>
+<label class="wide">${L(lang, "est.pr.scope")}<input name="description" maxlength="600"></label>
+<label class="wide">${L(lang, "est.pr.notes")}<textarea name="notes" maxlength="4000"></textarea></label>
+<label class="wide">${L(lang, "est.pr.file")}<input name="file" type="file" accept="application/pdf,image/*"><span class="faint" id="pr-files"></span></label></div>
+<p class="bad" id="pr-err" hidden></p><div class="row" style="margin-top:12px"><button class="btn primary" value="save" id="pr-save">${L(lang, "est.pr.save")}</button><button class="btn" value="cancel" formnovalidate>${L(lang, "est.g.cancel")}</button>
+<span style="flex:1"></span><a class="btn" id="pr-hub" href="/hub" hidden>${L(lang, "est.pr.inHub")}</a></div></form></dialog>
+<script type="application/json" id="est-page">${jsonData({
+    view, addFor: o.addFor, projects: o.projects, cats: o.cats, today,
+    takeoffs: o.list.map((x) => ({ id: x.id, project: x.project, name: x.name })),
+    proposals: o.proposals.map((p) => ({ id: p.id, project: p.project, data: p.data })),
+    w: { req: t(lang, "est.pr.errReq"), npErr: t(lang, "est.np.err"), none: t(lang, "est.pr.noTakeoff"), up: t(lang, "est.pr.uploading"), edit: t(lang, "est.pr.editTitle"), add: t(lang, "est.pr.newTitle"), created: t(lang, "est.np.created"), files: t(lang, "est.pr.files") },
+  })}</script>`;
   const script = `<script nonce="${o.nonce}">(function(){${CLIENT_BASE}
-var pf = document.getElementById("pf");
-pf.addEventListener("change", function(){ var v = pf.value; document.querySelectorAll(".est-item").forEach(function(r){ r.hidden = !!v && r.getAttribute("data-project") !== v; });
-  var nf = document.querySelector('#new select[name="project"]'); if (v && nf) nf.value = v; });
+${PREP_JS}
+var P = JSON.parse(document.getElementById("est-page").textContent), W2 = P.w;
+var pf = document.getElementById("pf"), KEY = "ub-est-view";
+function hubWrite(path, op, data){ return fetch("/api/hub/write", {method:"POST", credentials:"same-origin", headers:{"content-type":"application/json"}, body: JSON.stringify({path:path, op:op, data:data})})
+  .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if (!r.ok) throw new Error(j && j.error || WORDS.err); return j; }); }); }
+function url(){ var u = new URL(location.href); u.searchParams.delete("add"); u.searchParams.delete("takeoff"); if (pf.value) u.searchParams.set("project", pf.value); else u.searchParams.delete("project");
+  u.searchParams.set("view", document.getElementById("sw-proposals").getAttribute("aria-selected") === "true" ? "proposals" : "takeoff"); try { history.replaceState(null, "", u.pathname + u.search); } catch(e){} }
+// the two big switch buttons
+function show(v){ ["takeoff","proposals"].forEach(function(k){ var on = k === v; document.getElementById("sw-" + k).setAttribute("aria-selected", String(on)); document.getElementById("p-" + k).hidden = !on; });
+  try { localStorage.setItem(KEY, v); } catch(e){} url(); }
+document.getElementById("sw-takeoff").addEventListener("click", function(){ show("takeoff"); });
+document.getElementById("sw-proposals").addEventListener("click", function(){ show("proposals"); });
+if (!P.view){ var was = null; try { was = localStorage.getItem(KEY); } catch(e){} show(was === "proposals" ? "proposals" : "takeoff"); }
+// the project dropdown filters both lists and preselects the project for a new takeoff / proposal
+function filter(){ var v = pf.value;
+  [["#est-list .est-item", ".est-none"], ["#pr-list .pr-item", ".pr-none"]].forEach(function(x){ var any = false;
+    document.querySelectorAll(x[0]).forEach(function(r){ var on = !v || r.getAttribute("data-project") === v; r.hidden = !on; any = any || on; });
+    var n = document.querySelector(x[1]); if (n) n.hidden = any; });
+  var nf = document.querySelector('#new select[name="project"]'); if (v && nf) nf.value = v; url(); }
+pf.addEventListener("change", filter);
 document.getElementById("new").addEventListener("submit", function(e){ e.preventDefault(); var b = formObj(e.target); b.action = "takeoff_create";
   post(b).then(function(j){ location.assign("/hub/estimate?id=" + encodeURIComponent(j.id)); }).catch(fail); });
-})();</script>`;
-  return shell(lang, t(lang, "est.allTitle"), o.wall, body, toast(lang) + script);
+// New project: the same record the Hub's own Add a Project writes (name, address, type, empty loan, default categories)
+var npd = document.getElementById("npd"), npf = document.getElementById("npf"), npb = document.getElementById("np-btn");
+if (npb) npb.addEventListener("click", function(){ npf.reset(); document.getElementById("np-err").hidden = true; npd.showModal(); npf.elements.name.focus(); });
+npf.addEventListener("submit", function(e){ if (e.submitter && e.submitter.value !== "save") return; e.preventDefault();
+  var name = npf.elements.name.value.trim(), err = document.getElementById("np-err");
+  if (!name){ err.textContent = W2.npErr; err.hidden = false; return; }
+  var id = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || ("p" + Date.now().toString(36));
+  if (P.projects.some(function(p){ return p.ref === id; })) id += "-" + Date.now().toString(36).slice(-4);
+  var now = new Date().toISOString(), btn = document.getElementById("np-save"); btn.disabled = true;
+  hubWrite("projects/" + id, "set", {name:name, address:name, type:npf.elements.type.value, lender:"", loanNumber:"", loanAmount:0, categories:P.cats, createdAt:now, updatedAt:now})
+    .then(function(){ toast(W2.created); var u = new URL(location.href); u.searchParams.set("project", id); u.searchParams.delete("add"); u.searchParams.delete("takeoff"); setTimeout(function(){ location.assign(u.pathname + u.search); }, 300); })
+    .catch(function(x){ btn.disabled = false; err.textContent = x && x.message ? x.message : WORDS.err; err.hidden = false; }); });
+// Estimates & Proposals: add / edit / link (the Hub's own records and write path)
+var prd = document.getElementById("prd"), prf = document.getElementById("prf"), cur = null, files = [];
+var byId = {}; P.proposals.forEach(function(p){ byId[p.id] = p; });
+function tkOpts(project, keep){ var s = prf.elements.takeoffId; s.textContent = ""; var o = document.createElement("option"); o.value = ""; o.textContent = W2.none; s.appendChild(o);
+  P.takeoffs.filter(function(t){ return t.project === project; }).forEach(function(t){ var x = document.createElement("option"); x.value = t.id; x.textContent = t.name; s.appendChild(x); });
+  s.value = keep && P.takeoffs.some(function(t){ return t.id === keep && t.project === project; }) ? keep : ""; }
+function fileNote(){ var n = document.getElementById("pr-files"); n.textContent = files.length ? " " + files.map(function(a){ return a.name; }).join(", ") : ""; }
+function openPr(p, preset){ cur = p; prf.reset(); document.getElementById("pr-err").hidden = true;
+  var d = p ? p.data : {}, proj = p ? p.project : (preset && preset.project) || pf.value || "";
+  prf.elements.project.value = proj; prf.elements.project.disabled = !!p;
+  tkOpts(proj, p ? d.takeoffId : preset && preset.takeoff);
+  ["vendor","number","date","expires","description","notes"].forEach(function(k){ prf.elements[k].value = d[k] == null ? "" : String(d[k]); });
+  prf.elements.amount.value = d.amount == null || d.amount === "" ? "" : String(d.amount);
+  prf.elements.type.value = d.type || "Proposal"; if (!prf.elements.type.value) prf.elements.type.value = "Proposal";
+  prf.elements.status.value = d.status || "open"; if (!prf.elements.status.value) prf.elements.status.value = "open";
+  if (!p) prf.elements.date.value = P.today;
+  files = Array.isArray(d.attachments) ? d.attachments.slice() : []; fileNote();
+  document.getElementById("pr-h").textContent = p ? W2.edit.replace("{vendor}", d.vendor || "") : W2.add;
+  var hub = document.getElementById("pr-hub"); hub.hidden = !p; if (p) hub.href = "/hub#estimates";
+  if (p) hub.onclick = function(){ try { localStorage.setItem("ubp-project", p.project); } catch(e){} };
+  prd.showModal(); }
+prf.elements.project.addEventListener("change", function(){ tkOpts(prf.elements.project.value, ""); });
+document.getElementById("pr-add").addEventListener("click", function(){ openPr(null); });
+document.querySelectorAll("[data-pr-edit]").forEach(function(b){ b.addEventListener("click", function(){ openPr(byId[b.getAttribute("data-pr-edit")]); }); });
+prf.elements.file.addEventListener("change", function(){ var f = prf.elements.file.files[0]; if (!f) return; var btn = document.getElementById("pr-save"); btn.disabled = true; toast(W2.up);
+  ubPrep(f).then(function(p){ return fetch("/api/hub/upload", {method:"POST", credentials:"same-origin", headers:{"content-type":"application/json"}, body: JSON.stringify({name:p.name, type:p.type, size:p.blob.size, money:true})})
+    .then(function(r){ return r.json().then(function(j){ if (!r.ok) throw new Error(j && j.error || WORDS.err); return j; }); })
+    .then(function(j){ return fetch(j.url, {method:"PUT", headers:{"content-type":p.type, "x-upsert":"false"}, body:p.blob}).then(function(r){ if (!r.ok) throw new Error(WORDS.err);
+      return fetch("/api/hub/upload", {method:"POST", credentials:"same-origin", headers:{"content-type":"application/json"}, body: JSON.stringify({done:j.id})}); })
+      .then(function(r){ if (!r.ok) throw new Error(WORDS.err); files.push({id:j.id, name:p.name, kind:"estimate", contentType:p.type, size:p.blob.size, added:P.today}); fileNote(); }); }); })
+    .catch(fail).then(function(){ btn.disabled = false; prf.elements.file.value = ""; }); });
+prf.addEventListener("submit", function(e){ if (e.submitter && e.submitter.value !== "save") return; e.preventDefault();
+  var E = prf.elements, proj = cur ? cur.project : E.project.value, amt = Number(String(E.amount.value).replace(/[$,\\s]/g, "")), err = document.getElementById("pr-err");
+  var out = {vendor:E.vendor.value.trim(), type:E.type.value, number:E.number.value.trim(), date:E.date.value, expires:E.expires.value, amount:amt, status:E.status.value,
+    description:E.description.value.trim(), notes:E.notes.value.trim(), attachments:files, takeoffId:E.takeoffId.value, updatedAt:new Date().toISOString()};
+  if (!proj || !out.vendor || !out.date || !(amt > 0)){ err.textContent = W2.req; err.hidden = false; return; }
+  var base = cur ? cur.data : {category:"", createdAt:new Date().toISOString()}, data = {}, k;
+  for (k in base) if (Object.prototype.hasOwnProperty.call(base, k)) data[k] = base[k];
+  for (k in out) data[k] = out[k];
+  if (!data.takeoffId) delete data.takeoffId;
+  var id = cur ? cur.id : "est_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), btn = document.getElementById("pr-save"); btn.disabled = true;
+  hubWrite("projects/" + proj + "/estimates/" + id, "set", data).then(function(){ prd.close(); var u = new URL(location.href); u.searchParams.set("view", "proposals"); u.searchParams.delete("add"); u.searchParams.delete("takeoff");
+      toast(WORDS.saved); setTimeout(function(){ location.assign(u.pathname + u.search); }, 300); })
+    .catch(function(x){ btn.disabled = false; err.textContent = x && x.message ? x.message : WORDS.err; err.hidden = false; }); });
+// /hub/estimate?view=proposals&project=…&takeoff=…&add=1 (from a takeoff's "Add a proposal for this takeoff")
+if (P.addFor){ var tk = P.takeoffs.filter(function(t){ return t.id === P.addFor; })[0]; if (tk) openPr(null, {project:tk.project, takeoff:tk.id}); }
+})();</script>${o.selects.style}<script nonce="${o.nonce}">${o.selects.script}</script>`;
+  return shell(lang, t(lang, "hub.est.menu"), o.wall, body, toast(lang) + script);
 }
 
 // ---------------------------------------------------------------- one estimate
-export function estimatePage(o: { nonce: string; lang: Lang; wall: string; takeoff: Takeoff; lines: Line[]; notes: Note[]; project: { ref: string; name: string; address: string }; manager: boolean }) {
+export function estimatePage(o: { nonce: string; lang: Lang; wall: string; takeoff: Takeoff; lines: Line[]; notes: Note[]; project: { ref: string; name: string; address: string }; manager: boolean; proposals: Proposal[] }) {
   const { lang, takeoff: tk } = o;
   const frozen = FROZEN.includes(tk.status), tt = totals(tk, o.lines), live = o.lines.filter(isLive), removed = o.lines.filter((l) => !isLive(l));
   const kpi = (label: string, v: string, big = false) => `<div class="kpi${big ? " big" : ""}"><span class="faint">${label}</span><b>${v}</b></div>`;
@@ -241,6 +409,7 @@ export function estimatePage(o: { nonce: string; lang: Lang; wall: string; takeo
 <p class="faint" style="margin:0"><a href="/hub/estimate?project=${encodeURIComponent(o.project.ref)}">${escHtml(o.project.name)}</a>${o.project.address ? ` · ${escHtml(o.project.address)}` : ""}</p>
 <h1>${escHtml(tk.name)}</h1><p class="sub">${tk.plan_set_label ? escHtml(tk.plan_set_label) + " · " : ""}${L(lang, `est.st.${tk.status}` as Key)}${tk.source === "import" ? ` · ${L(lang, "est.imported")}` : ""}</p>
 ${frozen ? `<p class="warn">${L(lang, "est.frozen")}</p>` : ""}
+<div class="row noprint" style="margin:6px 0 2px">${frozen ? "" : `<button class="btn primary" type="button" id="pricecb">${L(lang, "est.tk.priceCb")}</button>`}<a class="btn" href="/hub/costbook">${L(lang, "est.page.costbook")}</a><a class="btn" href="${`/hub/estimate?view=proposals&amp;project=${encodeURIComponent(o.project.ref)}`}">${L(lang, "est.tk.prAll")}</a></div>
 <div class="kpis">${kpi(L(lang, "est.t.direct"), usd(tt.direct))}${kpi(L(lang, "est.t.tax", { rate: pct(tk.tax_rate * 100) }), usd(tt.tax))}${kpi(L(lang, "est.t.hard"), usd(tt.hard))}
 ${kpi(L(lang, "est.t.cont", { pct: pct(tk.contingency_pct) }), usd(tt.contingency))}${kpi(L(lang, "est.t.fee", { pct: pct(tk.fee_pct) }), usd(tt.fee))}${kpi(L(lang, "est.t.total"), usd(tt.total), true)}</div>
 ${per ? `<p class="note">${escHtml(per)}</p>` : ""}
@@ -259,6 +428,9 @@ ${per ? `<p class="note">${escHtml(per)}</p>` : ""}
 ${frozen ? "" : `<button class="btn primary" id="addline" type="button">${L(lang, "est.g.add")}</button>`}</div>
 <div class="tw" style="margin-top:10px;max-height:75vh"><table id="grid"><thead><tr>${head}</tr></thead>${grid || `<tbody><tr><td colspan="13" class="muted">${L(lang, "est.g.none")}</td></tr></tbody>`}</table></div>
 ${removed.length ? `<h2>${L(lang, "est.g.removed", { n: removed.length })}</h2><div class="tw"><table><tbody>${removedRows}</tbody></table></div>` : ""}
+<h2 id="linked">${L(lang, "est.tk.prTitle")} <span class="faint">(${o.proposals.length})</span></h2>
+${o.proposals.length ? o.proposals.map((p) => proposalRow(lang, p, null, new Date().toISOString().slice(0, 10), false).replace(/<button class="btn small" type="button" data-pr-edit="[^"]*">[^<]*<\/button>/, "")).join("") : `<p class="muted">${L(lang, "est.tk.prNone")}</p>`}
+<p class="noprint"><a class="btn" href="/hub/estimate?view=proposals&amp;takeoff=${encodeURIComponent(tk.id)}&amp;add=1">${L(lang, "est.tk.prAdd")}</a></p>
 <h2>${L(lang, "est.n.title")}</h2>${notesBy || `<p class="muted">${L(lang, "est.n.none")}</p>`}
 ${frozen ? "" : `<form id="addnote" class="panel row noprint"><label>${L(lang, "est.n.kind")}<select name="kind">${["assumption", "rfi", "pm_note", "exclusion"].map((k) => `<option value="${k}">${L(lang, `est.n.${k}` as Key)}</option>`).join("")}</select></label>
 <label>${L(lang, "est.g.pkg")}<select name="pkg"><option value="">—</option>${pkgOpts}<option value="ALL">ALL</option></select></label><label style="flex:1;min-width:240px">${L(lang, "est.n.body")}<input name="body" required maxlength="2000"></label>
@@ -276,7 +448,7 @@ ${frozen ? "" : `<form id="addnote" class="panel row noprint"><label>${L(lang, "
 <label class="wide">${L(lang, "est.g.math")}<input name="takeoff_math" maxlength="2000"></label>
 <label class="wide">${L(lang, "est.g.srcNote")}<input name="source_note" maxlength="600"></label>
 <label class="wide">${L(lang, "est.g.note")}<input name="note" maxlength="1000"></label>
-<div class="wide panel" style="margin:0"><b>${L(lang, "est.g.pick")}</b><div class="row"><input id="cbq" type="search" placeholder="${L(lang, "est.g.pickHint")}" style="flex:1"><button class="btn small" type="button" id="cbgo">${L(lang, "cb.go")}</button></div><div id="cbres"></div></div>
+<div class="wide panel" style="margin:0"><b>${L(lang, "est.g.pick")}</b><div class="note">${L(lang, "est.tk.cbLead")}</div><div class="row"><input id="cbq" type="search" placeholder="${L(lang, "est.g.pickHint")}" style="flex:1"><button class="btn small" type="button" id="cbgo">${L(lang, "cb.go")}</button></div><div id="cbres"></div></div>
 </div><div class="row" style="margin-top:12px"><button class="btn primary" value="save" id="edsave">${L(lang, "est.g.save")}</button><button class="btn" value="cancel" formnovalidate>${L(lang, "est.g.cancel")}</button>
 <span style="flex:1"></span><button class="btn danger" type="button" id="edremove">${L(lang, "est.g.remove")}</button><button class="btn danger" type="button" id="eddelete">${L(lang, "est.g.delete")}</button></div></form></dialog>
 <script type="application/json" id="est-data">${jsonData({ id: tk.id, reasonQ: t(lang, "est.g.reason"), lines: o.lines.map((l) => ({ id: l.id, line_id: l.line_id, csi: l.csi, category: l.category, description: l.description, qty: l.qty, unit: l.unit, rate_cents: l.rate_cents, basis: l.basis, cost_source: l.cost_source, confidence: l.confidence, plan_ref: l.plan_ref, takeoff_math: l.takeoff_math, source_note: l.source_note, note: l.note })) })}</script>`;
@@ -296,6 +468,7 @@ function open(l){ f.reset(); f.id.value = l ? l.id : ""; ["csi","category","desc
   document.getElementById("edt").textContent = l ? l.line_id : ${JSON.stringify(t(lang, "est.g.add"))}; document.getElementById("cbres").innerHTML = ""; ed.showModal(); }
 document.querySelectorAll("[data-edit]").forEach(function(b){ b.addEventListener("click", function(){ open(byId[b.closest("tr").getAttribute("data-line")]); }); });
 var add = document.getElementById("addline"); if (add) add.addEventListener("click", function(){ open(null); });
+var pcb = document.getElementById("pricecb"); if (pcb) pcb.addEventListener("click", function(){ open(null); var q = document.getElementById("cbq"); q.scrollIntoView({block:"center"}); q.focus(); });
 f.addEventListener("submit", function(e){ if (e.submitter && e.submitter.value !== "save") return; e.preventDefault(); if (!f.reportValidity()) return;
   var b = formObj(f); b.action = "line_save"; b.takeoff_id = D.id; post(b).then(function(){ ed.close(); done(); }).catch(fail); });
 document.getElementById("eddelete").addEventListener("click", function(){ if (!confirm(WORDS.del)) return; post({action:"line_delete", id: f.id.value}).then(function(){ ed.close(); done(); }).catch(fail); });

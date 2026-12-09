@@ -14,6 +14,7 @@ import { GUESTS_STYLE, guestsScript } from "@/hub/guests";
 import { SHARE_BUTTON_STYLE } from "@/hub/share";
 import { PICKER_STYLE } from "@/hub/picker";
 import { SELECTS_STYLE } from "@/hub/selects";
+import { ALL_STYLE } from "@/hub/allprojects";
 import { isManager } from "@/lib/roles";
 import { effectiveBackground, isPhoto, logoUrl } from "@/lib/branding";
 import { JOBCOST_STYLE } from "@/hub/jobcost";
@@ -84,7 +85,7 @@ const APP_HEAD = `<link rel="manifest" href="/manifest.webmanifest"><link rel="a
 
 // Field staff can't see or change money (the database enforces that). Hide the money screens and
 // buttons so they don't land on empty pages or buttons that only say "no permission".
-const MONEY_TABS = ["invoices", "jobcost", "estimator", "estimates", "budget", "draws", "changes"];
+const MONEY_TABS = ["invoices", "jobcost", "estimator", "estimates", "costbook", "budget", "draws", "changes"];
 const FIELD_VIEW = `<style>${MONEY_TABS.map((t) => `.tab[data-tab="${t}"]`).join(",")},#top-inv,.plink:has([data-p-link="invoices"]),.plink:has([data-p-link="estimates"]),.plink:has([data-p-link="changeOrders"]),#doc-co,#x-co-amt-w{display:none!important}</style>`;
 const fieldHashGuard = (nonce: string) => `<script nonce="${nonce}">(function(){var m=${JSON.stringify(MONEY_TABS)};function g(){if(m.indexOf(location.hash.slice(1))>=0)history.replaceState(null,"","#overview");}g();addEventListener("hashchange",function(){if(m.indexOf(location.hash.slice(1))>=0){location.hash="overview";}});})();</script>`;
 
@@ -133,10 +134,10 @@ export async function GET(req: NextRequest) {
   const today = await todayData(sb, ctx.active.id, ctx.userId, manager);
   const { v, drawDraft } = staffPage(money, jobCost, estimator);
   const inl = (js: string) => `<script nonce="${nonce}">${js}</script>`;
-  const head = `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">window.UB_CO_NAME=${jsStr(ctx.active.name)};${hubI18nHead(lang)}${ADD_PROJECT_FLAG}${hubShim(ctx.name, null, cache)}</script>`;
+  const head = `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">window.UB_CO_NAME=${jsStr(ctx.active.name)};window.__ubMoney=${money ? "true" : "false"};${hubI18nHead(lang)}${ADD_PROJECT_FLAG}${hubShim(ctx.name, null, cache)}</script>`;
   const html = withMain(v, withToday(withCompanyName(v.shell, ctx.active.name, logoUrl(branding), lang), todayHtml(today, lang)), head, nonce)
-    .replace("</body>", () => `${homeButton(lang)}${ext(JS.bills, nonce)}${ext(JS.i18n, nonce)}${jobCost ? ext(JS.jobcost, nonce) : ""}${estimator ? ext(JS.estimator, nonce) : ""}${drawDraft ? `${inl(`window.__ubMe=${jsStr(ctx.name ?? "")};window.__ubOffice=${manager ? "true" : "false"};`)}${ext(JS.drawDraft, nonce)}` : ""}${ext(JS.nav, nonce)}${inl(subsLinkScript(lang))}${ext(JS.sortable, nonce)}${ext(JS.layout, nonce)}${ext(JS.board, nonce)}${ext(JS.addProject, nonce)}${today.clock ? inl(clockScript(today.clock)) : ""}${ext(JS.picker, nonce)}${ext(JS.selects, nonce)}${ext(JS.attach, nonce)}${ext(JS.notes, nonce)}${HUB_WITH_RFIS ? inl(rfiScript(ctx.name ?? "")) : ""}${HUB_WITH_GUESTS ? inl(guestsScript(ctx.name ?? "")) : ""}${manager ? ext(JS.share, nonce) : ""}${`${inl(`window.__ubAssist=${ctx.active && assistantOn(ctx.active.role) ? "true" : "false"};`)}${ext(JS.topbar, nonce)}`}</body>`)
-    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${SUBS_LINK_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${PICKER_STYLE}${SELECTS_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${HUB_WITH_GUESTS ? GUESTS_STYLE : ""}${manager ? SHARE_BUTTON_STYLE : ""}${TODAY_STYLE}${today.clock ? CLOCK_STYLE : ""}${TOPBAR_STYLE}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}${drawDraft ? DRAWDRAFT_STYLE : ""}${estimator ? ESTIMATOR_TAB_STYLE : ""}</head>`);
+    .replace("</body>", () => `${homeButton(lang)}${ext(JS.bills, nonce)}${ext(JS.i18n, nonce)}${jobCost ? ext(JS.jobcost, nonce) : ""}${estimator ? ext(JS.estimator, nonce) : ""}${drawDraft ? `${inl(`window.__ubMe=${jsStr(ctx.name ?? "")};window.__ubOffice=${manager ? "true" : "false"};`)}${ext(JS.drawDraft, nonce)}` : ""}${ext(JS.nav, nonce)}${inl(subsLinkScript(lang))}${ext(JS.sortable, nonce)}${ext(JS.layout, nonce)}${ext(JS.board, nonce)}${ext(JS.addProject, nonce)}${today.clock ? inl(clockScript(today.clock)) : ""}${ext(JS.picker, nonce)}${ext(JS.selects, nonce)}${ext(JS.all, nonce)}${ext(JS.attach, nonce)}${ext(JS.notes, nonce)}${HUB_WITH_RFIS ? inl(rfiScript(ctx.name ?? "")) : ""}${HUB_WITH_GUESTS ? inl(guestsScript(ctx.name ?? "")) : ""}${manager ? ext(JS.share, nonce) : ""}${`${inl(`window.__ubAssist=${ctx.active && assistantOn(ctx.active.role) ? "true" : "false"};`)}${ext(JS.topbar, nonce)}`}</body>`)
+    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${SUBS_LINK_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${PICKER_STYLE}${SELECTS_STYLE}${ALL_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${HUB_WITH_GUESTS ? GUESTS_STYLE : ""}${manager ? SHARE_BUTTON_STYLE : ""}${TODAY_STYLE}${today.clock ? CLOCK_STYLE : ""}${TOPBAR_STYLE}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}${drawDraft ? DRAWDRAFT_STYLE : ""}${estimator ? ESTIMATOR_TAB_STYLE : ""}</head>`);
   // The assistant's "✦ Ask" in the top bar (src/hub/assistant.ts), only for roles that have it (NEXT_PUBLIC_ASSISTANT_ROLES).
   const page = assistantOn(ctx.active.role)
     ? html.replace("</head>", () => `${ASSISTANT_STYLE}</head>`).replace("</body>", () => `${ext(JS.assistant, nonce)}</body>`)

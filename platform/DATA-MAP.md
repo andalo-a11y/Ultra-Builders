@@ -624,6 +624,24 @@ draw, and has no job-site pin.
   too-short place refused, stored with `no_pin`, Home and review show it with its tag, draw-labor lists it as not on a
   project and stays 403 for field; a foreman clocks a worker in at Other from the crew screen). Failing-then-passing: the suite fails on the migrations before 0032.
 
+### 8z. One Estimate / Takeoff page, proposals linked to a takeoff, All Projects lists (owner request 2026-12-09) — no schema change, **awaiting owner OK on this row**
+
+Owner: "Estimates and proposals on the one page, and then I can link them to a project and a specific takeoff, or the both
+of them." A proposal (the Hub's `projects/<id>/estimates/<id>` record) always belongs to one project (its path, as today);
+it can now also name one takeoff of that same project.
+
+| Data | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Takeoff a proposal is linked to (optional) | `2f0c…-uuid` (a `takeoffs.id`) | `takeoffId` inside the proposal record (`hub_docs.data`, path `projects/<id>/estimates/<id>`) | **C1** (business; an id, no personal data) | Same as the proposal: people who handle money (the estimates collection is money, `hub_read`); never field staff without the switch, clients, subs or other companies | Money people through `/api/hub/write` → `hub_write` (the Hub's own write path, same checks and history), from `/hub/estimate`; the Hub's own proposal form keeps it when it saves (page fix `estimate-keeps-takeoff-link`) | Same as the proposal record (§8); copied to the Projects artifact by the two-way sync like every other field. If the takeoff is deleted the id simply points nowhere and is not shown |
+
+- **New project** on `/hub/estimate` writes the same project record as the Hub's own Add a Project (name, address, type,
+  empty lender/loan fields, default budget categories) through the same `hub_write` path; nothing new. There is no project
+  status/stage field in the Hub, so an estimate-only project is not marked as such (none invented).
+- **All Projects lists** in the Hub (`src/hub/allprojects.ts`) only show records the page already loads; Company View now
+  also loads each project's Plans & Documents (same `hub_read` rules: a document's change-order cost is never sent to
+  people without the money switch). Amounts are shown only to people who handle money. Nothing is stored.
+- No new table, policy, bucket or third party.
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |

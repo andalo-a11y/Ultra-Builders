@@ -15,7 +15,7 @@ import { NAV_KEY } from "@/lib/nav";
 const ORDER: [string, string[]][] = [
   ["project", ["overview", "calendar", "schedule", "guests"]],
   ["field", ["documents", "rfis", "photos", "punch", "closeout"]],
-  ["money", ["invoices", "estimates", "budget", "jobcost", "estimator", "changes", "draws"]],   // owner 2026-12-08 order
+  ["money", ["invoices", "estimates", "costbook", "budget", "jobcost", "estimator", "changes", "draws"]],   // owner 2026-12-08 order; Cost Book (a link, src/hub/estimator.ts) after Estimate / Takeoff, owner 2026-12-09
 ];
 const EN_WORDS = { project: "Project", field: "Field", money: "Money", title: "Project Hub", shrink: "Make the menu smaller", grow: "Show the menu with words", back: "Back to Website", more: "More", moreSections: "More sections" };
 const PHONE_MAIN = ["overview", "calendar", "photos", "punch"];

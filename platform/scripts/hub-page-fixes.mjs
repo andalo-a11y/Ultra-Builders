@@ -283,6 +283,60 @@ $("#f-payon").onclick = () => { const s = $("#f-status"); s.value = s.value === 
     find: "get pid(){ return pid; }, get COMPANY(){ return COMPANY; },",
     replace: "get pid(){ return pid; }, get COMPANY(){ return COMPANY; }, calDays: (a, z) => itemsByDay(calItems(), a, z),",
   },
+  // ---- Owner 2026-12-09 ("that Pick a Project screen needs to go away on every single page"): in All Projects every
+  // side-menu section opens that section for ALL projects (src/hub/allprojects.ts draws it into #v-all from the
+  // `company` lists the page already keeps), never the "Pick a Project" modal. pickProjectFor() is gone.
+  {
+    name: "all-projects-no-picker",
+    find: '  if (pid === COMPANY && v !== "calendar" && v !== "overview"){ pickProjectFor(v); return; }\n',
+    replace: "",
+  },
+  {
+    name: "all-projects-remove-picker",
+    // the whole function, checked to be there exactly once (it was the only way into a section from All Projects)
+    apply: (html) => {
+      const a = html.indexOf("function pickProjectFor(tab){"), b = a < 0 ? -1 : html.indexOf("\n}\n", a);
+      if (a < 0 || b < 0 || html.indexOf("function pickProjectFor(tab){", a + 1) >= 0) throw new Error('page fix "all-projects-remove-picker": expected the function once');
+      return html.slice(0, a) + html.slice(b + 3);
+    },
+  },
+  {
+    name: "all-projects-section",
+    find: '<section id="v-company" class="stack" hidden></section>',
+    replace: '<section id="v-company" class="stack" hidden></section><section id="v-all" class="stack" hidden></section>',
+  },
+  {
+    // render(): the company branch hides the all-projects list first; renderCompany() shows it again when a section is open
+    name: "all-projects-render-hide",
+    find: '$("#v-company").hidden = cal; if (cal) renderCalendar(); else renderCompany(); return; }',
+    replace: '$("#v-company").hidden = cal; { const va = document.getElementById("v-all"); if (va) va.hidden = true; } if (cal) renderCalendar(); else renderCompany(); return; }',
+  },
+  {
+    // every company refresh (render, each project's list arriving) redraws the open all-projects section
+    name: "all-projects-render-hook",
+    find: "function renderCompany(){\n  if (pid !== COMPANY) return;\n  try { topSync(); } catch(e){}",
+    replace: "function renderCompany(){\n  if (pid !== COMPANY) return;\n  try { topSync(); } catch(e){}\n  try { if (window.__ubAll) window.__ubAll(view); } catch(e){}",
+  },
+  {
+    // Plans & Documents across all projects: the company lists now include each project's documents (read by the same
+    // rules as the project screen; field staff never get a document's change-order cost from the database)
+    name: "all-projects-documents",
+    find: 'company[p.id] = {invoices:[], changeOrders:[], estimates:[], closeout:[], review:[], events:[], phases:[], draws:[], photos:[], punch:[]};\n    ["invoices","changeOrders","estimates","closeout","review","events","phases","draws","photos","punch"].forEach(',
+    replace: 'company[p.id] = {invoices:[], changeOrders:[], estimates:[], closeout:[], review:[], events:[], phases:[], draws:[], photos:[], punch:[], documents:[]};\n    ["invoices","changeOrders","estimates","closeout","review","events","phases","draws","photos","punch","documents"].forEach(',
+  },
+  {
+    // what src/hub/allprojects.ts reads (read-only) and the one thing it does: open a project on a tab, at one item
+    name: "all-projects-hub-api",
+    find: "calDays: (a, z) => itemsByDay(calItems(), a, z),",
+    replace: "calDays: (a, z) => itemsByDay(calItems(), a, z), allData: () => ({company, projects:projects.slice(), view}), get allFmt(){ return {money, fdate, status, owedOf, totals, estState, projName, STATUS_LABEL, EST_LABEL, CO_STATUS, PH_STATUS, P_ST}; },\n  openAt: (id, tab, item) => { if (!projects.some(p => p.id === id)) return; openProject(id); setView(tab); try { window.scrollTo({top:0}); } catch(e){} if (!item) return; let n = 0;\n    const go = () => { if (pid !== id || view !== tab) return; const f = {invoices:[invoices, openInvoice], estimates:[estimates, openEstimate], documents:[documents, openDocument], draws:[draws, openDraw], changes:[changeOrders, openChange], closeout:[closeoutItems, openCloseout], schedule:[phases, openPhase], punch:[punch, x => openPunch(x.id)]}[tab]; if (!f) return;\n      const x = f[0].find(y => y.id === item); if (x){ if ($(\"#overlay\").hidden) f[1](x); return; } if (++n < 60) setTimeout(go, 150); };\n    setTimeout(go, 150); },",
+  },
+  {
+    // Owner 2026-12-09: a proposal can be linked to a takeoff on /hub/estimate (field takeoffId on the estimates record,
+    // DATA-MAP §8z). The Hub's own proposal form saves the whole record, so it carries the link along instead of dropping it.
+    name: "estimate-keeps-takeoff-link",
+    find: 'notes:$("#e-notes").value.trim(),\n      attachments:d.attachments, createdAt:d.createdAt || new Date().toISOString(), updatedAt:new Date().toISOString()};',
+    replace: 'notes:$("#e-notes").value.trim(),\n      attachments:d.attachments, createdAt:d.createdAt || new Date().toISOString(), updatedAt:new Date().toISOString(), ...(d.takeoffId ? {takeoffId:String(d.takeoffId)} : {})};',
+  },
 ];
 export function applyPageFixes(html) {
   for (const f of PAGE_FIXES) {

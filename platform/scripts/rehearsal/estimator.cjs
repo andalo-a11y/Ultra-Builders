@@ -191,15 +191,18 @@ const EST_PROJ = "rehearsal-estimate-house-made-up";
     // owner 2026-12-08 (later): one menu entry "Estimate / Takeoff" (the Estimates & Proposals tab) with a switch
     const sideBtn = o.locator('.side-btn[data-tab="estimates"]');
     check("Hub menu: one entry \"Estimate / Takeoff\", the separate Takeoff entry hidden", /Estimate \/ Takeoff/.test((await sideBtn.textContent().catch(() => "")) || "") && !(await o.locator('.side-btn[data-tab="estimator"]').isVisible()));
-    await sideBtn.click().catch(() => {}); await sleep(700);
-    check("…it opens Sub Proposals with a switch to Takeoff", (await o.locator("#v-estimates .ub-estsw [aria-current]").textContent().catch(() => "")) === "Sub Proposals" && (await o.locator("#ub-sw-takeoff").isVisible()));
-    await o.locator("#ub-sw-takeoff").click().catch(() => {}); await o.waitForURL(/\/hub\/estimate/, { timeout: 8000 }).catch(() => {});
-    check("switch opens the takeoff page", /\/hub\/estimate(\?|$)/.test(o.url()), o.url());
-    check("takeoff page switches back to Sub Proposals", (await o.locator('.estsw a[href="/hub#estimates"]').count()) === 1);
-    await o.goto(BASE + "/hub/estimate"); await sleep(800);
+    // owner 2026-12-09: no picker; one Estimate / Takeoff page (/hub/estimate) with big Takeoff / Estimates & Proposals switches
+    await sideBtn.click().catch(() => {}); await o.waitForURL(/\/hub\/estimate/, { timeout: 8000 }).catch(() => {});
+    check("…it opens the one Estimate / Takeoff page, on this project", /\/hub\/estimate\?/.test(o.url()) && o.url().includes("project=" + EST_PROJ), o.url());
+    check("…with the Takeoff and Estimates & Proposals switches", (await o.locator("#sw-takeoff").isVisible()) && /Estimates & Proposals/.test((await o.locator("#sw-proposals").textContent().catch(() => "")) || ""));
+    await o.locator("#sw-proposals").click(); await sleep(300);
+    check("switch shows the proposals on the same page", (await o.locator("#p-proposals").isVisible()) && !(await o.locator("#p-takeoff").isVisible()) && /\/hub\/estimate/.test(o.url()));
+    await o.locator("#sw-takeoff").click(); await sleep(300);
+    check("switch back shows the takeoffs", await o.locator("#p-takeoff").isVisible());
+    await o.goto(BASE + "/hub/estimate?view=takeoff"); await sleep(800);
     const allN = await o.locator(".est-item").count();
     const opts = await o.locator("#pf option").evaluateAll((xs) => xs.map((x) => x.value));
-    check("general page lists every estimate; the filter offers only projects with an estimate", allN >= 2 && opts[0] === "" && opts.includes(EST_PROJ) && opts.length === new Set(opts).size, JSON.stringify({ allN, opts }));
+    check("general page lists every estimate; the dropdown offers All projects + every project", allN >= 2 && opts[0] === "" && opts.includes(EST_PROJ) && opts.length === new Set(opts).size, JSON.stringify({ allN, opts }));
     const newOpts = await o.locator('#new select[name="project"] option').count();
     check("New estimate: project dropdown lists the Hub projects", newOpts >= 2, String(newOpts));
     await o.selectOption("#pf", EST_PROJ); await sleep(200);
