@@ -13,6 +13,7 @@ import { SHARE_BUTTON_SCRIPT } from "@/hub/share";
 import { PICKER_SCRIPT } from "@/hub/picker";
 import { SELECTS_SCRIPT } from "@/hub/selects";
 import { ALL_SCRIPT } from "@/hub/allprojects";
+import { INVLIST_SCRIPT } from "@/hub/invoicelist";
 import { JOBCOST_SCRIPT, withJobCost } from "@/hub/jobcost";
 import { ESTIMATOR_TAB_SCRIPT, withEstimator } from "@/hub/estimator";
 import { HUB_I18N_SCRIPT } from "@/hub/i18n";
@@ -79,6 +80,8 @@ export const JS = {
   // every plain dropdown in the project-picker style (src/hub/selects.ts, 2026-12-09)
   selects: asset("selects", SELECTS_SCRIPT),
   // All Projects: every side-menu section for all projects at once, no "Pick a Project" (src/hub/allprojects.ts, 2026-12-09)
+  // Invoices in the Unpaid Bills layout, All Projects and a project's tab (src/hub/invoicelist.ts, 2026-12-09); before `all`
+  invlist: asset("invlist", INVLIST_SCRIPT),
   all: asset("allprojects", ALL_SCRIPT),
   attach: asset("attach", ATTACH_SCRIPT),
   notes: asset("notes", NOTES_SCRIPT),
@@ -90,6 +93,6 @@ export const JS = {
 export const prefetchUrls = (office: boolean) => {
   const main = office ? (PAGE_DD_ESTIMATOR ?? PAGE_DD_JOBCOST ?? PAGE_DD_BASE ?? PAGE_BASE).main : PAGE_BASE.main;
   return [main, JS.bills, JS.i18n, office ? JS.jobcost : null, office && PAGE_ESTIMATOR ? JS.estimator : null, office ? JS.drawDraft : null,
-    JS.nav, JS.sortable, JS.layout, JS.board, JS.addProject, JS.picker, JS.selects, JS.all, JS.attach, JS.notes, JS.topbar]
+    JS.nav, JS.sortable, JS.layout, JS.board, JS.addProject, JS.picker, JS.selects, JS.invlist, JS.all, JS.attach, JS.notes, JS.topbar]
     .filter((a): a is HubAsset => !!a).map((a) => a.url);
 };

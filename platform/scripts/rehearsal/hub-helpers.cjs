@@ -45,6 +45,9 @@ async function openTab(p, tab) {
   await p.waitForSelector(`#v-${tab}:not([hidden])`, { timeout: 8000 }).catch(() => {});
   await sleep(1500);
 }
+// The Invoices tab shows the Unpaid Bills-style list on top (src/hub/invoicelist.ts, 2026-12-09); the old table, its
+// filters and CSV are folded under "Full ledger". Suites that drive the old table open it first.
+const ledger = (p) => p.evaluate(() => { if (window.__ubInvLedger) window.__ubInvLedger(true); }).then(() => sleep(150));
 async function tab(p, t) { await p.locator(`.side-btn[data-tab="${t}"]`).first().click().catch(async () => p.evaluate((x) => { location.hash = x; }, t)); await sleep(700); }
 
 // the Hub page's own data API (the same calls its buttons make)
@@ -125,5 +128,5 @@ const blob = async (p, id) => (await p.request.get(BASE + "/_blob/" + id, { maxR
 // nothing came back: refused, an empty list, or not the Hub API at all (a guest is sent to their own pages)
 const noRows = (r) => r.status >= 400 || !r.rows || r.rows.length === 0;
 
-module.exports = { snapshot, restore, noRows, token, rpc, blob, chromium, BASE, DIR, SH, DB, PROJ, CO_ID, WEB_PROJ, sql, lit, sleep, days, suite, login, openTab, tab, hubCall, apiWrite, apiRead,
+module.exports = { ledger, snapshot, restore, noRows, token, rpc, blob, chromium, BASE, DIR, SH, DB, PROJ, CO_ID, WEB_PROJ, sql, lit, sleep, days, suite, login, openTab, tab, hubCall, apiWrite, apiRead,
   row, rows, count, anyPath, seed, wipe, waitFor, toastText, modalOpen, errText, del, refusedViaPage, refusedViaApi, screenshotFile, csvOf };

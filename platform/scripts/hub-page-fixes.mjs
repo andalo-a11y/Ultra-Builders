@@ -337,6 +337,28 @@ $("#f-payon").onclick = () => { const s = $("#f-status"); s.value = s.value === 
     find: 'notes:$("#e-notes").value.trim(),\n      attachments:d.attachments, createdAt:d.createdAt || new Date().toISOString(), updatedAt:new Date().toISOString()};',
     replace: 'notes:$("#e-notes").value.trim(),\n      attachments:d.attachments, createdAt:d.createdAt || new Date().toISOString(), updatedAt:new Date().toISOString(), ...(d.takeoffId ? {takeoffId:String(d.takeoffId)} : {})};',
   },
+  // ---- Owner 2026-12-09 ("the Invoices page is confusing … make it look like the Unpaid Bills report"): All Projects →
+  // Invoices and a project's Invoices tab show the Unpaid Bills layout (src/hub/invoicelist.ts). It uses the page's own
+  // rules (status, owed, aging, due date, billing status), never a copy of them.
+  {
+    // billing status from a given project's draws (All Projects reads every project's draws from the company lists);
+    // without the second argument it is the page's own function, unchanged
+    name: "invoice-list-bill-status-draws",
+    find: 'function billStatus(inv){\n  if (inv.billStatus && BILL_STATUS[inv.billStatus]) return inv.billStatus;\n  const dr = typeof drawById === "function" ? drawById(inv.drawId) : null;',
+    replace: 'function billStatus(inv, ds){\n  if (inv.billStatus && BILL_STATUS[inv.billStatus]) return inv.billStatus;\n  const dr = ds ? ds.find(d => d.id === inv.drawId) : typeof drawById === "function" ? drawById(inv.drawId) : null;',
+  },
+  {
+    // what the list reads (read-only) and the one thing it does in a project: open an invoice in the page's own form
+    name: "invoice-list-hub-api",
+    find: "P_ST}; },",
+    replace: "P_ST, aging, dueOf, billStatus, payable, isNewInv, isHttps}; }, invData: () => ({invoices:invoices.slice(), draws:draws.slice(), project}), openInv: id => { const x = invoices.find(i => i.id === id); if (x && $(\"#overlay\").hidden) openInvoice(x); },",
+  },
+  {
+    // every redraw of the Invoices tab (data arriving, a save, a filter) redraws the Unpaid Bills-style list on top
+    name: "invoice-list-render-hook",
+    find: "function renderInvoices(){\n",
+    replace: "function renderInvoices(){\n  try { if (window.__ubInvTab) window.__ubInvTab(); } catch(e){}\n",
+  },
 ];
 export function applyPageFixes(html) {
   for (const f of PAGE_FIXES) {

@@ -78,6 +78,7 @@ async function login(b, who) {
   await p.goto(BASE + "/hub"); await sleep(2500);
   await p.evaluate((v) => { const s = document.getElementById("proj-sel"); s.value = v; s.dispatchEvent(new Event("change", { bubbles: true })); }, PID); await sleep(1200);
   await p.locator('[data-tab="invoices"]').first().click(); await sleep(1000);
+  await p.evaluate(() => { if (window.__ubInvLedger) window.__ubInvLedger(true); }); await sleep(150);   // the old toolbar is under "Full ledger" (src/hub/invoicelist.ts)
   const pb = p.locator("#f-payon");
   await p.waitForFunction(() => /\(\d+\)/.test(document.querySelector("#f-payon-n")?.textContent || ""), null, { timeout: 8000 }).catch(() => {});
   check("Invoices: Pay online button shows with a count", await pb.isVisible() && /Pay online\s*\(\d+\)/.test(await pb.innerText()), await pb.innerText().catch(() => "missing"));

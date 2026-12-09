@@ -61,7 +61,8 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth - 
     const links = ["estimates", "costbook", "estimator"];   // these open their own pages
     for (const t of tabs.filter((x) => x !== "overview" && x !== "calendar" && !links.includes(x))) {
       await o.locator(`nav.side .side-btn[data-tab="${t}"]`).click(); await sleep(700);
-      const st = await o.evaluate(() => ({ all: !document.getElementById("v-all").hidden, co: !document.getElementById("v-company").hidden, h: (document.querySelector("#v-all h2") || {}).textContent || "", sel: !!document.querySelector("#v-all #ub-all-proj") }));
+      // (Invoices: the Unpaid Bills layout, its own title and project dropdown)
+      const st = await o.evaluate(() => ({ all: !document.getElementById("v-all").hidden, co: !document.getElementById("v-company").hidden, h: (document.querySelector("#v-all #ub-all-inv h1, #v-all h2") || {}).textContent || "", sel: !!document.querySelector("#v-all #ub-all-proj, #v-all select[data-ub-proj]") }));
       check(`All Projects → ${t}: a page for all projects (no picker modal)`, (await noModal(o)) && st.all && !st.co && st.h && st.sel, JSON.stringify(st));
     }
     await o.locator('nav.side .side-btn[data-tab="estimates"]').click();
@@ -69,13 +70,21 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth - 
     check("All Projects → Estimate / Takeoff: straight to the one Estimate / Takeoff page", /\/hub\/estimate\?/.test(o.url()), o.url());
     await toCompany(o);
     await o.locator('nav.side .side-btn[data-tab="invoices"]').click(); await sleep(1200);
-    const invRows = await o.evaluate(() => [...document.querySelectorAll("#v-all .ub-all-row")].map((r) => ({ p: r.getAttribute("data-all-p"), t: r.textContent })));
-    check("Invoices: the combined list has rows from more than one project", new Set(invRows.map((r) => r.p)).size >= 2 && invRows.some((r) => /Rehearsal AllP Lumber/.test(r.t)) && invRows.some((r) => /Rehearsal AllP Concrete/.test(r.t)), JSON.stringify(invRows.map((r) => r.p)));
-    check("…each row carries its project's name and the amount", /150 Fox Farm/.test(invRows.find((r) => /Concrete/.test(r.t))?.t || "") && /\$987\.65/.test(invRows.find((r) => /Concrete/.test(r.t))?.t || ""));
-    const opts = await o.locator("#ub-all-proj option").evaluateAll((xs) => xs.map((x) => x.value));
-    check("project dropdown: All Projects + each project", opts[0] === "" && opts.includes(PROJ) && opts.includes(FOX), JSON.stringify(opts));
+    // Invoices is the Unpaid Bills layout since 2026-12-09 (src/hub/invoicelist.ts; its own suite: invoice-list.cjs)
+    await o.locator('#ub-all-inv [data-ub-mode] a[data-v="all"]').click(); await sleep(300);
+    const invRows = await o.evaluate(() => [...document.querySelectorAll("#ub-all-inv tr[data-inv]")].map((r) => ({ p: r.getAttribute("data-inv-p"), t: r.textContent })));
+    const invTxt = await o.locator("#ub-all-inv").innerText();
+    check("Invoices: the combined list has rows from more than one project", new Set(invRows.map((r) => r.p)).size >= 2 && /Rehearsal AllP Lumber/.test(invTxt) && /Rehearsal AllP Concrete/.test(invTxt), JSON.stringify(invRows.map((r) => r.p)));
+    await o.locator('#ub-all-inv [data-ub-view] a[data-v="sub"]').click(); await sleep(300);
+    const conc = await o.evaluate(() => { const r = [...document.querySelectorAll("#ub-all-inv tr[data-inv]")].find((x) => /Fox Farm/.test(x.textContent) && /987\.65/.test(x.textContent)); return r ? r.textContent : ""; });
+    check("…each row carries its project's name and the amount", /150 Fox Farm/.test(conc) && /\$987\.65/.test(conc), conc);
+    const opts = await o.locator("#ub-all-inv select[data-ub-proj] option").evaluateAll((xs) => xs.map((x) => x.value));
+    check("Invoices project dropdown: All projects + each project with invoices", opts[0] === "" && opts.includes(PROJ) && opts.includes(FOX), JSON.stringify(opts));
+    await o.locator('nav.side .side-btn[data-tab="changes"]').click(); await sleep(1200);
+    const copts = await o.locator("#ub-all-proj option").evaluateAll((xs) => xs.map((x) => x.value));
+    check("project dropdown: All Projects + each project", copts[0] === "" && copts.includes(PROJ) && copts.includes(FOX), JSON.stringify(copts));
     await o.selectOption("#ub-all-proj", FOX); await sleep(1500);
-    check("picking a project in the dropdown opens it on the same section", await o.evaluate((f) => window.__hubAPI.pid === f && !document.getElementById("v-invoices").hidden, FOX));
+    check("picking a project in the dropdown opens it on the same section", await o.evaluate((f) => window.__hubAPI.pid === f && !document.getElementById("v-changes").hidden, FOX));
     await toCompany(o);
     await o.locator('nav.side .side-btn[data-tab="changes"]').click(); await sleep(1200);
     const coRows = await o.evaluate(() => [...document.querySelectorAll("#v-all .ub-all-row")].map((r) => r.getAttribute("data-all-p") + ":" + r.textContent));
@@ -89,7 +98,7 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth - 
     await toCompany(ph);
     for (const [t, name] of [["invoices", "allprojects-invoices-390"], ["changes", "allprojects-change-orders-390"]]) {
       await ph.evaluate((x) => document.querySelector(`nav.side .side-btn[data-tab="${x}"]`).click(), t); await sleep(1500);
-      const st = await ph.evaluate(() => ({ all: !document.getElementById("v-all").hidden, rows: document.querySelectorAll("#v-all .ub-all-row").length }));
+      const st = await ph.evaluate(() => ({ all: !document.getElementById("v-all").hidden, rows: document.querySelectorAll("#v-all .ub-all-row, #ub-all-inv tr[data-inv]").length }));
       const ov = await overflow(ph);
       check(`phone (390 px) All Projects → ${t}: list shows, no sideways scrolling`, st.all && st.rows >= 2 && ov <= 1 && await noModal(ph), JSON.stringify({ ...st, ov }));
       await ph.evaluate(() => scrollTo(0, 0)); await ph.screenshot({ path: SH + name + ".png" });

@@ -17,7 +17,7 @@ const INV = [
 ];
 const TOTAL = "3,840.35";
 const card = (p, n) => p.locator("#v-draws article.draw", { has: p.locator(".draw-no", { hasText: new RegExp("^DRAW\\s*" + n + "$") }) });
-async function openInv(p, id) { await p.locator(`#inv-body tr[data-open="${id}"]`).click(); await sleep(400); }
+async function openInv(p, id) { await H.ledger(p); await p.locator(`#inv-body tr[data-open="${id}"]`).click(); await sleep(400); }
 async function setDraw(p, invId, label) {
   await openInv(p, invId); await p.locator("#i-more > summary").click(); await sleep(150);
   await p.selectOption("#i-draw", { label }); await p.locator("#i-save").click(); await sleep(700);
@@ -82,7 +82,7 @@ async function editDraw(p, id) { if (await p.locator("#overlay").isVisible()) { 
   check("…shown as Funded with the funded amount", (await card(o, 1).locator(".pill", { hasText: "Funded" }).count()) === 1 && (await card(o, 1).innerText()).includes("$3,800.00"));
   await H.tab(o, "invoices"); await sleep(400);
   check("…its invoices show 'Billed and Funded'", (await o.locator(`#inv-body tr[data-open="drw_a"] .pill`, { hasText: "Billed and Funded" }).count()) === 1);
-  await o.selectOption("#f-draw", { label: "Draw 1" }); await sleep(300);
+  await H.ledger(o); await o.selectOption("#f-draw", { label: "Draw 1" }); await sleep(300);
   check("Invoices filter by draw", (await o.locator("#inv-body tr[data-open]").count()) === 3);
   await o.selectOption("#f-draw", ""); await H.tab(o, "draws");
   await editDraw(o, d1); await o.selectOption("#d-status", "draft"); await o.locator("#d-save").click();

@@ -67,7 +67,7 @@ const cleanup = () => { for (const [c, id] of Object.entries(MINE)) H.wipe(c, `d
 
   // ---------- Sources under Notes + files on every record type ----------
   await go(o, "invoices");
-  await o.locator(`#inv-body tr[data-open="inv_rn1"]`).click(); await sleep(600);
+  await H.ledger(o); await o.locator(`#inv-body tr[data-open="inv_rn1"]`).click(); await sleep(600);
   await o.locator("#i-more > summary").click().catch(() => {}); await sleep(200);
   const src = o.locator("#modal .ubn-src");
   const chips = await src.locator("a.ubn-chip").evaluateAll((as) => as.map((a) => [a.textContent, a.getAttribute("href")]));

@@ -24,7 +24,7 @@ async function addInvoice(p, f) {
   await p.locator("#i-save").click(); await sleep(900);
 }
 const closed = (p) => p.locator("#overlay").isHidden();
-async function openInv(p, id) { await p.locator(`#inv-body tr[data-open="${id}"]`).click(); await sleep(400); }
+async function openInv(p, id) { await H.ledger(p); await p.locator(`#inv-body tr[data-open="${id}"]`).click(); await sleep(400); }
 const idOf = (where) => sql(`select doc_id from hub_docs where parent = 'projects/${PROJ}/invoices' and ${where} limit 1`);
 
 (async () => {
@@ -123,7 +123,8 @@ const idOf = (where) => sql(`select doc_id from hub_docs where parent = 'project
   check("Changing a number to one already on file is flagged", /already in this project's Invoices list/.test(e) && row(P(id10011)).invoiceNo === "10011", e);
   await o.keyboard.press("Escape"); await sleep(300);
 
-  // ---- filters + export ----
+  // ---- filters + export (the full ledger under the Unpaid Bills-style list) ----
+  await H.ledger(o);
   await o.fill("#f-q", "Concrete Supply"); await sleep(400);
   check("Search filters the list", (await o.locator("#inv-body tr[data-open]").count()) === H.count("invoices", `data::text ilike '%Concrete Supply%'`));
   await o.fill("#f-q", ""); await o.selectOption("#f-status", "paid"); await sleep(400);

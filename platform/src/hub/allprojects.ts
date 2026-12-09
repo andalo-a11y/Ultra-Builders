@@ -9,6 +9,8 @@
 //  - sections where a combined list makes no sense (budget, job cost, "From clients & subs", anything new): one row per
 //    project with its key numbers; tapping it opens the project on that section.
 //  - a project dropdown on top ("All Projects" + each project) jumps into a project on the same section.
+//  - Invoices (money people) is the Unpaid Bills layout instead (src/hub/invoicelist.ts): Unpaid | Paid | All, by
+//    subcontractor or by project, project dropdown that filters in place, search, Print; a row opens the invoice.
 // Money: rows show amounts only for people who handle money (window.__ubMoney, set by src/app/hub/route.ts from the same
 // my_money switch that hides the money tabs); the database already leaves money out of everyone else's lists.
 // No HTML from strings: every row is built with createElement / textContent (security scan).
@@ -105,6 +107,18 @@ function head(tab, ps, lead){
 }
 function draw(tab){
   var d = H.allData(), ps = d.projects.slice().sort(function(a, b){ return F().projName(a).localeCompare(F().projName(b)); });
+  // Invoices: the Unpaid Bills layout for every project (src/hub/invoicelist.ts, owner 2026-12-09). The list keeps its
+  // box between redraws so the search box keeps what is typed while project lists arrive.
+  if (tab === "invoices" && MONEY && window.__ubInvList){
+    var host = lastView === tab ? sec.querySelector("#ub-all-inv") : null;
+    if (!host){ sec.textContent = ""; host = mk("div", "ub-ap"); host.id = "ub-all-inv"; sec.appendChild(host); }
+    var rows0 = [];
+    ps.forEach(function(p){ var c = d.company[p.id] || {}, nm = F().projName(p);
+      (c.invoices || []).forEach(function(x){ rows0.push(window.__ubInvList.rowOf(F(), p, nm, x, c.draws || [])); }); });
+    window.__ubInvList.draw(host, {scope:"all", rows:rows0, where:window.UB_CO_NAME || L("hub.m.co.all", null, "All Projects"),
+      open:function(r){ H.openAt(r.p.id, "invoices", r.id); }});
+    lastView = tab; return;
+  }
   var box = mk("div", "panel ub-all-list"), cfg = LISTS[tab], frag = document.createDocumentFragment();
   if (MONEY_TABS[tab] && !MONEY){
     frag.appendChild(head(tab, ps, L("hub.allp.leadSum", null, "Every project. Tap one to open it."))); box.appendChild(mk("p", "ub-all-empty", L("hub.allp.noMoney", null, "Only people who handle money can see this.")));

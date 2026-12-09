@@ -96,6 +96,7 @@ suite hub-today node scripts/rehearsal/hub-today.cjs
 suite boxes node scripts/rehearsal/boxes.cjs
 # owner 2026-12-09: no "Pick a Project" anywhere (All Projects lists every section), one Estimate / Takeoff page, Cost Book in the phone menu
 suite allprojects node scripts/rehearsal/allprojects.cjs
+suite invoice-list node scripts/rehearsal/invoice-list.cjs
 # owner 2026-12-09: Needs Your Call cards and record notes laid out as question / summary / Facts / Assumptions / Opinion
 suite review-cards node scripts/rehearsal/review-cards.cjs
 # Unpaid Bills in the app (owner 2026-12-09): import, tiles open it in-app, the sheet's rules, money-gating
