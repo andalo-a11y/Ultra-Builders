@@ -117,9 +117,13 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth - 
     const f = await H.login(b, "field");
     await toCompany(f);
     const fTabs = await f.evaluate(() => [...document.querySelectorAll("nav.side .side-btn[data-tab]")].filter((x) => x.getClientRects().length).map((x) => x.dataset.tab));
-    check("field without the switch: no money sections or Cost Book in the menu", !fTabs.some((t) => ["invoices", "estimates", "changes", "draws", "budget", "jobcost", "costbook"].includes(t)), fTabs.join(","));
+    check("field without the switch: no money sections in the menu", !fTabs.some((t) => ["invoices", "estimates", "changes", "draws", "budget", "jobcost"].includes(t)), fTabs.join(","));
+    // the Cost Book is for all staff once 0036 runs (owner 2026-12-09): the button shows exactly when the database lets
+    // them read a cost book (scripts/rehearsal/costbook.cjs checks both sides)
+    const bookReadable = sql(`select count(*) from pg_policies where policyname = 'cost_items_staff_read'`) === "1" && Number(sql(`select count(*) from cost_items where company_id = '${CO_ID}'`)) > 0;
+    check(`field without the switch: Cost Book in the menu ${bookReadable ? "(the book is readable)" : "absent (no readable book)"}`, fTabs.includes("costbook") === bookReadable, fTabs.join(","));
     let leaked = [];
-    for (const t of fTabs.filter((x) => x !== "overview" && x !== "calendar")) {
+    for (const t of fTabs.filter((x) => x !== "overview" && x !== "calendar" && x !== "costbook")) {   // Cost Book opens its own page
       await f.locator(`nav.side .side-btn[data-tab="${t}"]`).click(); await sleep(900);
       const txt = await f.locator("#v-all").innerText().catch(() => "");
       if (/\$\s?\d/.test(txt) || !(await noModal(f))) leaked.push(t);

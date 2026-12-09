@@ -1,7 +1,7 @@
 // Unit tests for scripts/supplier-import.mjs (docs/plans/supplier-materials.md). Made-up data only: a fake statement in
 // the `pdftotext -layout` shape, a fake QuickBooks export and a fake job table.
 import assert from "node:assert/strict";
-import { parseStatement, buildPlan, rollups, recordOf, report, place, supplierOf, lastSentDraws } from "./supplier-import.mjs";
+import { parseStatement, buildPlan, rollups, recordOf, report, place, supplierOf, lastSentDraws, ignoreBefore } from "./supplier-import.mjs";
 
 const pad = (s, n) => s + " ".repeat(Math.max(2, n - s.length));
 const txn = (d, type, desc, due, amt) => " " + pad(d, 16) + pad(type, 27) + pad(desc, 52) + pad(due || "", 23) + pad(amt, 30) + amt;
@@ -146,4 +146,27 @@ const md2 = report(plan2, { now: "2026-12-09T00:00:00Z" });
 assert.match(md2, /## Next-draw invoices: 1, file found for 1, missing 0/);
 const plan3 = buildPlan({ jobs: JOBS2, statement: S, images: [], qbo: [], invoices: [{ ...EMAILED[0], file: "" }], hub: HUB });
 assert.match(report(plan3, {}), /no file found \(1\)[\s\S]*#5000009/);
+
+// "ignore anything past 60 days" (owner 2026-12-09): rolling from today, only invoices with nothing owed
+assert.equal(ignoreBefore("2026-12-09"), "2026-10-10");
+assert.equal(ignoreBefore("2027-03-01"), "2026-12-31", "it rolls with the date");
+const qOld = [{ billId: "7", vendor: "Ace Hardware", ref: "OLD1", date: "2026-07-01", due: "2026-07-31", total: 20, open: 20, memo: "", job: "Rehearsal House" },
+  { billId: "8", vendor: "T S Landfill", ref: "OLD2", date: "2026-01-30", due: "2026-03-01", total: 160, open: 160, memo: "", job: "Rehearsal House" },
+  { billId: "9", vendor: "Ace Hardware", ref: "NEW1", date: "2026-10-10", due: "2026-11-10", total: 5, open: 5, memo: "", job: "Rehearsal House" }];
+const JOBS3 = { ...JOBS2, suppliers: JOBS2.suppliers.map((x) => x.name === "Ace Hardware" ? { ...x, paidThrough: "2026-10-31" } : x) };
+const p60 = buildPlan({ jobs: JOBS3, statement: S, images: [], qbo: qOld, hub: HUB, today: "2026-12-09", paidThrough: "2026-11-10", paidOn: "2026-12-02" });
+const b60 = (no) => p60.items.find((x) => x.no === no);
+assert.equal(b60("OLD1").ignored, true, "paid (owner) and dated before 10/10: ignored");
+assert.equal(b60("NEW1").ignored, false, "dated exactly 60 days back: kept");
+assert.equal(b60("OLD2").ignored, false, "old but still owed: never ignored"); assert.equal(b60("OLD2").oldOwed, true);
+assert.equal(b60("5000001").ignored, false, "statement item dated 10/20: within 60 days");
+assert.equal(b60("60001").ignored, true, "old credit left out (nothing owed): ignored");
+assert.equal(b60("OLD1").nextDraw, false);
+const r60 = recordOf(b60("OLD1"), { today: "2026-12-09" });
+assert.equal(r60.supplierIgnored, true); assert.equal(r60.supplierIgnoredOn, "2026-12-09"); assert.match(r60.supplierIgnoredReason, /60 days/);
+assert.equal(recordOf(b60("OLD2"), {}).supplierIgnored, undefined);
+assert.equal(R.find((r) => r.where === "Rehearsal House" && r.supplier === "Builders FirstSource").owed, 1000, "owed totals unchanged");
+const md60 = report(p60, { ignoreBefore: "2026-10-10" });
+assert.match(md60, /## Older than 60 days \(before 2026-10-10\): 2 ignored, 1 still owed/);
+assert.match(md60, /STILL OWED \(1, \$160\.00\)[\s\S]*#OLD2/);
 console.log("supplier import tests passed");

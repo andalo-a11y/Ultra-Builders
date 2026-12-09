@@ -1,8 +1,9 @@
 # Plan: Estimator page, cost book, takeoff from plans, 3D walkthrough
 
 Status: **Phases 1–2 BUILT (2026-12-09), not deployed.** Owner approved the build on 2026-12-09 (decisions in §0).
-The migration `supabase/migrations/0030_estimator_costbook.sql` is **written and tested but not applied**: the owner runs it
-(runbook `docs/runbooks/estimator.md`). Tests: `supabase/tests/estimator.sql` (under `bash scripts/test-db.sh`) and the
+The migration `supabase/migrations/0030_estimator_costbook.sql` is **applied on the live site and the Master Cost Book is
+imported** (2026-12-09). `0036_costbook_all_staff.sql` (the cost book for all staff, owner decision 2026-12-09) is
+written and tested, **awaiting the owner's OK on DATA-MAP §8v** before it runs (runbook `docs/runbooks/estimator.md`). Tests: `supabase/tests/estimator.sql` (under `bash scripts/test-db.sh`) and the
 rehearsal suite `scripts/rehearsal/estimator.cjs` (made-up data, `REHEARSAL_STACK=7`).
 
 This plan answers the owner request of 2026-12-09:
@@ -41,7 +42,12 @@ This plan answers the owner request of 2026-12-09:
 All money rules are enforced in the database (RLS + `can_money`, office/admin-only functions), not just hidden in the page.
 
 ## What is built (phases 1–2)
-- **Cost book page** `/hub/costbook` (money people only): items with search, CSI division filter and paging; each item opens
+- **Cost book page** `/hub/costbook` (all staff once 0036 runs; money people until then), laid out like the Master Cost
+  Book artifact (`src/hub/costbook.ts`): Unit Rates, Labor & Equipment, Line Items, Vendors, Sources & Tax, Review and
+  Defaults tabs, a division rail, search, the artifact's filters (pricing, seen at least, went up / down, duplicate
+  units, check unit), sortable columns, a price range bar and 12-month trend line per item, yearly medians and the
+  change since the first year. Built on the server from the whole book (`src/lib/estimator/book.ts`): the old list read a
+  database view that ran past the 8 s limit on the full book and showed "No items match". Each item opens
   its price history (every price with vendor, project, date, qty, unit, tax, source) with a trend chart, median, latest and
   low/high; **review queue** where office/admin accept or reject pending prices (others see it read-only); add a price by
   hand (office/admin); labor rates and observed tax rates; estimate defaults and company facts (fee, contingency,
@@ -122,7 +128,8 @@ The full index is in `estimator-sources/README.md`. In short:
 5. **Labor rates** used in estimates: framing $75/hr, general $50/hr, trim $60/hr, from the master prompt.
    - Confirm these are current.
    - Confirm they are loaded rates (with burden), so they can live in the cost book with a date.
-6. **Who may see the cost book.** The plan says money people only (see §9). Confirm.
+6. **Who may see the cost book.** Answered 2026-12-09: **all staff** ("everyone should be able to see the cost book"),
+   migration 0036; estimates stay money-only.
 7. **Anthropic data terms** (retention and training). These are still open from §7 of DATA-MAP. Plans and cost-book excerpts
    would go to the provider.
 8. **A blank master template**, if one exists, or confirmation that the Appel workbook is the template to copy.
@@ -173,8 +180,8 @@ cents.
    - Lines from invoices the Hub flags as billing problems (wrong lot, rework, double-billed) are pre-flagged.
    - Only accepted rows feed prices.
 6. **Money gating.**
-   - All cost tables can be read only by people with the money switch (`can_money`).
-   - Field workers without it see nothing.
+   - Estimates, lines, notes and the estimate defaults can be read only by people with the money switch (`can_money`).
+   - The cost book (items, price history, unit aliases) is read by all staff once 0036 runs (owner 2026-12-09).
    - Clients and subs never see the cost book (see §9).
 7. **Retention.**
    - Rejected observations are deleted after 400 days.
@@ -269,7 +276,7 @@ build.
 |---|---|---|---|---|
 | Owner / admin / office with money switch | Read, review queue, edit catalog | Full | Export, send (draft) | Yes |
 | Field staff with money switch | Read | Edit lines | — | Yes |
-| Field staff without money switch | **No** | **No** | No | Yes (view) |
+| Field staff without money switch | **Read (0036, owner 2026-12-09)**; no labor/tax/source tables or defaults | **No** | No | Yes (view) |
 | Subs (portal) | **Never** | **Never** | Never | Only if shared later (needs a decision) |
 | Clients (portal) | **Never** | **Never** | The PDF when we send it; never in the portal unless a later decision | Only if shared later |
 
@@ -297,7 +304,7 @@ needs a DATA-MAP §7 row and owner OK before it is chosen.
 - **Estimate / takeoff page (built 12/08):** the menu entry is "Estimate / takeoff" and opens `/hub/estimate`, a general
   page with every estimate, a project filter (only projects that have an estimate) and "New estimate" with a project
   dropdown (the Hub's projects). An estimate still belongs to one project (`takeoffs.project_ref` is required).
-- **Cost book page = the cost book artifact (next, when usage allows):** lay `/hub/costbook` out exactly like the cost book
+- **Cost book page = the cost book artifact (BUILT 2026-12-09, see "What is built"):** lay `/hub/costbook` out exactly like the cost book
   artifact: its menus, the full item list, and the duplicates view, plus a price-increase section with graphs (trend per
   item and per trade, biggest movers). Read the artifact only (never edit it). Use the app's own design: dark 95% boxes,
   MOTION.md tokens, the same dropdown style. Make it very detailed.

@@ -27,8 +27,28 @@ const UNIT = /^[A-Za-z0-9$][A-Za-z0-9/.%$-]{0,11}$/;       // = private.cost_uni
 const DIV = /^[0-9]{2}$/;
 const text = (v, max) => (v == null ? "" : String(v)).trim().slice(0, max);
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-// Card / bank / tax-ID shapes the database refuses anyway (private.no_c3); dropped here so the batch report stays short.
-const C3 = /\b(\d[ -]?){13,19}\b|\b\d{3}-\d{2}-\d{4}\b|\b\d{2}-\d{7}\b|\brouting\b|\baccount\s*(no|number|#)/i;
+// private.no_c3 (0021), rule for rule, applied to each column the database checks: card / bank / tax-ID shapes are left out
+// here so the batch report stays short, and nothing the database would take is dropped. (The old one-regex check also
+// dropped plain words such as "re-routing existing wiring".) Postgres \m / \M (word start / end) are the look-arounds.
+const WB = "(?<![A-Za-z0-9_])", WE = "(?![A-Za-z0-9_])";
+const C3_RULES = [
+  new RegExp(`${WB}[0-9]{3}-[0-9]{2}-[0-9]{4}${WE}`), new RegExp(`${WB}[0-9]{2}-[0-9]{7}${WE}`),
+  new RegExp(`${WB}[0-9](?:[ -]?[0-9]){12,18}${WE}`),
+  new RegExp(`${WB}(?:routing|rtn|aba|transit|account(?:\\s*(?:no|num|number|#))?|acct|a/c|dda|iban|swift|bic|beneficiary|ssn|social security|ein|tin|tax ?id|taxpayer|federal tax|fein|wire to|ach to|ach)(?![a-z])(?:(?!${WB}(?:invoice|inv|po|ref|order|job|check|ck)${WE})[^0-9]){0,60}[0-9][0-9 .-]{3,34}[0-9]`, "i"),
+  new RegExp(`${WB}[A-Z]{2}[0-9]{2}(?: ?[A-Z0-9]{4}){3,7}`),
+];
+const isRouting = (d) => {
+  const p = Number(d.slice(0, 2)); if (!((p >= 0 && p <= 12) || (p >= 21 && p <= 32) || (p >= 61 && p <= 72) || p === 80)) return false;
+  const n = [...d].map(Number); return (3 * (n[0] + n[3] + n[6]) + 7 * (n[1] + n[4] + n[7]) + (n[2] + n[5] + n[8])) % 10 === 0;
+};
+/** True when the text carries no C3 number (same answer as private.no_c3). */
+export function noC3(t) {
+  if (t == null) return true;
+  const s = String(t);
+  if (C3_RULES.some((r) => r.test(s))) return false;
+  for (const m of s.matchAll(new RegExp(`${WB}([0-9]{9})${WE}`, "g"))) if (isRouting(m[1])) return false;
+  return true;
+}
 
 /** The page's data block. */
 export function parseBook(html) {
@@ -51,12 +71,27 @@ export function sourceKind(doctype) {
   return "invoice";
 }
 export const ownCrew = (vendor) => /^(eas\b|ultra builders)/i.test(String(vendor || "").trim());
-export const cleanUnit = (u) => { const x = text(u, 40).toUpperCase().replace(/\s+/g, ""); return UNIT.test(x) ? x : "UNK"; };
+/** The unit as the database stores it: upper case, no spaces; a leading "." gets its 0 (".5P" half pint → "0.5P"); a
+ *  percent line → "PCT". A missing or unreadable unit is "UNK" (never guessed; those lines go to the review queue). */
+export const cleanUnit = (u) => {
+  let x = text(u, 40).toUpperCase().replace(/\s+/g, "");
+  if (x === "%") x = "PCT";
+  else if (/^\.[0-9]/.test(x)) x = "0" + x;
+  return UNIT.test(x) ? x : "UNK";
+};
+/** Why a line is not an accepted price yet (null = accepted): no unit, or a percentage (fee / tax / markup), not a price
+ *  per unit. These come in "pending" with this note, for office/admin to accept with the right unit or reject. */
+export function reviewWhy(unit) {
+  if (unit === "UNK") return "Needs review: the source line has no readable unit. Set the unit before accepting.";
+  if (unit === "PCT") return "Needs review: a percentage line (fee, tax or markup), not a price per unit.";
+  return null;
+}
 const hash = (s) => createHash("sha256").update(s).digest("hex");
 
+export const NOTE_DROPPED = "(Note left out: it held an account-number-shaped text.)";
 /** Every priced line as a sync row; rows the database would refuse are counted, not sent. */
 export function buildRows(d) {
-  const rows = [], skipped = { no_price: 0, no_name: 0, c3: 0 };
+  const rows = [], skipped = { no_price: 0, no_name: 0, c3: 0, note_dropped: 0 }, c3 = [], review = [];
   d.items.forEach((x, i) => {
     if (!Array.isArray(x)) { skipped.no_name++; return; }
     const [, doctype, project, date, vendor, div, category, item, qty, unit, unitPrice, lineTotal, tax, notes] = x;
@@ -65,24 +100,28 @@ export function buildRows(d) {
     const q = num(qty), up = num(unitPrice), lt = num(lineTotal);
     const cost = up != null ? up : lt != null && q ? lt / q : null;
     if (cost == null || cost < 0 || Math.abs(cost) >= 1e9) { skipped.no_price++; return; }
-    const all = [doctype, project, vendor, category, name, notes].map((v) => text(v, 600)).join(" ");
-    if (C3.test(all)) { skipped.c3++; return; }
-    const t = num(tax);
-    rows.push({
-      name, unit: cleanUnit(unit), unit_raw: text(unit, 40) || null, div: DIV.test(String(div)) ? String(div) : null,
+    const t = num(tax), u = cleanUnit(unit), why = reviewWhy(u), nt = text(notes, 500);
+    const row = {
+      name, unit: u, unit_raw: text(unit, 40) || null, div: DIV.test(String(div)) ? String(div) : null,
       category: text(category, 80) || null, kind: sourceKind(doctype), ref: text(`costbook:${text(doctype, 80) || "line"}:${text(project, 160)}`, 300),
       line_no: i, hash: hash("costbook|" + JSON.stringify(x)), vendor: text(vendor, 200) || null, own_crew: ownCrew(vendor),
       project: text(project, 160) || null, on: ISO.test(String(date)) ? date : "2000-01-01",   // legacy lines carry no date: shown "undated"
       description: name, qty: q, unit_cost: Math.round(cost * 10000) / 10000, line_total: lt, tax: t != null && t >= 0 && t <= 0.25 ? t : null,
-      confidence: "medium", note: text(notes, 500) || null, status: "accepted",
-    });
+      confidence: why ? "low" : "medium", note: (why ? (nt ? `${why} ${nt}` : why).slice(0, 500) : nt) || null, status: why ? "pending" : "accepted",
+    };
+    // the columns the database checks with private.no_c3 (name, category, ref, vendor, project, description, unit, note).
+    // A note that names an account number is dropped and the price kept; anything else C3-shaped leaves the line out.
+    if (!noC3(row.note)) { row.note = (why ? why + " " : "") + NOTE_DROPPED; skipped.note_dropped++; }
+    if (![row.name, row.category, row.ref, row.vendor, row.project, row.description, row.unit_raw].every(noC3)) { skipped.c3++; c3.push(i); return; }
+    if (why) review.push(i);
+    rows.push(row);
   });
   for (const o of OWNER_LABOR)
     rows.push({ name: o.role, unit: "HR", unit_raw: "hr", div: o.div, category: "Labor", kind: "manual", ref: "owner:labor-rates-2026-12-09",
       line_no: null, hash: hash(`owner-labor|${o.role}|${o.rate}|${OWNER_LABOR_ON}`), vendor: "Ultra Builders", own_crew: true, project: null,
       on: OWNER_LABOR_ON, description: o.role, qty: null, unit_cost: o.rate, line_total: null, tax: null, confidence: "high",
       note: "Owner's labor rate (decision 2026-12-09)", status: "accepted" });
-  return { rows, skipped };
+  return { rows, skipped, c3, review };
 }
 
 export const BATCH = 500;   // rows per call; 2,000 hit the live database's statement timeout (2026-12-09)
@@ -138,10 +177,14 @@ async function main() {
   if (!src) { console.error("usage: node scripts/costbook-import.mjs <cost book index.html> [--brand brand.json] [--dry-run]"); process.exit(1); }
   const d = parseBook(readFileSync(src, "utf8"));
   const brand = brandPath ? JSON.parse(readFileSync(brandPath, "utf8")) : null;
-  const { rows, skipped } = buildRows(d), settings = buildSettings(d, brand);
-  const units = new Set(rows.map((r) => r.unit)), unk = rows.filter((r) => r.unit === "UNK").length;
-  console.log(`cost book: ${d.items.length} lines → ${rows.length} priced rows (${units.size} units, ${unk} with an unreadable unit as UNK); ` +
-    `left out: ${skipped.no_price} without a price, ${skipped.no_name} without an item, ${skipped.c3} with bank/tax-ID text`);
+  const { rows, skipped, c3, review } = buildRows(d), settings = buildSettings(d, brand);
+  const units = new Set(rows.map((r) => r.unit)), unk = rows.filter((r) => r.unit === "UNK").length, pct = rows.filter((r) => r.unit === "PCT").length;
+  console.log(`cost book: ${d.items.length} lines → ${rows.length} priced rows (${units.size} units); ${rows.length - review.length} accepted, ` +
+    `${review.length} to the review queue (${unk} without a unit as UNK, ${pct} percentage lines as PCT); ` +
+    `left out: ${skipped.no_price} without a price, ${skipped.no_name} without an item, ${skipped.c3} with bank/card/tax-ID-shaped text in the item` +
+    (skipped.note_dropped ? `; ${skipped.note_dropped} kept without their note (it held an account-number-shaped text)` : ""));
+  for (const i of c3) console.log(`  left out (C3 shape), cost book line ${i}: ${String(d.items[i]?.[7] ?? "").replace(/[0-9]/g, "#").slice(0, 90)}`);
+  for (const k of ["tax_rates", "labor_rates", "sources", "brand"]) if (settings[k] && !noC3(JSON.stringify(settings[k]))) throw new Error(`the ${k} table has bank/card/tax-ID-shaped text; the database would refuse it`);
   console.log(`reference: ${settings.tax_rates.length} tax rates, ${settings.labor_rates.length} labor rates, ${settings.sources.length} source documents${brand ? ", company facts" : ""}`);
   if (dry) { console.log("dry run: nothing written"); process.exit(0); }
   const URL_ = (process.env.SUPABASE_URL || "").replace(/\/$/, ""), KEY = process.env.SUPABASE_PUBLISHABLE_KEY || "";

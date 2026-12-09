@@ -11,15 +11,46 @@
    "aliases": [],
    "group": "supplier",
    "trade": "Carpet & flooring",
-   "phones": [],
+   "phones": [
+    {
+     "label": "Main (Grand Junction store)",
+     "number": "(970) 241-8284",
+     "source": "https://www.bbb.org/us/co/grand-junction/profile/retail-floor-materials/abbey-carpet-0806-96070014 (2026-12-09) (web)"
+    },
+    {
+     "label": "Fax",
+     "number": "(970) 241-2095",
+     "source": "https://www.bbb.org/us/co/grand-junction/profile/retail-floor-materials/abbey-carpet-0806-96070014 (2026-12-09) (web)"
+    }
+   ],
    "emails": [],
-   "addresses": [],
-   "website": null,
-   "contacts": [],
+   "addresses": [
+    {
+     "label": "Showroom",
+     "text": "2497 Power Rd, Ste 10, Grand Junction, CO 81507",
+     "source": "https://www.bbb.org/us/co/grand-junction/profile/retail-floor-materials/abbey-carpet-0806-96070014 (2026-12-09) (web)"
+    },
+    {
+     "label": "Mailing",
+     "text": "PO Box 1206, Grand Junction, CO 81502",
+     "source": "https://www.bbb.org/us/co/grand-junction/profile/retail-floor-materials/abbey-carpet-0806-96070014 (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://grandjunction.abbeycarpet.com/",
+    "source": "https://www.bbb.org/us/co/grand-junction/profile/retail-floor-materials/abbey-carpet-0806-96070014; abbeycolo.com redirects here (2026-12-09) (web)"
+   },
+   "contacts": [
+    {
+     "name": "Jeff Jacobson",
+     "role": "Owner",
+     "source": "https://www.bbb.org/us/co/grand-junction/profile/retail-floor-materials/abbey-carpet-0806-96070014 (2026-12-09) (web)"
+    }
+   ],
    "projects": [
     "103-granite-ridge"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (medium confidence): No Montrose/Telluride showroom found; nearest store is Grand Junction (HomeAdvisor lists it as serving Montrose). Angi also shows a 2586 Patterson Rd, Grand Junction address with the same phone, possibly older. Confirm this is the Abbey store on our invoices."
   },
   {
    "id": "abel-lopez-drywall",
@@ -59,7 +90,7 @@
     "110-lawson-cabin",
     "peaks-617"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (UNCONFIRMED, not added): No web listing found under this name. A HomeAdvisor profile 'A. Lopez Finish & Drywall' exists but shows no location and names a different person; not matched."
   },
   {
    "id": "all-points-land-survey",
@@ -67,18 +98,39 @@
    "aliases": [],
    "group": "pro",
    "trade": "Land surveying",
-   "phones": [],
+   "phones": [
+    {
+     "label": "Main",
+     "number": "(970) 708-9694",
+     "source": "https://townofmountainvillage.com/businesses/all-points-land-survey/ (2026-12-09) (web)"
+    }
+   ],
    "emails": [],
-   "addresses": [],
-   "website": null,
-   "contacts": [],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "315 Adams Ranch Rd, Mountain Village (Telluride), CO 81435",
+     "source": "https://www.yellowpages.com/telluride-co/mip/all-point-land-survey-510040889 (2026-12-09); also CO SOS mirror https://opengovco.com/business/20151187428 (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://allpointslandsurvey.business.site",
+    "source": "https://townofmountainvillage.com/businesses/all-points-land-survey/ (2026-12-09) (web)"
+   },
+   "contacts": [
+    {
+     "name": "Thomas A. Clark",
+     "role": "Registered agent (CO SOS record); named as owner in a Yellow Pages review",
+     "source": "https://www.coloradocompanysearch.com/companies/all-points-land-survey-llc/ (2026-12-09) (web)"
+    }
+   ],
    "projects": [
     "110-lawson-cabin",
     "122-adams-way",
     "225-n-willow",
     "ar54"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (medium confidence): All Points Land Survey L.L.C., Mountain Village CO (formed 2015, good standing per SOS mirrors). Website is a Google Business Site link from the Town's business directory. Unrelated NY firm of the same name ignored."
   },
   {
    "id": "alpine-lumber",
@@ -101,7 +153,10 @@
      "source": "Store invoices printed '140 Society Drive, Telluride, CO 81435 · ph 970.728.4388' (draw supporting invoices); store name matched at https://www.yellowpages.com/telluride-co/mip/alpine-lumber-co-11038002"
     }
    ],
-   "website": null,
+   "website": {
+    "url": "https://bldr.com/location/telluride-co-yard/TELLCOYD",
+    "source": "https://bldr.com/location/telluride-co-yard/TELLCOYD (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [
     "225-n-willow"
@@ -133,7 +188,13 @@
     "url": "https://www.alsetinnovations.com",
     "source": "Invoice 1454-00-08, 10/12/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.43)"
    },
-   "contacts": [],
+   "contacts": [
+    {
+     "name": "Robert Krett",
+     "role": "Owner",
+     "source": "https://www.bbb.org/us/co/parker/profile/light-fixture-repair/alset-innovations-1296-90135856 (2026-12-09) (web)"
+    }
+   ],
    "projects": [
     "225-n-willow"
    ],
@@ -145,10 +206,25 @@
    "aliases": [],
    "group": "supplier",
    "trade": "Reclaimed lumber",
-   "phones": [],
+   "phones": [
+    {
+     "label": "Main (by appointment)",
+     "number": "(970) 249-4848",
+     "source": "https://www.americanantiquelumber.com (2026-12-09) (web)"
+    }
+   ],
    "emails": [],
-   "addresses": [],
-   "website": null,
+   "addresses": [
+    {
+     "label": "Yard",
+     "text": "22080 US-550, Montrose, CO 81403",
+     "source": "https://www.houzz.com/pro/aalbarnwood/american-antique-lumber-company (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://www.americanantiquelumber.com",
+    "source": "https://www.americanantiquelumber.com (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [
     "225-n-willow"
@@ -161,11 +237,34 @@
    "aliases": [],
    "group": "pro",
    "trade": "HERS energy rating",
-   "phones": [],
-   "emails": [],
-   "addresses": [],
+   "phones": [
+    {
+     "label": "Main",
+     "number": "(970) 533-1548",
+     "source": "https://www7.eere.energy.gov/buildings/residential/exploredenh/partners/64 (2026-12-09); also https://energysmartcolorado.org/wp-content/uploads/2023/01/2023-4CORE-Preferred-Contractor-List.pdf (2026-12-09) (web)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "mfrisoni@annadel.biz",
+     "source": "https://energysmartcolorado.org/wp-content/uploads/2023/01/2023-4CORE-Preferred-Contractor-List.pdf (2026-12-09) (web)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Mailing",
+     "text": "P.O. Box 741, Mancos, CO 81328",
+     "source": "https://www7.eere.energy.gov/buildings/residential/exploredenh/partners/64 (2026-12-09) (web)"
+    }
+   ],
    "website": null,
-   "contacts": [],
+   "contacts": [
+    {
+     "name": "Mike Frisoni",
+     "role": "Rater / principal contact",
+     "source": "https://energysmartcolorado.org/wp-content/uploads/2023/01/2023-4CORE-Preferred-Contractor-List.pdf (2026-12-09); https://www1.eere.energy.gov/buildings/residential/pdfs/doe_ch_case_studies/2016hiawinner_mantellheckathorn_013017.pdf (2026-12-09) (web)"
+    }
+   ],
    "projects": [
     "ar54"
    ],
@@ -205,7 +304,7 @@
     "110-lawson-cabin",
     "225-n-willow"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (UNCONFIRMED, not added): Directories (Buzzfile, Manta, MapQuest, Yelp) confirm phone (970) 728-5512 but give 4-5 conflicting Telluride/Placerville street addresses (some look residential), so none recorded. A 2012 blog cites website aplinmasonry.com, but the domain did not resolve from this session and aplintelluride.com returned 503; no website verified. D&B/Bloomberg name officers, but the business itself does not publish them, so not recorded."
   },
   {
    "id": "arch-electrical",
@@ -227,7 +326,7 @@
    "projects": [
     "545-w-columbia"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (UNCONFIRMED, not added): No SW Colorado electrician by this name found. There are unrelated 'Arch Electric' firms in Avon/Vail and Aurora, and no link to Hilliar Reynolds was found. Check DORA or the CO SOS directly."
   },
   {
    "id": "armor-proseal",
@@ -235,10 +334,30 @@
    "aliases": [],
    "group": "sub",
    "trade": "Asphalt paving",
-   "phones": [],
-   "emails": [],
-   "addresses": [],
-   "website": null,
+   "phones": [
+    {
+     "label": "Main",
+     "number": "(970) 249-3050",
+     "source": "https://www.armorprosealco.com/about-us (2026-12-09) (web)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "info@armorproseal.com",
+     "source": "https://www.armorprosealco.com/about-us (2026-12-09) (web)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Directory listing",
+     "text": "2874 Fall Creek Dr, Grand Junction, CO 81503",
+     "source": "https://www.superpages.com/grand-junction-co/bpp/armor-proseal-466309612 (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://www.armorprosealco.com",
+    "source": "https://www.armorprosealco.com/about-us (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [
     "225-n-willow"
@@ -270,7 +389,7 @@
    "projects": [
     "225-n-willow"
    ],
-   "notes": "Invoice shows the town only (Montrose, CO); no street address printed."
+   "notes": "Invoice shows the town only (Montrose, CO); no street address printed.\nWeb check 2026-12-09 (UNCONFIRMED, not added): No public listing found for Baja's Drywall in Colorado or for 970-417-8140. 'Baja Drywall Inc.' results are a California company (Victorville) - not a match."
   },
   {
    "id": "big-dog-solar",
@@ -283,9 +402,19 @@
      "label": "Grand Junction office",
      "number": "(970) 875-6202",
      "source": "Company website, Grand Junction office: https://www.bigdogsolar.com/grand-junction/home"
+    },
+    {
+     "label": "Main (questions line, Mon-Fri 8-6 MT)",
+     "number": "(855) 927-4367",
+     "source": "https://www.bigdogsolar.com/grand-junction/home (2026-12-09) (web)"
     }
    ],
-   "emails": [],
+   "emails": [
+    {
+     "address": "support@bigdogsolar.com",
+     "source": "https://www.bigdogsolar.com/grand-junction/home (2026-12-09) (web)"
+    }
+   ],
    "addresses": [
     {
      "label": "Grand Junction office",
@@ -329,8 +458,17 @@
      "source": "QuickBooks overdue notice, 11/27/26 (email)"
     }
    ],
-   "website": null,
-   "contacts": [],
+   "website": {
+    "url": "https://www.bigmountainfire.com/",
+    "source": "https://www.bigmountainfire.com/ (2026-12-09) (web)"
+   },
+   "contacts": [
+    {
+     "name": "Brandon Friel",
+     "role": "Owner",
+     "source": "https://www.bigmountainfire.com/ (2026-12-09) (web)"
+    }
+   ],
    "projects": [
     "225-n-willow",
     "peaks-546"
@@ -350,7 +488,12 @@
      "source": "Company contact page: https://blackcanyonengineers.com/contact/"
     }
    ],
-   "emails": [],
+   "emails": [
+    {
+     "address": "info@blackcanyonengineers.com",
+     "source": "https://blackcanyonengineers.com/contact/ (2026-12-09) (web)"
+    }
+   ],
    "addresses": [
     {
      "label": "Head office",
@@ -401,7 +544,13 @@
     }
    ],
    "website": null,
-   "contacts": [],
+   "contacts": [
+    {
+     "name": "Grant Turner",
+     "role": "Registered agent (CO SOS record); NICET Level IV fire alarm per his LinkedIn",
+     "source": "https://b2bhint.com/en/company/us-co/black-canyon-fire-and-security-llc--20218228590 (2026-12-09) (web)"
+    }
+   ],
    "projects": [
     "225-n-willow",
     "306-n-willow",
@@ -422,6 +571,16 @@
      "label": "Office",
      "number": "(970) 787-6700",
      "source": "Invoice 2797349, 10/14/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.1)"
+    },
+    {
+     "label": "Montrose office",
+     "number": "(970) 901-2039",
+     "source": "https://www.bruinwaste.com (2026-12-09) (web)"
+    },
+    {
+     "label": "Naturita / Town of Telluride contractor ",
+     "number": "(970) 864-7531",
+     "source": "https://www.telluride.gov/383/Trash-Recycling-Services (2026-12-09) (web)"
     }
    ],
    "emails": [
@@ -435,9 +594,17 @@
      "label": "Mailing",
      "text": "PO Box 630, Naturita, CO 81422",
      "source": "Invoice 2797349, 10/14/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.1)"
+    },
+    {
+     "label": "Naturita yard",
+     "text": "31450 Hwy 145, Naturita, CO 81422",
+     "source": "https://www.telluride.com/business/bruin-waste-management (2026-12-09) (web)"
     }
    ],
-   "website": null,
+   "website": {
+    "url": "https://www.bruinwaste.com",
+    "source": "https://www.bruinwaste.com (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [
     "110-lawson-cabin",
@@ -461,6 +628,11 @@
      "label": "Office",
      "number": "(970) 787-6700",
      "source": "Invoice 3031393, 11/30/26 (email)"
+    },
+    {
+     "label": "Bruin Waste Management (Naturita)",
+     "number": "(970) 864-7531",
+     "source": "https://www.bbb.org/us/co/naturita/profile/waste-management/bruin-waste-management-llc-0806-99180477 (2026-12-09) (web)"
     }
    ],
    "emails": [
@@ -474,12 +646,20 @@
      "label": "Mailing",
      "text": "PO Box 630, Naturita, CO 81422",
      "source": "Invoice 3031393, 11/30/26 (email)"
+    },
+    {
+     "label": "Bruin Waste Management (street)",
+     "text": "31450 Highway 145, Naturita, CO 81422",
+     "source": "https://www.bbb.org/us/co/naturita/profile/waste-management/bruin-waste-management-llc-0806-99180477 (2026-12-09) (web)"
     }
    ],
-   "website": null,
+   "website": {
+    "url": "https://www.bruinwaste.com",
+    "source": "https://www.bruinwaste.com (lists 970-787-6700 for San Miguel/Ouray/San Juan) (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [],
-   "notes": "Same mailing address, phone and email as Bruin Waste Management. QuickBooks vendor."
+   "notes": "Same mailing address, phone and email as Bruin Waste Management. QuickBooks vendor.\nWeb check 2026-12-09 (medium confidence): No web listing found under the name 'TS Landfill'. It appears to be affiliated with Bruin Waste Management, which shares the same PO Box 630 Naturita, the bruinwaste.com email and the 970-787-6700 phone. The affiliation is inferred, not stated anywhere."
   },
   {
    "id": "builders-firstsource",
@@ -487,10 +667,25 @@
    "aliases": [],
    "group": "supplier",
    "trade": "Lumber & building materials",
-   "phones": [],
+   "phones": [
+    {
+     "label": "Montrose lumber yard",
+     "number": "(970) 249-9672",
+     "source": "https://bldr.com/location/montrose-co-lumber-yard/MONTCOYD (2026-12-09) (web)"
+    }
+   ],
    "emails": [],
-   "addresses": [],
-   "website": null,
+   "addresses": [
+    {
+     "label": "Montrose lumber yard",
+     "text": "16 W Main St, Montrose, CO 81401",
+     "source": "https://bldr.com/location/montrose-co-lumber-yard/MONTCOYD (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://bldr.com/location/montrose-co-lumber-yard/MONTCOYD",
+    "source": "https://bldr.com/location/montrose-co-lumber-yard/MONTCOYD (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [],
    "notes": "On the Unpaid Bills (A/P) sheet."
@@ -501,15 +696,41 @@
    "aliases": [],
    "group": "sub",
    "trade": "Shoring",
-   "phones": [],
-   "emails": [],
-   "addresses": [],
-   "website": null,
-   "contacts": [],
+   "phones": [
+    {
+     "label": "Main",
+     "number": "(970) 275-5367",
+     "source": "https://www.catamountdc.com/ (2026-12-09) (web)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "brian@catamountdc.com",
+     "source": "https://www.catamountdc.com/ (2026-12-09) (web)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "203 Indiangrass Loop, Montrose, CO 81403",
+     "source": "https://www.catamountdc.com/ (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://www.catamountdc.com",
+    "source": "https://www.catamountdc.com/ (2026-12-09) (web)"
+   },
+   "contacts": [
+    {
+     "name": "Brian Hurford",
+     "role": "Principal named on company site (in this drilling work since 1992; title not sta",
+     "source": "https://www.catamountdc.com/ (2026-12-09) (web)"
+    }
+   ],
    "projects": [
     "225-n-willow"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (medium confidence): Matched to Catamount Drilling & Construction, Inc. (Montrose) - shoring, soil nails, micropiles in Western Colorado; trade and region match but invoice name is just 'Catamount' (Catamount Constructors, a Denver GC, is a different firm). Address is the one the company publishes on its site."
   },
   {
    "id": "chavez",
@@ -527,7 +748,7 @@
    "projects": [
     "122-adams-way"
    ],
-   "notes": "Same company as Chavez Masonry, LLC (QuickBooks name; 04-projects-app/RULES.md)."
+   "notes": "Same company as Chavez Masonry, LLC (QuickBooks name; 04-projects-app/RULES.md).\nWeb check 2026-12-09 (UNCONFIRMED, not added): Colorado SOS trade-name record (via opengovco.com/trade-name/…): 'Chavez Excavation and Construction LLC' is a trade name of Chavez Masonry LLC, Montrose, effective 3/24/2017 - matches our alias. Its street address looks residential, so not recorded. No phone, email or website found."
   },
   {
    "id": "christys-painting",
@@ -546,7 +767,7 @@
     "545-w-columbia",
     "peaks-617"
    ],
-   "notes": "Their slips are handwritten images; no contact details could be read."
+   "notes": "Their slips are handwritten images; no contact details could be read.\nWeb check 2026-12-09 (UNCONFIRMED, not added): No Colorado painting contractor by this name found. The only 'Christy's Painting' found is in Tucson, AZ, which is unrelated."
   },
   {
    "id": "coloradocrete",
@@ -554,16 +775,31 @@
    "aliases": [],
    "group": "sub",
    "trade": "Gypcrete",
-   "phones": [],
+   "phones": [
+    {
+     "label": "Main",
+     "number": "(303) 227-0777",
+     "source": "https://coloradocrete.net (2026-12-09) (web)"
+    }
+   ],
    "emails": [],
-   "addresses": [],
-   "website": null,
+   "addresses": [
+    {
+     "label": "Office",
+     "text": "4960 N Locust St., Commerce City, CO 80022",
+     "source": "https://coloradocrete.net (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://coloradocrete.net",
+    "source": "https://coloradocrete.net (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [
     "110-lawson-cabin",
     "225-n-willow"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (medium confidence): Gypcrete/gypsum underlayment contractor that lists Telluride among the areas it serves. Its site says 'ColoradoCrete, Inc.', not LLC, so confirm the legal entity. Directory addresses on Monaco St conflict with the site."
   },
   {
    "id": "counter-kulture",
@@ -571,11 +807,42 @@
    "aliases": [],
    "group": "sub",
    "trade": "Concrete countertops",
-   "phones": [],
+   "phones": [
+    {
+     "label": "Main",
+     "number": "(970) 946-4365",
+     "source": "https://www.houzz.com/pro/counterkulture/counterkulture-character-builders-corp (2026-12-09) (web)"
+    }
+   ],
    "emails": [],
-   "addresses": [],
-   "website": null,
-   "contacts": [],
+   "addresses": [
+    {
+     "label": "Office / billing",
+     "text": "348 E. 32nd St, Durango, CO 81301",
+     "source": "https://www.counterkulture.net/contact-us (2026-12-09) (web)"
+    },
+    {
+     "label": "Shop",
+     "text": "1166 S. Skylane Dr., Bldg 6, Durango, CO 81303",
+     "source": "https://www.counterkulture.net/contact-us (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://www.counterkulture.net",
+    "source": "https://www.houzz.com/pro/counterkulture/counterkulture-character-builders-corp (2026-12-09) (web)"
+   },
+   "contacts": [
+    {
+     "name": "Andrew Barber",
+     "role": "Owner",
+     "source": "https://www.houzz.com/pro/counterkulture/counterkulture-character-builders-corp (2026-12-09) (web)"
+    },
+    {
+     "name": "Gavin McCalden",
+     "role": "Owner",
+     "source": "https://www.houzz.com/pro/counterkulture/counterkulture-character-builders-corp (2026-12-09) (web)"
+    }
+   ],
    "projects": [
     "225-n-willow"
    ],
@@ -596,7 +863,7 @@
     "110-lawson-cabin",
     "225-n-willow"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (UNCONFIRMED, not added): Uncertain - no values recorded. Candidates: (1) 'Crossfire Concrete' listed at 5379 E Hwy 160, Pagosa Springs, (970) 264-9006, website crossfire-llc.com (yellowpages.com/pagosa-springs-co/mip/crossfire-concrete-…) - appears to be Crossfire LLC, a pipeline/civil contractor, so likely not our sub; (2) a Crossfire Concrete LLC reported in Colorado SOS data in Nucla (not verified directly, residential-looking address). Confirm with the invoice which one."
   },
   {
    "id": "cumulus",
@@ -636,7 +903,7 @@
     "225-n-willow",
     "306-n-willow"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (medium confidence): Legal name appears to be 'Cumulus Group Telluride Inc.', trading as 'Telluride Window Washers' (Yellow Pages shows the same phone 970-728-5624 and PO Box 3107: https://www.yellowpages.com/telluride-co/telluride-window-washers (2026-12-09)). Directories also give a Rico street address (201 N River St), which may be a residence, so it is not recorded. No website found."
   },
   {
    "id": "diaz-tile",
@@ -678,7 +945,7 @@
     "40-mt-wilson-bathroom",
     "peaks-546"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (UNCONFIRMED, not added): No web listing found for Diaz Tile in Montrose."
   },
   {
    "id": "dw-metal-works",
@@ -686,10 +953,30 @@
    "aliases": [],
    "group": "pro",
    "trade": "Testing & inspections",
-   "phones": [],
-   "emails": [],
-   "addresses": [],
-   "website": null,
+   "phones": [
+    {
+     "label": "Main",
+     "number": "(970) 245-2000",
+     "source": "https://dwmetalworksinc.com/ (2026-12-09) (web)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "info@dwmetalworksinc.com",
+     "source": "https://dwmetalworksinc.com/ (2026-12-09) (web)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "725 Scarlet St., Grand Junction, CO 81505",
+     "source": "https://dwmetalworksinc.com/ (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://dwmetalworksinc.com",
+    "source": "https://startpage.mapquest.com/us/colorado/dw-metal-works-288701548 (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [
     "225-n-willow"
@@ -702,15 +989,36 @@
    "aliases": [],
    "group": "sub",
    "trade": "Fire suppression",
-   "phones": [],
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(970) 626-3357",
+     "source": "https://www.govserv.org/US/Montrose/462409660620927/Dynamic-Fire-Protection-Systems%2C-Inc. (2026-12-09) (web)"
+    }
+   ],
    "emails": [],
-   "addresses": [],
-   "website": null,
-   "contacts": [],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "19235 Highway 550, Montrose, CO 81403",
+     "source": "https://www.govserv.org/US/Montrose/462409660620927/Dynamic-Fire-Protection-Systems%2C-Inc. (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://www.dynamicfire.co",
+    "source": "https://www.govserv.org/US/Montrose/462409660620927/Dynamic-Fire-Protection-Systems%2C-Inc. (2026-12-09) (web)"
+   },
+   "contacts": [
+    {
+     "name": "Gordon Lee Mull",
+     "role": "Registered qualifier on state fire suppression contractor registration (2022 lis",
+     "source": "https://dfpc.colorado.gov/sites/dfpc/files/2022%20Contractor%20Registrations%20for%20Lookup.pdf (2026-12-09) (web)"
+    }
+   ],
    "projects": [
     "110-lawson-cabin"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (medium confidence): Matched to Dynamic Fire Protection Systems, Inc. (Western Slope fire sprinkler contractor, est. 2006, Montrose) - name differs slightly from our record. Website blocked automated reading, so phone/address come from its Facebook-derived govserv listing. A separate 'Dynamic Fire Protection, LLC' (yolasite) exists and was not used."
   },
   {
    "id": "england-fence",
@@ -723,9 +1031,19 @@
      "label": "Office",
      "number": "(970) 249-4430",
      "source": "Invoice 2026-979, 11/03/26 (306 N Willow Draw 25 supporting invoices (email 11/23/26))"
+    },
+    {
+     "label": "Fax",
+     "number": "(970) 249-9221",
+     "source": "https://www.englandfence.com (2026-12-09) (web)"
     }
    ],
-   "emails": [],
+   "emails": [
+    {
+     "address": "englandfenceco@gmail.com",
+     "source": "https://www.englandfence.com (2026-12-09) (web)"
+    }
+   ],
    "addresses": [
     {
      "label": "Business",
@@ -733,8 +1051,22 @@
      "source": "Invoice 2026-979, 11/03/26 (306 N Willow Draw 25 supporting invoices (email 11/23/26))"
     }
    ],
-   "website": null,
-   "contacts": [],
+   "website": {
+    "url": "https://www.englandfence.com",
+    "source": "https://www.englandfence.com (2026-12-09) (web)"
+   },
+   "contacts": [
+    {
+     "name": "LaVeta England",
+     "role": "Owner/operator (family business)",
+     "source": "https://westerncolorado.beaconseniornews.com/2020/06/26/327884/england-fence-please-fence-me-in- (2020 profile, via search index; page itself returned 403) (2026-12-09) (web)"
+    },
+    {
+     "name": "Jake England",
+     "role": "Operator (LaVeta's son)",
+     "source": "https://westerncolorado.beaconseniornews.com/2020/06/26/327884/england-fence-please-fence-me-in- (2020 profile, via search index; page itself returned 403) (2026-12-09) (web)"
+    }
+   ],
    "projects": [
     "306-n-willow"
    ],
@@ -756,6 +1088,16 @@
      "label": "Other",
      "number": "844-538-3766",
      "source": "Invoice 161692087, 9/18/26 (Peaks 546 Draw 11 supporting invoices (email 10/29/26))"
+    },
+    {
+     "label": "Denver branch",
+     "number": "303-552-3239",
+     "source": "https://www.everonsolutions.com/about/company-information/locations/co/denver (2026-12-09) (web)"
+    },
+    {
+     "label": "Monitoring",
+     "number": "877-357-1808",
+     "source": "https://www.everonsolutions.com/about/company-information/locations/co/denver (2026-12-09) (web)"
     }
    ],
    "emails": [
@@ -764,7 +1106,13 @@
      "source": "Invoice 161692087, 9/18/26 (Peaks 546 Draw 11 supporting invoices (email 10/29/26))"
     }
    ],
-   "addresses": [],
+   "addresses": [
+    {
+     "label": "Denver branch",
+     "text": "6510 Franklin Street, Denver, CO 80229",
+     "source": "https://www.everonsolutions.com/about/company-information/locations/co/denver (2026-12-09) (web)"
+    }
+   ],
    "website": {
     "url": "https://everonsolutions.com",
     "source": "Invoice 161692087, 9/18/26 (Peaks 546 Draw 11 supporting invoices (email 10/29/26))"
@@ -773,7 +1121,7 @@
    "projects": [
     "peaks-546"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (medium confidence): No Western Slope branch found. Denver is the only Colorado branch on Everon's site, and its page lists Aspen among the areas it serves. Confirm which office services our jobs."
   },
   {
    "id": "evoke",
@@ -832,7 +1180,7 @@
    "projects": [
     "225-n-willow"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (UNCONFIRMED, not added): No business named 'Exterior Staining' found in SW Colorado (standard + extended searches). Name may be a generic description; need the legal name from the invoice."
   },
   {
    "id": "geg",
@@ -842,15 +1190,35 @@
    ],
    "group": "pro",
    "trade": "Geotechnical engineering",
-   "phones": [],
-   "emails": [],
-   "addresses": [],
-   "website": null,
+   "phones": [
+    {
+     "label": "Main",
+     "number": "(970) 261-3415",
+     "source": "http://geotechnicalgroup.net/ (as shown in search index; live page blocked by a bot check) (2026-12-09) (web)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "info@geotechnicalgroup.net",
+     "source": "http://geotechnicalgroup.net/ (as shown in search index; live page blocked by a bot check) (2026-12-09) (web)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Office",
+     "text": "832 North Crest, Unit D, Grand Junction, CO",
+     "source": "http://geotechnicalgroup.net/ (as shown in search index; live page blocked by a bot check) (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://geotechnicalgroup.net",
+    "source": "search index result for geotechnicalgroup.net (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [
     "ar54"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (medium confidence): Grand Junction office; no Montrose office found. Older directories list (970) 245-4078 at 2308 Interstate Ave, Grand Junction, and one aggregator ties that firm to Terracon. Could not confirm the 'Grand Valley Consulting' legal name online, so check the phone and address against an invoice."
   },
   {
    "id": "gw-craning",
@@ -866,7 +1234,7 @@
    "projects": [
     "225-n-willow"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (UNCONFIRMED, not added): No website or listing found. A search snippet (opengovco.com) shows a Colorado entity 'Gw Craning GJ, LLC' with a Mountain Village, CO address (formed 2021), but I couldn't open the record to confirm details. Graden Crane (gradencrane.com) is a separate Western Slope crane company with a different name, not matched."
   },
   {
    "id": "happy-print",
@@ -874,10 +1242,25 @@
    "aliases": [],
    "group": "supplier",
    "trade": "Printing & signage",
-   "phones": [],
+   "phones": [
+    {
+     "label": "Main",
+     "number": "(970) 728-6525",
+     "source": "https://www.telluride.com/business/happy-print/ (2026-12-09) (web)"
+    }
+   ],
    "emails": [],
-   "addresses": [],
-   "website": null,
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "307 E Colorado Ave, Telluride, CO 81435",
+     "source": "https://www.telluride.com/business/happy-print/ (2026-12-09); https://telluridehappyprint.com/ (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://telluridehappyprint.com",
+    "source": "https://www.telluride.com/business/happy-print/ (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [
     "225-n-willow"
@@ -905,14 +1288,28 @@
      "label": "Mailing",
      "text": "P.O. Box 3250, Montrose, CO 81402",
      "source": "Invoice 20262176, 9/17/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.24)"
+    },
+    {
+     "label": "Showroom",
+     "text": "107 Rose Ln, Montrose, CO 81401",
+     "source": "https://reviews.birdeye.com/high-mesa-craftsmen-170786997927220 (2026-12-09) (web)"
     }
    ],
-   "website": null,
-   "contacts": [],
+   "website": {
+    "url": "https://www.facebook.com/p/High-Mesa-Craftsmen-100081653185729/",
+    "source": "https://homesteadcabinet.net/dealer-profile/high-mesa-craftsmen/ (dealer website link points to Facebook) (2026-12-09) (web)"
+   },
+   "contacts": [
+    {
+     "name": "Becky Dillon",
+     "role": "Leads the business (per Homestead Cabinet dealer profile)",
+     "source": "https://homesteadcabinet.net/dealer-profile/high-mesa-craftsmen/ (2026-12-09) (web)"
+    }
+   ],
    "projects": [
     "225-n-willow"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (medium confidence): Cabinet & countertop shop in Montrose (MasterBrand/Homestead dealer). No standalone website; Facebook page is the dealer link. Other directories show (970) 240-9471 and a shop on Ida Rd - not verified, not recorded."
   },
   {
    "id": "highmark-electric",
@@ -938,14 +1335,28 @@
      "label": "Mailing",
      "text": "PO Box 337, Norwood, CO 81423-0337",
      "source": "Invoice 1713, 11/21/26 (email)"
+    },
+    {
+     "label": "Business (as published on company site)",
+     "text": "1435 Spruce Street, Norwood, CO 81423",
+     "source": "https://highmarkelectric.us/contact-us (2026-12-09) (web)"
     }
    ],
-   "website": null,
-   "contacts": [],
+   "website": {
+    "url": "https://highmarkelectric.us",
+    "source": "https://highmarkelectric.us/contact-us (2026-12-09) (web)"
+   },
+   "contacts": [
+    {
+     "name": "Caleb Fourney",
+     "role": "Owner",
+     "source": "https://highmarkelectric.us/contact-us (2026-12-09) (web)"
+    }
+   ],
    "projects": [
     "306-n-willow"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09: The site's phone and email match the invoice. Hours: M-F 7am-5pm, 24/7 for emergencies. There is a different 'High Mark Electric' in Gunnison, which is unrelated."
   },
   {
    "id": "hot-water-productions",
@@ -953,15 +1364,35 @@
    "aliases": [],
    "group": "supplier",
    "trade": "Saunas",
-   "phones": [],
-   "emails": [],
-   "addresses": [],
-   "website": null,
+   "phones": [
+    {
+     "label": "Main",
+     "number": "970-249-2566",
+     "source": "https://www.hotspring.com/hot-tub-dealers/hot-water-productions-inc (2026-12-09) (web)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "info@hotwaterproductions.com",
+     "source": "https://www.hotspring.com/hot-tub-dealers/hot-water-productions-inc (2026-12-09) (web)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Showroom",
+     "text": "2511 S Townsend Ave, Montrose, CO 81401",
+     "source": "https://www.hotspring.com/hot-tub-dealers/hot-water-productions-inc (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://hotwaterproductions.com",
+    "source": "https://www.hotspring.com/hot-tub-dealers/hot-water-productions-inc (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [
     "110-lawson-cabin"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (medium confidence): Montrose hot tub/spa/sauna dealer, M-F 9-5:30, Sat 10-4. I couldn't load the company's own site. A search summary said it lists 3140 N Townsend Ave and 970-249-7727, which conflicts with the dealer page; confirm."
   },
   {
    "id": "hughes",
@@ -977,7 +1408,7 @@
    "projects": [
     "ar54"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (UNCONFIRMED, not added): UNCERTAIN: Hughes Consulting Engineering, PA (HVAC/plumbing/electrical design) - name and trade match, but its site shows only a Lawrence, KS office. A search summary cited a Telluride address (220 W. Colorado Ave.) from Town of Telluride permit documents, which I could not verify (scanned PDF). Confirm against our invoices before using."
   },
   {
    "id": "jack-wesson",
@@ -1010,7 +1441,7 @@
    "projects": [
     "ar54"
    ],
-   "notes": "Phone and email from the public web. Listings disagree on the street address (333 W. Colorado Ave #4, 618 Mountain Village Blvd #105, 109 E. Colorado Ave): confirm."
+   "notes": "Phone and email from the public web. Listings disagree on the street address (333 W. Colorado Ave #4, 618 Mountain Village Blvd #105, 109 E. Colorado Ave): confirm.\nWeb check 2026-12-09 (UNCONFIRMED, not added): No website or office address found online; nothing new beyond the input."
   },
   {
    "id": "kurt-works",
@@ -1051,7 +1482,7 @@
     "150-fox-farm",
     "225-n-willow"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (medium confidence): The CO SOS record (via https://opengovco.com/business/… (2026-12-09)) shows Kurt Works, Inc. in good standing, mailing address PO Box 1238 Norwood (matches the invoice), formed 2018 (earlier Kurt Works, LLC). The SOS principal street address in Norwood looks residential and is not recorded. Facebook page: https://www.facebook.com/KurtWorksLLC/ ('Excavation & Welding Services in Southwestern Colorado'). Contents not readable without login."
   },
   {
    "id": "liberty-bell",
@@ -1084,7 +1515,7 @@
    "projects": [
     "peaks-546"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (UNCONFIRMED, not added): Directory listings confirm a Telluride electrical contractor at PO Box 950, which matches our record, but give nothing new. A search snippet mentions a similarly named entity in Norwood, not verified."
   },
   {
    "id": "modern-steel-doors",
@@ -1097,12 +1528,25 @@
      "label": "Office",
      "number": "520-294-0174",
      "source": "Supporting invoice (110 Cabin Draw 9 supporting invoices (email 11/23/26))"
+    },
+    {
+     "label": "Toll-free",
+     "number": "1-800-406-1958",
+     "source": "https://www.modernsteeldoors.com (2026-12-09) (web)"
     }
    ],
    "emails": [
     {
      "address": "letty@modernsteeldoors.com",
      "source": "Supporting invoice (110 Cabin Draw 9 supporting invoices (email 11/23/26))"
+    },
+    {
+     "address": "info@modernsteeldoors.com",
+     "source": "https://www.modernsteeldoors.com/contact (2026-12-09) (web)"
+    },
+    {
+     "address": "service@modernsteeldoors.com",
+     "source": "https://www.modernsteeldoors.com/contact (2026-12-09) (web)"
     }
    ],
    "addresses": [
@@ -1112,7 +1556,10 @@
      "source": "Supporting invoice (110 Cabin Draw 9 supporting invoices (email 11/23/26))"
     }
    ],
-   "website": null,
+   "website": {
+    "url": "https://www.modernsteeldoors.com",
+    "source": "https://www.modernsteeldoors.com/contact (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [
     "110-lawson-cabin"
@@ -1130,6 +1577,11 @@
      "label": "Office",
      "number": "970.240.0662",
      "source": "Supporting invoice p.29 (225 N Willow Draw 22 supporting invoices (email 11/20/26))"
+    },
+    {
+     "label": "BLDR Montrose Millwork & Truss",
+     "number": "(970) 765-3071",
+     "source": "https://bldr.com/location/montrose-co-millwork/MNTRCOMW (2026-12-09) (web)"
     }
    ],
    "emails": [],
@@ -1140,14 +1592,17 @@
      "source": "Supporting invoice p.29 (225 N Willow Draw 22 supporting invoices (email 11/20/26))"
     }
    ],
-   "website": null,
+   "website": {
+    "url": "https://bldr.com/location/montrose-co-millwork/MNTRCOMW",
+    "source": "https://bldr.com/location/montrose-co-millwork/MNTRCOMW (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [
     "110-lawson-cabin",
     "150-fox-farm",
     "225-n-willow"
    ],
-   "notes": "Not the same company as Telluride Custom Millworks."
+   "notes": "Not the same company as Telluride Custom Millworks.\nWeb check 2026-12-09 (medium confidence): 61408 Jay Jay Road is the Builders FirstSource 'Montrose CO Millwork & Truss' location (formerly Alpine Lumber), Mon-Fri 7-4. BLDR lists (970) 765-3071, which differs from the invoice number 970.240.0662 (keep both; confirm which desk). ZIP on BLDR site is 81403 vs 81401 on invoice."
   },
   {
    "id": "monument-steel",
@@ -1163,7 +1618,7 @@
    "projects": [
     "225-n-willow"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (UNCONFIRMED, not added): Uncertain. The only match is Monument Steel Erectors Inc (Denver/Aurora), a steel erection company, not a testing or inspection firm, so it was not used. No SW Colorado 'Monument Steel' found."
   },
   {
    "id": "mountain-west",
@@ -1202,7 +1657,7 @@
    "projects": [
     "225-n-willow"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (UNCONFIRMED, not added): A HomeAdvisor profile 'Mountain West Mechanical' (HVAC, Montrose area) exists but blocked access (403), and job-board posts name a Montrose employer of that name. I couldn't verify any contact details."
   },
   {
    "id": "orchard-installs",
@@ -1219,7 +1674,7 @@
     "103-granite-ridge",
     "40-mt-wilson-bathroom"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (UNCONFIRMED, not added): No business by this name found in Colorado listings (searches return only Orchard / Orchard City, CO directory pages)."
   },
   {
    "id": "outwest",
@@ -1227,11 +1682,42 @@
    "aliases": [],
    "group": "supplier",
    "trade": "Building supply",
-   "phones": [],
-   "emails": [],
-   "addresses": [],
-   "website": null,
-   "contacts": [],
+   "phones": [
+    {
+     "label": "Montrose branch (call/text)",
+     "number": "(970) 249-0943",
+     "source": "https://outwestsupply.co/locations/montrose/ (2026-12-09) (web)"
+    },
+    {
+     "label": "Montrose branch direct office",
+     "number": "(970) 975-0959",
+     "source": "https://outwestsupply.co/locations/montrose/ (2026-12-09) (web)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "jordan@outwestsupply.co",
+     "source": "https://outwestsupply.co/locations/montrose/ (2026-12-09) (web)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Montrose branch / HQ",
+     "text": "1645 N Townsend Ave, Montrose, CO 81401",
+     "source": "https://outwestsupply.co/locations/montrose/ (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://outwestsupply.co",
+    "source": "https://outwestsupply.co/locations/montrose/ (2026-12-09) (web)"
+   },
+   "contacts": [
+    {
+     "name": "Jordan Postlethwaite",
+     "role": "Branch Manager, Montrose",
+     "source": "https://outwestsupply.co/locations/montrose/ (2026-12-09) (web)"
+    }
+   ],
    "projects": [
     "110-lawson-cabin"
    ],
@@ -1253,13 +1739,19 @@
     }
    ],
    "emails": [],
-   "addresses": [],
+   "addresses": [
+    {
+     "label": "Store",
+     "text": "206 Society Dr, Telluride, CO 81435",
+     "source": "https://www.yellowpages.com/telluride-co/mip/telluride-paper-chase-517605950 (2026-12-09) (web)"
+    }
+   ],
    "website": null,
    "contacts": [],
    "projects": [
     "225-n-willow"
    ],
-   "notes": "From the public web. Listings disagree on the address (206 Society Dr / 333 W Colorado Ave), and its website now shows 'Telluride Parcel & Print' with another number: confirm."
+   "notes": "From the public web. Listings disagree on the address (206 Society Dr / 333 W Colorado Ave), and its website now shows 'Telluride Parcel & Print' with another number: confirm.\nWeb check 2026-12-09 (medium confidence): Yellow Pages and Superpages list hours as M-F 9am-4pm. Their 'website' link points to a Telluride Ski Resort shopping page, not a company site. No email found."
   },
   {
    "id": "par-mechanical",
@@ -1267,8 +1759,29 @@
    "aliases": [],
    "group": "sub",
    "trade": "Plumbing & heating",
-   "phones": [],
-   "emails": [],
+   "phones": [
+    {
+     "label": "Montrose office",
+     "number": "970-249-9822",
+     "source": "https://www.par-mechanical.com/contact/ (2026-12-09) (web)"
+    },
+    {
+     "label": "Second line (970-728 = Telluride exchang",
+     "number": "970-728-1733",
+     "source": "https://www.par-mechanical.com/contact/ (2026-12-09) (web)"
+    },
+    {
+     "label": "Fax",
+     "number": "970-249-3012",
+     "source": "https://www.par-mechanical.com/contact/ (2026-12-09) (web)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "john@parmechanical.net",
+     "source": "https://www.par-mechanical.com/contact/ (2026-12-09) (web)"
+    }
+   ],
    "addresses": [
     {
      "label": "Business",
@@ -1280,7 +1793,18 @@
     "url": "https://www.par-mechanical.com",
     "source": "Company website: https://www.par-mechanical.com/contact/"
    },
-   "contacts": [],
+   "contacts": [
+    {
+     "name": "John M. Perpar",
+     "role": "Master Plumber (per site link; no title on page)",
+     "source": "https://www.par-mechanical.com/contact/ (2026-12-09) (web)"
+    },
+    {
+     "name": "Mark T. Perpar",
+     "role": "Journeyman Plumber (per site link; no title on page)",
+     "source": "https://www.par-mechanical.com/contact/ (2026-12-09) (web)"
+    }
+   ],
    "projects": [
     "110-lawson-cabin",
     "150-fox-farm",
@@ -1295,10 +1819,30 @@
    "aliases": [],
    "group": "sub",
    "trade": "Electrical",
-   "phones": [],
-   "emails": [],
-   "addresses": [],
-   "website": null,
+   "phones": [
+    {
+     "label": "Main",
+     "number": "(970) 417-4124",
+     "source": "https://www.powersourceelectricinc.com/ (2026-12-09) (web)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "info@powersourceelectricinc.com",
+     "source": "https://www.powersourceelectricinc.com/ (2026-12-09) (web)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "2330 East Main St., Montrose, CO 81401",
+     "source": "https://www.powersourceelectricinc.com/ (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://www.powersourceelectricinc.com",
+    "source": "https://reviews.birdeye.com/powersource-electric-167470421620602 (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [
     "225-n-willow"
@@ -1311,16 +1855,28 @@
    "aliases": [],
    "group": "sub",
    "trade": "Spray foam insulation",
-   "phones": [],
+   "phones": [
+    {
+     "label": "Business (federal carrier record)",
+     "number": "(970) 258-8798",
+     "source": "https://safer.fmcsa.dot.gov/query.asp?original_query_param=NAME&original_query_string=PRECISE+FOAM+LLC&query_param=USDOT&query_string=2993064&query_type=queryCarrierSnapshot&searchtype=ANY (2026-12-09) (web)"
+    }
+   ],
    "emails": [],
-   "addresses": [],
+   "addresses": [
+    {
+     "label": "Business (federal carrier record)",
+     "text": "2129 Mead Ln Unit B, Montrose, CO 81401",
+     "source": "https://safer.fmcsa.dot.gov/query.asp?original_query_param=NAME&original_query_string=PRECISE+FOAM+LLC&query_param=USDOT&query_string=2993064&query_type=queryCarrierSnapshot&searchtype=ANY (2026-12-09) (web)"
+    }
+   ],
    "website": null,
    "contacts": [],
    "projects": [
     "110-lawson-cabin",
     "225-n-willow"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (medium confidence): Only source is the FMCSA SAFER snapshot for legal name PRECISE FOAM LLC (registration data last updated 2019, flagged outdated). No website, reviews or listings found."
   },
   {
    "id": "pro-services-co",
@@ -1357,7 +1913,7 @@
     "110-lawson-cabin",
     "225-n-willow"
    ],
-   "notes": "Same company as \"Pro Services LLC\" (QuickBooks vendor name) — owner confirmed 12/09. Not the same company as Service Professionals."
+   "notes": "Same company as \"Pro Services LLC\" (QuickBooks vendor name) — owner confirmed 12/09. Not the same company as Service Professionals.\nWeb check 2026-12-09 (UNCONFIRMED, not added): The only web hit is a draft site, pro-services-co-preview.pages.dev ('Pro Services Co — Western Slope Colorado'). It shows phone 970-209-2224 and names Armando Coronado (Montrose, roofing/snow/heat tape/siding). It couldn't be opened from this session and isn't a live official site, so nothing was recorded."
   },
   {
    "id": "procare",
@@ -1392,7 +1948,7 @@
     "306-n-willow",
     "peaks-546"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (UNCONFIRMED, not added): Only unrelated ProCare businesses in other states were found."
   },
   {
    "id": "professional-garage",
@@ -1407,6 +1963,11 @@
      "label": "Office",
      "number": "(970) 249-8768",
      "source": "Company website: https://www.progaragedoors.biz/contact"
+    },
+    {
+     "label": "Main",
+     "number": "(970) 533-6084",
+     "source": "https://www.progaragedoors.biz/contact (2026-12-09) (web)"
     }
    ],
    "emails": [],
@@ -1433,7 +1994,13 @@
    "aliases": [],
    "group": "sub",
    "trade": "Steel fabrication",
-   "phones": [],
+   "phones": [
+    {
+     "label": "Office",
+     "number": "(970) 252-0072",
+     "source": "https://www.govcb.com/government-vendors/profile-SAM00000000001091037-prospect-steel-inc-Montrose-CO.htm (2026-12-09) (web)"
+    }
+   ],
    "emails": [
     {
      "address": "prospectsteelinc@yahoo.com",
@@ -1447,12 +2014,20 @@
      "source": "Invoice 11367, 12/04/26 (email)"
     }
    ],
-   "website": null,
+   "website": {
+    "url": "https://www.facebook.com/p/Prospect-Steel-Inc-100057251868176/",
+    "source": "search result, Facebook business page (2026-12-09) (web)"
+   },
    "contacts": [
     {
      "name": "Wayne Brown",
      "role": "",
      "source": "Invoice 11367, 12/04/26 (email)"
+    },
+    {
+     "name": "Wayne R. Brown",
+     "role": "President (federal vendor registration)",
+     "source": "https://www.govcb.com/government-vendors/profile-SAM00000000001091037-prospect-steel-inc-Montrose-CO.htm (2026-12-09) (web)"
     }
    ],
    "projects": [
@@ -1465,7 +2040,7 @@
     "40-mt-wilson-deck",
     "545-w-columbia"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (medium confidence): Fills in Wayne Brown's role. Unrelated to the large Prospect Steel (Lexicon, Arkansas). MerchantCircle lists an older address 140 W North 1st St, Montrose; FMCSA/Manta show (970) 240-2707 / 249-2707 - not recorded. No website besides Facebook."
   },
   {
    "id": "rh",
@@ -1473,10 +2048,35 @@
    "aliases": [],
    "group": "supplier",
    "trade": "Retail hardware (online)",
-   "phones": [],
-   "emails": [],
-   "addresses": [],
-   "website": null,
+   "phones": [
+    {
+     "label": "Customer Experience (US)",
+     "number": "(800) 762-1005",
+     "source": "https://rh.com/us/en/customer-experience/contact-us (via search index) (2026-12-09) (web)"
+    },
+    {
+     "label": "RH Denver gallery (Cherry Creek)",
+     "number": "(303) 331-1938",
+     "source": "https://rh.com/us/en/denver (via search index) (2026-12-09) (web)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "customerexperience@rh.com",
+     "source": "https://rh.com/us/en/customer-experience/contact-us (via search index) (2026-12-09) (web)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Nearest gallery (RH Denver, The Gallery ",
+     "text": "2900 E. 1st Avenue, Denver, CO 80206",
+     "source": "https://rh.com/us/en/denver (via search index); ZIP from https://www.ibegin.com/directory/visit/15224818 (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://rh.com",
+    "source": "https://rh.com/us/en/customer-experience/contact-us (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [
     "40-mt-wilson-bathroom"
@@ -1497,7 +2097,7 @@
    "projects": [
     "225-n-willow"
    ],
-   "notes": "Different company from Rocky Mountain Building Solutions (owner, 12/09)."
+   "notes": "Different company from Rocky Mountain Building Solutions (owner, 12/09).\nWeb check 2026-12-09 (UNCONFIRMED, not added): Web results were for Rocky Mountain Building Solutions (rebarandlumber.com), which the owner says is a different company (12/09); not added. "
   },
   {
    "id": "rocky-mountain-building-solutions",
@@ -1512,12 +2112,26 @@
      "label": "Office",
      "number": "(970) 874-8001",
      "source": "Supporting invoice p.187 (225 N Willow Draw 22 supporting invoices (email 11/20/26))"
+    },
+    {
+     "label": "Telluride Paint Center",
+     "number": "(970) 369-9350",
+     "source": "https://www.rebarandlumber.com/ (2026-12-09) (web)"
+    },
+    {
+     "label": "Montrose Paint Center",
+     "number": "(970) 546-0900",
+     "source": "https://www.rebarandlumber.com/ (2026-12-09) (web)"
     }
    ],
    "emails": [
     {
      "address": "office@rebarandlumber.com",
      "source": "Supporting invoice p.187 (225 N Willow Draw 22 supporting invoices (email 11/20/26))"
+    },
+    {
+     "address": "info@rebarandlumber.com",
+     "source": "https://www.rebarandlumber.com/ (2026-12-09) (web)"
     }
    ],
    "addresses": [
@@ -1525,9 +2139,22 @@
      "label": "Business",
      "text": "686 Industrial Blvd, Delta, CO 81416",
      "source": "Supporting invoice p.187 (225 N Willow Draw 22 supporting invoices (email 11/20/26))"
+    },
+    {
+     "label": "Telluride Paint Center",
+     "text": "753 Vance Drive, Telluride, CO 81435",
+     "source": "https://www.rebarandlumber.com/ (2026-12-09) (web)"
+    },
+    {
+     "label": "Montrose Paint Center",
+     "text": "2180 E Main St, Montrose, CO 81401",
+     "source": "https://www.rebarandlumber.com/ (2026-12-09) (web)"
     }
    ],
-   "website": null,
+   "website": {
+    "url": "https://www.rebarandlumber.com",
+    "source": "https://www.rebarandlumber.com/ (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [],
    "notes": "QuickBooks vendor 'Rocky Mountain Finishes'; its bills say 'Invoices from Rocky Mountain Building Solutions'. Different company from Rocky Mountain Rebar (owner, 12/09)."
@@ -1538,10 +2165,25 @@
    "aliases": [],
    "group": "supplier",
    "trade": "Door hardware",
-   "phones": [],
+   "phones": [
+    {
+     "label": "Customer service & sales (toll-free)",
+     "number": "(800) 891-8312",
+     "source": "https://www.rustica.com (2026-12-09) (web)"
+    }
+   ],
    "emails": [],
-   "addresses": [],
-   "website": null,
+   "addresses": [
+    {
+     "label": "Shop & HQ",
+     "text": "1060 Spring Creek Place, Springville, UT 84663",
+     "source": "https://www.rustica.com (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://www.rustica.com",
+    "source": "https://www.rustica.com (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [
     "225-n-willow"
@@ -1554,7 +2196,13 @@
    "aliases": [],
    "group": "sub",
    "trade": "Electrical",
-   "phones": [],
+   "phones": [
+    {
+     "label": "Main",
+     "number": "(970) 249-0513",
+     "source": "https://www.mapquest.com/us/colorado/san-juan-electric-inc-282846831; https://www.buildzoom.com/contractor/san-juan-electric-inc (via search index) (2026-12-09) (web)"
+    }
+   ],
    "emails": [],
    "addresses": [],
    "website": null,
@@ -1562,7 +2210,7 @@
    "projects": [
     "110-lawson-cabin"
    ],
-   "notes": "Not the same company as West Co Electric."
+   "notes": "Not the same company as West Co Electric.\nWeb check 2026-12-09 (medium confidence): Probable match: San Juan Electric, Inc., a Montrose electrical contractor established 1989 and listed as active on BuildZoom. The directory street address in rural Montrose may be a residence, so it is not recorded. Not checked against an invoice. 'Mr. Electric of San Juan County' (Farmington, NM) is a different company."
   },
   {
    "id": "smpa",
@@ -1582,9 +2230,42 @@
      "label": "Ridgway office",
      "number": "(970) 626-5549",
      "source": "SMPA website: https://www.smpa.com/about-us"
+    },
+    {
+     "label": "Toll-free",
+     "number": "1-877-864-7311",
+     "source": "https://www.smpa.com/contact-us (2026-12-09) (web)"
+    },
+    {
+     "label": "Toll-free (alt)",
+     "number": "1-800-864-7256",
+     "source": "https://www.smpa.com/contact-us (2026-12-09) (web)"
+    },
+    {
+     "label": "Nucla fax",
+     "number": "(970) 864-7257",
+     "source": "https://www.smpa.com/contact-us (2026-12-09) (web)"
+    },
+    {
+     "label": "Ridgway fax",
+     "number": "(970) 626-5688",
+     "source": "https://www.smpa.com/contact-us (2026-12-09) (web)"
     }
    ],
-   "emails": [],
+   "emails": [
+    {
+     "address": "memberservice@smpa.com",
+     "source": "https://www.smpa.com/contact-us (2026-12-09) (web)"
+    },
+    {
+     "address": "billing@smpa.com",
+     "source": "https://www.smpa.com/contact-us (2026-12-09) (web)"
+    },
+    {
+     "address": "rebates@smpa.com",
+     "source": "https://www.smpa.com/contact-us (2026-12-09) (web)"
+    }
+   ],
    "addresses": [
     {
      "label": "Nucla office",
@@ -1634,7 +2315,7 @@
    "projects": [
     "225-n-willow"
    ],
-   "notes": "From the public web."
+   "notes": "From the public web.\nWeb check 2026-12-09 (UNCONFIRMED, not added): No new info; no website found. Google listing repeats the existing phone/address (66205 Riverside Rd, Montrose) but mixes in text from SaniServ the unrelated foodservice-equipment maker."
   },
   {
    "id": "sawpit-tree",
@@ -1642,11 +2323,31 @@
    "aliases": [],
    "group": "sub",
    "trade": "Tree removal",
-   "phones": [],
-   "emails": [],
+   "phones": [
+    {
+     "label": "Main (call or text)",
+     "number": "(970) 708-4700",
+     "source": "https://sawpittreeco.com/ (2026-12-09) (web)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "sschlepphorst@icloud.com",
+     "source": "https://sawpittreeco.com/ (published for estimate requests) (2026-12-09) (web)"
+    }
+   ],
    "addresses": [],
-   "website": null,
-   "contacts": [],
+   "website": {
+    "url": "https://sawpittreeco.com",
+    "source": "https://sawpittreeco.com/ (2026-12-09) (web)"
+   },
+   "contacts": [
+    {
+     "name": "Sam (last name not published)",
+     "role": "Licensed / ISA certified arborist, owner-operator",
+     "source": "https://sawpittreeco.com/ (2026-12-09) (web)"
+    }
+   ],
    "projects": [
     "225-n-willow"
    ],
@@ -1684,7 +2385,7 @@
     "peaks-546",
     "peaks-617"
    ],
-   "notes": "Earlier invoices (Aug 2026) showed 1601 Election Way, Montrose. Not the same company as Pro Services."
+   "notes": "Earlier invoices (Aug 2026) showed 1601 Election Way, Montrose. Not the same company as Pro Services.\nWeb check 2026-12-09 (UNCONFIRMED, not added): No listing found for this name or its phone (772-834-9330, a Florida area code). An Angi Montrose page shows a 'Service Pros' (decks, tile, painting), but it could not be tied to this LLC."
   },
   {
    "id": "sherwin-williams",
@@ -1692,11 +2393,32 @@
    "aliases": [],
    "group": "supplier",
    "trade": "Paint",
-   "phones": [],
+   "phones": [
+    {
+     "label": "Montrose store #707316",
+     "number": "(970) 249-0704",
+     "source": "https://www.sherwin-williams.com/store-locator/paint-store/montrose/co/707316 (2026-12-09) (web)"
+    }
+   ],
    "emails": [],
-   "addresses": [],
-   "website": null,
-   "contacts": [],
+   "addresses": [
+    {
+     "label": "Montrose store",
+     "text": "110 E Main St, Montrose, CO 81401-3647",
+     "source": "https://www.sherwin-williams.com/store-locator/paint-store/montrose/co/707316 (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://www.sherwin-williams.com/store-locator/paint-store/montrose/co/707316",
+    "source": "https://www.sherwin-williams.com/store-locator/paint-store/montrose/co/707316 (2026-12-09) (web)"
+   },
+   "contacts": [
+    {
+     "name": "Karlee-Ann Ladle Hall",
+     "role": "Store Manager",
+     "source": "https://www.sherwin-williams.com/store-locator/paint-store/montrose/co/707316 (2026-12-09) (web)"
+    }
+   ],
    "projects": [
     "225-n-willow"
    ],
@@ -1728,7 +2450,7 @@
     "225-n-willow",
     "306-n-willow"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (UNCONFIRMED, not added): No public listing found for this name or (505) 699-5907. 'Silo Landscaping' (Phoenix AZ) is a different business."
   },
   {
    "id": "snipps",
@@ -1739,7 +2461,13 @@
    ],
    "group": "sub",
    "trade": "HVAC",
-   "phones": [],
+   "phones": [
+    {
+     "label": "Main",
+     "number": "(970) 240-8152",
+     "source": "https://www.snipps.com (2026-12-09) (web)"
+    }
+   ],
    "emails": [
     {
      "address": "david@snipps.com",
@@ -1753,7 +2481,10 @@
      "source": "QuickBooks payment receipt, 10/21/26 (email)"
     }
    ],
-   "website": null,
+   "website": {
+    "url": "https://www.snipps.com",
+    "source": "https://www.snipps.com (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [
     "110-lawson-cabin",
@@ -1778,7 +2509,7 @@
    "projects": [
     "225-n-willow"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (UNCONFIRMED, not added): Possible match: 'Spoody's Drywall And Construction', Cortez, CO 81321 (https://www.mapquest.com/us/colorado/spoodys-drywall-and-construction-…; Yelp lists drywall and general contracting). Phone and address could not be read, so nothing was recorded."
   },
   {
    "id": "stainless-cable",
@@ -1786,15 +2517,41 @@
    "aliases": [],
    "group": "sub",
    "trade": "Cable railing",
-   "phones": [],
+   "phones": [
+    {
+     "label": "Main",
+     "number": "(503) 830-2123",
+     "source": "https://stainlesscablesolutions.com/about (2026-12-09) (web)"
+    },
+    {
+     "label": "Toll-free",
+     "number": "800-380-9195",
+     "source": "https://stainlesscablesolutions.com/about (2026-12-09) (web)"
+    }
+   ],
    "emails": [],
-   "addresses": [],
-   "website": null,
-   "contacts": [],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "15806 SE 114th Ave, Clackamas, OR 97015-9034",
+     "source": "https://www.bbb.org/us/or/clackamas/profile/railing/stainless-cable-solutions-1296-1000060848 (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://www.stainlesscablesolutions.com",
+    "source": "https://www.bbb.org/us/or/clackamas/profile/railing/stainless-cable-solutions-1296-1000060848 (2026-12-09) (web)"
+   },
+   "contacts": [
+    {
+     "name": "Max Kimble",
+     "role": "Member (principal)",
+     "source": "https://www.bbb.org/us/or/clackamas/profile/railing/stainless-cable-solutions-1296-1000060848 (2026-12-09) (web)"
+    }
+   ],
    "projects": [
     "40-mt-wilson-bathroom"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (medium confidence): An exact-name match: an Oregon LLC that makes cable railing, not a SW Colorado business. The name and trade match, so this is likely our vendor (shipped product). Not the same as Stainless Cable & Railing Inc. (WA)."
   },
   {
    "id": "steves-painting",
@@ -1802,15 +2559,41 @@
    "aliases": [],
    "group": "sub",
    "trade": "Painting",
-   "phones": [],
-   "emails": [],
-   "addresses": [],
-   "website": null,
-   "contacts": [],
+   "phones": [
+    {
+     "label": "Main",
+     "number": "(937) 559-1058",
+     "source": "https://stevesprofessionalpainting.com (2026-12-09) (web)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "steve@stevesprofessionalpainting.com",
+     "source": "https://stevesprofessionalpainting.com (2026-12-09) (web)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Mailing",
+     "text": "P.O. Box 3937, Telluride, CO 81435",
+     "source": "https://stevesprofessionalpainting.com (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://stevesprofessionalpainting.com",
+    "source": "https://thebuildermarket.com/pros/lists/best-painting-pros-in-telluride-co-1840022536 (2026-12-09) (web)"
+   },
+   "contacts": [
+    {
+     "name": "Steve Tindall",
+     "role": "Owner / Estimator",
+     "source": "https://stevesprofessionalpainting.com (2026-12-09) (web)"
+    }
+   ],
    "projects": [
     "225-n-willow"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (medium confidence): Steve's Professional Painting, Telluride. The 937 (Ohio) area code is the number the company publishes on its site. An Angi listing in Denver with the same name was not verified as the same business."
   },
   {
    "id": "stone-ridge",
@@ -1831,6 +2614,11 @@
      "label": "Mailing",
      "text": "PO Box 506, Olathe, CO 81425",
      "source": "Progress billing app 7, period to 10/22/26 (306 N Willow Draw 25 supporting invoices (email 11/23/26))"
+    },
+    {
+     "label": "Office",
+     "text": "125 Merchant Dr, Montrose, CO 81401",
+     "source": "https://www.yellowpages.com/montrose-co/mip/stone-ridge-roofing-siding-505136063 (2026-12-09) (web)"
     }
    ],
    "website": null,
@@ -1838,7 +2626,7 @@
    "projects": [
     "306-n-willow"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (medium confidence): Phone (970) 249-7663 matches input. Procore lists a different street address, 1245 E Main St, Montrose (older?). No official website (only a localsearch.com directory page) or email found."
   },
   {
    "id": "sun-glass",
@@ -1861,12 +2649,29 @@
      "source": "Invoice 58496, 11/02/26 (email)"
     }
    ],
-   "addresses": [],
+   "addresses": [
+    {
+     "label": "Shop",
+     "text": "203 W Main St, Montrose, CO 81401",
+     "source": "https://sunglassmontrose.com (2026-12-09) (web)"
+    }
+   ],
    "website": {
     "url": "https://sunglassmontrose.com",
     "source": "Invoice 58496, 11/02/26 (email)"
    },
-   "contacts": [],
+   "contacts": [
+    {
+     "name": "Cliff Freeman",
+     "role": "Co-owner",
+     "source": "https://sunglassmontrose.com (2026-12-09) (web)"
+    },
+    {
+     "name": "Clint Freeman",
+     "role": "Co-owner",
+     "source": "https://sunglassmontrose.com (2026-12-09) (web)"
+    }
+   ],
    "projects": [
     "225-n-willow",
     "306-n-willow",
@@ -1890,6 +2695,11 @@
      "label": "Shop",
      "number": "(970) 728-8012",
      "source": "Invoice 10/02/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.21)"
+    },
+    {
+     "label": "Info (website)",
+     "number": "970-708-9529",
+     "source": "https://telluridemillworks.com (2026-12-09) (web)"
     }
    ],
    "emails": [
@@ -1903,6 +2713,11 @@
      "label": "Mailing",
      "text": "17185 Hwy 550, Ridgway, CO 81432",
      "source": "Invoice 10/02/26 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.21)"
+    },
+    {
+     "label": "Shop (website)",
+     "text": "687 N. Cora, Ridgway, CO 81432",
+     "source": "https://telluridemillworks.com (2026-12-09) (web)"
     }
    ],
    "website": {
@@ -1938,7 +2753,13 @@
     }
    ],
    "emails": [],
-   "addresses": [],
+   "addresses": [
+    {
+     "label": "Mailing",
+     "text": "PO Box 4045, Telluride, CO 81435",
+     "source": "https://opencorporates.com/companies/us_co/20001229067 (2026-12-09) (web)"
+    }
+   ],
    "website": null,
    "contacts": [
     {
@@ -1950,7 +2771,7 @@
    "projects": [
     "110-lawson-cabin"
    ],
-   "notes": "Phone from the public web; listings disagree on the address. Not the same company as Telluride Custom Millworks or Telluride Plumbing."
+   "notes": "Phone from the public web; listings disagree on the address. Not the same company as Telluride Custom Millworks or Telluride Plumbing.\nWeb check 2026-12-09 (medium confidence): Telluride Engineering LLC (agent Jack Gardner, matches our contact). CO SOS status shows 'Delinquent'. Principal office on SOS is a Placerville county-road address - not recorded (may be a residence). tellurideengineering.com and the Loveland CO 'Telluride Engineering' are a different process-safety firm. Existing (970) 728-5440 could not be confirmed online."
   },
   {
    "id": "telluride-plumbing",
@@ -1965,7 +2786,12 @@
      "source": "Supporting invoice (306 N Willow Draw 25 supporting invoices (email 11/23/26))"
     }
    ],
-   "emails": [],
+   "emails": [
+    {
+     "address": "tellurideplumbing@gmail.com",
+     "source": "https://www.facebook.com/p/Telluride-Plumbing-100023131377169/ (seen in search-result snippet; page requires login) (2026-12-09) (web)"
+    }
+   ],
    "addresses": [
     {
      "label": "Mailing",
@@ -1973,12 +2799,15 @@
      "source": "Supporting invoice (306 N Willow Draw 25 supporting invoices (email 11/23/26))"
     }
    ],
-   "website": null,
+   "website": {
+    "url": "https://www.facebook.com/p/Telluride-Plumbing-100023131377169/",
+    "source": "search result, Facebook business page (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [
     "306-n-willow"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (medium confidence): Telluride Plumbing, LLC (CO SOS, good standing; also trade name 'Telluride Plumbing and Heating'); PO Box 103 and (970) 708-4068 match the state plumbing contractor license record and Facebook. SOS lists a San Bernardo street address that may be residential - not recorded. A different, expired Telluride Plumbing (PO Box 3120) also exists - not ours."
   },
   {
    "id": "connected-shop",
@@ -1986,11 +2815,26 @@
    "aliases": [],
    "group": "supplier",
    "trade": "Smart locks (online)",
-   "phones": [],
+   "phones": [
+    {
+     "label": "Customer service",
+     "number": "(305) 330-3424",
+     "source": "https://theconnectedshop.com/pages/contact (2026-12-09) (web)"
+    }
+   ],
    "emails": [],
    "addresses": [],
-   "website": null,
-   "contacts": [],
+   "website": {
+    "url": "https://theconnectedshop.com",
+    "source": "https://theconnectedshop.com/pages/contact (2026-12-09) (web)"
+   },
+   "contacts": [
+    {
+     "name": "Nicolas Zennaro",
+     "role": "President",
+     "source": "https://www.bbb.org/us/fl/north-bay-village/profile/ecommerce/connected-shop-inc-0633-92025167 (2026-12-09) (web)"
+    }
+   ],
    "projects": [
     "225-n-willow"
    ],
@@ -2021,7 +2865,7 @@
     "40-mt-wilson-bathroom",
     "peaks-617"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (UNCONFIRMED, not added): No Telluride listing found. Similar names elsewhere in Colorado (Topnotch Construction Inc, Lyons; Top Notch Logworks, Eagle) were not matched."
   },
   {
    "id": "town-mountain-village",
@@ -2041,7 +2885,12 @@
      "source": "Town building submittal form: https://townofmountainvillage.com/site/assets/files/27060/building-division-plan-submittal.pdf"
     }
    ],
-   "emails": [],
+   "emails": [
+    {
+     "address": "cd@mtnvillage.org",
+     "source": "https://townofmountainvillage.com/site/assets/files/30318/town-of-mountain-village-building-permit-application.pdf (2026-12-09) (web)"
+    }
+   ],
    "addresses": [
     {
      "label": "Town Hall",
@@ -2053,7 +2902,18 @@
     "url": "https://townofmountainvillage.com",
     "source": "Town website: https://townofmountainvillage.com/governing/about-us/"
    },
-   "contacts": [],
+   "contacts": [
+    {
+     "name": "Lars Forsythe",
+     "role": "Chief Building Official, (970) 369-8246",
+     "source": "https://townofmountainvillage.com/staff/department/building-development-services/ (2026-12-09) (web)"
+    },
+    {
+     "name": "Tracy Bach",
+     "role": "Building Permit Technician, (970) 369-8242",
+     "source": "https://townofmountainvillage.com/staff/department/building-development-services/ (2026-12-09) (web)"
+    }
+   ],
    "projects": [
     "122-adams-way",
     "ar54"
@@ -2071,9 +2931,24 @@
      "label": "Building division",
      "number": "(970) 728-2175",
      "source": "Town website: https://www.telluride.gov/230/Building-Department"
+    },
+    {
+     "label": "Town main line",
+     "number": "(970) 728-5700",
+     "source": "https://www.telluride.gov/230/Building-Department (2026-12-09) (web)"
+    },
+    {
+     "label": "Building Official",
+     "number": "(970) 728-2143",
+     "source": "https://www.telluride.gov/230/Building-Department (2026-12-09) (web)"
     }
    ],
-   "emails": [],
+   "emails": [
+    {
+     "address": "planningandbuilding@telluride.gov",
+     "source": "https://www.telluride.gov/230/Building-Department (2026-12-09) (web)"
+    }
+   ],
    "addresses": [
     {
      "label": "Building department",
@@ -2085,7 +2960,28 @@
     "url": "https://www.telluride.gov",
     "source": "Town website: https://www.telluride.gov/230/Building-Department"
    },
-   "contacts": [],
+   "contacts": [
+    {
+     "name": "Sam Samuelson",
+     "role": "Building Official (ssamuelson@telluride.gov)",
+     "source": "https://www.telluride.gov/230/Building-Department (2026-12-09) (web)"
+    },
+    {
+     "name": "Tammy Brand",
+     "role": "Historic Preservation, Planning & Building Coordinator; SmartGov portal help (tb",
+     "source": "https://www.telluride.gov/230/Building-Department (2026-12-09) (web)"
+    },
+    {
+     "name": "Kristen Clothier",
+     "role": "Historic Preservation and Planning Director (kclothier@telluride.gov)",
+     "source": "https://www.telluride.gov/230/Building-Department (2026-12-09) (web)"
+    },
+    {
+     "name": "Bill Spencer",
+     "role": "Building Inspector (wspencer@telluride.gov)",
+     "source": "https://www.telluride.gov/230/Building-Department (2026-12-09) (web)"
+    }
+   ],
    "projects": [
     "225-n-willow"
    ],
@@ -2110,6 +3006,11 @@
      "label": "Showroom",
      "text": "109 N Townsend Ave, Montrose, CO 81401",
      "source": "Company website: https://www.tririverappliance.com/locations/montrose_co.html"
+    },
+    {
+     "label": "Second Montrose location",
+     "text": "333 N 8th St, Montrose, CO 81401",
+     "source": "https://www.bbb.org/us/co/montrose/profile/major-appliance-dealers/tri-river-appliance-inc-0806-99122030/addressId/10209 (2026-12-09) (web)"
     }
    ],
    "website": {
@@ -2121,7 +3022,7 @@
     "225-n-willow",
     "306-n-willow"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (medium confidence): Legal name on BBB: Tri-River Appliance, Inc. No email or owner published."
   },
   {
    "id": "true-north",
@@ -2134,12 +3035,21 @@
      "label": "Office",
      "number": "970-230-9363",
      "source": "Progress billing, job 26-169 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.50)"
+    },
+    {
+     "label": "Second line (website)",
+     "number": "970-787-4747",
+     "source": "https://www.truenorthfireplaces.com/ (2026-12-09) (web)"
     }
    ],
    "emails": [
     {
      "address": "office@truenorthfireplaces.com",
      "source": "Progress billing, job 26-169 (225 N Willow Draw 22 supporting invoices (email 11/20/26) p.50)"
+    },
+    {
+     "address": "sales@truenorthfireplaces.com",
+     "source": "https://www.truenorthfireplaces.com/ (2026-12-09) (web)"
     }
    ],
    "addresses": [
@@ -2168,7 +3078,7 @@
    "projects": [
     "225-n-willow"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09: The website gives the Montrose showroom as '19107 US HWY 550, Unit 102, Montrose, CO 81501'. Its ZIP 81501 conflicts with our 81403 (81501 is Grand Junction, likely a site typo). The site names no staff."
   },
   {
    "id": "valley-floors",
@@ -2215,7 +3125,7 @@
     "40-mt-wilson-bathroom",
     "545-w-columbia"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (UNCONFIRMED, not added): No new info; no official website found. Directories confirm 684 N Cora St, Ridgway (matches existing). HomeAdvisor profile: https://www.homeadvisor.com/rated.valleyfloors.….html"
   },
   {
    "id": "viking-rentals",
@@ -2258,10 +3168,30 @@
    "aliases": [],
    "group": "sub",
    "trade": "Structure relocation",
-   "phones": [],
-   "emails": [],
-   "addresses": [],
-   "website": null,
+   "phones": [
+    {
+     "label": "Main",
+     "number": "(970) 240-8175",
+     "source": "https://vogyshousemoving.com/contact/ (2026-12-09) (web)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "vogysllc@outlook.com",
+     "source": "https://vogyshousemoving.com/contact/ (2026-12-09) (web)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "21872 Uncompahgre Rd, Montrose, CO 81403",
+     "source": "https://vogyshousemoving.com/contact/ (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://vogyshousemoving.com",
+    "source": "https://vogyshousemoving.com/contact/ (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [
     "225-n-willow"
@@ -2301,7 +3231,7 @@
     "225-n-willow",
     "40-mt-wilson-bathroom"
    ],
-   "notes": "Not the same company as San Juan Electric."
+   "notes": "Not the same company as San Juan Electric.\nWeb check 2026-12-09 (UNCONFIRMED, not added): No web listing found under this name in Montrose or Colorado."
   },
   {
    "id": "ym-services",
@@ -2329,7 +3259,7 @@
    "projects": [
     "225-n-willow"
    ],
-   "notes": ""
+   "notes": "Web check 2026-12-09 (UNCONFIRMED, not added): No public listing found for Y&M Services in Montrose (E&M Enterprises / M&M Enterprises are different firms)."
   },
   {
    "id": "ace-hardware",
@@ -2354,7 +3284,10 @@
      "source": "Supporting invoice p.52 (225 N Willow Draw 22 supporting invoices (email 11/20/26))"
     }
    ],
-   "website": null,
+   "website": {
+    "url": "https://timberlineacehardware.com",
+    "source": "https://www.telluride.com/business/timberline-ace-hardware (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [],
    "notes": "QuickBooks vendor 'Ace Hardware'."
@@ -2371,7 +3304,7 @@
    "website": null,
    "contacts": [],
    "projects": [],
-   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet."
+   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet.\nWeb check 2026-12-09 (UNCONFIRMED, not added): Possible match: D&B lists 'Allstate Drywall, Inc.', Norwood, CO 81423 (https://www.dandb.com/businessdirectory/allstatedrywallinc-norwood-co-290670.html). Page blocked (403), so no contact details. There is a separate Allstate Drywall Inc in Littleton (FMCSA, 2007 data) plus CA and NJ firms, all unrelated."
   },
   {
    "id": "carpet-caretakers",
@@ -2381,11 +3314,20 @@
    "trade": "Carpet cleaning",
    "phones": [],
    "emails": [],
-   "addresses": [],
-   "website": null,
+   "addresses": [
+    {
+     "label": "Telluride (directory)",
+     "text": "162 Society Dr., Unit C, Telluride, CO 81435",
+     "source": "Web search summary of https://www.telluride.com/business/carpet-caretakers / directory listings (2026-12-09); not confirmed on fetched page (web)"
+    }
+   ],
+   "website": {
+    "url": "https://carpetcaretakers.com",
+    "source": "https://www.telluride.com/business/carpet-caretakers (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [],
-   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet."
+   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet.\nWeb check 2026-12-09 (medium confidence): Telluride carpet cleaning and water restoration business serving Telluride, Mountain Village, Montrose, Ridgway and Ouray, with 24/7 flood response (Telluride Tourism listing). Its own site was behind a bot check. The address is unverified. BBB also shows a 'Carpet Caretakers LLC' with a Montrose address that may be a separate entity."
   },
   {
    "id": "de-alva",
@@ -2393,11 +3335,42 @@
    "aliases": [],
    "group": "pro",
    "trade": "Architecture",
-   "phones": [],
-   "emails": [],
-   "addresses": [],
-   "website": null,
-   "contacts": [],
+   "phones": [
+    {
+     "label": "Main",
+     "number": "(970) 239-6214",
+     "source": "https://dealva-architects.com/ (2026-12-09) (web)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "info@dealva-architects.com",
+     "source": "https://dealva-architects.com/ (2026-12-09) (web)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Office",
+     "text": "100 W Colorado Ave, #240B, Telluride, CO 81435",
+     "source": "https://dealva-architects.com/ (2026-12-09) (web)"
+    },
+    {
+     "label": "Mailing",
+     "text": "PO Box 1137, Telluride, CO 81435",
+     "source": "https://dealva-architects.com/ (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://dealva-architects.com",
+    "source": "https://dealva-architects.com/ (2026-12-09) (web)"
+   },
+   "contacts": [
+    {
+     "name": "Adam de Alva",
+     "role": "Principal Architect (Registered Architect)",
+     "source": "https://dealva-architects.com/about-adam-de-alva-principal-architect-telluride-co/ (2026-12-09) (web)"
+    }
+   ],
    "projects": [],
    "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet."
   },
@@ -2413,7 +3386,7 @@
    "website": null,
    "contacts": [],
    "projects": [],
-   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet."
+   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet.\nWeb check 2026-12-09 (UNCONFIRMED, not added): No business named 'Fuel Express' found in Telluride/Montrose/Norwood/West End or SW Colorado (standard + extended). Need address or card-statement descriptor to identify."
   },
   {
    "id": "green-glove",
@@ -2421,13 +3394,25 @@
    "aliases": [],
    "group": "sub",
    "trade": "Cleaning",
-   "phones": [],
+   "phones": [
+    {
+     "label": "Main",
+     "number": "(970) 708-7621",
+     "source": "https://www.bbb.org/us/co/telluride/profile/cleaning-services/green-glove-cleaning-llc-0806-99173381 (2026-12-09) (web)"
+    }
+   ],
    "emails": [],
-   "addresses": [],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "582 Society Dr, Telluride, CO 81435",
+     "source": "https://www.bbb.org/us/co/telluride/profile/cleaning-services/green-glove-cleaning-llc-0806-99173381 (2026-12-09) (web)"
+    }
+   ],
    "website": null,
    "contacts": [],
    "projects": [],
-   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet."
+   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet.\nWeb check 2026-12-09 (medium confidence): Telluride cleaning company. BBB links a Facebook page (https://www.facebook.com/Green-Glove-Cleaners-…/). No website or email found. public loan records also list a Telluride PO Box (number not shown)."
   },
   {
    "id": "mac-mechanical",
@@ -2441,7 +3426,7 @@
    "website": null,
    "contacts": [],
    "projects": [],
-   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet."
+   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet.\nWeb check 2026-12-09 (UNCONFIRMED, not added): No SW Colorado business found. Mac-Vik Plumbing & Heating (Golden, CO) has a similar name, not matched."
   },
   {
    "id": "new-san-juan-building",
@@ -2463,7 +3448,7 @@
    "website": null,
    "contacts": [],
    "projects": [],
-   "notes": "Office building association (our office), not a construction sub. QuickBooks vendor (A/P); no invoice on the Hub yet."
+   "notes": "Office building association (our office), not a construction sub. QuickBooks vendor (A/P); no invoice on the Hub yet.\nWeb check 2026-12-09 (UNCONFIRMED, not added): Only historic-survey and vacation-rental pages for the building itself (Main St / Colorado Ave, Telluride); no public contact info for the owners' association found."
   },
   {
    "id": "nw-specialty-timber",
@@ -2471,13 +3456,34 @@
    "aliases": [],
    "group": "supplier",
    "trade": "Timber",
-   "phones": [],
+   "phones": [
+    {
+     "label": "Main",
+     "number": "(503) 730-2784",
+     "source": "https://nwspecialtytimber.com/contact/ (2026-12-09) (web)"
+    }
+   ],
    "emails": [],
-   "addresses": [],
-   "website": null,
-   "contacts": [],
+   "addresses": [
+    {
+     "label": "Mailing",
+     "text": "PO Box 501, Sherwood, OR 97140",
+     "source": "https://nwspecialtytimber.com/contact/ (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://nwspecialtytimber.com",
+    "source": "https://nwspecialtytimber.com/contact/ (2026-12-09) (web)"
+   },
+   "contacts": [
+    {
+     "name": "Daniel Ettelstein",
+     "role": "President and founder",
+     "source": "https://nwspecialtytimber.com/about/ (2026-12-09) (web)"
+    }
+   ],
    "projects": [],
-   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet."
+   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet.\nWeb check 2026-12-09 (medium confidence): Oregon supplier of fresh-sawn, resawn and reclaimed Douglas fir/cedar timbers; no Colorado branch. Only same-name match found. A search summary mentions info@nwspecialtytimber.com but the contact page doesn't show it, so not recorded."
   },
   {
    "id": "reid-rutherford",
@@ -2485,10 +3491,30 @@
    "aliases": [],
    "group": "sub",
    "trade": "Plumbing & heating",
-   "phones": [],
-   "emails": [],
-   "addresses": [],
-   "website": null,
+   "phones": [
+    {
+     "label": "Main",
+     "number": "(970) 252-0044",
+     "source": "https://reidph.com/; https://www.telluride.com/business/reid-rutherford-plumbing-heating (2026-12-09) (web)"
+    }
+   ],
+   "emails": [
+    {
+     "address": "reidrutherford19@gmail.com",
+     "source": "https://reidph.com/ (2026-12-09) (web)"
+    }
+   ],
+   "addresses": [
+    {
+     "label": "Business",
+     "text": "1545 Ogden Rd, Montrose, CO 81403",
+     "source": "https://www.telluride.com/business/reid-rutherford-plumbing-heating (2026-12-09) (web)"
+    }
+   ],
+   "website": {
+    "url": "https://reidph.com",
+    "source": "https://www.telluride.com/business/reid-rutherford-plumbing-heating (2026-12-09) (web)"
+   },
    "contacts": [],
    "projects": [],
    "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet."
@@ -2505,7 +3531,7 @@
    "website": null,
    "contacts": [],
    "projects": [],
-   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet."
+   "notes": "QuickBooks vendor (A/P); no invoice on the Hub yet.\nWeb check 2026-12-09 (UNCONFIRMED, not added): No business by this exact name found. It may be Stearns Bank Equipment Finance (St. Cloud/Albany, MN), the leasing arm of Stearns Bank N.A., but that's unconfirmed. Check the lease paperwork."
   },
   {
    "id": "telluride-rocks-works",
@@ -2519,7 +3545,7 @@
    "website": null,
    "contacts": [],
    "projects": [],
-   "notes": "Not the same company as Telluride Custom Millworks, Telluride Engineering or Telluride Plumbing. QuickBooks vendor (A/P); no invoice on the Hub yet."
+   "notes": "Not the same company as Telluride Custom Millworks, Telluride Engineering or Telluride Plumbing. QuickBooks vendor (A/P); no invoice on the Hub yet.\nWeb check 2026-12-09 (UNCONFIRMED, not added): No business by this name found. Nearest name is Telluride Stone Company (stone veneer quarrier, Denver yard; telluridestone.com) - NOT assumed to be the same; trade is blank in our record."
   },
   {
    "id": "eas-framing",

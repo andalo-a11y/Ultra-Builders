@@ -19,7 +19,7 @@ import { INVLIST_STYLE } from "@/hub/invoicelist";
 import { isManager } from "@/lib/roles";
 import { effectiveBackground, isPhoto, logoUrl } from "@/lib/branding";
 import { JOBCOST_STYLE } from "@/hub/jobcost";
-import { ESTIMATOR_TAB_STYLE } from "@/hub/estimator";
+import { ESTIMATOR_TAB_STYLE, COSTBOOK_STAFF_NAV_SCRIPT } from "@/hub/estimator";
 import { hubI18nHead } from "@/hub/i18n";
 import { getLang } from "@/lib/i18n/server";
 import { t, type Lang } from "@/lib/i18n";
@@ -114,10 +114,12 @@ export async function GET(req: NextRequest) {
   }
   const sb = await supabaseServer();
   // Field staff see no money tabs unless the office turned on their "Can handle money" switch (0009).
-  const [{ error }, moneyRes, lang] = await Promise.all([
+  // Field staff also: can the database show them the cost book (0036, all staff, owner 2026-12-09)? Until 0036 runs, no.
+  const [{ error }, moneyRes, lang, bookRes] = await Promise.all([
     sb.rpc("hub_last_sync", { p_company: ctx.active.id }),
     ctx.active.role === "field" ? sb.rpc("my_money", { p_company: ctx.active.id }) : Promise.resolve(null),
     getLang(),   // the person's language (profile, then this device); fixed words only
+    ctx.active.role === "field" ? sb.from("cost_items").select("id").eq("company_id", ctx.active.id).limit(1) : Promise.resolve(null),
   ]);
   if (error) return new NextResponse("The Project Hub isn't set up yet.", { status: 503 });
   const nonce = (await headers()).get("x-nonce") ?? "";
@@ -126,6 +128,7 @@ export async function GET(req: NextRequest) {
   const manager = isManager(ctx.active.role);   // owner/admin/office: the Share button (share builder, 0018)
   const jobCost = !field && PAGE_JOBCOST !== null;
   const estimator = jobCost && PAGE_ESTIMATOR !== null;
+  const staffBook = field && !!bookRes?.data?.length;   // the Cost Book button alone (no estimates) for field without money
   // function replacements: the inserted scripts contain "$" patterns that a plain string replacement would expand
   // the company's (or the person's own) background and the company logo (lib/branding.ts, Team → Look)
   const branding = ctx.active.branding ?? {};
@@ -144,7 +147,7 @@ export async function GET(req: NextRequest) {
   const head = `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">window.UB_CO_NAME=${jsStr(ctx.active.name)};window.__ubMoney=${money ? "true" : "false"};${crewCfg}${hubI18nHead(lang)}${ADD_PROJECT_FLAG}${hubShim(ctx.name, null, cache)}</script>`;
   const withToday1 = withToday(withCompanyName(v.shell, ctx.active.name, logoUrl(branding), lang), todayHtml(today, lang));
   const html = withMain(v, crew ? withCrew(withToday1, crewHtml({ clock: today.clock, unread }, lang)) : withToday1, head, nonce)
-    .replace("</body>", () => `${homeButton(lang)}${ext(JS.bills, nonce)}${ext(JS.i18n, nonce)}${jobCost ? ext(JS.jobcost, nonce) : ""}${estimator ? ext(JS.estimator, nonce) : ""}${drawDraft ? `${inl(`window.__ubMe=${jsStr(ctx.name ?? "")};window.__ubOffice=${manager ? "true" : "false"};`)}${ext(JS.drawDraft, nonce)}` : ""}${ext(JS.nav, nonce)}${inl(subsLinkScript(lang))}${ext(JS.sortable, nonce)}${ext(JS.layout, nonce)}${ext(JS.board, nonce)}${ext(JS.addProject, nonce)}${today.clock ? inl(clockScript(today.clock)) : ""}${ext(JS.picker, nonce)}${ext(JS.selects, nonce)}${ext(JS.invlist, nonce)}${ext(JS.all, nonce)}${ext(JS.attach, nonce)}${ext(JS.notes, nonce)}${ext(JS.translate, nonce)}${ext(JS.guards, nonce)}${HUB_WITH_RFIS ? inl(rfiScript(ctx.name ?? "")) : ""}${HUB_WITH_GUESTS ? inl(guestsScript(ctx.name ?? "")) : ""}${manager ? ext(JS.share, nonce) : ""}${`${inl(`window.__ubAssist=${ctx.active && assistantOn(ctx.active.role) ? "true" : "false"};`)}${ext(JS.topbar, nonce)}`}</body>`)
+    .replace("</body>", () => `${homeButton(lang)}${ext(JS.bills, nonce)}${ext(JS.i18n, nonce)}${jobCost ? ext(JS.jobcost, nonce) : ""}${estimator ? ext(JS.estimator, nonce) : ""}${drawDraft ? `${inl(`window.__ubMe=${jsStr(ctx.name ?? "")};window.__ubOffice=${manager ? "true" : "false"};`)}${ext(JS.drawDraft, nonce)}` : ""}${staffBook ? inl(COSTBOOK_STAFF_NAV_SCRIPT) : ""}${ext(JS.nav, nonce)}${inl(subsLinkScript(lang))}${ext(JS.sortable, nonce)}${ext(JS.layout, nonce)}${ext(JS.board, nonce)}${ext(JS.addProject, nonce)}${today.clock ? inl(clockScript(today.clock)) : ""}${ext(JS.picker, nonce)}${ext(JS.selects, nonce)}${ext(JS.invlist, nonce)}${ext(JS.all, nonce)}${ext(JS.attach, nonce)}${ext(JS.notes, nonce)}${ext(JS.translate, nonce)}${ext(JS.guards, nonce)}${HUB_WITH_RFIS ? inl(rfiScript(ctx.name ?? "")) : ""}${HUB_WITH_GUESTS ? inl(guestsScript(ctx.name ?? "")) : ""}${manager ? ext(JS.share, nonce) : ""}${`${inl(`window.__ubAssist=${ctx.active && assistantOn(ctx.active.role) ? "true" : "false"};`)}${ext(JS.topbar, nonce)}`}</body>`)
     .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${SUBS_LINK_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${PICKER_STYLE}${SELECTS_STYLE}${ALL_STYLE}${INVLIST_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${TRANSLATE_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${HUB_WITH_GUESTS ? GUESTS_STYLE : ""}${manager ? SHARE_BUTTON_STYLE : ""}${TODAY_STYLE}${crew ? CREW_STYLE : ""}${today.clock ? CLOCK_STYLE : ""}${TOPBAR_STYLE}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}${drawDraft ? DRAWDRAFT_STYLE : ""}${estimator ? ESTIMATOR_TAB_STYLE : ""}</head>`);
   // The assistant's "✦ Ask" in the top bar (src/hub/assistant.ts), only for roles that have it (NEXT_PUBLIC_ASSISTANT_ROLES).
   const page = assistantOn(ctx.active.role)

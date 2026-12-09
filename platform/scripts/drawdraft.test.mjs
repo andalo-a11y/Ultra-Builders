@@ -202,6 +202,21 @@ assert.match(ROUTE, /window\.__ubOffice=\$\{manager \? "true" : "false"\}/);
   assert.equal(day.lines.find((l) => l.invoiceId === "t1").flag, "new", "supplier invoice dated on the draw day: new");
   assert.equal(day.lines.find((l) => l.invoiceId === "t3").flag, "earlier", "other bills keep the old rule");
   assert.ok(day.skipped.some((x) => x.invoiceId === "t2" && /already billed/i.test(x.reason)), "already billed supplier invoice is left off");
+  // "ignore anything past 60 days" (owner 2026-12-09): rolling from today; only invoices with nothing owed
+  const oldp = DD.plan({ draws: [], today: "2026-12-09", invoices: [
+    { id: "o1", vendor: "Ace Hardware", supplierGroup: "Ace Hardware", invoiceNo: "A1", invoiceDate: "2026-10-09", amount: 20, paidAmount: 20, attachments: [page(1)] },
+    { id: "o2", vendor: "Ace Hardware", supplierGroup: "Ace Hardware", invoiceNo: "A2", invoiceDate: "2026-10-10", amount: 21, paidAmount: 21, attachments: [page(2)] },
+    { id: "o3", vendor: "Viking Rentals", supplierGroup: "Viking Rentals", invoiceNo: "V1", invoiceDate: "2026-09-16", amount: 50, apOn: true, apAmount: 40, attachments: [page(3)] },
+    { id: "o4", vendor: "Builders FirstSource", supplierGroup: "Builders FirstSource", invoiceNo: "B1", invoiceDate: "2026-11-20", amount: 5, paidAmount: 5, supplierIgnored: true, attachments: [page(1)] },
+    { id: "o5", vendor: "Builders FirstSource", supplierGroup: "Builders FirstSource", invoiceNo: "B2", invoiceDate: "2026-09-01", amount: 9, apOn: true, apAmount: 9, supplierIgnored: true, attachments: [page(1)] },
+    { id: "o6", vendor: "Rehearsal Tile", invoiceNo: "T1", invoiceDate: "2026-09-01", amount: 7, paidAmount: 7, attachments: pdf }], project: {}, company: "Ultra Builders, LLC" });
+  const oldOn = J(oldp.lines.map((l) => l.invoiceId)).sort();
+  assert.ok(oldp.skipped.some((x) => x.invoiceId === "o1" && /60 days/.test(x.reason)), "paid supplier invoice dated 61 days ago: ignored");
+  assert.ok(oldOn.includes("o2"), "dated exactly 60 days ago: kept");
+  assert.ok(oldOn.includes("o3"), "older but money still owed: never ignored");
+  assert.ok(oldp.skipped.some((x) => x.invoiceId === "o4"), "the import's supplierIgnored flag is honoured");
+  assert.ok(oldOn.includes("o5"), "…but not when money is still owed");
+  assert.ok(oldOn.includes("o6"), "other bills are not touched by the 60-day rule");
   assert.match(UI2, /function onePage\(\)\{ if \(fk >= files\.length\) return Promise\.resolve\(\);/);
 }
 console.log("drawdraft core tests passed");

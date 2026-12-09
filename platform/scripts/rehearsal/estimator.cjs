@@ -2,8 +2,9 @@
 // scripts). MADE-UP data only (fake-costbook.html, fake-estimate.json). Checks:
 //  1. the imports: cost book (prices accepted, owner labor rates, bank text / priceless rows left out, re-run adds
 //     nothing), estimate (creates the Hub project, loads the estimate, re-run replaces it);
-//  2. money gating: field without the switch, a sub guest, another company and signed-out people see nothing (pages,
-//     API, exports, the database API); the money switch lets field in;
+//  2. money gating: field without the switch, a sub guest, another company and signed-out people see no estimates
+//     (pages, API, exports, the database API); the money switch lets field in. The cost book itself is for all staff
+//     once 0036 runs (owner 2026-12-09; costbook.cjs covers it): field without the switch reads it, but not settings;
 //  3. approvals: only office / admin (owner counts) accept or reject review-queue prices and add prices;
 //  4. the estimate screen: totals as the playbook computes them, a new line gets the next Line ID of its package,
 //     markups, delivered estimates are locked, hostile text stays text, the Hub's Estimate tab lists the estimates;
@@ -37,7 +38,7 @@ const EST_PROJ = "rehearsal-estimate-house-made-up";
   // ---- 1. imports
   let r = run("scripts/costbook-import.mjs", "scripts/rehearsal/fake-costbook.html");
   check("cost book import runs (COSTBOOK IMPORT OK)", r.ok && /COSTBOOK IMPORT OK/.test(r.out), r.out.slice(-400));
-  check("cost book import: priceless and bank-text rows left out", /1 without a price/.test(r.out) && /1 with bank\/tax-ID text/.test(r.out), r.out.slice(0, 300));
+  check("cost book import: priceless and bank-text rows left out", /1 without a price/.test(r.out) && /1 with bank\/card\/tax-ID-shaped text/.test(r.out), r.out.slice(0, 300));
   const nObs = () => Number(sql(`select count(*) from cost_observations where company_id = '${CO_ID}'`));
   const first = nObs();
   check("cost book import: 7 priced lines + 3 owner labor rates stored, all accepted", first === 10 && sql(`select count(*) from cost_observations where company_id = '${CO_ID}' and status <> 'accepted'`) === "0", first);
@@ -78,26 +79,36 @@ const EST_PROJ = "rehearsal-estimate-house-made-up";
     check("estimate page: totals as the playbook computes them ($175,150 direct, $219,321 total)", html.includes("$175,150") && html.includes("$219,321"), (html.match(/\$219,[0-9]{3}/) || [])[0]);
     check("estimate page: hostile line text is shown as text", html.includes("Framing labor &lt;img src=x onerror=alert(1)&gt;") && !html.includes("<img src=x"));
     check("estimate page: delivered estimate is locked (no edit buttons)", !html.includes("data-edit>") && /delivered/i.test(html));
-    res = await o.request.get(BASE + "/hub/costbook");
-    html = await res.text();
+    // the site keeps a computed book a minute (src/lib/estimator/book.ts); an import through the sync key shows after that
+    for (let i = 0; i < 15; i++) { res = await o.request.get(BASE + "/hub/costbook"); html = await res.text(); if (html.includes("2x6 SPF #2 16ft")) break; await sleep(5000); }
     check("owner: cost book opens with the trend column", res.status() === 200 && html.includes("2x6 SPF #2 16ft") && /Trend|Tendencia/.test(html), res.status());
     const ap = await getJ(o, "/api/estimator?project=" + EST_PROJ);
     check("owner: the Hub tab's list (API) has the estimate and its total", ap.status === 200 && ap.j.estimates.length === 1 && ap.j.estimates[0].total_cents === 21932141, JSON.stringify(ap.j).slice(0, 200));
 
     const f = await login(b, "field");
-    for (const u of ["/hub/estimate?id=" + EID, "/hub/estimate?project=" + EST_PROJ, "/hub/costbook", "/hub/costbook?tab=review"]) {
+    for (const u of ["/hub/estimate?id=" + EID, "/hub/estimate?project=" + EST_PROJ, "/hub/costbook?tab=settings"]) {
       const x = await f.request.get(BASE + u), t = await x.text();
-      check(`field without the money switch: ${u.split("?")[0]} refused`, x.status() === 403 && !t.includes("Rehearsal Estimate House") && !t.includes("2x6 SPF"), x.status());
+      check(`field without the money switch: ${u.replace(/\?id=.*|\?project=.*/, "")} refused`, x.status() === 403 && !t.includes("Rehearsal Estimate House") && !t.includes("2x6 SPF"), x.status());
+    }
+    for (const u of ["/hub/costbook", "/hub/costbook?tab=review"]) {
+      const x = await f.request.get(BASE + u), t = await x.text();
+      check(`field without the money switch: ${u} opens (all staff, 0036) without the estimate defaults`, x.status() === 200 && !t.includes("Rehearsal Estimate House") && !t.includes('id="settings"'), x.status());
     }
     const fl = await getJ(f, "/api/estimator?project=" + EST_PROJ);
     check("field without the switch: the API lists nothing", fl.status === 200 && fl.j.estimates.length === 0, JSON.stringify(fl.j));
     let x = await f.request.get(BASE + `/api/estimator/export?id=${EID}&kind=xlsx`);
     check("field without the switch: no export", x.status() === 404 && !/spreadsheet/.test(x.headers()["content-type"] || ""), x.status());
     const ftok = await token("field");
-    for (const tb of ["takeoffs", "takeoff_lines", "takeoff_notes", "cost_items", "cost_observations", "cost_item_rates", "estimator_settings"]) {
+    for (const tb of ["takeoffs", "takeoff_lines", "takeoff_notes", "estimator_settings"]) {
       const q = await rest(ftok, `${tb}?select=*&limit=5`);
       check(`field without the switch: database API returns no ${tb}`, q.rows && q.rows.length === 0, JSON.stringify(q).slice(0, 120));
     }
+    for (const tb of ["cost_items", "cost_observations", "cost_item_rates"]) {
+      const q = await rest(ftok, `${tb}?select=*&limit=5`);
+      check(`field without the switch: database API reads the cost book's ${tb} (0036)`, q.rows && q.rows.length > 0, JSON.stringify(q).slice(0, 120));
+    }
+    const fs = await post(f, { action: "costbook_search", q: "2x6" });
+    check("field without the switch: the estimate screen's cost book search refuses", fs.status === 403, fs.status);
     const fw = await post(f, { action: "line_save", takeoff_id: EID, csi: "06 11 00", description: "sneaky", qty: 1, rate: 1 });
     check("field without the switch: can't add a line", fw.status >= 400, fw.status);
 
