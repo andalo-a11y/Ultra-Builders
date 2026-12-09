@@ -40,19 +40,26 @@ import { nameOf } from "@/lib/data";
 import { isClosed, isOverdue } from "@/lib/format";
 import type { Item } from "@/lib/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { HUB_WITH_GUESTS, HUB_WITH_RFIS, JS, PAGE_ESTIMATOR, PAGE_GUEST, PAGE_JOBCOST, staffPage, type HubVariant } from "@/hub/bundle";
+import { HUB_WITH_GUESTS, HUB_WITH_RFIS, PAGE_ESTIMATOR, PAGE_GUEST, PAGE_JOBCOST, guestBundle, staffBundle, staffPage, type HubVariant } from "@/hub/bundle";
 import { MAIN_MARK } from "@/hub/speed";
 import type { HubAsset } from "@/hub/speed";
 
 // The page variants (Job Cost and Estimate tabs and "Prepare next draw" for money people, RFIs, "From clients & subs",
 // readable notes, Unpaid Bills link, photo previews) are built once in src/hub/bundle.ts; their code is sent as files
 // the browser keeps (src/hub/speed.ts). Anything that differs per request (nonce, names, Today, clock, words) stays inline.
-// A code file as a <script> (same order and nonce as the inline scripts it replaced).
+// Since speed step 1 (owner OK 2026-12-09) all of a page's code is ONE file (staffBundle / guestBundle in src/hub/bundle.ts),
+// at the end of the page; the per-request scripts that ran between two files become window.__ubSlots.<slot> functions
+// that the file calls at the same place.
 const ext = (a: HubAsset, nonce: string) => `<script nonce="${nonce}" src="${a.url}"></script>`;
-// The page's own code: where it was, after the inline head scripts (shim etc.); inline if the page couldn't be split.
+// The inline head scripts (shim etc.) where the page's own code was; that code now runs first in the bundle. If the page
+// couldn't be split, its code stays inline there and the bundle carries no page code.
 function withMain(v: HubVariant, html: string, head: string, nonce: string) {
-  return v.main ? html.replace(MAIN_MARK, () => `${head}${ext(v.main!, nonce)}`) : html.replace("<script>", () => `${head}<script nonce="${nonce}">`);
+  return v.main ? html.replace(MAIN_MARK, () => head) : html.replace("<script>", () => `${head}<script nonce="${nonce}">`);
 }
+// window.__ubSlots: each slot's scripts as one function (each script is a self-contained (function(){…})(); call).
+const slotsJs = (slots: Record<string, string[]>) =>
+  `window.__ubSlots={${Object.entries(slots).map(([k, list]) => [k, list.filter(Boolean)] as const).filter(([, l]) => l.length)
+    .map(([k, l]) => `${JSON.stringify(k)}:function(){\n${l.join("\n;")}\n}`).join(",")}};`;
 
 export const dynamic = "force-dynamic";
 
@@ -145,15 +152,17 @@ export async function GET(req: NextRequest) {
   const crewCfg = crew ? `window.__ubCrew=${JSON.stringify({ clock: !!today.clock, unread })};` : "";
   const { v, drawDraft } = staffPage(money, jobCost, estimator);
   const inl = (js: string) => `<script nonce="${nonce}">${js}</script>`;
+  const assist = assistantOn(ctx.active.role);   // the assistant's "✦ Ask" (NEXT_PUBLIC_ASSISTANT_ROLES)
   const head = `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">window.UB_CO_NAME=${jsStr(ctx.active.name)};window.__ubMoney=${money ? "true" : "false"};${crewCfg}${hubI18nHead(lang)}${ADD_PROJECT_FLAG}${hubShim(ctx.name, null, cache)}</script>`;
   const withToday1 = withToday(withCompanyName(v.shell, ctx.active.name, logoUrl(branding), lang), todayHtml(today, lang));
   const html = withMain(v, crew ? withCrew(withToday1, crewHtml({ clock: today.clock, unread }, lang)) : withToday1, head, nonce)
-    .replace("</body>", () => `${homeButton(lang)}${ext(JS.bills, nonce)}${ext(JS.i18n, nonce)}${jobCost ? ext(JS.jobcost, nonce) : ""}${estimator ? ext(JS.estimator, nonce) : ""}${drawDraft ? `${inl(`window.__ubMe=${jsStr(ctx.name ?? "")};window.__ubOffice=${manager ? "true" : "false"};`)}${ext(JS.drawDraft, nonce)}` : ""}${staffBook ? inl(COSTBOOK_STAFF_NAV_SCRIPT) : ""}${ext(JS.nav, nonce)}${inl(subsLinkScript(lang))}${inl(wtNavScript(lang))}${ext(JS.sortable, nonce)}${ext(JS.layout, nonce)}${ext(JS.board, nonce)}${ext(JS.addProject, nonce)}${today.clock ? inl(clockScript(today.clock)) : ""}${ext(JS.picker, nonce)}${ext(JS.selects, nonce)}${ext(JS.invlist, nonce)}${ext(JS.all, nonce)}${ext(JS.attach, nonce)}${ext(JS.notes, nonce)}${ext(JS.translate, nonce)}${ext(JS.guards, nonce)}${HUB_WITH_RFIS ? inl(rfiScript(ctx.name ?? "")) : ""}${HUB_WITH_GUESTS ? inl(guestsScript(ctx.name ?? "")) : ""}${manager ? ext(JS.share, nonce) : ""}${`${inl(`window.__ubAssist=${ctx.active && assistantOn(ctx.active.role) ? "true" : "false"};`)}${ext(JS.topbar, nonce)}`}</body>`)
+    .replace("</body>", () => `${homeButton(lang)}${inl(`${drawDraft ? `window.__ubMe=${jsStr(ctx.name ?? "")};window.__ubOffice=${manager ? "true" : "false"};` : ""}window.__ubAssist=${assist ? "true" : "false"};${slotsJs({
+      book: [staffBook ? COSTBOOK_STAFF_NAV_SCRIPT : ""], nav: [subsLinkScript(lang), wtNavScript(lang)], clock: [today.clock ? clockScript(today.clock) : ""],
+      people: [HUB_WITH_RFIS ? rfiScript(ctx.name ?? "") : "", HUB_WITH_GUESTS ? guestsScript(ctx.name ?? "") : ""],
+    })}`)}${ext(staffBundle(v, { jobCost, estimator, drawDraft, share: manager, assistant: assist }), nonce)}</body>`)
     .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${SUBS_LINK_STYLE}${WT_NAV_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${PICKER_STYLE}${SELECTS_STYLE}${ALL_STYLE}${INVLIST_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${TRANSLATE_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${HUB_WITH_GUESTS ? GUESTS_STYLE : ""}${manager ? SHARE_BUTTON_STYLE : ""}${TODAY_STYLE}${crew ? CREW_STYLE : ""}${today.clock ? CLOCK_STYLE : ""}${TOPBAR_STYLE}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}${drawDraft ? DRAWDRAFT_STYLE : ""}${estimator ? ESTIMATOR_TAB_STYLE : ""}</head>`);
   // The assistant's "✦ Ask" in the top bar (src/hub/assistant.ts), only for roles that have it (NEXT_PUBLIC_ASSISTANT_ROLES).
-  const page = assistantOn(ctx.active.role)
-    ? html.replace("</head>", () => `${ASSISTANT_STYLE}</head>`).replace("</body>", () => `${ext(JS.assistant, nonce)}</body>`)
-    : html;
+  const page = assist ? html.replace("</head>", () => `${ASSISTANT_STYLE}</head>`) : html;
   return new NextResponse(page, {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" },
   });
@@ -243,7 +252,7 @@ async function portalHub(req: NextRequest, ctx: Ctx): Promise<NextResponse | nul
     : null;
   const head = `<script nonce="${nonce}">window.UB_CO_NAME=${jsStr(c.company.name)};${portalHead(cfg, want)}${hubI18nHead(lang, true)}${shim}</script>`;
   const html = withMain(PAGE_GUEST, withCompanyName(PAGE_GUEST.shell, c.company.name, null, lang), head, nonce)
-    .replace("</body>", () => `${ext(JS.i18n, nonce)}${ext(JS.nav, nonce)}${ext(JS.picker, nonce)}${ext(JS.selects, nonce)}${ext(JS.attach, nonce)}${ext(JS.notes, nonce)}${HUB_WITH_RFIS ? `<script nonce="${nonce}">${rfiScript(c.org || c.name)}</script>` : ""}<script nonce="${nonce}">${portalScript(cfg)}</script>${wt ? `<script nonce="${nonce}">${wtPortalNavScript(lang, wt)}</script>` : ""}</body>`)
+    .replace("</body>", () => `<script nonce="${nonce}">${slotsJs({ people: [HUB_WITH_RFIS ? rfiScript(c.org || c.name) : ""], portal: [portalScript(cfg), wt ? wtPortalNavScript(lang, wt) : ""] })}</script>${ext(guestBundle(), nonce)}</body>`)
     .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${PICKER_STYLE}${SELECTS_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${PORTAL_STYLE}${wt ? WT_NAV_STYLE : ""}${look}</head>`);
   return new NextResponse(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" } });
 }

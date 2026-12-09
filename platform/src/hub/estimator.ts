@@ -7,6 +7,7 @@
 //    a chart, the review queue (office/admin accept or reject new invoice prices), labor and tax rates, and defaults.
 // Pages are built on the server from what the signed-in person's own database session returns (row-level security:
 // money people only). Changes go through /api/estimator. Words: src/lib/i18n (est.*, cb.*, hub.est.*).
+import { HUB_FONTS_LINK } from "@/lib/fonts";
 import { t, type Lang } from "@/lib/i18n";
 import type { Key } from "@/lib/i18n/en";
 import {
@@ -140,7 +141,7 @@ export const ESTIMATOR_TAB_STYLE = `<style>
 </style>`;
 
 // ---------------------------------------------------------------- page shell
-const FONTS = `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">`;
+const FONTS = HUB_FONTS_LINK;   // self-hosted Poppins (speed step 1, scripts/fonts-selfhost.mjs)
 const APP_HEAD = `<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1b1a1d">`;
 const STYLE = `<style>
 :root{color-scheme:dark;--font:"Poppins",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--fg:rgba(255,255,255,.96);--muted:rgba(255,255,255,.7);

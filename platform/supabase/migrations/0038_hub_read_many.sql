@@ -45,3 +45,28 @@ $$;
 
 revoke all on function private.hub_view_as(boolean, text, jsonb), public.hub_read_many(uuid, text[]) from public, anon;
 grant execute on function private.hub_view_as(boolean, text, jsonb), public.hub_read_many(uuid, text[]) to authenticated;
+
+-- ---------- photo links for a whole screen in one call (speed step 1, owner OK 2026-12-09) ----------
+-- The Photos tab and the project covers asked /_blob/<id>?s=t once per picture (one server request each; on the live
+-- site requests at the same moment can each start a new server copy, ~6 s). public.hub_file_links(company, ids, thumb)
+-- answers, for each asked file id the person may open, which stored object to sign: the preview "<id>.thumb.jpg" when
+-- thumb is asked and one was stored by the photo's own uploader or by the sync (created_by empty), else the file itself.
+-- The website then signs them all in one storage call (src/lib/blob-links.ts). The same rules as /_blob: SECURITY
+-- INVOKER, so hub_files' own read rule decides every row (company staff; money files only for money people, so field
+-- staff without the switch never; another company, guests, portals and signed-out people get nothing; guests keep
+-- /_blob ?p=). At most 1,000 ids per call. Nothing is stored; no table, policy or grant on data changes.
+create or replace function public.hub_file_links(p_company uuid, p_ids text[], p_thumb boolean default true)
+returns jsonb language sql stable security invoker set search_path = '' as $$
+  with ids as (select distinct x from unnest(p_ids[1:1000]) x where x ~ '^[0-9a-f]{32}$'),
+  f as (select h.id, h.content_type, h.created_by from public.hub_files h join ids on ids.x = h.id
+         where h.company_id = p_company and h.stored),
+  t as (select h.id, h.name, h.created_by from public.hub_files h
+         where p_thumb and h.company_id = p_company and h.stored and h.content_type = 'image/jpeg'
+           and h.name in (select f.id || '.thumb.jpg' from f))
+  select coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'type', f.content_type, 'object', coalesce(
+           (select t.id from t where t.name = f.id || '.thumb.jpg' and t.id <> f.id and (t.created_by is null or t.created_by = f.created_by)
+             order by t.id limit 1), f.id)) order by f.id), '[]'::jsonb)
+    from f
+$$;
+revoke all on function public.hub_file_links(uuid, text[], boolean) from public, anon;
+grant execute on function public.hub_file_links(uuid, text[], boolean) to authenticated;

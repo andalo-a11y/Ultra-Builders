@@ -1,6 +1,6 @@
 // Content-Security-Policy with a fresh nonce per request. Only scripts Next.js marks with the nonce
 // may run, so injected <script> tags can't execute. Images and API calls are limited to this site
-// and the Supabase project. Google Fonts are allowed for the Project Hub page's fonts.
+// and the Supabase project. Fonts come from this site only (self-hosted since speed step 1, 2026-12-09).
 // The only pages that may be framed, and only by this website: the assistant panel and the time clock inside the
 // Project Hub (src/app/assistant/embed, src/app/clock/embed). Everything else: frame-ancestors 'none'
 // (next.config.ts adds X-Frame-Options to match).
@@ -18,11 +18,11 @@ export function buildCsp(nonce: string, path = "") {
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "style-src 'self' 'unsafe-inline'",
     `img-src 'self' blob: data: ${supa}`,
     `connect-src 'self' ${supa} ${ws}${ai ? " " + ai : ""}${cf}`,
     `frame-src 'self'${cf}`,
-    "font-src 'self' https://fonts.gstatic.com",
+    "font-src 'self'",   // fonts are self-hosted (speed step 1, scripts/fonts-selfhost.mjs)
     `media-src 'self' blob: ${supa}`,
     "worker-src 'self'",   // the service worker that shows clock-out reminders (public/sw.js)
     "object-src 'none'",

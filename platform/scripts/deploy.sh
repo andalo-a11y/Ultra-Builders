@@ -24,6 +24,9 @@ test -f .netlify/functions-internal/___netlify-server-handler/node_modules/next/
 # Speed (2026-12-09): Next's code files have the content's hash in their name, so they never change; without this rule
 # Netlify serves them "max-age=0, must-revalidate" and every page load re-asks for each of them. Public code only.
 printf '\n/_next/static/*\n  Cache-Control: public, max-age=31536000, immutable\n' >> .netlify/static/_headers
+# Speed step 1 (owner OK 2026-12-09): wallpapers and fonts are named by their content (a year); the old wallpaper
+# address the Hub page names and the tab icon keep their names (a week). Same rules as next.config.ts.
+printf '\n/wallpapers/*\n  Cache-Control: public, max-age=31536000, immutable\n/fonts/*\n  Cache-Control: public, max-age=31536000, immutable\n/glass-wallpaper.jpg\n  Cache-Control: public, max-age=604800\n/favicon.ico\n  Cache-Control: public, max-age=604800\n' >> .netlify/static/_headers
 npx -y netlify-cli@27.23.0 deploy --no-build --site "$SITE" --dir .netlify/static --json 2>/dev/null > draft.json
 ID=$(python3 -c "import json;print(json.load(open('draft.json'))['deploy_id'])"); URL=$(python3 -c "import json;print(json.load(open('draft.json'))['deploy_url'])")
 echo "preview: $URL"

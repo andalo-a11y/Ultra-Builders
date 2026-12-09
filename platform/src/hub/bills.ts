@@ -13,6 +13,7 @@
 // Hub. Left out on purpose: the sheet's markup form and PDF viewer (they belong to Claude's daily A/P run).
 // Data: hub_docs ops/apbills (scripts/ap-import.mjs copies the sheet into it). It is a money record: only people with
 // the money switch get it from the database, guests never (route src/app/hub/bills/route.ts).
+import { HUB_FONTS_LINK } from "@/lib/fonts";
 import { t, type Lang } from "@/lib/i18n";
 import en from "@/lib/i18n/en";
 import { AP_GLASS_VARS, AP_PRINT_VARS, apAppRules, apGlassRules, apRules } from "@/hub/apstyle";
@@ -174,7 +175,7 @@ background:rgba(14,14,16,.95);border:1px solid rgba(255,255,255,.12);color:#fff;
 @media (max-width:760px){#ub-hub{left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));height:40px;width:40px;padding:0;justify-content:center}#ub-hub span{display:none}}
 </style>`;
 
-const FONTS = `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">`;
+const FONTS = HUB_FONTS_LINK;   // self-hosted Poppins (speed step 1, scripts/fonts-selfhost.mjs)
 const APP_HEAD = `<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1b1a1d">`;
 
 function shell(lang: Lang, title: string, wall: string, body: string) {

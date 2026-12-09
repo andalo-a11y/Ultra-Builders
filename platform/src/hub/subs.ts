@@ -11,6 +11,7 @@
 //     rule for subs/*) get Edit / Add; saves go to /api/hub/subs with the card's version, so two people editing the
 //     same card can't overwrite each other.
 // The page is built with textContent / createElement only (no raw-HTML sinks); links are tel:, mailto:, https only.
+import { HUB_FONTS_LINK } from "@/lib/fonts";
 import { t, type Lang } from "@/lib/i18n";
 import en from "@/lib/i18n/en";
 import type { Sub } from "@/lib/subs-core";
@@ -132,7 +133,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 @media print{#ub-hub,.ctl,.shows,.bar,.acts,.edit{display:none!important}.box{background:#fff;color:#000;box-shadow:none;border-color:#ccc}body{background:#fff;color:#000}details>*{display:block}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>`;
-const FONTS = `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">`;
+const FONTS = HUB_FONTS_LINK;   // self-hosted Poppins (speed step 1, scripts/fonts-selfhost.mjs)
 const APP_HEAD = `<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1b1a1d">`;
 const svg = (d: string, k: string) => `<svg data-i="${k}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 // fixed icons, cloned by the script (never built from record text)

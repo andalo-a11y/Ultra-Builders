@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { APP_FONTS_CSS, HUB_FONTS_CSS } from "@/lib/fonts";
 
 // Speed changes to the Hub page (owner 2026-12-09: "way too slow loading in or switching over to the project hub …
 // reconsider the ways we're caching data, storing files, and the photos"). Measured on the rehearsal copy with
@@ -19,6 +20,12 @@ const HOOKS: { find: string; replace: string }[] = [
   { find: '<img src="${esc(t.f)}" alt="${esc(t.name || "Jobsite photo")}">', replace: '<img decoding="async" src="${esc(t.f)}" alt="${esc(t.name || "Jobsite photo")}">' },   // viewer: full photo
   { find: '"Ultra Builders · " + LB("hub.m.co.all")', replace: '(window.UB_CO_NAME || "Ultra Builders") + " · " + LB("hub.m.co.all")' },
   { find: '"Ultra Builders · All Projects"', replace: '(window.UB_CO_NAME || "Ultra Builders") + " · All Projects"' },
+  // 4. Fonts from this site, not Google (speed step 1, owner OK 2026-12-09; scripts/fonts-selfhost.mjs): no extra
+  //    connections to fonts.googleapis.com / fonts.gstatic.com before text can be drawn.
+  { find: '<link rel="preconnect" href="https://fonts.googleapis.com">\n<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@87,500;87,600;87,700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">',
+    replace: `<link rel="stylesheet" href="${APP_FONTS_CSS}">` },
+  { find: '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">',
+    replace: `<link rel="stylesheet" href="${HUB_FONTS_CSS}">` },
 ];
 // window.ubT for pages that run without the shim's (never in practice; keeps the hooked code from throwing)
 const UBT_FALLBACK = "if(!window.ubT)window.ubT=function(u){return u};";
