@@ -355,6 +355,8 @@ day's owner changes, timing, or data other suites left. All fixed; run 2 on a fr
 - **Timing (flaky on a busy machine):** `time` (a field worker sent from `/time/review` is redirected in the browser
   after the streamed page loads; it now waits for the address to change and checks no review content is shown) and
   `web-board` (an item opened by a click arrived after the fixed 900 ms and broke the drag that followed; it waits now).
+  The third run caught the same redirect timing in `assistant-page` (field sent away from `/assistant`, 500 ms); it and
+  `projects-hub` (field sent away from `/projects/match`, 800 ms) wait for the address now.
 - **Order-dependent data:** `guests`, `shares`, `views`, `web-board` found the website project by its name, which
   changes to "103 Granite Ridge" once it is matched to the Hub (`projects-hub`, `markup`); they use setup.sh's fixed id.
   `draw-draft` counted shifts `time.cjs` left on 103 Granite Ridge (18.42 h instead of 14); it now parks the other

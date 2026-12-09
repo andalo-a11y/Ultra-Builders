@@ -81,7 +81,8 @@ async function login(b, who, opts = {}) {
   await f.goto(BASE + "/projects"); await sleep(1500);
   check("Field sees the Hub's projects", await f.locator(".h-cards .h-card").count() >= 1);
   check("Field has no + New project or Match", await f.getByRole("link", { name: "+ New project" }).count() === 0 && await f.getByRole("link", { name: "Match to Hub projects" }).count() === 0);
-  await f.goto(BASE + "/projects/match"); await sleep(800);
+  // streamed redirect, applied after hydration: wait for it rather than a fixed 800 ms (stress test 2026-12-09)
+  await f.goto(BASE + "/projects/match"); await f.waitForURL((u) => !u.pathname.includes("/match"), { timeout: 15000 }).catch(() => {});
   check("Field is sent away from Match", !f.url().includes("/match"), f.url());
   await f.goto(BASE + "/projects/hub/103-granite-ridge"); await sleep(1000);
   check("Field can't set up a project's website side", !/projects\/[0-9a-f-]{36}/.test(f.url()) && await f.locator(".card.empty h3").count() === 1);

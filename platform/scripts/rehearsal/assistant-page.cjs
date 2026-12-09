@@ -140,8 +140,11 @@ const punch = (title) => sql(`select count(*) from hub_docs where company_id='${
   await owner.getByRole("button", { name: "What the assistant changed" }).click(); await sleep(1200);
   check("Owner's changes tab doesn't list the office's suggestion", !(await owner.locator(".aip-changes").innerText()).includes("office item"));
   const field = await login(b, "field");
-  await field.goto(BASE + "/assistant"); await sleep(500);
-  check("People without the assistant are sent away from the page", new URL(field.url()).pathname !== "/assistant");
+  // the redirect arrives in the streamed page ((app)/loading.tsx) and is applied after hydration: wait for it, not a
+  // fixed 500 ms (failed on a busy machine, stress test 2026-12-09)
+  await field.goto(BASE + "/assistant");
+  await field.waitForURL((u) => u.pathname !== "/assistant", { timeout: 15000 }).catch(() => {});
+  check("People without the assistant are sent away from the page", new URL(field.url()).pathname !== "/assistant", field.url());
 
   // ---- clock-in reminder settings (0028) ----
   await owner.goto(BASE + "/time"); await sleep(500);
