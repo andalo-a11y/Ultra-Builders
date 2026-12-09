@@ -643,6 +643,15 @@ it can now also name one takeoff of that same project.
   people without the money switch). Amounts are shown only to people who handle money. Nothing is stored.
 - No new table, policy, bucket or third party.
 
+### 8aa. Translation of typed text, Spanish ↔ English (owner request 2026-12-09) — **planned, awaiting owner OK** (`docs/plans/translation.md`)
+
+| Data | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|
+| Translated copy of text someone typed (message, punch note, time note, schedule note, RFI text, photo caption): record path, field, hash of the original, target language (en/es), translated text, time | `text_translations` (planned) | Same class as the original text (C2 at most; C3 masked before translating, never stored) | Company members who can read the original record (same check as the record); never other companies or guests without access | Only the `translate` Edge Function, as the signed-in reader, through a security-definer RPC that re-checks access | Deleted with the original record; any translation older than 1 year deleted (recreated on demand) |
+| Per-person and company switches "Translate what others write" | profile / company settings (planned) | C1 | The person; owner/admin for the company switch | The person; owner/admin | With the account |
+
+Third party: Anthropic API receives only the text being translated (C3 masked) and the target language: no names, ids or company name.
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |
