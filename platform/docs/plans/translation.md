@@ -1,6 +1,6 @@
 # Plan: automatic Spanish ↔ English translation of typed text
 
-Owner request (2026-12-09): "if one of our field workers types something in Spanish, is there a way to translate that onto my end if I choose English?" — owner said yes to a plan. **Status: awaiting owner OK** (and the DATA-MAP row in §8aa).
+Owner request (2026-12-09): "if one of our field workers types something in Spanish, is there a way to translate that onto my end if I choose English?" — owner said yes to a plan. **Status: approved by the owner 2026-12-09** (all four decisions: yes; automatic; areas as listed; clients/subs later), DATA-MAP §8aa approved.
 
 ## What people see
 - Each person already picks English or Spanish for the app. With translation on, text **someone else typed** in the other
@@ -45,6 +45,16 @@ Not translated: names, addresses, invoice/bill data, numbers, files and PDFs (on
 - Third party: Anthropic API receives the text being translated (C3 masked) and the target language. No names,
   record ids or company name are sent. Provider terms (retention/training) are the same open item as the assistant
   (DATA-MAP "Needs input").
+
+## Crew Spanish, unsure words, corrections (owner question 2026-12-09)
+- The translator is told the writers are Mexican/Latin American construction crews: slang, Spanglish ("la troca",
+  "rufear", "el drywall", "ahorita"), no accents and misspellings are normal and translated for meaning, not word by word.
+- **Unsure words are flagged, never guessed silently.** If part of a note could mean two things, the translation marks it
+  ("unsure: 'la tabla' may mean board or drywall sheet") so the reader can ask.
+- **Corrections teach it.** Anyone who reads a translation can tap "Fix translation" and type the right meaning; office
+  roles save it to a company word list (e.g. "tablaroca = drywall") that every later translation uses.
+- **The assistant** already answers in the language it's asked in, and when a question isn't clear it asks back in that
+  language before acting. Its instructions get the same crew-Spanish note.
 
 ## Later (not in this version)
 - Clients and subs in the portal (their messages and notes), once the owner wants it.
