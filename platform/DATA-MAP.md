@@ -783,6 +783,31 @@ Only checks on data the Hub already stores, one extra answer column, and storage
   The staff byte check needs nothing new. Old website code keeps working on a database with 0034 (`hub_write` and the
   `doc_id`/`data` columns of `hub_read` are unchanged).
 
+### 8ae. Change orders for the field crew and subs, without prices (owner request 2026-12-08) — `0041_change_orders_field.sql` — **approved by the owner 2026-12-09 (plan and rows)**
+
+Plan in plain words: `docs/plans/change-orders-field.md`. **No new table, bucket or third party; no new personal data, no C3 data.**
+Owner answers 2026-12-09: approved change orders only; owner, admin and office tick "Affects:"; a "new" number on the menu entry only (no phone notification).
+
+| Data / behaviour | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| `affects`: list of sub portal ids a change order affects (at most 50; each must be a sub portal of the same company) | `["5c1e…", "9a02…"]` | on the change order record `projects/<id>/changeOrders/<id>` (`hub_docs.data`) | Internal (ids only) | Money staff, like the rest of the change order (the record stays money); the database uses it to pick which subs see the record | Owner / admin / office only (trigger `hub_docs_co_affects`: anyone else, a sub, another company or a bad list is refused; a save without `affects` keeps the stored list); two-way sync only with a valid list | With the change order |
+| The no-price change-order view: number, "what changed" (up to 500 characters), "Signed", signed date, date found, "work started", and the Plans & Documents records of type "Change Orders" with that number (title, revision, date, files the person may open) | `{number: "3", description: "Move kitchen wall 2 ft", approvedOn: "2026-12-03", docs: […]}` | Built on request by `co_field_list` (staff) and `co_portal_list` / `co_portal_list_as` (subs; "Open as them"); nothing stored. **Never** amount, notes, totals, markup, budget lines or the change order's own attachments | No new data | Staff of the company (field crew included), approved change orders only; a sub only for approved records whose `affects` lists its portal, on projects shared with it; clients, architects, other subs, other companies and signed-out people get nothing | — (read only) | Not stored |
+| A sub's portal menu gets a "Changes" screen | `{screen: "cofield", mode: "all", fields: []}` | `private.portal_menu` (re-created: the 0024 rows plus this one, sub portals only) | — | The sub | — | — |
+| Subs never get the amount on the 0024 Change Orders screen any more (even if it was ticked) | — | `private.hub_role_field_ok` (re-created: page `hub-changeorders`, role `sub`, field `amount` → refused) | — | — | — | — |
+| Sub portals offered in the "Affects:" picker (company or person name, trade, number of people) | `{id: "5c1e…", name: "Peak Plumbing", trade: "Plumbing", people: 2}` | `co_affects_options` (owner / admin / office only) | Business contact (already stored) | Owner / admin / office | — | Not stored |
+| Which signed changes this device has shown (the "new" number on the Changes menu entry) | key `ubp-cof-seen:p7`, value: record id, signed date and a short hash of "what changed" per change order (never the text) | The person's own browser (localStorage; in "Open as them" kept in memory only) | Internal | That person on that device | The page | Until the browser storage is cleared |
+
+- **Tested:** `supabase/tests/co_field.sql` (who may set Affects across `hub_write`, `hub_write_checked` and new change
+  orders; bad lists refused; a save without Affects keeps it; field list approved only, with no amount, notes, markup,
+  budget or priced number through `co_field_list`, `hub_read`, `hub_changes_since`, `assistant_search`,
+  `assistant_get`, `assistant_history`; another company refused; each sub sees only its own change orders and never an
+  amount through any portal read; client, deleted portal and other company see nothing; "Open as them"), the automatic
+  probe in `attacks14.sql`, and rehearsal `scripts/rehearsal/change-orders.cjs`.
+- **Deploy order does not matter:** before 0041 runs, `/api/hub/cofield` and `/api/portal/cofield` answer `{off: true}`
+  (function missing) and the page keeps the Changes tab and the "Affects:" picker hidden; a sub's portal menu has no
+  "Changes" screen until 0041 adds it. Old website code keeps working on a database with 0041 (no function it uses
+  changed shape; a change order saved without `affects` keeps its list).
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |

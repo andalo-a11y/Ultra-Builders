@@ -2,7 +2,13 @@
 
 Owner request 2026-12-08: "the people in the field should know about the change order, but maybe they shouldn't see the
 price … the subcontractor is going to need to know if something has changed in the plans." Owner said yes to writing
-this plan the same day. **Nothing here is built until the owner OKs it.**
+this plan the same day.
+
+**Status: approved by the owner 2026-12-09** (plan and data rows; answers to the questions below: 1 approved only,
+2 owner, admin and office, 3 the "new" number only, no phone notification). Built in
+`supabase/migrations/0041_change_orders_field.sql` (tests `supabase/tests/co_field.sql`), `src/hub/cofield.ts`,
+`/api/hub/cofield`, `/api/portal/cofield`; DATA-MAP §8ae. Added while building: subs no longer get the amount on the
+0024 Change Orders screen either (the price stays out of every sub view).
 
 ## What we have today (facts)
 
@@ -55,7 +61,7 @@ No new table. No C3 data. Money fields (amount, totals, budget line, markup) are
 3. Website: Field "Changes" list, "Affects:" on the change order form, sub portal screen, the "new" number.
 4. Rehearsal, then deploy.
 
-## Questions for the owner
+## Questions for the owner (answered 2026-12-09: the suggested answer each time)
 
 1. Should the field list also show **proposed** change orders (marked "Proposed", so the crew knows something may be
    coming), or **approved only**? Suggested: approved only.
