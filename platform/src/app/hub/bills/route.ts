@@ -4,7 +4,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { getCtx } from "@/lib/context";
 import { getLang, langPickerUrl, needsLangChoice } from "@/lib/i18n/server";
 import { effectiveBackground } from "@/lib/branding";
-import { billsMessage, billsPage, type ApBillsDoc, type ApSheetTile } from "@/hub/bills";
+import { billsMessage, billsPage, mergeSupplierBills, type ApBillsDoc, type ApSheetTile, type SupplierBillsDoc } from "@/hub/bills";
 
 export const dynamic = "force-dynamic";
 const HTML = { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" };
@@ -27,8 +27,10 @@ export async function GET(req: NextRequest) {
   const { data, error } = await sb.rpc("hub_read", { p_company: cid, p_parent: "ops" });
   if (error) return new NextResponse(billsMessage(lang, wall, "empty"), { status: 503, headers: HTML });
   const ops = new Map(((data ?? []) as { doc_id: string; data: unknown }[]).map((r) => [r.doc_id, r.data]));
-  const doc = ops.get("apbills") as ApBillsDoc | undefined;
-  if (!doc || !Array.isArray(doc.bills)) return new NextResponse(billsMessage(lang, wall, "empty"), { headers: HTML });
+  const sheetDoc = ops.get("apbills") as ApBillsDoc | undefined;
+  if (!sheetDoc || !Array.isArray(sheetDoc.bills)) return new NextResponse(billsMessage(lang, wall, "empty"), { headers: HTML });
+  // supplier materials (ops/supplierbills, same money record rules): per-job supplier rows replace the statement row
+  const doc = mergeSupplierBills(sheetDoc, (ops.get("supplierbills") ?? null) as SupplierBillsDoc);
   const sheet = ops.get("apsheet") as { total?: unknown; syncedAt?: unknown } | undefined;
   const tile: ApSheetTile = sheet && typeof sheet.total === "number" ? { total: sheet.total, syncedAt: typeof sheet.syncedAt === "string" ? sheet.syncedAt : undefined } : null;
   const project = req.nextUrl.searchParams.get("project");

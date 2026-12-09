@@ -66,6 +66,7 @@ Counts at the bottom.
 | Delete (invoices stay, unassigned) | draws | — | ✗ draws | — | — |
 | Prepare next draw (2026-12-09): cutoff, EAS Framing billed as labor, statement/hold/retainage/duplicates left off, draft only | draw-draft | draw-draft (Spanish panel) | ✗ draw-draft (no button, writes refused, crew-hours API 403); field + money switch: button, crew-hours API 403, reads crew totals only (no names/hours), no crew table or LABOR SUPPORT page | ✗ draw-draft | — |
 | Draft: remove/add bills, own lines, crew hours from the time clock (this project only; trade, rates, unapproved; office-only per-person lines), fee % project/one-off (default 12%), totals, cumulative Excel/PDF, "Framing / GC Labor" section, backup PDF (FRAMING / GC LABOR divider, LABOR SUPPORT, EAS divider), ready, delete; never submitted/funded | draw-draft | — | n/a | n/a | n/a |
+| Supplier materials (2026-12-09): import (dry run, apply twice, person-edited records kept), one row per job per supplier with "N invoices" in All Projects Invoices, project Invoices and Unpaid Bills (statement line replaced), Open shows the picture inline / PDF in a new tab, 390 px, each invoice a draw line with all pages in the backup PDF | supplier-materials | — (strings in es.ts) | n/a | n/a | n/a |
 
 ## Estimates
 

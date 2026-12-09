@@ -6,3 +6,7 @@ node_modules
 next-env.d.ts
 scripts/rehearsal/shots/
 scripts/rehearsal/results.json
+
+# supplier import: the owner's real job table and any local reports (real names / money)
+scripts/supplier-jobs.json
+supplier-*.report.md

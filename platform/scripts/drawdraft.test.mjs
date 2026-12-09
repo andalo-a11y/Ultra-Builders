@@ -169,4 +169,29 @@ assert.match(UI, /function laborSupport\(doc, L, font, bold, d, s\)\{\n  if \(!o
 assert.match(UI, /divider:"FRAMING \/ GC LABOR"/);
 const ROUTE = readFileSync(new URL("../src/app/hub/route.ts", import.meta.url), "utf8");
 assert.match(ROUTE, /window\.__ubOffice=\$\{manager \? "true" : "false"\}/);
+// Supplier materials (docs/plans/supplier-materials.md): invoices imported one by one carry supplierGroup. They are
+// bills like any other: each goes on the draft as its own line (the old one-line statement records stay left off),
+// and every page picture of an invoice goes in the backup PDF.
+{
+  const page = (n) => ({ id: "p" + n, url: "/_blob/" + String(n).repeat(32).slice(0, 32), kind: "invoice", name: "page" + n + ".png", contentType: "image/png" });
+  const sup = [
+    { id: "s1", vendor: "Builders FirstSource", supplierGroup: "Builders FirstSource", invoiceNo: "9000001", invoiceDate: "2026-11-05", amount: 120.5, apOn: true, apAmount: 120.5, attachments: [page(1)] },
+    { id: "s2", vendor: "Builders FirstSource", supplierGroup: "Builders FirstSource", invoiceNo: "9000002", invoiceDate: "2026-11-06", amount: 80, attachments: [page(2), page(3), { id: "w", url: "/_blob/w", kind: "waiver" }] },
+    { id: "s3", vendor: "Ace Hardware", supplierGroup: "Ace Hardware", invoiceNo: "D1", invoiceDate: "2026-11-07", amount: 12.34, attachments: [] },
+    { id: "s4", vendor: "Builders FirstSource", invoiceNo: "STMT", invoiceDate: "2026-11-08", amount: 999, attachments: pdf },   // old statement record
+  ];
+  const ps = DD.plan({ draws, invoices: sup, project: {}, company: "Ultra Builders, LLC" });
+  const onIt = ps.lines.map((l) => l.invoiceId);
+  assert.deepEqual(J(onIt).sort(), ["s1", "s2", "s3"], "each supplier invoice is its own line on the draft");
+  assert.equal(ps.lines.find((l) => l.invoiceId === "s1").amount, 120.5);
+  assert.equal(ps.lines.find((l) => l.invoiceId === "s2").invoiceNo, "9000002");
+  assert.match(ps.lines.find((l) => l.invoiceId === "s3").note, /no invoice file|No invoice file/i, "a supplier invoice without its file is flagged");
+  assert.match(ps.skipped.find((x) => x.invoiceId === "s4").reason, /statement/, "a record without supplierGroup keeps the statement rule");
+  assert.deepEqual(J(DD.invoiceFiles(sup[1]).map((f) => f.id)), ["p2", "p3"], "both page pictures of a two-page invoice go in the backup, never the waiver");
+  assert.deepEqual(J(DD.invoiceFiles(sup[0]).map((f) => f.id)), ["p1"]);
+  assert.deepEqual(J(DD.invoiceFiles(sup[2])), []);
+  const UI2 = readFileSync(new URL("../src/hub/drawdraft.ts", import.meta.url), "utf8");
+  assert.match(UI2, /files = i \? DD\.invoiceFiles\(i\) : \[\]/, "the backup PDF uses every invoice file of each line");
+  assert.match(UI2, /function onePage\(\)\{ if \(fk >= files\.length\) return Promise\.resolve\(\);/);
+}
 console.log("drawdraft core tests passed");
