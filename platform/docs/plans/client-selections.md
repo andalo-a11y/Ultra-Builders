@@ -250,3 +250,20 @@ Rough size: steps 2–3 about three days, step 4 two days, step 5 two days, step
   maths (question for the accountant if needed).
 - Competitor details come from vendor help and marketing pages, not from using those products; items marked
   **unverified** were not found in the pages we read.
+
+## 9. As built (2026-12-09)
+Built as planned, with the owner's suggested answers (§7). Differences and limits:
+- **Names from estimate** copies only the estimate's line *names* into new selections; amounts are not copied and
+  stay **Needs input** until the office types them from the contract (root rule: never invent numbers).
+- **Upgrade with no allowance**: approving it makes a CO draft for the full option price (markup Needs input).
+- **Record "PDF"** is a print view of the approval record (browser Print / Save as PDF), not a stored PDF file.
+- **Reminders** are in-portal notices only (shown on the client's Selections screen and Overview); no email, text or
+  push is sent. The office still presses "Send reminder" each time (§7 Q5).
+- **No signature** is stored: the record is the exact approval text, the person, the time and how (portal / on
+  behalf with a required note). DocuSign is not connected.
+- **Menu**: Selections sits in the Hub's Project group (one line in `src/hub/nav.ts`) until the nav redesign's own
+  "selections" slot is ready.
+- **Before migration 0043 runs**, the APIs answer `{off:true}` and the tab stays hidden, so the app can deploy first
+  safely; the screen appears once 0043 is applied.
+- Tested: `supabase/tests/selections.sql` (in `scripts/test-db.sh`), `attacks14`, and the rehearsal
+  `scripts/rehearsal/selections.cjs` (73 checks, every role, phone and desktop, fake data only).
