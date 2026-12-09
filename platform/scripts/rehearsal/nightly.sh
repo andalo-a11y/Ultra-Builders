@@ -17,7 +17,7 @@ declare -A RES; LOG="$WORK/logs"; mkdir -p "$LOG"
 suite() { local name=$1; shift; local t=$SECONDS; "$@" >"$LOG/$name.log" 2>&1; local rc=$?
   RES[$name]="$rc"; echo "$([ $rc = 0 ] && echo PASS || echo FAIL) $name ($((SECONDS-t))s) — $(grep -E 'PASSED|FAILED|checks passed|passed|failed' "$LOG/$name.log" | tail -1 | cut -c1-160)"; }
 suite database bash scripts/test-db.sh
-suite units bash -c 'node --no-warnings --experimental-strip-types src/lib/views.test.mjs && node --no-warnings --experimental-strip-types src/lib/translate-detect.test.mjs && (cd supabase/functions/assistant && node --no-warnings --experimental-strip-types agent.test.mjs) && (cd supabase/functions/translate && node --no-warnings --experimental-strip-types translate.test.mjs) && (cd supabase/functions/clock-out-reminders && node --no-warnings --experimental-strip-types reminders.test.mjs) && (cd supabase/functions/message-push && node --no-warnings --experimental-strip-types push.test.mjs)'
+suite units bash -c 'node src/lib/file-sniff.test.mjs && node --no-warnings --experimental-strip-types src/lib/views.test.mjs && node --no-warnings --experimental-strip-types src/lib/translate-detect.test.mjs && (cd supabase/functions/assistant && node --no-warnings --experimental-strip-types agent.test.mjs) && (cd supabase/functions/translate && node --no-warnings --experimental-strip-types translate.test.mjs) && (cd supabase/functions/walkthrough && node --no-warnings --experimental-strip-types walkthrough.test.mjs) && (cd supabase/functions/clock-out-reminders && node --no-warnings --experimental-strip-types reminders.test.mjs) && (cd supabase/functions/message-push && node --no-warnings --experimental-strip-types push.test.mjs)'
 # the Claude scripts' own rules (owner 2026-12-08): sync decisions + file references, note-rewrite guards
 suite script-units bash -c 'node scripts/hub-twoway.test.mjs && node scripts/hub-notes.test.mjs && node --no-warnings scripts/notefmt.test.mjs && node --no-warnings scripts/review-tidy.test.mjs && node scripts/ap-import.test.mjs && node --no-warnings scripts/drawdraft.test.mjs && node --no-warnings scripts/subs-import.test.mjs && node --no-warnings scripts/supplier-import.test.mjs && node --no-warnings scripts/costbook-import.test.mjs && node --no-warnings scripts/costbook-daily.test.mjs && node --no-warnings --experimental-strip-types src/lib/estimator/book.test.mjs'
 suite playbooks bash -c 'node --no-warnings --experimental-strip-types --test supabase/functions/_shared/playbooks/*.test.ts supabase/functions/_shared/connectors/*/*.test.ts'
@@ -34,8 +34,8 @@ grep -q EADDRINUSE "$LOG/site.log" && { echo "FAIL site — port $SP already in 
 [ -d "$WORK/ai-deps/node_modules/@anthropic-ai/sdk" ] || npm i --prefix "$WORK/ai-deps" --no-audit --no-fund @anthropic-ai/sdk@1.17.0 unpdf@2.2.3 >"$LOG/ai-deps.log" 2>&1
 # per stack (setup.sh: base+98 / base+99, defaults 54398 / 54399); stop only this run's own two processes, matched on
 # their exact command line, so another rehearsal's assistant (or a shell whose text mentions these files) is never hit
-FM=${REHEARSAL_FAKE_MODEL_PORT:-54398}; AP=${REHEARSAL_AI_PORT:-54399}; TP=${REHEARSAL_TR_PORT:-54397}
-stop_ai() { pkill -f "^node scripts/rehearsal/fake-claude.mjs $FM\$" 2>/dev/null; pkill -f "assistant-host.mjs $AP\$" 2>/dev/null; pkill -f "assistant-host.mjs $TP translate\$" 2>/dev/null; fuser -k "$FM/tcp" "$AP/tcp" "$TP/tcp" >/dev/null 2>&1; true; }
+FM=${REHEARSAL_FAKE_MODEL_PORT:-54398}; AP=${REHEARSAL_AI_PORT:-54399}; TP=${REHEARSAL_TR_PORT:-54397}; WP=${REHEARSAL_WT_PORT:-54396}
+stop_ai() { pkill -f "^node scripts/rehearsal/fake-claude.mjs $FM\$" 2>/dev/null; pkill -f "assistant-host.mjs $AP\$" 2>/dev/null; pkill -f "assistant-host.mjs $TP translate\$" 2>/dev/null; pkill -f "assistant-host.mjs $WP walkthrough\$" 2>/dev/null; fuser -k "$FM/tcp" "$AP/tcp" "$TP/tcp" "$WP/tcp" >/dev/null 2>&1; true; }
 stop_ai
 (node scripts/rehearsal/fake-claude.mjs $FM >"$LOG/fake-claude.log" 2>&1 &)
 (SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL SUPABASE_ANON_KEY=$NEXT_PUBLIC_SUPABASE_ANON_KEY ANTHROPIC_API_KEY=rehearsal-fake ANTHROPIC_BASE_URL=http://127.0.0.1:$FM \
@@ -44,7 +44,11 @@ stop_ai
 (SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL SUPABASE_ANON_KEY=$NEXT_PUBLIC_SUPABASE_ANON_KEY ANTHROPIC_API_KEY=rehearsal-fake ANTHROPIC_BASE_URL=http://127.0.0.1:$FM \
   node --no-warnings --experimental-strip-types scripts/rehearsal/assistant-host.mjs $TP translate >"$LOG/translate-host.log" 2>&1 &)
 for i in $(seq 1 30); do curl -s --noproxy '*' -o /dev/null -X OPTIONS http://127.0.0.1:$AP/ && break; sleep 1; done
+# the 3D walkthrough builder function (0035) the same way, on base+96
+(SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL SUPABASE_ANON_KEY=$NEXT_PUBLIC_SUPABASE_ANON_KEY ANTHROPIC_API_KEY=rehearsal-fake ANTHROPIC_BASE_URL=http://127.0.0.1:$FM \
+  node --no-warnings --experimental-strip-types scripts/rehearsal/assistant-host.mjs $WP walkthrough >"$LOG/walkthrough-host.log" 2>&1 &)
 for i in $(seq 1 30); do curl -s --noproxy "*" -o /dev/null -X OPTIONS http://127.0.0.1:$TP/ && break; sleep 1; done
+for i in $(seq 1 30); do curl -s --noproxy "*" -o /dev/null -X GET http://127.0.0.1:$WP/ && break; sleep 1; done
 # the 14-attacks repo/bundle scan (secrets in git history and in the built browser code of this copy, raw-HTML sinks)
 suite security-scan node scripts/security-scan.mjs
 suite crowd node scripts/rehearsal/crowd.mjs "$ROUNDS" "$WORK/crowd-report.json"
@@ -124,6 +128,9 @@ suite subs node scripts/rehearsal/subs.cjs
 suite messages node scripts/rehearsal/messages.cjs
 suite translation node scripts/rehearsal/translation.cjs
 suite markup node scripts/rehearsal/markup.cjs
+# 3D walkthroughs (0035, owner 2026-12-09): every role, phone / iPad / computer, the disclaimer, a build from a made-up
+# vector PDF with the fake model, the $10 stop, review / share / client portal, archive
+suite walkthrough node scripts/rehearsal/walkthrough.cjs
 # pass B: every role's main pages on an iPhone, an iPad and a computer (sideways scroll, 44 px taps, cut-off words, console
 # errors, broken links, English on Spanish screens); then broken inputs on the forms; then the routes no suite opened
 # (it signs the owner out at the end, so it runs after every suite that uses the owner's session)

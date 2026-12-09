@@ -10,7 +10,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const NO_STORE = { "cache-control": "private, no-store" };
 
 // Collections of the Project Hub, filtered by the database for the signed-in person.
-//   ?parent=a          → [{id, data}, …]
+//   ?parent=a          → [{id, data, v?}, …]   (v: the record's version, 0034)
 //   ?parents=a|b|c     → {a: [{id, data}, …], b: […], …}   (up to 40 at once: the Hub page asks for
 //                        everything a project screen needs in one request instead of ~15)
 //   POST {parents:[…], c} → the same as ?parents=, up to 200 lists. The Hub's first load asks for ~130 lists at once:
@@ -47,6 +47,7 @@ async function answer(list: string[], many: boolean, given: string | null) {
   const sb = await supabaseServer();
   const rows = await hubReadMany(sb, cid, list).catch(() => null);
   if (!rows) return NextResponse.json({ error: "could not load" }, { status: 500 });
-  const out = Object.fromEntries([...rows].map(([p, r]) => [p, r.map((x) => ({ id: x.doc_id, data: x.data }))]));
+  // v: the record's version (0034; absent on a database without it), which the page sends back with its next save
+  const out = Object.fromEntries([...rows].map(([p, r]) => [p, r.map((x) => typeof x.version === "number" ? { id: x.doc_id, data: x.data, v: x.version } : { id: x.doc_id, data: x.data })]));
   return NextResponse.json(many ? out : out[list[0]], { headers: NO_STORE });
 }

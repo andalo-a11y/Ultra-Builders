@@ -102,6 +102,8 @@ export REHEARSAL_SITE=http://localhost:$SITE_PORT REHEARSAL_BASE=http://localhos
 export NEXT_PUBLIC_ASSISTANT_URL=http://127.0.0.1:$((PB+99)) REHEARSAL_AI_PORT=$((PB+99)) REHEARSAL_FAKE_MODEL_PORT=$((PB+98)) AI_DEPS=$WORK/ai-deps/node_modules
 # the translate function the same way (assistant-host.mjs … translate, port base+97); the site calls it server-side
 export TRANSLATE_FUNCTION_URL=http://127.0.0.1:$((PB+97)) REHEARSAL_TR_PORT=$((PB+97))
+# the 3D walkthrough builder function the same way (assistant-host.mjs … walkthrough, port base+96)
+export WALKTHROUGH_FUNCTION_URL=http://127.0.0.1:$((PB+96)) REHEARSAL_WT_PORT=$((PB+96))
 ENV
 [ "${REHEARSAL_CAPTCHA:-}" = 1 ] && echo "export NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA REHEARSAL_CAPTCHA=1  # Cloudflare test key" >> env.sh
 . ./env.sh && (cd app && npx next build >/dev/null)
