@@ -834,6 +834,58 @@ Owner answers 2026-12-09: approved change orders only; owner, admin and office t
   "Changes" screen until 0041 adds it. Old website code keeps working on a database with 0041 (no function it uses
   changed shape; a change order saved without `affects` keeps its list).
 
+### 8ag. Daily logs and client updates (owner request; plan `docs/plans/daily-logs.md`) — `0042_daily_logs.sql` — **approved by the owner 2026-12-09 (plan, rows and the NWS row; "yes, build all of it")**
+
+Kept **out of the Hub record store** on purpose: a log needs a lock after sign-off, append-only notes and a 7-year
+life; the Hub's change history keeps 1 year (§8b). **No C3** (`private.no_c3` on every typed text) and **no money
+field** anywhere on a log or an update. EAS Framing is our payroll crew (owner rule): refused as a "sub on site",
+typed or picked, and never offered in the sub list. Every write goes through database functions (`daily_log_*`,
+`client_update_*`); people get read-only table access under the rules below, and nobody (owner included) can write a
+table directly.
+
+"On the job" = owner / admin / office (every project), or field staff assigned to the project on the website
+(`project_assignments` through `projects.hub_ref`) **or who clocked in on it in the last 30 days** (assumption
+recorded in the plan §8: foremen move between jobs faster than assignments are kept up to date).
+
+| Data / behaviour | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Log header: company, Hub project id, date, state (draft / submitted / signed off), version, started / submitted / signed-off by (id + name copy) and when, last change by / when, linked change-order record id | `103-granite-ridge · 2027-03-14 · signed_off · Nicole 3/15 9:02` | `daily_logs` (one row per company + project + day; never "Other location", never a future day) | C1 | People on the job (table rule `private.dl_on_project`, and `daily_log_get`) | Field on the job and managers until sign-off; sign-off by owner / admin / office only. **Locked after sign-off** (trigger `dl_lock`: every field frozen for every writer, the database owner included; the change-order link can be set once) | 7 years after the project closes (decision 3); deleting a signed-off log is refused while the company exists |
+| Work done (≤ 4,000 chars), phase (≤ 120) | "Set trusses east side" | `daily_logs.work_text`, `.phase` | C1 (may name people) | As the log | As the log | With the log |
+| Subs on site: name, head count (0–200), note (≤ 200), Hub sub-directory id | `Peak Plumbing · 2 · rough-in` | `daily_logs.subs` (≤ 30) | C1 | As the log | As the log; EAS Framing refused | With the log |
+| Inspections and deliveries: calendar event id, kind, title, result, note | `Framing inspection · passed` | `daily_logs.events` (≤ 30) | C1 | As the log | As the log. At submit and sign-off an inspection result also goes on the calendar event (passed → done, failed → failed; owner answer 7) through the Hub's one write path when the person may edit the calendar | With the log |
+| Visitors: name, company, reason (≤ 120 each) | `Ivy Inspector · City · framing` | `daily_logs.visitors` (≤ 20) | **C2** | As the log (never sent to the AI) | As the log | With the log |
+| Delay / problem: reason (weather, decision, inspection, material, sub, access, other), note (≤ 500), "could cost time or money" | `weather · wind stopped roof crew · yes` | `daily_logs.issue` | C1 | As the log (never sent to the AI) | As the log | With the log |
+| Weather on the log: summary copied at sign-off, the foreman's note (≤ 300), "weather stopped work" | `Sunny 71/44 °F, KDEN` | `daily_logs.weather`, `.weather_note`, `.weather_affected` | C1 | As the log | Database at sign-off; note / flag as the log | With the log |
+| Crew left off by the foreman (people ids), names typed by hand (no hours) | `[uuid]`, `[{name: "Luis (no phone)"}]` | `daily_logs.crew_off`, `.crew_typed` (≤ 60 / ≤ 30) | C1 | As the log | As the log; **hours can't be typed** | With the log |
+| Photo ids of the day, up to 6 starred for the client | 6 ids, 2 starred | `daily_logs.photo_ids`, `.starred` (≤ 60 / ≤ 6) | C2 (people may appear) | As the log; the files keep their own Hub rules | As the log; only stored, non-money photos of **this** project's Site Photos or client/sub uploads | With the log; files stay in `hub-files` |
+| **Crew snapshot**: person id, name copy, work chips, **minutes that day**, approved yes/no, number of shifts | `Ana R. · framing · 480 · approved` | `daily_log_crew` (copied from `time_entries` at submit and again at sign-off; never typed) | **C2** (hours worked by a named person) | **Per-person minutes: owner / admin / office only** (table rule `is_manager`). Field on the job get names, work chips and the crew **total** only, from the functions | Database only | 7 years with the log (longer than the 3-year time records; owner answer 4) |
+| Notes after sign-off: text (≤ 2,000), why (≤ 300), author id + name copy, when | "Two more sheets of OSB came at 4 pm" | `daily_log_notes` | C1 | As the log | Field on the job and managers, **add only**: update and delete refused for everyone (trigger), except when the log or the company is deleted | With the log |
+| Automatic weather per job per day: status (ok / retry / unavailable), summary (conditions, °F high/low, precipitation, wind, NWS station id + name, observation count, fetched at), tries | `ok · {cond: "Light snow", hi: 31, lo: 18, station: "KTEX"}` | `daily_log_weather` | C1 | Nobody directly (no table access); shown on the log through `daily_log_get` | The weather job only (service key: `daily_log_weather_put`), one retry, then "Weather not available" | With the company (one row per job-day) |
+| What the weather job is given per job-day | company id, Hub project id, day, **pin rounded to 2 decimals (~1 km)** | `daily_log_weather_todo` (service key only) | C1 | The weather job | — | Not stored |
+| Client update: project, days covered (≤ 31), title (≤ 120), text (≤ 4,000), photo ids (≤ 12, stored, non-money, this project), state (draft / published / withdrawn), "AI draft", version, written / published / withdrawn by (id + name copy) and when | "Second floor framed" · 3 photos · published by Nicole 3/15 | `client_updates` | C1 (shared with the client) | Drafts: owner / admin / office. Published: those, field on the job, and portal people of **that** project whose portal has the **Updates** screen on (clients, architects, "other"; **never subs**: the screen can't be switched on for a sub portal). Withdrawn: office only. Portal people get title, text, days, photos and the published date only (no names, state or version) | Owner / admin / office only (write, publish, withdraw; field and guests can't). Published text is frozen (trigger); "withdraw" keeps the record of what was shown and when; only drafts can be deleted. Publishing clears "AI draft" | While the project's portal exists + 7 years |
+| A published update's photos open for its portal people | file id | `private.hub_guest_file_ok` (re-created: 0022's body plus this case) | — | As above; never a money file | — | — |
+| Portals: a new **Updates** screen | `{screen: "updates", mode: "all"}` | `private.portal_screen_list()` / `portal_kind_ok` / `portal_save_screens` (re-created; up to 14 screens) | — | — | Owner / admin / office (Portals page) | — |
+| What "Draft it for me" sends to the assistant: per submitted / signed-off day, work text, phase, weather in words, passed inspections and arrived deliveries | `{date, work, weather: "Sunny"}` | `client_update_source` (owner / admin / office); nothing stored. **Never** crew names or hours, subs, visitors, delay notes, notes after sign-off or photos | C1 | The office person asking | — | Not stored; Anthropic (§7) receives it with C3 masked |
+| 4:30 pm reminder sent (one per foreman per day) | `user, 2027-03-14, company, project id` | `daily_log_reminders` | Internal | Nobody directly | The reminder sender only (`push_claim_daily_log`, service key) | 30 days |
+| Unsent log draft on the phone | the form's contents | The person's browser (localStorage), cleared on send and on sign-out; "Not sent yet" banner | C2 | That person on that device | The page | Until sent or signed out |
+
+- **Tested:** `supabase/tests/daily_logs.sql` (in `scripts/test-db.sh`): who reads and writes a log (assigned
+  foreman, field who clocked in, field not on the job, another company with a project of the same id, every portal
+  guest kind, signed out; direct table writes by the owner refused); stale / unknown / future / "Other location" /
+  C3 / typed hours / other project's photo / money file refused; EAS Framing refused typed, by alias and by directory
+  pick, and never offered; per-person minutes never reach field staff (live and snapshot, table and functions, list,
+  export) while the crew total and the office's minutes are right; sign-off office-only and locked on every path
+  including the database owner; notes append-only; change-order record Identified, sourced, no amount, once;
+  all-jobs list with Missing days; client updates (field / other company can't write, publish or withdraw; money and
+  other-project photos refused; drafts and withdrawn never shown; client with / without Updates, sub, architect
+  before / after switching on, other company; photo opens only for the right people; published text frozen); the
+  weather and reminder functions are the server's only (pin rounded to 2 decimals, retry then unavailable, extra
+  summary keys refused); the 4:30 pm window, weekdays, once a day; company delete leaves nothing. The standing probe
+  in `attacks14.sql` covers every new public function.
+- **Deploy order:** the website hides every daily-log and client-update screen until 0042 has run (`/api/hub/dailylog`
+  and `/api/portal/updates` answer `{off: true}` while the functions are missing). Old website code keeps working on
+  a database with 0042 (re-created portal functions keep their shape; one more screen name).
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |
@@ -848,6 +900,7 @@ Owner answers 2026-12-09: approved change orders only; owner, admin and office t
 | Supabase Edge Functions | Same data as the database (it runs inside Supabase) | Sends the reminders (5:30 pm clock-out, 8h; morning clock-in, 8s) and message notifications (`message-push`, 8w) | Same as Supabase |
 | Anthropic API (api.anthropic.com), the AI provider | When someone uses the assistant: their question, the company's instructions, their name and role, and the Hub records/file text the assistant reads for that answer, **with C3 numbers masked**. How long the provider keeps it and whether it trains on it follow its commercial API terms: **owner OK 2026-12-09** | The assistant (8i); translation of typed text between Spanish and English (8aa: only the texts, C3 masked, and the company word list) 3D walkthrough builds (8ac: floor-plan sheet pictures, the text on them, spec-book finish pages, C3 masked). *Nightly invoice job (8v-daily, awaiting owner OK):* the scheduled Claude session reads the day's invoice emails, attachments and Hub invoice files to extract their lines. *Later estimator phases (8v):* also plan page images, spec text, invoice pages and cost-book excerpts for the estimator | Built (0011); live once the owner runs the migration, sets `ANTHROPIC_API_KEY` and deploys the function. Swappable: only `supabase/functions/_shared/ai.ts` is provider-specific |
 | Cloudflare Turnstile (challenges.cloudflare.com), bot check on the sign-in page | Only on the sign-in page, from people signing in: IP address, user agent and browser signals Cloudflare uses to tell people from bots. **No email, name, password or code** goes to Cloudflare; the email goes only to Supabase with a one-time pass token that Supabase checks with Cloudflare | Stops bots creating accounts, guessing passwords and spamming sign-in codes (security audit 2026-12-06, owner to-do 3) | **Built, off.** Turns on only when the owner sets a site key at deploy and turns on CAPTCHA protection in Supabase (`docs/runbooks/bot-protection.md`). Privacy policy must name Cloudflare once on |
+| US National Weather Service API (api.weather.gov) | From our server only (Edge Function `daily-log-weather`): job-site coordinates **rounded to 2 decimals (~1 km)**, the station and date asked about, and our User-Agent: the app name and a **generic company contact address** the owner sets (`NWS_CONTACT`; never a person's own email). No names, addresses, people or photos. NWS learns our server's IP address | Weather on daily logs (8ag) | **Approved by the owner 2026-12-09.** Built, not live: runs once the owner runs 0042, sets `NWS_CONTACT` and schedules the function (`docs/runbooks/daily-log-weather.md`). Free, no key, US government open data |
 | *Planned (8o), not connected:* Google (Gmail read-only, Calendar, Drive file picker), Microsoft 365 (Outlook mail, calendar, OneDrive/SharePoint), Intuit QuickBooks Online, Xero, Dropbox, Notion, Slack/Teams webhooks, DocuSign/Dropbox Sign status | We **read** from these with the company's permission; we send them only our OAuth requests and API queries (dates, ids). Slack/Teams receive the notice text a company chooses (titles, counts; no amounts unless the company turns that on) | Built-in playbooks | 8o approved 2026-12-07; tables built (0021, not deployed); **nothing connected yet**. Google/Microsoft/Intuit app reviews before other companies can connect |
 | *Not used:* analytics, error tracking (Sentry), maps, payments | — | — | If any is added, it needs a row here first, consent before analytics, and C2 scrubbed from error reports |
 
@@ -865,6 +918,7 @@ Owner answers 2026-12-09: approved change orders only; owner, admin and office t
 4. **Legal retention:** 7-year hold on job-cost and project records before a company is fully wiped (decision 3, provisional until the accountant/lawyer confirms).
 5. **Invitations** must be deleted 30 days after acceptance or expiry (decision 5); the cleanup job isn't built yet.
 6. **`assignee_ids`** keeps ids of deleted users (no foreign key on array items). Remove them as part of user deletion.
+7. **Daily logs (8ag)** keep name copies (started / submitted / signed by, crew snapshot, note authors, update writers) after a user is deleted (`set null` on the id). Plan: blank the crew-snapshot name to "Former member" and keep the hours; keep the other names as the signed record (decision 4). `daily_logs.crew_off` keeps ids of deleted users (no foreign key on array items).
 
 ## Fixed in 0002_hardening (attack tests: `supabase/tests/hardening.sql`)
 
