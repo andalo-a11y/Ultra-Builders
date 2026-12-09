@@ -21,6 +21,9 @@
 //                                      file}] (one picture or PDF per invoice); added as new unpaid invoices
 //   --existing <existing.json>         optional read-only list of the suppliers' invoice records already in the Hub
 //                                      [{path, vendor, no}]: the same invoice on the same project is not written again
+//   --today <YYYY-MM-DD>               optional: the day the rolling 60 days count back from (default: today). Supplier
+//                                      invoices dated more than 60 days back with nothing owed are flagged supplierIgnored
+//   --only-flags                       with --apply: write only that flag (set or taken off); no other field, file or roll-up
 //   --hub <hub.json>                   optional read-only Hub export {projects:[{id,name}], draws:[{project, status,
 //                                      requestedDate}]}: marks the invoices dated after each project's last draw that
 //                                      went out (the NEXT draw) and lists those without a file
@@ -184,17 +187,21 @@ export function buildPlan(o) {
     if (paidQ) recon.push({ what: `${s}: still owed = QuickBooks open − bills the owner says are paid (${money(paidQ)})`, expected: r2(t - paidQ),
       got: r2(q.reduce((a, x) => a + x.owed, 0)), ok: Math.abs(r2(t - paidQ) - r2(q.reduce((a, x) => a + x.owed, 0))) < 0.005 });
   }
-  const last = lastSentDraws(o.hub);
+  const last = lastSentDraws(o.hub), cut = ignoreBefore(o.today);
   for (const x of items) {
     x.id = `sup-${slug(x.supplier)}-${slug(x.no)}`;
     x.where = x.project || x.other;
     if (!x.files.length) x.noFile = true;
+    // "ignore anything past 60 days" (owner 2026-12-09): dated before today − 60 days with nothing owed → hidden and
+    // never on a draw. Money still owed is never ignored (listed in the report for the owner instead).
+    x.ignored = !!(x.date && x.date < cut && Math.abs(x.owed) < 0.005);
+    x.oldOwed = !!(x.date && x.date < cut && Math.abs(x.owed) >= 0.005);
     if (o.hub && x.project) {
       const pid = last.idOf.get(x.project.toLowerCase());
       x.projectId = pid || null;
       x.lastDraw = pid ? (last.date.get(pid) || "") : "";
       // an invoice dated ON the draw day was not on that draw (owner 2026-12-09): it goes on the next one
-      x.nextDraw = !!(pid && x.type === "invoice" && (!x.lastDraw || (x.date && x.date >= x.lastDraw)));
+      x.nextDraw = !!(pid && x.type === "invoice" && !x.ignored && (!x.lastDraw || (x.date && x.date >= x.lastDraw)));
       // dated before the last sent draw = already billed to the client (owner 2026-12-09): the first sent draw after
       // the invoice date covered it; funded → "Billed and Funded", submitted → "Billed and Not Funded". This keeps
       // these invoices off the next draw draft ("billing status says it was already billed").
@@ -213,6 +220,15 @@ export function buildPlan(o) {
   return { items: uniq, recon, issues };
 }
 
+export const IGNORE_DAYS = 60;
+/** The first date that is NOT ignored: today (YYYY-MM-DD, default the machine's today) minus 60 days. */
+export function ignoreBefore(today) {
+  const t = today ? new Date(String(today).slice(0, 10) + "T12:00:00Z") : new Date();
+  if (!today) t.setUTCHours(12, 0, 0, 0);
+  t.setUTCDate(t.getUTCDate() - IGNORE_DAYS);
+  return t.toISOString().slice(0, 10);
+}
+export const IGNORE_REASON = "Supplier invoice over 60 days old with nothing owed: hidden and never on a draw (owner, 2026-12-09)";
 const refKey = (s) => String(s || "").toLowerCase().replace(/[^0-9a-z]/g, "");
 const addDays = (d, n) => { const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 /** Each Hub project's last draw that went out (status submitted, sent or funded; its requested date), from a
@@ -263,6 +279,7 @@ export function recordOf(x, o = {}) {
   if (x.type === "credit" && x.owed === 0) { delete r.apOn; delete r.apAmount; delete r.apDue; r.apOff = true; }   // left out: owner question
   const fl = x.billStatus ? [...x.flags, `Billed to the client on the draw sent ${x.billedOn} (dated before it).`] : x.flags;
   if (x.billStatus) r.billStatus = x.billStatus;
+  if (x.ignored) { r.supplierIgnored = true; r.supplierIgnoredReason = IGNORE_REASON; r.supplierIgnoredOn = o.today || new Date().toISOString().slice(0, 10); }
   if (fl.length) r.notes = fl.join(" ");
   if (x.delivered) r.supplierSource.deliveredTo = x.delivered;
   return r;
@@ -287,6 +304,21 @@ export function report(plan, o = {}) {
   for (const r of byWhere) {
     const id = r.project && o.projects ? (o.projects.find((p) => p.name === r.project) || {}).id : null;
     L.push(`| ${r.where} | ${r.project ? (id ? `yes (${id})` : "yes") : "no — Other jobs"} | ${r.supplier} | ${money(r.owed)} | ${r.nOpen} | ${r.n} |`);
+  }
+  if (plan.items.some((x) => x.ignored || x.oldOwed)) {
+    const ig = plan.items.filter((x) => x.ignored), oo = plan.items.filter((x) => x.oldOwed);
+    L.push("", `## Older than 60 days (before ${o.ignoreBefore || "the cutoff"}): ${ig.length} ignored, ${oo.length} still owed`, "",
+      "Owner 2026-12-09: \"ignore anything past 60 days\". Ignored = nothing owed: flagged `supplierIgnored`, hidden from the Invoices lists and never on a draw (nothing deleted). Only invoices on a Hub project are records in the Hub; the others are counted here for completeness.", "",
+      "| Job | Hub project | Supplier | Ignored invoices | Their amount |", "|---|---|---|---:|---:|");
+    const g = new Map();
+    for (const x of ig) { const k = `${x.where}|${x.supplier}`; if (!g.has(k)) g.set(k, { x, n: 0, a: 0 }); const e = g.get(k); e.n++; e.a = r2(e.a + x.amount); }
+    for (const { x, n, a } of [...g.values()].sort((a, b) => (a.x.project ? 0 : 1) - (b.x.project ? 0 : 1) || String(a.x.where).localeCompare(String(b.x.where), undefined, { numeric: true }) || a.x.supplier.localeCompare(b.x.supplier)))
+      L.push(`| ${x.where} | ${x.project ? "yes (record flagged)" : "no — Other jobs"} | ${x.supplier} | ${n} | ${money(a)} |`);
+    const bySup = new Map(); for (const x of ig) bySup.set(x.supplier, (bySup.get(x.supplier) || 0) + 1);
+    L.push("", "Per supplier: " + [...bySup].map(([k, v]) => `${k} ${v}`).join(" · ") + ` · records flagged in the Hub: ${ig.filter((x) => x.project).length}`);
+    L.push("", `### Older than 60 days but STILL OWED (${oo.length}, ${money(r2(oo.reduce((a, x) => a + x.owed, 0)))}): kept, shown and counted — owner to decide`, "");
+    if (!oo.length) L.push("None.");
+    for (const x of oo) L.push(`- ${x.supplier} #${x.no} · ${x.date} · amount ${money(x.amount)} · still owed ${money(x.owed)} · ${x.where}`);
   }
   L.push("", "## Reconciliation", "", "| Check | Expected | From the invoices | OK |", "|---|---:|---:|---|");
   for (const c of plan.recon) L.push(`| ${c.what} | ${money(c.expected)} | ${money(c.got)} | ${c.ok ? "yes" : "**NO**"} |`);
@@ -346,6 +378,12 @@ export function report(plan, o = {}) {
 }
 
 // ---- 6. --apply: write through the sync RPCs ----
+const FLAG = ["supplierIgnored", "supplierIgnoredReason", "supplierIgnoredOn"];
+/** Put the 60-day flag of `want` on `data` (reversible; the first date it was set is kept). */
+function flagInto(data, want, have) {
+  if (want.supplierIgnored) { if (have && have.supplierIgnored === true && have.supplierIgnoredOn) data.supplierIgnoredOn = have.supplierIgnoredOn; }
+  else for (const k of FLAG) delete data[k];
+}
 async function apply(plan, o) {
   const URL_ = (process.env.SUPABASE_URL || "").replace(/\/$/, ""), KEY = process.env.SUPABASE_PUBLISHABLE_KEY || "";
   if (!URL_ || !KEY) throw new Error("set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY");
@@ -370,7 +408,7 @@ async function apply(plan, o) {
   const ps = [...paths];
   for (let i = 0; i < ps.length; i += 400) for (const r of await rpc("hub_sync_get", { p_paths: ps.slice(i, i + 400) })) if (r.version !== -1 && r.data) projects.push({ id: r.path.split("/")[1], name: String(r.data.name || "") });
   const pid = (name) => (projects.find((p) => p.name.trim().toLowerCase() === String(name).trim().toLowerCase()) || {}).id || null;
-  let wrote = 0, same = 0, kept = 0, uploaded = 0; const missing = new Set(), rows = [];
+  let wrote = 0, same = 0, kept = 0, uploaded = 0, flagged = 0, unflagged = 0; const missing = new Set(), rows = [];
   for (const x of plan.items) {
     const id = x.project ? pid(x.project) : null;
     if (x.project && !id) missing.add(x.project);
@@ -381,6 +419,14 @@ async function apply(plan, o) {
     const have = cur && cur.version !== -1 ? cur.data : null;
     // a person changed our fields in the Hub since our last write (paid it, moved it, edited it): leave it alone
     if (have && have.supplierHash !== hashOf(have)) { kept++; x.path = path; x.att = have.attachments || []; continue; }
+    if (o.onlyFlags) {   // only the 60-day flag: no other field, no file, no roll-up
+      if (!have) { if (want.supplierIgnored) missing.add(`${path} (not in the Hub; flag not written)`); continue; }
+      const data = { ...have }; for (const k of FLAG) if (want[k] !== undefined) data[k] = want[k];
+      flagInto(data, want, have);
+      if (canon(have) === canon(data)) same++;
+      else { await rpc("hub_sync_write", { p_path: path, p_op: "set", p_data: data, p_base: Number(cur.version) }); wrote++; if (data.supplierIgnored) flagged++; else unflagged++; }
+      continue;
+    }
     const atts = Array.isArray(have && have.attachments) ? have.attachments.slice() : [];
     for (const f of x.files) {
       if (!existsSync(f)) continue;
@@ -397,9 +443,15 @@ async function apply(plan, o) {
       uploaded++;
     }
     const data = { ...(have || {}), ...want, attachments: atts };
+    flagInto(data, want, have);
     data.supplierHash = hashOf(data);
     if (have && canon(have) === canon(data)) { same++; } else { await rpc("hub_sync_write", { p_path: path, p_op: "set", p_data: data, p_base: have ? Number(cur.version) : -1 }); wrote++; }
     x.path = path; x.att = atts;
+  }
+  if (o.onlyFlags) {
+    console.log(`apply (flags only): ${wrote} record(s) written (${flagged} flagged as over 60 days, ${unflagged} flag(s) taken off), ${same} unchanged, ${kept} left alone (edited in the Hub); no files, ${OPS_PATH} not written`);
+    if (missing.size) console.log(`not written: ${[...missing].join(", ")}`);
+    return;
   }
   // the Unpaid Bills roll-up
   for (const g of rollups(plan.items)) {
@@ -415,12 +467,12 @@ async function apply(plan, o) {
 
 // ---- main ----
 function args(argv) {
-  const o = { images: [], dry: !argv.includes("--apply") };
+  const o = { images: [], dry: !argv.includes("--apply"), onlyFlags: argv.includes("--only-flags") };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], v = argv[i + 1];
     if (a === "--images") { o.images.push({ map: v }); i++; }
     else if (a === "--imgdir") { o.images[o.images.length - 1].dir = v; i++; }
-    else if (/^--(statement|qbo|files|jobs|paid-through|paid-on|projects|report|preview|hub|invoices|existing)$/.test(a)) { o[a.slice(2).replace(/-(\w)/g, (m, c) => c.toUpperCase())] = v; i++; }
+    else if (/^--(statement|qbo|files|jobs|paid-through|paid-on|projects|report|preview|hub|invoices|existing|today)$/.test(a)) { o[a.slice(2).replace(/-(\w)/g, (m, c) => c.toUpperCase())] = v; i++; }
   }
   return o;
 }
@@ -441,8 +493,8 @@ async function main() {
   const hub = A.hub ? JSON.parse(readFileSync(A.hub, "utf8")) : null;   // read-only Hub export: projects + draws
   const invoices = A.invoices ? JSON.parse(readFileSync(A.invoices, "utf8")) : [];
   const existing = A.existing ? JSON.parse(readFileSync(A.existing, "utf8")) : [];   // read-only: invoice records already in the Hub [{path, vendor, no}]
-  const plan = buildPlan({ jobs, statement, images, qbo, files, invoices, existing, paidThrough: A.paidThrough, paidOn: A.paidOn, hub });
-  const o = { statementDate, paidOn: A.paidOn, asOf: statement ? statement.asOf : "", projects: A.projects ? JSON.parse(readFileSync(A.projects, "utf8")) : null,
+  const plan = buildPlan({ jobs, statement, images, qbo, files, invoices, existing, paidThrough: A.paidThrough, paidOn: A.paidOn, hub, today: A.today });
+  const o = { statementDate, paidOn: A.paidOn, today: A.today, ignoreBefore: ignoreBefore(A.today), onlyFlags: !!A.onlyFlags, asOf: statement ? statement.asOf : "", projects: A.projects ? JSON.parse(readFileSync(A.projects, "utf8")) : null,
     creditsNote: jobs.creditsNote, answers: jobs._answers, noFileNote: "Builders FirstSource files are the invoice pictures inside the statements (all open ones found). For QuickBooks bills the file is the bill's attachment in QuickBooks (record keeps the bill id) and, for Ace Hardware, the store's e-mail \"Invoice <number>\" (the QuickBooks memo \"Fwd: Invoice …\" names it). They are not downloaded yet: download them read-only into a folder and list them with --files before --apply, or the records are made without a file and draws say \"No file\".",
     sources: [statement && `Builders FirstSource statement ${statementDate} (open items as of ${statement.asOf})`, qbo.length && `QuickBooks export (${qbo.length} unpaid bills)`, A.paidThrough && `items due on or before ${A.paidThrough} counted as paid ${A.paidOn || ""}`, invoices.length && `${invoices.length} emailed invoice copies`, hub && `Hub draws read-only (${(hub.draws || []).length} draws)`].filter(Boolean).join("; ") };
   for (const i of plan.issues) console.log(`issue: ${i}`);

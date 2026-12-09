@@ -65,6 +65,17 @@ records a person edited) and refuses production unless `SUPPLIER_IMPORT_OWNER_OK
 `scripts/rehearsal/supplier-materials.cjs` (import twice, both Invoices lists, Unpaid Bills, money totals, 390 px,
 draw draft + backup PDF pages). All fixtures are made up.
 
+## "Ignore anything past 60 days" (owner 2026-12-09)
+A supplier invoice dated more than 60 days before today (rolling: `ignoreBefore(today)`) with **nothing still owed** is
+ignored: the import flags the record `supplierIgnored: true` with a reason and the date it was first set (never
+deleted; the flag comes off if the rule no longer applies), the Invoices lists (All Projects and the project tab) leave it
+out of rows, totals and "N invoices" and say "N older invoices hidden (over 60 days)" on the open supplier line, and
+the draw draft never takes it (`r.supOld`). The lists and the draft apply the same rolling rule themselves, so they
+behave the same before a re-import. Money still owed is never hidden, whatever its age: those invoices stay shown and
+counted and the report lists them for the owner. Unpaid Bills lists only invoices with money owed, so nothing there is
+hidden. `--apply --only-flags` writes only the flag. Invoices within 60 days dated before the last sent draw keep the
+billing status the import set.
+
 ## Owner answers (2026-12-09), now in the job table and the import
 0. Draw-day rule: an invoice dated ON the day of a project's last sent draw was not on that draw; it goes on the next
    one (next draw = dated on or after the last sent draw's day). Invoices dated before it were billed: the import sets

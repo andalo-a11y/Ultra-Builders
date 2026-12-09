@@ -2596,6 +2596,8 @@ const en = {
   "hub.inv.roll.close": "Close",
   "hub.inv.roll.imgAlt": "Invoice {no}",
   "hub.inv.roll.noFile": "No file yet",
+  "hub.inv.roll.hidden.one": "{n} older invoice hidden (over 60 days)",
+  "hub.inv.roll.hidden.other": "{n} older invoices hidden (over 60 days)",
   "hub.ap.roll.n.one": "{n} invoice",
   "hub.ap.roll.n.other": "{n} invoices",
   "hub.ap.roll.aria": "{who} invoices on {where}",

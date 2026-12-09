@@ -166,12 +166,22 @@ const imgOk = (p, sel) => p.waitForFunction((s) => { const i = document.querySel
     check("The invoice # opens the invoice record (its project, its form)", await o.evaluate(() => window.__hubAPI.pid) === PROJ && await H.modalOpen(o));
     await o.keyboard.press("Escape"); await sleep(400);
 
+    // "ignore anything past 60 days" (owner 2026-12-09): an old, paid supplier invoice (made up) is hidden and never
+    // drawn (an old one that still owes money stays: scripts/drawdraft.test.mjs and supplier-import.test.mjs)
+    H.seed("invoices", "sup-builders-firstsource-8700001", { id: "sup-builders-firstsource-8700001", vendor: "Builders FirstSource", supplierGroup: "Builders FirstSource", rollup: true,
+      invoiceNo: "8700001", invoiceDate: days(-90), amount: 55, paidAmount: 55, paidDate: days(-60), description: "made up, old and paid" });
     await toProject(o, PROJ);
     s = await st(o, "ub-inv");
     check("Project Invoices tab: the same roll-up rows", roll(s, PROJ, "Builders FirstSource") && near(roll(s, PROJ, "Builders FirstSource").total, 1575.75) && roll(s, PROJ, "Ace Hardware"), JSON.stringify(s && s.rollups));
     await o.locator('#ub-inv [data-ub-mode] a[data-v="all"]').click(); await sleep(300);
     s = await st(o, "ub-inv");
     check("…All mode: the roll-up shows the invoiced amount", near(roll(s, PROJ, "Builders FirstSource").total, 1575.75));
+    check("…an old paid supplier invoice (over 60 days) is hidden: not listed, not counted", roll(s, PROJ, "Builders FirstSource").n === 2 && roll(s, PROJ, "Builders FirstSource").hidden === 1 && s.hiddenOld === 1, JSON.stringify(roll(s, PROJ, "Builders FirstSource")));
+    const bfsAll = o.locator(`#ub-inv tr.roll[data-roll="${PROJ}|builders firstsource"]`);
+    if ((await bfsAll.getAttribute("aria-expanded")) !== "true") { await bfsAll.click(); await sleep(300); }
+    const hidNote = await o.locator("#ub-inv tr.roll-x [data-roll-hidden]").innerText().catch(() => "");
+    check("…the open supplier line says so: \"1 older invoice hidden (over 60 days)\"", /1 older invoice hidden \(over 60 days\)/.test(hidNote) && !/8700001/.test(await o.locator("#ub-inv").innerText()), hidNote);
+    await bfsAll.click(); await sleep(200);
     await o.locator('#ub-inv [data-ub-mode] a[data-v="unpaid"]').click(); await sleep(300);
 
     // ---------------- 3. Unpaid Bills ----------------
@@ -228,6 +238,7 @@ const imgOk = (p, sel) => p.waitForFunction((s) => { const i = document.querySel
     await o.locator("#dd-overlay details.dd-skip > summary").click().catch(() => {}); await sleep(200);
     const sk = await o.locator("#dd-overlay details.dd-skip").innerText().catch(() => "");
     check("…none is left off as \"billed by monthly statement\"", !/statement/i.test(sk), sk.slice(0, 200));
+    check("…the old paid supplier invoice is left off (over 60 days, nothing owed)", /8700001[\s\S]*60 days|60 days[\s\S]*8700001/.test(sk), sk.slice(0, 300));
     await o.locator("#dd-overlay [data-dd-create]").click();
     const draft = await waitFor(() => H.rows("draws", "data ? 'prepared'")[0], 10000);
     check("…the draft lists the three invoices", draft && ["sup-ace-hardware-rh-1-6", "sup-builders-firstsource-8800001", "sup-builders-firstsource-8800002"].every((i) => draft.data.lines.some((l) => l.invoiceId === i)), JSON.stringify(draft && draft.data.lines.map((l) => l.invoiceId)));

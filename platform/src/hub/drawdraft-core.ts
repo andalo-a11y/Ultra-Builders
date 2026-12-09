@@ -57,7 +57,7 @@ var DD = (function(){
       "r.statement":"{who} is billed by monthly statement", "r.own":"Our own company's invoice (labor/PM go in as lines you enter)",
       "r.ownerDirect":"Owner-direct: the owner pays this vendor", "r.retainage":"Retainage: add it when it is released",
       "r.hold":"On hold (billing status Holding)", "r.personal":"Personal (billing status)", "r.othersub":"Paid by another sub (billing status)",
-      "r.billed":"Billing status says it was already billed to the client", "r.dup":"Possible duplicate of {who} already on {draw}",
+      "r.billed":"Billing status says it was already billed to the client", "r.supOld":"Supplier invoice over 60 days old with nothing owed (ignored, owner 2026-12-09)", "r.dup":"Possible duplicate of {who} already on {draw}",
       "r.twice":"Listed twice in the Hub (same vendor and number as another bill)", "r.onDraft":"Already on draft {draw}",
       "r.hand":"Added by hand. Left off because: {why}", "r.handOnly":"Added by hand",
       "n.earlier":"Dated {date}, before {draw} went out ({cutoff}), and not on any draw: check it wasn't billed another way",
@@ -110,7 +110,7 @@ var DD = (function(){
     es:{
       "r.statement":"{who} se cobra por estado de cuenta mensual", "r.own":"Factura de nuestra propia empresa (mano de obra/PM van como líneas que usted escribe)",
       "r.ownerDirect":"Pago directo del dueño: el dueño le paga a este proveedor", "r.retainage":"Retención: agréguela cuando se libere",
-      "r.hold":"En espera (estado de cobro: en espera)", "r.personal":"Personal (estado de cobro)", "r.othersub":"La pagó otro subcontratista (estado de cobro)",
+      "r.hold":"En espera (estado de cobro: en espera)", "r.personal":"Personal (estado de cobro)", "r.othersub":"La pagó otro subcontratista (estado de cobro)", "r.supOld":"Factura de proveedor de más de 60 días sin saldo (se ignora, dueño 2026-12-09)",
       "r.billed":"El estado de cobro dice que ya se le cobró al cliente", "r.dup":"Posible duplicado de {who} que ya está en {draw}",
       "r.twice":"Aparece dos veces en el Hub (mismo proveedor y número que otra factura)", "r.onDraft":"Ya está en el borrador {draw}",
       "r.hand":"Agregada a mano. Se había dejado fuera porque: {why}", "r.handOnly":"Agregada a mano",
@@ -199,6 +199,23 @@ var DD = (function(){
       if (a > b || (a === b && numOf(d) > numOf(best))) best = d;
     });
     return best;
+  }
+  // Owner 2026-12-09: "ignore anything past 60 days". A supplier invoice (supplierGroup) dated more than 60 days
+  // before today (rolling) with nothing still owed never goes on a draft; the import also marks it supplierIgnored.
+  // An invoice that still owes money is never ignored.
+  function supOwed(i){
+    var amt = Number(i.amount) || 0, paid = Number(i.paidAmount) || 0;
+    if (amt > 0 && paid >= amt) return 0;
+    if (i.apOff) return 0;
+    if (i.apOn) return Number(i.apAmount) || 0;
+    return amt - paid;
+  }
+  function isoDay(d){ return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function supOld(i, today){
+    if (!String(i.supplierGroup || "").trim() || Math.abs(supOwed(i)) >= 0.005) return false;
+    if (i.supplierIgnored === true) return true;
+    var t = today ? new Date(String(today).slice(0, 10) + "T12:00:00") : new Date(); t.setDate(t.getDate() - 60);
+    return !!i.invoiceDate && String(i.invoiceDate) < isoDay(t);
   }
   function cutoffOf(d, invoices){
     if (!d) return "";
@@ -306,6 +323,7 @@ var DD = (function(){
       // a supplier invoice imported one by one (docs/plans/supplier-materials.md) is billed like any bill; the monthly
       // statement rule is only for the old one-line statement records
       why = String(i.supplierGroup || "").trim() ? null : leftOffCode(i.vendor);
+      if (!why && supOld(i, o.today)) why = {k:"r.supOld"};
       if (!why) {
         if (isOwn(i.vendor, o.company)) why = {k:"r.own"};
         else if (/owner[- ]direct/i.test(txt)) why = {k:"r.ownerDirect"};
@@ -468,7 +486,7 @@ var DD = (function(){
   function laborPeriod(cutoff, billingDate){ return {from:cutoff ? addDays(cutoff, 1) : "", to:billingDate || ""}; }
   return {STANDARD_SECTIONS:STANDARD_SECTIONS, TO_PLACE:TO_PLACE, PAST_UNPLACED:PAST_UNPLACED, LABOR:LABOR, CREW_TOTAL:CREW_TOTAL, laborId:laborId,
     laborSummary:laborSummary, crewTotalLine:crewTotalLine, DEFAULTS:DEFAULTS, TRADES:TRADES, WORDS:WORDS,
-    T:T, say:say, vkey:vkey, ref:ref, cents:cents, isEas:isEas, leftOff:leftOff, isOwn:isOwn, sent:sent,
+    T:T, say:say, vkey:vkey, ref:ref, cents:cents, isEas:isEas, leftOff:leftOff, isOwn:isOwn, sent:sent, supOld:supOld,
     lastSent:lastSent, cutoffOf:cutoffOf, nextNumber:nextNumber, settings:settings, feeOf:feeOf, sections:sections, plan:plan, history:history,
     laborLines:laborLines, reprice:reprice, laborLabel:laborLabel, laborPeriod:laborPeriod, group:group, totals:totals, needs:needs, needCodes:needCodes,
     mmddyyyy:mmddyyyy, lineLabel:lineLabel, fileBase:fileBase, drawLabel:drawLabel, hasFile:hasFile, invoiceFiles:invoiceFiles};

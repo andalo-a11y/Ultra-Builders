@@ -2574,6 +2574,8 @@ const es: Record<Key, string> = {
   "hub.inv.roll.close": "Cerrar",
   "hub.inv.roll.imgAlt": "Factura {no}",
   "hub.inv.roll.noFile": "Aún sin archivo",
+  "hub.inv.roll.hidden.one": "{n} factura anterior oculta (más de 60 días)",
+  "hub.inv.roll.hidden.other": "{n} facturas anteriores ocultas (más de 60 días)",
   "hub.ap.roll.n.one": "{n} factura",
   "hub.ap.roll.n.other": "{n} facturas",
   "hub.ap.roll.aria": "Facturas de {who} en {where}",

@@ -51,7 +51,7 @@ html body.is-company .ub-ap nav.tabs{display:flex!important}
 .ub-ap tr.roll[aria-expanded="true"] td.first .nm::before{transform:rotate(90deg)}
 html body .ub-ap tr.roll-x td{padding:0 6px 10px 22px!important}
 .ub-ap tr.roll-x{cursor:default}
-.ub-ap .ri-list{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ub-ap .ri-list{display:flex;flex-direction:column;gap:2px;min-width:0}.ub-ap .ri-old{color:var(--muted);font-size:12px;padding:6px 0 2px}
 .ub-ap .ri{display:grid;grid-template-columns:minmax(0,7.5em) minmax(0,1fr) auto auto;gap:4px 12px;align-items:baseline;padding:6px 0;border-top:1px solid var(--rule);min-width:0}
 .ub-ap .ri .rd{color:var(--muted);white-space:nowrap}
 .ub-ap .ri .rn{overflow-wrap:anywhere;min-width:0}
@@ -161,7 +161,17 @@ function rowOf(F, p, pname, x, draws){
   return {p:p, pname:pname, x:x, id:str(x.id), vendor:str(x.vendor).trim() || "\\u2014", ref:str(x.invoiceNo).trim(), inv:x.invoiceDate, due:x.retainage ? "" : F.dueOf(x),
     owed:owed, paid:Math.max(0, r2(amt - owed)), amt:amt, unpaid:owed > 0.005, over:a.past > 0 && owed > 0.005, age:a, bs:bs,
     isNew:!!F.isNewInv(x), pay:F.payable(x) ? okUrl(x.payLink) : null, file:fileOf(F, x), own:ownFile(x), note:note, sup:str(x.supplierGroup).trim(),
+    old:supOld(x, owed),
     s:[x.vendor, pname, x.invoiceNo, x.description, x.notes, x.reference, bs ? L("hub.ap.s." + bs) : ""].map(str).join(" ").toLowerCase()};
+}
+// Owner 2026-12-09: "ignore anything past 60 days". A supplier invoice (supplierGroup) dated more than 60 days ago
+// (rolling) with nothing still owed is hidden from these lists and never goes on a draw; the import also marks it
+// supplierIgnored. Money still owed is never hidden, whatever its age.
+function supCutoff(){ var d = new Date(); d.setDate(d.getDate() - 60);
+  return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+function supOld(x, owed){
+  if (!str(x.supplierGroup).trim() || Math.abs(+owed || 0) >= 0.005) return false;
+  return x.supplierIgnored === true || (!!x.invoiceDate && str(x.invoiceDate) < supCutoff());
 }
 var amtOf = function(mode, r){ return mode === "unpaid" ? r.owed : mode === "paid" ? r.paid : r.amt; };
 var rank = function(b){ var i = ORDER.indexOf(b); return i < 0 ? ORDER.length : i; };
@@ -234,7 +244,12 @@ function build(host, o, st){
 function paint(host){
   var ui = host.__ub, o = ui.o, st = stateOf(o.scope), F = H.allFmt, mode = st.mode, byProj = st.view === "proj";
   var t = st.q.trim().toLowerCase();
-  var rows = rollup(o.rows.filter(function(r){ return (mode === "all" || (mode === "unpaid") === r.unpaid) && (!st.proj || o.inProject || r.p.id === st.proj) && (!t || r.s.indexOf(t) >= 0); }));
+  var hidOld = {}, nOld = 0;
+  var rows = rollup(o.rows.filter(function(r){
+    var on = (mode === "all" || (mode === "unpaid") === r.unpaid) && (!st.proj || o.inProject || r.p.id === st.proj) && (!t || r.s.indexOf(t) >= 0);
+    if (on && r.old){ var hk = r.p.id + "|" + r.sup.toLowerCase(); hidOld[hk] = (hidOld[hk] || 0) + 1; nOld++; return false; }
+    return on; }));
+  rows.forEach(function(r){ if (r.roll) r.hidden = hidOld[r.key] || 0; });
   if (!ui.open) ui.open = {};
   [ui.modeNav, ui.viewNav].forEach(function(n, i){ var cur = i ? st.view : mode;
     [].forEach.call(n.children, function(a){ var on = a.getAttribute("data-v") === cur; if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); a.setAttribute("aria-pressed", on ? "true" : "false"); }); });
@@ -298,8 +313,8 @@ function paint(host){
   ui.totalH.textContent = L(mode === "unpaid" ? "hub.ap.total" : "hub.inv.total." + mode, null, "TOTAL");
   ui.grand.textContent = F.money(total);
   // what the rehearsal suites read (numbers only)
-  host.__state = {mode:mode, view:st.view, project:st.proj, q:st.q, total:total, owed:owed, overdue:over, count:nB, groups:gs.map(function(g){ return {name:g.name, total:g.total, n:g.rows.length}; }),
-    rollups:rows.filter(function(r){ return r.roll; }).map(function(r){ return {project:r.p.id, supplier:r.vendor, total:amtOf(mode, r), n:r.items.length, open:!!ui.open[r.key]}; })};
+  host.__state = {mode:mode, view:st.view, project:st.proj, q:st.q, total:total, owed:owed, overdue:over, count:nB, hiddenOld:nOld, groups:gs.map(function(g){ return {name:g.name, total:g.total, n:g.rows.length}; }),
+    rollups:rows.filter(function(r){ return r.roll; }).map(function(r){ return {project:r.p.id, supplier:r.vendor, total:amtOf(mode, r), n:r.items.length, hidden:r.hidden || 0, open:!!ui.open[r.key]}; })};
 }
 // one supplier roll-up row and, when open, the list of its invoices under it (date · # · amount · Open)
 function rollRow(host, body, r, byProj, mode, o, ui, dueK){
@@ -345,6 +360,8 @@ function rollRow(host, body, r, byProj, mode, o, ui, dueK){
     li.appendChild(ro);
     list.appendChild(li);
   });
+  if (r.hidden){ var hn = mk("div", "ri-old", L(r.hidden === 1 ? "hub.inv.roll.hidden.one" : "hub.inv.roll.hidden.other", {n:r.hidden},
+    r.hidden + (r.hidden === 1 ? " older invoice hidden (over 60 days)" : " older invoices hidden (over 60 days)"))); hn.setAttribute("data-roll-hidden", String(r.hidden)); list.appendChild(hn); }
   xd.appendChild(list); xr.appendChild(xd); body.appendChild(xr);
 }
 window.__ubInvList = {draw:draw, rowOf:rowOf};
