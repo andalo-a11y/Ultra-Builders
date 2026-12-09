@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // hub_read, with access checked once per call instead of per record (speed report 2026-12-09: ~130 hub_read calls per
 // Hub load cost 325-408 ms of database time; one hub_read_many call 5-7 ms for the same 1,685 records).
 // Until 0038 is run on a database, it falls back to one hub_read per list (as before) and stops trying for 5 minutes.
-export type HubRow = { doc_id: string; data: unknown };
+export type HubRow = { doc_id: string; data: unknown; version?: number | null };
 let missingUntil = 0;
 
 export async function hubReadMany(sb: SupabaseClient, cid: string, parents: string[]): Promise<Map<string, HubRow[]>> {
@@ -15,8 +15,8 @@ export async function hubReadMany(sb: SupabaseClient, cid: string, parents: stri
     const { data, error } = await sb.rpc("hub_read_many", { p_company: cid, p_parents: list });
     if (!error) {
       // one JSON value {parent: [{id, data}]} (a set of rows would be cut at PostgREST's 1,000-row limit)
-      for (const [p, rows] of Object.entries((data ?? {}) as Record<string, { id: string; data: unknown }[]>)) {
-        if (out.has(p) && Array.isArray(rows)) out.set(p, rows.map((r) => ({ doc_id: r.id, data: r.data })));
+      for (const [p, rows] of Object.entries((data ?? {}) as Record<string, { id: string; data: unknown; v?: number | null }[]>)) {
+        if (out.has(p) && Array.isArray(rows)) out.set(p, rows.map((r) => ({ doc_id: r.id, data: r.data, version: r.v })));
       }
       return out;
     }

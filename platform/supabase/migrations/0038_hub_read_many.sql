@@ -7,8 +7,8 @@
 -- live-size made-up data (1,685 records): 325-408 ms of database time per Hub load for the owner, 334 ms for field
 -- staff, vs 5-7 ms (owner) / 24 ms (field) for the same rows read with one call that checks access once.
 --
--- What: public.hub_read_many(company, parents[]) returns one JSON object {parent: [{id, data}, ...], ...} holding
--- exactly what hub_read(company, parent) returns for each asked-for parent that has rows (same rows, same money cut,
+-- What: public.hub_read_many(company, parents[]) returns one JSON object {parent: [{id, data, v}, ...], ...} holding
+-- exactly what hub_read(company, parent) returns (v: the record's version, 0034) for each asked-for parent that has rows (same rows, same money cut,
 -- ordered by id). One value, not a set of rows: PostgREST cuts sets at 1,000 rows (max_rows), and a Hub load is ~1,700.
 -- Access is checked once per call with the same helpers (private.is_staff, private.can_money). private.hub_view_as()
 -- is hub_view() with the money switch passed in instead of looked up per row; supabase/tests/hub_read_many.sql checks
@@ -32,7 +32,7 @@ create or replace function public.hub_read_many(p_company uuid, p_parents text[]
 returns jsonb language sql stable security definer set search_path = '' as $$
   with me as materialized (select private.is_staff(p_company) as staff, private.can_money(p_company) as money),
   rows as (
-    select d.parent, jsonb_agg(jsonb_build_object('id', d.doc_id, 'data', private.hub_view_as(me.money, d.parent, d.data)) order by d.doc_id) as list
+    select d.parent, jsonb_agg(jsonb_build_object('id', d.doc_id, 'data', private.hub_view_as(me.money, d.parent, d.data), 'v', d.version) order by d.doc_id) as list
       from me cross join public.hub_docs d
      where me.staff
        and d.company_id = p_company

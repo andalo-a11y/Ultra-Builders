@@ -16,9 +16,9 @@ grant select on parents to anon, authenticated;
 create function pg_temp.same(cid uuid, who text) returns void language plpgsql as $$
 declare one text; many text; n int;
 begin
-  select md5(coalesce(string_agg(p || '|' || r.doc_id || '|' || coalesce(r.data::text, 'null'), ',' order by p, r.doc_id), '')), count(*)
+  select md5(coalesce(string_agg(p || '|' || r.doc_id || '|' || coalesce(r.data::text, 'null') || '|' || coalesce(r.version::text, '-'), ',' order by p, r.doc_id), '')), count(*)
     into one, n from unnest((select a from pg_temp.parents)) p, lateral public.hub_read(cid, p) r;
-  select md5(coalesce(string_agg(l.key || '|' || (e.value ->> 'id') || '|' || coalesce((e.value -> 'data')::text, 'null'), ',' order by l.key, e.value ->> 'id'), ''))
+  select md5(coalesce(string_agg(l.key || '|' || (e.value ->> 'id') || '|' || coalesce((e.value -> 'data')::text, 'null') || '|' || coalesce(e.value ->> 'v', '-'), ',' order by l.key, e.value ->> 'id'), ''))
     into many from jsonb_each(public.hub_read_many(cid, (select a from pg_temp.parents))) l, jsonb_array_elements(l.value) e;
   perform pg_temp.check(one = many, who || ': hub_read_many differs from hub_read (' || n || ' rows)');
 end $$;
