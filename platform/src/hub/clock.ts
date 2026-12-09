@@ -72,7 +72,8 @@ function paint(){btn.setAttribute("data-on",String(!!st.on));var l=btn.querySele
   var tip=st.on?L("hub.clock.onTip",{project:st.project||"",time:since()}):L("hub.clock.tip");btn.title=tip;btn.setAttribute("aria-label",tip);
   document.querySelectorAll("[data-ub-clock-state]").forEach(function(el){el.hidden=el.getAttribute("data-ub-clock-state")!==(st.on?"on":"off");});
   document.querySelectorAll("[data-ub-clock-since]").forEach(function(el){el.textContent=since();});
-  document.querySelectorAll("[data-ub-clock-project]").forEach(function(el){el.textContent=st.project||"";});}
+  document.querySelectorAll("[data-ub-clock-project]").forEach(function(el){el.textContent=st.project||"";});
+  document.querySelectorAll("[data-ub-clock-dot]").forEach(function(el){el.setAttribute("data-on",String(!!st.on));});}
 paint();setInterval(paint,30000);
 var open=false,dock=null,scrim=null,frame=null,loaded=null;
 function phone(){return matchMedia("(max-width:760px)").matches;}

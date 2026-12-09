@@ -170,7 +170,8 @@ var projBar=document.createElement("div");projBar.className="ub-projbar";projBar
 var projSet=document.createElement("button");projSet.type="button";projSet.className="ub-projset";projSet.id="ub-projset";
 projSet.appendChild(svgOf('<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M6 18l1.4-1.4M16.6 7.4 18 6"/>'));
 var psl=document.createElement("span");psl.textContent=L("hub.tools.projectSettings","Project Settings");projSet.appendChild(psl);projBar.appendChild(projSet);
-var mainEl=document.querySelector("main");if(mainEl)mainEl.insertBefore(projBar,mainEl.firstChild);
+// the field crew's Clock / Messages buttons (src/hub/crew.ts) stay first
+var mainEl=document.querySelector("main"),crewEl=document.getElementById("ub-crew");if(mainEl)mainEl.insertBefore(projBar,crewEl&&crewEl.parentNode===mainEl?crewEl.nextSibling:mainEl.firstChild);
 projSet.addEventListener("click",function(){var el=document.getElementById("btn-settings");if(el)el.click();});
 function icon(it){
   var el=it.el;while(it.icon.firstChild)it.icon.removeChild(it.icon.firstChild);
