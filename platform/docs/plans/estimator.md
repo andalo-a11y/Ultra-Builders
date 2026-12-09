@@ -290,7 +290,7 @@ All money rules are enforced in the database (RLS + `can_money`), not just hidde
 | 0 | Owner answers; DATA-MAP §8v; migration 0030 finalized | Done 2026-12-09 (migration not applied yet) |
 | 1 | Cost book page, import, price history and trend, review queue, unit aliases | **Built** |
 | 2 | Estimate grid (lines, notes, totals, status, freeze) + the 3 exports; Appel import | **Built** |
-| 3 | Invoice → cost book worker: read emailed invoices, extract lines, send them to the review queue (needs 8o Gmail connection live and the background worker below) | Not started |
+| 3 | Invoice → cost book worker: read emailed invoices, extract lines, send them to the review queue | **Built 2026-12-09 as a nightly scheduled Claude session** (owner approval 2026-12-09): `scripts/costbook-daily.mjs`, runbook `docs/runbooks/costbook-daily.md`, `0037_costbook_daily.sql` (awaiting owner OK on DATA-MAP §8v-daily). Clear matches go in accepted; unsure lines (odd unit, no confident match, > 30 % from the median, credit, low confidence) pending in Review. No 8o Gmail connection or background worker needed: the session reads Gmail read-only and extracts the lines itself |
 | 4 | AI takeoff worker: page images, package agents with cost-book tools, PM pass, "Ask subs" screen with Gmail drafts. Spend limits | Not started |
 | 5 | Walkthrough viewer (phase A) | Not started |
 | 6 | Automatic walkthrough builder (phase B), vector PDFs only | Not started |
