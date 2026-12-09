@@ -556,10 +556,6 @@ function downloadCoverPdf(d, btn){
 // Supporting invoices: cover page; in sheet order, a "FRAMING / GC LABOR" divider, then (office only) a LABOR
 // SUPPORT page for our crew (time entries), then a "LABOR - EAS FRAMING" divider before EAS Framing's invoices;
 // a MATERIALS divider before the materials.
-function invoiceFile(i){
-  var a = (i.attachments || []).filter(function(a){ return a && a.url && a.kind !== "payment" && a.kind !== "waiver"; });
-  return a.filter(function(f){ return f.kind === "invoice"; })[0] || a[0] || null;
-}
 function laborSupport(doc, L, font, bold, d, s){
   if (!office) return;
   var c = crew[d.id], lab = s.labor, byUser = {};
@@ -606,8 +602,11 @@ function downloadBackup(d, btn){
           if (o.labor) { laborSupport(doc, L, font, bold, d, s); return next(); }
           if (o.eas && !eas) { eas = true; textPage(doc, L, font, bold, [{t:"LABOR - EAS FRAMING", bold:true, size:28}]); }
           if (o.materials && !mat) { mat = true; textPage(doc, L, font, bold, [{t:"MATERIALS", bold:true, size:28}]); }
-          var i = invById(o.line.invoiceId), file = i && invoiceFile(i), label = DD.lineLabel(o.line) + (o.line.invoiceNo ? " #" + o.line.invoiceNo : "") + " " + USD.format(o.line.amount);
-          if (!file) { missing.push(label); textPage(doc, L, font, bold, [{t:"No invoice file in the Hub for:", bold:true}, {t:label}, {t:"Attach it to the bill, then download the backup again."}]); return next(); }
+          var i = invById(o.line.invoiceId), files = i ? DD.invoiceFiles(i) : [], label = DD.lineLabel(o.line) + (o.line.invoiceNo ? " #" + o.line.invoiceNo : "") + " " + USD.format(o.line.amount);
+          if (!files.length) { missing.push(label); textPage(doc, L, font, bold, [{t:"No invoice file in the Hub for:", bold:true}, {t:label}, {t:"Attach it to the bill, then download the backup again."}]); return next(); }
+          var fk = 0;
+          // every page of the invoice (a supplier invoice can be several page pictures), in order
+          function onePage(){ if (fk >= files.length) return Promise.resolve(); var file = files[fk++];
           return fetch(file.url, {credentials:"same-origin"}).then(function(r){ if (!r.ok) throw new Error("the file store answered " + r.status); return r.arrayBuffer(); })
             .then(function(b){
               var head = new Uint8Array(b.slice(0, 8)), isPdf = head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46;
@@ -620,7 +619,8 @@ function downloadBackup(d, btn){
               throw new Error("this file type can't go in a PDF");
             })
             .catch(function(err){ missing.push(label); textPage(doc, L, font, bold, [{t:"Couldn't add the invoice file for:", bold:true}, {t:label}, {t:String(file.name || "")}, {t:(err && err.message) || ""}]); })
-            .then(next);
+            .then(onePage); }
+          return onePage().then(next);
         }
         return next().then(function(){ return doc.save(); });
       });

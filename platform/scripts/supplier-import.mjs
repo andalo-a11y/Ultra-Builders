@@ -1,0 +1,349 @@
+// Supplier materials (owner request 2026-12-09, docs/plans/supplier-materials.md): one invoice record per supplier
+// invoice, on the project it belongs to, with its file, so each project shows ONE row per supplier ("Builders
+// FirstSource · N invoices · $total") that opens to every invoice, and draws can list and back up each invoice.
+//
+//   node scripts/supplier-import.mjs [--dry-run] [--apply] options…      (dry run unless --apply is given)
+//
+//   --statement <statement.txt|.pdf>   newest Builders FirstSource statement (a PDF is read with `pdftotext -layout`)
+//   --images <images.json> --imgdir <dir>   invoice pictures inside that statement (pdfimages -png -p; picture stem →
+//                                      invoice #), repeatable as pairs: older statements give the older invoices' pictures
+//   --qbo <bills.json>                 the other suppliers' unpaid QuickBooks bills, exported read-only:
+//                                      [{billId, vendor, ref, date, due, total, open, memo, job}]
+//   --files <files.json>               optional: {"<supplier>|<invoice #>": "<local file>"} for invoices whose file was
+//                                      downloaded (Gmail or QuickBooks attachment); the others are listed as "no file"
+//   --jobs <supplier-jobs.json>        the owner's job table (default scripts/supplier-jobs.json, kept out of git;
+//                                      scripts/supplier-jobs.example.json shows the shape)
+//   --paid-through <YYYY-MM-DD>        statement items due on or before this date were paid (A/P sheet: the office paid the
+//                                      1–30 bucket 12/02); --paid-on <YYYY-MM-DD> the date to record
+//   --projects <projects.json>         [{id, name}]: the Hub projects (checked to exist on --apply); without it --apply
+//                                      reads them from the Hub (the sync list ops/hubsync plus changes since)
+//   --report <file.md> --preview <file.json>   where the dry-run report / the records it would write go
+//
+// Reads only: the statement, the pictures, the QuickBooks export (QuickBooks and Gmail are never called from here).
+// --apply writes through the sync RPCs (hub_sync_write, version-checked; files via hub_sync_files + storage +
+// hub_mark_stored, like scripts/hub-attach.mjs): one record per invoice at projects/<id>/invoices/sup-…, and the
+// Unpaid Bills roll-up ops/supplierbills. It never changes a record a person edited (no "set" over a newer version), never
+// deletes, and refuses the production project unless SUPPLIER_IMPORT_OWNER_OK=yes (the owner OKs the dry-run report first).
+// Env for --apply: SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY; the sync key header comes from the proxy (or HUB_SYNC_TOKEN).
+import { readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import { resolve, basename, dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+export const OPS_PATH = "ops/supplierbills";
+const TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", pdf: "application/pdf" };
+// the fields this import owns on a record; a record whose fields no longer match the hash of our last write was
+// changed by a person, and the import leaves it alone
+const OWN = ["vendor", "invoiceNo", "invoiceDate", "amount", "dueDate", "dueOverride", "supplierGroup", "rollup", "apOn", "apOff", "apAmount", "apDue", "paidAmount", "paidDate", "drawId", "billStatus"];
+const canon = (x) => Array.isArray(x) ? `[${x.map(canon).join(",")}]` : x && typeof x === "object" ? `{${Object.keys(x).sort().map((k) => `${JSON.stringify(k)}:${canon(x[k])}`).join(",")}}` : JSON.stringify(x);
+export const hashOf = (r) => createHash("sha256").update(JSON.stringify(OWN.map((k) => (r && r[k] !== undefined ? r[k] : null)))).digest("hex").slice(0, 16);
+const PROD_REF = "owxqtppmlwajfxphromd";
+const r2 = (n) => Math.round(n * 100) / 100;
+const money = (n) => (n < 0 ? "(" : "") + "$" + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (n < 0 ? ")" : "");
+const num = (s) => { const t = String(s).trim(), neg = /^\(.*\)$/.test(t) || t.startsWith("-"); const v = Number(t.replace(/[(),$\s-]/g, "")); return Number.isFinite(v) ? (neg ? -v : v) : NaN; };
+const iso = (mdy) => { const m = /^(\d\d)\/(\d\d)\/(\d\d(?:\d\d)?)$/.exec(String(mdy || "").trim()); if (!m) return ""; const y = m[3].length === 2 ? "20" + m[3] : m[3]; return `${y}-${m[1]}-${m[2]}`; };
+const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+
+// ---- 1. the Builders FirstSource statement (pdftotext -layout) ----
+const TXN = /^\s*(\d\d\/\d\d\/\d\d)\s+(Invoice|Credit Note|Payment|Debit Note|Finance Charge)\s{2,}(.*?)\s{2,}(?:(\d\d\/\d\d\/\d\d)\s+)?(\(?[\d,]+\.\d\d\)?)\s+(\(?[\d,]+\.\d\d\)?)\s*$/;
+/** Page 1's per-job remaining balances, the statement total and aging, and every open item under its job. */
+export function parseStatement(text) {
+  const lines = String(text).split(/\r?\n/);
+  const out = { asOf: "", pageTotals: [], total: NaN, aging: null, items: [], jobTotals: {} };
+  const a = /open items as of (\d\d\/\d\d\/\d{4})/.exec(text); if (a) out.asOf = iso(a[1]);
+  let i = lines.findIndex((l) => /^\s*Job\s{2,}.*Remaining Balance\s*$/.test(l));
+  if (i >= 0) for (i++; i < lines.length; i++) {
+    const l = lines[i];
+    const t = /^\s*Statement Totals:\s+(\(?[\d,]+\.\d\d\)?)\s*$/.exec(l); if (t) { out.total = num(t[1]); break; }
+    const m = /^\s*(\S.*?)\s{2,}(\(?[\d,]+\.\d\d\)?)\s*$/.exec(l); if (m) out.pageTotals.push({ job: m[1].trim(), amount: num(m[2]) });
+  }
+  const ag = lines.findIndex((l) => /^\s*Value of transactions\s/.test(l)), nn = lines.findIndex((l) => /^\s*No of transactions\s/.test(l));
+  if (ag >= 0) {
+    const v = lines[ag].replace(/^\s*Value of transactions\s+/, "").trim().split(/\s+/).map(num);
+    const c = nn >= 0 ? lines[nn].replace(/^\s*No of transactions\s+/, "").trim().split(/\s+/).map(Number) : [];
+    const k = ["current", "d1_30", "d31_60", "d61_90", "d91_120", "d121_150", "d151", "total"];
+    out.aging = Object.fromEntries(k.map((x, j) => [x, { amount: v[j], n: c[j] }]));
+  }
+  let job = "";
+  for (const l of lines) {
+    if (/Customer Statement Images/.test(l)) continue;   // a picture page between statement pages
+    const j = /^Job Reference:\s*(.+?)\s*$/.exec(l); if (j) { job = j[1]; continue; }
+    const t = /^Total Owing for Job Reference:\s*(.+?)\s{2,}(\(?[\d,]+\.\d\d\)?)\s*$/.exec(l); if (t) { out.jobTotals[t[1].trim()] = num(t[2]); continue; }
+    const m = TXN.exec(l); if (!m || !job) continue;
+    const desc = m[3].trim(), inv = /INV#\s*(\w+)/.exec(desc), so = /SO#\s*(\w+)/.exec(desc);
+    out.items.push({ job, date: iso(m[1]), type: m[2] === "Invoice" ? "invoice" : m[2] === "Credit Note" ? "credit" : slug(m[2]),
+      no: inv ? inv[1] : (desc.split(/[\s,]+/)[0] || ""), so: so ? so[1] : "", due: iso(m[4] || ""), amount: num(m[5]), remaining: num(m[6]) });
+  }
+  return out;
+}
+const jobName = (s) => String(s).split(":")[0].trim();   // "SAMPLE CABIN-1: 200 Sample Rd" → "SAMPLE CABIN-1"
+
+// ---- 2. placing an invoice: the owner's table ----
+export function supplierOf(jobs, vendor) {
+  for (const s of jobs.suppliers || []) if (new RegExp(s.match, "i").test(String(vendor || ""))) return s.name;
+  return null;
+}
+export function place(rules, job, noJob) {
+  const j = String(job || "").trim();
+  if (!j) return { project: null, other: noJob || "Shop / no job", flag: null, unplaced: true };
+  for (const r of rules || []) if (new RegExp(r.match, "i").test(j)) return { project: r.project || null, other: r.project ? null : (r.other || null), flag: r.flag || null, unplaced: false };
+  return { project: null, other: noJob || "Shop / no job", flag: `Job "${j}" is not in the owner's table`, unplaced: true };
+}
+
+// ---- 3. the plan: every invoice, where it goes, what it still owes, its file ----
+export function buildPlan(o) {
+  const J = o.jobs, items = [], issues = [], recon = [];
+  const pics = new Map();   // invoice # → [file, …] (pages in order)
+  for (const { map, dir } of o.images || []) {
+    for (const [stem, no] of Object.entries(map)) {
+      if (stem.startsWith("_")) continue;
+      const key = String(no).replace(/^CN/i, ""), f = join(dir, `${stem}.png`);
+      if (!pics.has(key)) pics.set(key, []);
+      if (!pics.get(key).includes(f)) pics.get(key).push(f);
+    }
+  }
+  const files = o.files || {};
+  if (o.statement) {
+    const S = o.statement, supplier = "Builders FirstSource";
+    for (const it of S.items) {
+      const pl = place(J.statementJobs, jobName(it.job), J.noJob);
+      const paid = !!(o.paidThrough && it.type === "invoice" && it.due && it.due <= o.paidThrough);
+      const oldCredit = it.type === "credit" && !!o.paidThrough;   // credits sit in the old buckets: owner question
+      const owed = paid ? 0 : oldCredit ? 0 : it.remaining;
+      const flags = [];
+      if (pl.flag) flags.push(pl.flag);
+      if (oldCredit) flags.push(`Credit ${it.no} ${money(it.remaining)} (${it.date}) left out of what is owed: it is in the statement's 31–60 / 61–90 day buckets; please say if it should come off a job.`);
+      const deliv = J.deliveries && J.deliveries[it.no];
+      const f = pics.get(it.no) || (files[`${supplier}|${it.no}`] ? [files[`${supplier}|${it.no}`]] : []);
+      items.push({ supplier, source: "statement", job: it.job, no: it.no, so: it.so, type: it.type, date: it.date, due: it.due, amount: it.amount,
+        remaining: it.remaining, owed: r2(owed), paid, ...pl, flags, delivered: deliv || null, files: f });
+    }
+    // reconcile: lines per job = the job's total; page 1 per job; all = Statement Totals; unpaid = the Current bucket
+    for (const pt of S.pageTotals) {
+      const sum = r2(S.items.filter((x) => jobName(x.job) === jobName(pt.job)).reduce((s, x) => s + x.remaining, 0));
+      recon.push({ what: `Statement page 1, ${jobName(pt.job)}`, expected: pt.amount, got: sum, ok: Math.abs(sum - pt.amount) < 0.005 });
+    }
+    const all = r2(S.items.reduce((s, x) => s + x.remaining, 0));
+    recon.push({ what: "Statement Totals (page 1)", expected: S.total, got: all, ok: Math.abs(all - S.total) < 0.005 });
+    if (o.paidThrough && S.aging) {
+      const cur = r2(items.filter((x) => x.source === "statement" && !x.paid && x.type === "invoice").reduce((s, x) => s + x.remaining, 0));
+      recon.push({ what: `Still owed = invoices due after ${o.paidThrough} (statement "Current" bucket)`, expected: S.aging.current.amount, got: cur, ok: Math.abs(cur - S.aging.current.amount) < 0.005 });
+      const paidSum = r2(items.filter((x) => x.paid).reduce((s, x) => s + x.remaining, 0));
+      const cr = r2(items.filter((x) => x.source === "statement" && x.type === "credit").reduce((s, x) => s + x.remaining, 0));
+      const old = r2(S.aging.d31_60.amount + S.aging.d61_90.amount);
+      recon.push({ what: "Old credits left out = statement \"31 - 60\" + \"61 - 90\" buckets", expected: old, got: cr, ok: Math.abs(cr - old) < 0.005 });
+      recon.push({ what: `Paid ${o.paidOn || ""} = invoices due on or before ${o.paidThrough} (statement "1 - 30" bucket)`, expected: S.aging.d1_30.amount, got: paidSum, ok: Math.abs(paidSum - S.aging.d1_30.amount) < 0.005 });
+    }
+  }
+  const qboTot = {};
+  for (const b of o.qbo || []) {
+    const supplier = supplierOf(J, b.vendor);
+    if (!supplier || supplier === "Builders FirstSource") continue;   // Builders FirstSource: the statement, not QuickBooks (owner, 2026-12-09)
+    const pl = place(J.qboJobs, b.job, J.noJob), no = String(b.ref || b.billId);
+    const f = files[`${supplier}|${no}`] ? [files[`${supplier}|${no}`]] : [];
+    qboTot[supplier] = r2((qboTot[supplier] || 0) + Number(b.open));
+    items.push({ supplier, source: "quickbooks", billId: String(b.billId), vendorInQbo: b.vendor, job: b.job || "", no, type: Number(b.total) < 0 ? "credit" : "invoice",
+      date: b.date, due: b.due, amount: Number(b.total), remaining: Number(b.open), owed: r2(Number(b.open)), paid: false, ...pl,
+      flags: pl.flag ? [pl.flag] : [], memo: b.memo || "", files: f });
+  }
+  for (const [s, t] of Object.entries(qboTot)) {
+    const got = r2(items.filter((x) => x.supplier === s && x.source === "quickbooks").reduce((a, x) => a + x.owed, 0));
+    recon.push({ what: `QuickBooks open, ${s}`, expected: t, got, ok: Math.abs(got - t) < 0.005 });
+  }
+  for (const x of items) {
+    x.id = `sup-${slug(x.supplier)}-${slug(x.no)}`;
+    x.where = x.project || x.other;
+    if (!x.files.length) x.noFile = true;
+  }
+  // a number twice for the same supplier = one record; say so
+  const seen = new Map();
+  for (const x of items) { const k = x.id; if (seen.has(k)) issues.push(`${x.supplier} ${x.no} appears twice (${seen.get(k)} and ${x.job}); only the first is used`); else seen.set(k, x.job); }
+  const uniq = items.filter((x, i) => items.findIndex((y) => y.id === x.id) === i);
+  return { items: uniq, recon, issues };
+}
+
+/** One row per place (project or Other jobs bucket) per supplier: what is still owed there and how many invoices. */
+export function rollups(items) {
+  const m = new Map();
+  for (const x of items) {
+    const k = `${x.where}|${x.supplier}`;
+    if (!m.has(k)) m.set(k, { where: x.where, project: x.project, other: x.other, supplier: x.supplier, owed: 0, n: 0, nOpen: 0, noFile: 0, items: [] });
+    const g = m.get(k); g.items.push(x); g.n++; g.owed = r2(g.owed + x.owed);
+    if (x.owed !== 0) g.nOpen++;
+    if (x.noFile && x.owed !== 0) g.noFile++;
+  }
+  return [...m.values()].sort((a, b) => a.supplier.localeCompare(b.supplier) || b.owed - a.owed);
+}
+
+// ---- 4. records ----
+/** The invoice record for one supplier invoice (money collection; its file is added by the upload step). */
+export function recordOf(x, o = {}) {
+  const r = {
+    id: x.id, vendor: x.supplier, invoiceNo: x.no, invoiceDate: x.date || "", amount: r2(x.amount), dueDate: x.due || "", dueOverride: !!x.due,
+    supplierGroup: x.supplier, rollup: true,
+    description: x.source === "statement" ? `${x.type === "credit" ? "Credit note" : "Invoice"} on the ${o.statementDate || ""} statement · job ${jobName(x.job)}`.replace("the  statement", "the statement")
+      : `QuickBooks bill${x.job ? " · job " + x.job : ""}`,
+    supplierSource: x.source === "statement" ? { kind: "statement", statement: o.statementDate || "", job: jobName(x.job), so: x.so || "" } : { kind: "quickbooks", billId: x.billId, vendor: x.vendorInQbo },
+    apOn: true, apAmount: r2(x.owed), apDue: x.due || "",
+  };
+  if (x.paid) { r.paidAmount = r2(x.amount); r.paidDate = o.paidOn || ""; r.apAmount = 0; }
+  if (x.type === "credit" && x.owed === 0) { delete r.apOn; delete r.apAmount; delete r.apDue; r.apOff = true; }   // left out: owner question
+  if (x.flags.length) r.notes = x.flags.join(" ");
+  if (x.delivered) r.supplierSource.deliveredTo = x.delivered;
+  return r;
+}
+
+// ---- 5. the dry-run report ----
+export function report(plan, o = {}) {
+  const R = rollups(plan.items), L = [];
+  const sup = [...new Set(plan.items.map((x) => x.supplier))];
+  L.push(`# Supplier materials — dry run`, "", `Made ${o.now || new Date().toISOString()} by scripts/supplier-import.mjs. **Nothing was written.**`, "");
+  if (o.sources) L.push("Sources: " + o.sources, "");
+  L.push("## Totals per supplier (still owed)", "", "| Supplier | Still owed | Open invoices | Invoices (all) | Open without a file |", "|---|---:|---:|---:|---:|");
+  for (const s of sup) {
+    const g = R.filter((r) => r.supplier === s);
+    L.push(`| ${s} | ${money(r2(g.reduce((a, r) => a + r.owed, 0)))} | ${g.reduce((a, r) => a + r.nOpen, 0)} | ${g.reduce((a, r) => a + r.n, 0)} | ${g.reduce((a, r) => a + r.noFile, 0)} |`);
+  }
+  L.push(`| **All** | **${money(r2(R.reduce((a, r) => a + r.owed, 0)))}** | ${R.reduce((a, r) => a + r.nOpen, 0)} | ${R.reduce((a, r) => a + r.n, 0)} | ${R.reduce((a, r) => a + r.noFile, 0)} |`, "");
+  L.push("## Per job and supplier", "", "One row per job per supplier, as the Invoices lists and Unpaid Bills will show it.", "",
+    "| Job | Hub project | Supplier | Still owed | Open invoices | Invoices (all) |", "|---|---|---|---:|---:|---:|");
+  const byWhere = [...R].sort((a, b) => (a.project ? 0 : 1) - (b.project ? 0 : 1) || String(a.where).localeCompare(String(b.where), undefined, { numeric: true }) || a.supplier.localeCompare(b.supplier));
+  for (const r of byWhere) {
+    const id = r.project && o.projects ? (o.projects.find((p) => p.name === r.project) || {}).id : null;
+    L.push(`| ${r.where} | ${r.project ? (id ? `yes (${id})` : "yes") : "no — Other jobs"} | ${r.supplier} | ${money(r.owed)} | ${r.nOpen} | ${r.n} |`);
+  }
+  L.push("", "## Reconciliation", "", "| Check | Expected | From the invoices | OK |", "|---|---:|---:|---|");
+  for (const c of plan.recon) L.push(`| ${c.what} | ${money(c.expected)} | ${money(c.got)} | ${c.ok ? "yes" : "**NO**"} |`);
+  const nf = plan.items.filter((x) => x.noFile && x.owed !== 0);
+  L.push("", `## Open invoices with no file (${nf.length})`, "");
+  if (o.noFileNote) L.push(o.noFileNote, "");
+  const nfBy = new Map(); for (const x of nf) { const k = x.supplier; if (!nfBy.has(k)) nfBy.set(k, []); nfBy.get(k).push(x); }
+  for (const [s, xs] of nfBy) L.push(`- **${s}** (${xs.length}): ` + xs.map((x) => `${x.no}${x.date ? " " + x.date : ""} ${money(x.owed)}`).join(" · "));
+  const nfPaid = plan.items.filter((x) => x.noFile && x.owed === 0);
+  if (nfPaid.length) L.push("", `Paid or credit items with no picture either (${nfPaid.length}): ` + nfPaid.map((x) => x.no).join(", "));
+  const un = plan.items.filter((x) => !x.project);
+  L.push("", `## Not placed on a Hub project (${un.length}, ${money(r2(un.reduce((a, x) => a + x.owed, 0)))} still owed)`, "");
+  const unBy = new Map(); for (const x of un) { if (!unBy.has(x.where)) unBy.set(x.where, []); unBy.get(x.where).push(x); }
+  for (const [w, xs] of unBy) L.push(`- **${w}**: ${xs.length} invoice(s), ${money(r2(xs.reduce((a, x) => a + x.owed, 0)))} owed — ` + xs.map((x) => `${x.supplier} ${x.no}${x.job ? ` (job "${jobName(x.job)}")` : ""}`).slice(0, 40).join(", ") + (xs.length > 40 ? ", …" : ""));
+  const fl = [...new Set(plan.items.flatMap((x) => x.flags))].filter((f) => !/^Credit \S+ /.test(f));
+  const cr = plan.items.filter((x) => x.type === "credit" && x.source === "statement");
+  if (cr.length) { L.push("", `## Old statement credits left out of what is owed (${cr.length}, ${money(r2(cr.reduce((a, x) => a + x.remaining, 0)))})`, "",
+    "They sit in the statement's 31–60 and 61–90 day buckets. Owner: should any come off a job's balance?", "", "| Credit | Date | Amount | Job | Would go to |", "|---|---|---:|---|---|");
+    for (const x of cr) L.push(`| ${x.no} | ${x.date} | ${money(x.remaining)} | ${jobName(x.job)} | ${x.where} |`); }
+  L.push("", `## Flags for the owner (${fl.length})`, "");
+  for (const f of fl) L.push(`- ${f}`);
+  const dl = plan.items.filter((x) => x.delivered);
+  if (dl.length) { L.push("", "### Where the MISCELLANEOUS invoices were delivered", "", "| Invoice | Date | Amount | Still owed | Delivered to |", "|---|---|---:|---:|---|");
+    for (const x of dl) L.push(`| ${x.no} | ${x.date} | ${money(x.amount)} | ${money(x.owed)} | ${x.delivered} |`); }
+  if (plan.issues.length) { L.push("", "## Other issues", ""); for (const i of plan.issues) L.push(`- ${i}`); }
+  if (o.extra) L.push("", o.extra);
+  return L.join("\n") + "\n";
+}
+
+// ---- 6. --apply: write through the sync RPCs ----
+async function apply(plan, o) {
+  const URL_ = (process.env.SUPABASE_URL || "").replace(/\/$/, ""), KEY = process.env.SUPABASE_PUBLISHABLE_KEY || "";
+  if (!URL_ || !KEY) throw new Error("set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY");
+  if (URL_.includes(PROD_REF) && process.env.SUPPLIER_IMPORT_OWNER_OK !== "yes")
+    throw new Error("this is the production project: the owner must OK the dry-run report first (then SUPPLIER_IMPORT_OWNER_OK=yes)");
+  const TOKEN = process.env.HUB_SYNC_TOKEN || "proxy-injected";
+  const headers = { apikey: KEY, "content-type": "application/json", "x-hub-sync-token": TOKEN };
+  const rpc = async (name, body) => {
+    const r = await fetch(`${URL_}/rest/v1/rpc/${name}`, { method: "POST", headers, body: JSON.stringify(body) });
+    const t = await r.text(); if (!r.ok) throw new Error(`${name} failed (${r.status}): ${t.slice(0, 300)}`); return t ? JSON.parse(t) : null;
+  };
+  const cid = await rpc("hub_sync_whoami", {}); if (!cid) throw new Error("the sync key was not accepted");
+  // the Hub's projects: the sync's list plus anything changed since
+  const state = (await rpc("hub_sync_get", { p_paths: ["ops/hubsync"] }))[0];
+  const paths = new Set(o.projects ? o.projects.map((p) => `projects/${p.id}`) : Object.keys(state && state.data && state.data.h || {}).filter((p) => /^projects\/[^/]+$/.test(p)));
+  if (!o.projects) for (let seq = Number(state && state.data && state.data.seq) || 0; ;) {
+    const rows = await rpc("hub_sync_changes", { p_after: seq, p_limit: 1000 }); if (!rows.length) break;
+    for (const c of rows) if (/^projects\/[^/]+$/.test(c.path) && c.op !== "delete") paths.add(c.path);
+    seq = rows[rows.length - 1].seq;
+  }
+  const projects = [];
+  const ps = [...paths];
+  for (let i = 0; i < ps.length; i += 400) for (const r of await rpc("hub_sync_get", { p_paths: ps.slice(i, i + 400) })) if (r.version !== -1 && r.data) projects.push({ id: r.path.split("/")[1], name: String(r.data.name || "") });
+  const pid = (name) => (projects.find((p) => p.name.trim().toLowerCase() === String(name).trim().toLowerCase()) || {}).id || null;
+  let wrote = 0, same = 0, kept = 0, uploaded = 0; const missing = new Set(), rows = [];
+  for (const x of plan.items) {
+    const id = x.project ? pid(x.project) : null;
+    if (x.project && !id) missing.add(x.project);
+    x.projectId = id;
+    if (!id) continue;
+    const path = `projects/${id}/invoices/${x.id}`;
+    const want = recordOf(x, o), [cur] = await rpc("hub_sync_get", { p_paths: [path] });
+    const have = cur && cur.version !== -1 ? cur.data : null;
+    // a person changed our fields in the Hub since our last write (paid it, moved it, edited it): leave it alone
+    if (have && have.supplierHash !== hashOf(have)) { kept++; x.path = path; x.att = have.attachments || []; continue; }
+    const atts = Array.isArray(have && have.attachments) ? have.attachments.slice() : [];
+    for (const f of x.files) {
+      if (!existsSync(f)) continue;
+      const buf = readFileSync(f), sha = createHash("sha256").update(buf).digest("hex");
+      if (atts.some((a) => a && a.sha === sha)) continue;
+      const ext = String(f).split(".").pop().toLowerCase(), ct = TYPES[ext];
+      if (!ct) { console.log(`skip ${f}: not a png, jpg or pdf`); continue; }
+      const fid = randomBytes(16).toString("hex"), name = `${x.supplier} ${x.no}${x.files.length > 1 ? " p" + (x.files.indexOf(f) + 1) : ""}.${ext}`.replace(/[^\w .#-]/g, "");
+      await rpc("hub_sync_files", { p_files: [{ id: fid, name, contentType: ct, size: buf.length }] });
+      const up = await fetch(`${URL_}/storage/v1/object/hub-files/${cid}/${fid}`, { method: "POST", headers: { apikey: KEY, "x-hub-sync-token": TOKEN, "content-type": ct, "x-upsert": "false" }, body: buf });
+      if (!up.ok) throw new Error(`upload failed for ${name}: ${up.status}`);
+      await rpc("hub_mark_stored", { p_ids: [fid] });
+      atts.push({ id: fid, name, contentType: ct, size: buf.length, kind: "invoice", url: `/_blob/${fid}`, sha, source: x.source === "statement" ? "supplier statement" : "supplier invoice", added: new Date().toISOString(), by: "Claude (supplier import)" });
+      uploaded++;
+    }
+    const data = { ...(have || {}), ...want, attachments: atts };
+    data.supplierHash = hashOf(data);
+    if (have && canon(have) === canon(data)) { same++; } else { await rpc("hub_sync_write", { p_path: path, p_op: "set", p_data: data, p_base: have ? Number(cur.version) : -1 }); wrote++; }
+    x.path = path; x.att = atts;
+  }
+  // the Unpaid Bills roll-up
+  for (const g of rollups(plan.items)) {
+    rows.push({ supplier: g.supplier, project: g.project || g.other, projectId: g.project ? pid(g.project) : null, other: !g.project, owed: g.owed, n: g.nOpen,
+      items: g.items.filter((x) => x.owed !== 0).map((x) => { const a = (x.att || []).find((f) => f && f.kind === "invoice"); return { id: x.id, path: x.path || null, no: x.no, date: x.date, due: x.due, amount: r2(x.amount), owed: x.owed, file: a ? a.url : null, fileType: a ? a.contentType : null }; }).sort((p, q) => String(q.date).localeCompare(String(p.date)) || String(p.no).localeCompare(String(q.no), undefined, { numeric: true })) });   // newest first, like the Invoices list
+  }
+  const doc = { asOf: o.asOf || "", suppliers: [...new Set(plan.items.map((x) => x.supplier))], rows: rows.filter((r) => r.owed !== 0 || r.n), source: { statement: o.statementDate || "", qbo: o.qboDate || "" }, importedAt: new Date().toISOString() };
+  const [cur] = await rpc("hub_sync_get", { p_paths: [OPS_PATH] });
+  await rpc("hub_sync_write", { p_path: OPS_PATH, p_op: "set", p_data: doc, p_base: cur && cur.version !== -1 ? Number(cur.version) : -1 });
+  console.log(`apply: ${wrote} record(s) written, ${same} unchanged, ${kept} left alone (edited in the Hub), ${uploaded} file(s) uploaded; ${OPS_PATH} written`);
+  if (missing.size) console.log(`no Hub project named: ${[...missing].join(", ")}`);
+}
+
+// ---- main ----
+function args(argv) {
+  const o = { images: [], dry: !argv.includes("--apply") };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i], v = argv[i + 1];
+    if (a === "--images") { o.images.push({ map: v }); i++; }
+    else if (a === "--imgdir") { o.images[o.images.length - 1].dir = v; i++; }
+    else if (/^--(statement|qbo|files|jobs|paid-through|paid-on|projects|report|preview)$/.test(a)) { o[a.slice(2).replace(/-(\w)/g, (m, c) => c.toUpperCase())] = v; i++; }
+  }
+  return o;
+}
+async function main() {
+  const A = args(process.argv.slice(2));
+  const jobsFile = A.jobs || resolve(dirname(new URL(import.meta.url).pathname), "supplier-jobs.json");
+  if (!existsSync(jobsFile)) { console.error(`no job table at ${jobsFile} (see scripts/supplier-jobs.example.json)`); process.exit(1); }
+  const jobs = JSON.parse(readFileSync(jobsFile, "utf8"));
+  let statement = null, statementDate = "";
+  if (A.statement) {
+    const txt = /\.pdf$/i.test(A.statement) ? execFileSync("pdftotext", ["-layout", A.statement, "-"], { encoding: "utf8", maxBuffer: 64 << 20 }) : readFileSync(A.statement, "utf8");
+    statement = parseStatement(txt);
+    const g = /(\d\d\/\d\d\/\d{4})\s+\d\d:\d\d:\d\d[AP]M\s+Page 1 of/.exec(txt); statementDate = g ? iso(g[1]) : statement.asOf;
+  }
+  const images = A.images.map((x) => ({ map: JSON.parse(readFileSync(x.map, "utf8")), dir: resolve(x.dir || dirname(x.map)) }));
+  const qbo = A.qbo ? JSON.parse(readFileSync(A.qbo, "utf8")) : [];
+  const files = A.files ? JSON.parse(readFileSync(A.files, "utf8")) : {};
+  const plan = buildPlan({ jobs, statement, images, qbo, files, paidThrough: A.paidThrough, paidOn: A.paidOn });
+  const o = { statementDate, paidOn: A.paidOn, asOf: statement ? statement.asOf : "", projects: A.projects ? JSON.parse(readFileSync(A.projects, "utf8")) : null,
+    noFileNote: "Builders FirstSource files are the invoice pictures inside the statements (all open ones found). For QuickBooks bills the file is the bill's attachment in QuickBooks (record keeps the bill id) and, for Ace Hardware, the store's e-mail \"Invoice <number>\" (the QuickBooks memo \"Fwd: Invoice …\" names it). They are not downloaded yet: download them read-only into a folder and list them with --files before --apply, or the records are made without a file and draws say \"No file\".",
+    sources: [statement && `Builders FirstSource statement ${statementDate} (open items as of ${statement.asOf})`, qbo.length && `QuickBooks export (${qbo.length} unpaid bills)`, A.paidThrough && `items due on or before ${A.paidThrough} counted as paid ${A.paidOn || ""}`].filter(Boolean).join("; ") };
+  for (const i of plan.issues) console.log(`issue: ${i}`);
+  for (const c of plan.recon) console.log(`${c.ok ? "ok  " : "DIFF"} ${c.what}: expected ${money(c.expected)}, invoices ${money(c.got)}`);
+  if (A.preview) writeFileSync(A.preview, JSON.stringify(plan.items.map((x) => ({ where: x.where, record: recordOf(x, o), files: x.files.map((f) => basename(f)) })), null, 1));
+  if (A.report) { writeFileSync(A.report, report(plan, o)); console.log(`report: ${A.report}`); }
+  for (const g of rollups(plan.items)) if (g.owed) console.log(`${g.supplier.padEnd(24)} ${String(g.where).padEnd(40)} ${money(g.owed).padStart(12)}  ${g.nOpen} invoice(s)`);
+  if (A.dry) { console.log("dry run: nothing written"); return; }
+  await apply(plan, o);
+}
+if (import.meta.url === pathToFileURL(process.argv[1] || "").href) main().catch((e) => { console.error(e.message); process.exit(1); });

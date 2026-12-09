@@ -269,6 +269,13 @@ var DD = (function(){
     return out;
   }
   function hasFile(i){ return (i.attachments || []).some(function(a){ return a && a.url && a.kind !== "payment" && a.kind !== "waiver"; }); }
+  // The files that go in the backup PDF for one bill: every file marked "invoice" (a supplier invoice can be several
+  // page pictures, docs/plans/supplier-materials.md), else its first file; never a payment or waiver.
+  function invoiceFiles(i){
+    var a = (i.attachments || []).filter(function(a){ return a && a.url && a.kind !== "payment" && a.kind !== "waiver"; });
+    var inv = a.filter(function(f){ return f.kind === "invoice"; });
+    return inv.length ? inv : a.slice(0, 1);
+  }
   function line(i, flag, cutoff, project, learned, lastLbl){
     var notes = [];
     if (isEas(i.vendor)) notes.push({k:"n.eas"});
@@ -296,7 +303,9 @@ var DD = (function(){
         return;   // on a sent draw: billed
       }
       var why = null, bs = i.billStatus || "", txt = String(i.notes || "") + " " + String(i.description || "");
-      why = leftOffCode(i.vendor);
+      // a supplier invoice imported one by one (docs/plans/supplier-materials.md) is billed like any bill; the monthly
+      // statement rule is only for the old one-line statement records
+      why = String(i.supplierGroup || "").trim() ? null : leftOffCode(i.vendor);
       if (!why) {
         if (isOwn(i.vendor, o.company)) why = {k:"r.own"};
         else if (/owner[- ]direct/i.test(txt)) why = {k:"r.ownerDirect"};
@@ -460,6 +469,6 @@ var DD = (function(){
     T:T, say:say, vkey:vkey, ref:ref, cents:cents, isEas:isEas, leftOff:leftOff, isOwn:isOwn, sent:sent,
     lastSent:lastSent, cutoffOf:cutoffOf, nextNumber:nextNumber, settings:settings, feeOf:feeOf, sections:sections, plan:plan, history:history,
     laborLines:laborLines, reprice:reprice, laborLabel:laborLabel, laborPeriod:laborPeriod, group:group, totals:totals, needs:needs, needCodes:needCodes,
-    mmddyyyy:mmddyyyy, lineLabel:lineLabel, fileBase:fileBase, drawLabel:drawLabel, hasFile:hasFile};
+    mmddyyyy:mmddyyyy, lineLabel:lineLabel, fileBase:fileBase, drawLabel:drawLabel, hasFile:hasFile, invoiceFiles:invoiceFiles};
 })();
 `;

@@ -34,6 +34,7 @@ export type ApBill = {
   id: string; vendor: string; project: string; invoiced?: string | null; due?: string | null; retainage?: boolean; ref?: string;
   amount: number; status: string; note?: string; noteDetail?: string; link?: string | null; payOnline?: boolean; payLink?: string | null;
   isNew?: boolean; sOrder?: number; pOrder?: number;
+  items?: { no: string; date: string; due: string; amount: number; file: string | null; img: boolean }[];
 };
 export type ApBillsDoc = {
   meta?: { company?: string; snapshot?: string; agingAsOf?: string | null; newGroups?: { vendors?: string[]; projects?: string[] };
@@ -41,6 +42,39 @@ export type ApBillsDoc = {
   bills?: ApBill[]; source?: { updated?: string; version?: string }; importedAt?: string;
 };
 export type ApSheetTile = { total?: number; syncedAt?: string } | null;
+
+// ---- supplier materials (docs/plans/supplier-materials.md) ----
+// ops/supplierbills (scripts/supplier-import.mjs): per job, per supplier, what is still owed and each open invoice. Each
+// row becomes ONE bill row here ("N invoices"), opening to its invoices; the sheet's one-line monthly-statement row for
+// that supplier ("— multiple projects (monthly statement)") is replaced by these per-job rows.
+export type SupplierItem = { id?: string; no?: string; date?: string; due?: string; amount?: number; owed?: number; file?: string | null; fileType?: string | null };
+export type SupplierRow = { supplier?: string; project?: string; projectId?: string | null; other?: boolean; owed?: number; n?: number; items?: SupplierItem[] };
+export type SupplierBillsDoc = { asOf?: string; suppliers?: string[]; rows?: SupplierRow[]; source?: { statement?: string; qbo?: string }; importedAt?: string } | null;
+export const STATEMENT_ROW = "\u2014 multiple projects (monthly statement)";
+const vkey = (s: unknown) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^(the)/, "");
+const ISO_D = /^\d{4}-\d{2}-\d{2}$/;
+const fileUrl = (u: unknown) => (typeof u === "string" && /^\/_blob\/[0-9a-f]{32}$/.test(u) ? u : null);
+/** The sheet's bills with the supplier roll-ups merged in (pure; the money rules are the sheet's: amount = still owed). */
+export function mergeSupplierBills(doc: ApBillsDoc, sup: SupplierBillsDoc): ApBillsDoc {
+  const rows = sup && Array.isArray(sup.rows) ? sup.rows.filter((r) => r && typeof r === "object" && typeof r.supplier === "string" && typeof r.project === "string") : [];
+  if (!rows.length) return doc;
+  const names = new Set(rows.map((r) => vkey(r.supplier)));
+  const same = (vendor: unknown) => [...names].some((n) => { const v = vkey(vendor); return !!v && (v === n || v.startsWith(n) || n.startsWith(v)); });
+  const bills = Array.isArray(doc.bills) ? doc.bills : [];
+  const replaced = bills.filter((b) => b && b.project === STATEMENT_ROW && same(b.vendor));
+  const statusOf = (supplier: string) => { const r = replaced.find((b) => vkey(b.vendor).startsWith(vkey(supplier)) || vkey(supplier).startsWith(vkey(b.vendor))); return r ? r.status : "open"; };
+  const added: ApBill[] = rows.filter((r) => Math.abs(Number(r.owed) || 0) >= 0.005).map((r, k) => {
+    const items = (Array.isArray(r.items) ? r.items : []).filter((i) => i && typeof i === "object").slice(0, 500).map((i) => ({
+      no: String(i.no ?? "").slice(0, 60), date: ISO_D.test(String(i.date)) ? String(i.date) : "", due: ISO_D.test(String(i.due)) ? String(i.due) : "",
+      amount: Math.round((Number(i.owed ?? i.amount) || 0) * 100) / 100, file: fileUrl(i.file), img: /^image\/(png|jpe?g|gif|webp)$/i.test(String(i.fileType ?? "")),
+    }));
+    const dates = items.map((i) => i.date).filter(Boolean).sort(), dues = items.map((i) => i.due).filter(Boolean).sort();
+    return { id: `sup${k + 1}`, vendor: String(r.supplier).slice(0, 200), project: String(r.project).slice(0, 200), invoiced: dates.length ? dates[dates.length - 1] : null,
+      due: dues.length ? dues[0] : null, retainage: false, ref: "", amount: Math.round((Number(r.owed) || 0) * 100) / 100, status: statusOf(String(r.supplier)),
+      note: "", sOrder: 10000 + k, pOrder: 10000 + k, items };
+  });
+  return { ...doc, bills: bills.filter((b) => !replaced.includes(b)).concat(added) };
+}
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 const escHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -99,6 +133,17 @@ ${apGlassRules("body ")}
 /* added in the app: project filter, Print, the note when the Hub's tile was synced at another time, the pill back to the Hub */
 ${apAppRules("")}
 .ap-tile{color:var(--muted);font-size:11.5px;margin:-6px 0 16px}
+/* supplier roll-up rows (docs/plans/supplier-materials.md) */
+tr.roll{cursor:pointer}tr.roll td.first .nm::before{content:"\\25B8";display:inline-block;margin-right:6px;color:var(--faint);transition:transform 160ms cubic-bezier(0.23,1,0.32,1)}
+tr.roll[aria-expanded="true"] td.first .nm::before{transform:rotate(90deg)}
+.roll-n{display:none;margin-left:8px;color:var(--muted);font-size:11.5px;white-space:nowrap}
+tr.roll-x td{padding:0 6px 10px 22px}
+.ri{display:grid;grid-template-columns:minmax(0,7.5em) minmax(0,1fr) auto auto;gap:4px 12px;align-items:baseline;padding:6px 0;border-top:1px solid var(--rule);min-width:0}
+.ri .rd{color:var(--muted);white-space:nowrap}.ri .rn{overflow-wrap:anywhere;min-width:0}.ri .ra{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.ri .ro button,.ri .ro a{font:inherit;font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid var(--rule);background:transparent;color:var(--link);cursor:pointer;text-decoration:none}
+.ri .nofile{color:var(--faint);font-size:12px}.ri .rv{grid-column:1/-1;min-width:0}.ri .rv img{display:block;width:100%;max-width:760px;height:auto;border-radius:8px;background:#fff;margin-top:6px}
+@media (max-width:640px){.roll-n{display:inline-block}tr.roll td.ref{display:none}tr.roll-x td{padding:0 4px 8px}.ri-list{position:sticky;left:0;width:calc(100vw - 72px);max-width:100%}.ri{grid-template-columns:auto minmax(0,1fr) auto;font-size:12.5px}.ri .ro{grid-column:1/-1}}
+@media print{tr.roll-x[hidden]{display:none!important}}
 .ap-from{color:var(--faint);font-size:11px;margin:10px 0 0}
 .ap-msg{max-width:560px;margin:12vh auto;text-align:center}.ap-msg h1{font-size:20px}.ap-msg p{color:var(--muted)}
 #ub-hub{position:fixed;left:22px;bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:45;display:flex;align-items:center;gap:8px;height:42px;padding:0 16px 0 12px;border-radius:999px;
@@ -193,7 +238,21 @@ function groups(key,orderKey){
   return gs.sort(function(a,c){var sa=SYNTH.indexOf(a.name),sc=SYNTH.indexOf(c.name);
     if(sa>=0||sc>=0) return (sa<0?-1:sa)-(sc<0?-1:sc)||0; return c.total-a.total;});
 }
+var fileU=function(u){return typeof u==="string"&&/^\\/_blob\\/[0-9a-f]{32}$/.test(u)?u:null;};
+function rollRow(b,first){
+  var it=Array.isArray(b.items)?b.items:[], n=it.length, nl=L(n===1?"hub.ap.roll.n.one":"hub.ap.roll.n.other",{n:n});
+  var s=esc((str(b.vendor)+" "+str(b.project)+" "+it.map(function(i){return str(i.no);}).join(" ")+" "+SL(b.status)).toLowerCase());
+  var list=it.map(function(i,k){var f=fileU(i.file);
+    var open=f?(i.img?'<button type="button" data-roll-open="'+esc(f)+'" aria-expanded="false">'+esc(L("hub.ap.roll.open"))+'</button>':'<a href="'+esc(f)+'" target="_blank" rel="noopener noreferrer" data-roll-open="">'+esc(L("hub.ap.roll.open"))+'</a>'):'<span class="nofile">'+esc(L("hub.ap.roll.noFile"))+'</span>';
+    return '<div class="ri" role="listitem" data-no="'+esc(i.no)+'"><span class="rd">'+md(i.date)+'</span><span class="rn">#'+esc(i.no)+'</span><span class="ra">'+fmt(Number(i.amount)||0)+'</span><span class="ro">'+open+'</span></div>';}).join("");
+  return '<tr class="roll" tabindex="0" aria-expanded="false" title="'+esc(L("hub.ap.roll.tip"))+'" data-id="'+esc(b.id)+'" data-roll="'+esc(b.id)+'" data-s="'+s+'">'+
+    '<td class="first"><span class="nm">'+esc(b[first])+'</span><span class="roll-n">'+esc(nl)+'</span></td>'+
+    '<td class="d">'+md(b.invoiced)+'</td><td class="d">'+md(b.due)+'</td><td class="ref">'+esc(nl)+'</td><td class="age'+(b._a.past?" past":"")+'">'+esc(b._a.t)+'</td>'+
+    '<td class="num amt">'+fmt(amt(b))+'</td><td class="st bs-'+SC(b.status)+'">'+esc(SL(b.status))+'</td></tr>'+
+    '<tr class="roll-x" hidden data-roll-x="'+esc(b.id)+'"><td colspan="7"><div class="ri-list" role="list" aria-label="'+esc(L("hub.ap.roll.aria",{who:str(b.vendor),where:str(b.project)}))+'">'+list+'</div></td></tr>';
+}
 function row(b,first){
+  if(Array.isArray(b.items)) return rollRow(b,first);
   var ln=safe(b.link), pl=safe(b.payLink)||ln;
   var ref=ln?'<a href="'+esc(ln)+'" target="_blank" rel="noopener noreferrer">'+esc(b.ref)+'</a>':esc(b.ref);
   var chip=b.payOnline&&pl?'<br><a class="chip" href="'+esc(pl)+'" target="_blank" rel="noopener noreferrer">'+esc(L("hub.ap.payOnline"))+'</a>':"";
@@ -248,7 +307,8 @@ function render(){
   var src=D.source&&D.source.updated||D.importedAt;
   document.getElementById("ap-from").textContent=src?L("hub.ap.from",{when:String(src)}):"";
   setView(); search();
-  window.__AP={total:total,overdue:overdue,count:B.length,vendors:vendors.length,projects:projects.length,project:proj};
+  window.__AP={total:total,overdue:overdue,count:B.length,vendors:vendors.length,projects:projects.length,project:proj,
+    rollups:B.filter(function(b){return Array.isArray(b.items);}).map(function(b){return {supplier:str(b.vendor),project:str(b.project),total:amt(b),n:b.items.length};})};
 }
 function setView(){
   var p=location.hash==="#by-project";
@@ -260,7 +320,19 @@ function setView(){
   document.documentElement.dataset.view=p?"proj":"sub";
 }
 function search(){var t=q.value.trim().toLowerCase();
-  document.querySelectorAll(".group").forEach(function(g){var any=false;g.querySelectorAll("tbody tr").forEach(function(tr){var hit=!t||tr.dataset.s.indexOf(t)>=0;tr.hidden=!hit;any=any||hit;});g.hidden=!any;});}
+  document.querySelectorAll(".group").forEach(function(g){var any=false;g.querySelectorAll("tbody tr[data-s]").forEach(function(tr){var hit=!t||tr.dataset.s.indexOf(t)>=0;tr.hidden=!hit;any=any||hit;
+    if(tr.classList.contains("roll")){var x=tr.nextElementSibling;if(x&&x.classList.contains("roll-x"))x.hidden=!hit||tr.getAttribute("aria-expanded")!=="true";}});g.hidden=!any;});}
+// a supplier roll-up row opens to its invoices; Open shows a picture of the invoice in place (a PDF opens in a new tab)
+function toggleRoll(tr){var x=tr.nextElementSibling;if(!x||!x.classList.contains("roll-x"))return;var on=tr.getAttribute("aria-expanded")!=="true";tr.setAttribute("aria-expanded",on?"true":"false");x.hidden=!on;}
+document.addEventListener("click",function(e){var t=e.target;
+  var ob=t.closest&&t.closest("button[data-roll-open]");
+  if(ob){e.preventDefault();var li=ob.closest(".ri"),v=li.querySelector(".rv");
+    if(v){v.remove();ob.textContent=L("hub.ap.roll.open");ob.setAttribute("aria-expanded","false");return;}
+    var u=fileU(ob.getAttribute("data-roll-open"));if(!u)return;v=document.createElement("div");v.className="rv";var im=document.createElement("img");im.src=u;im.decoding="async";
+    im.alt=L("hub.ap.roll.imgAlt",{no:(li.getAttribute("data-no")||"")});v.appendChild(im);li.appendChild(v);ob.textContent=L("hub.ap.roll.close");ob.setAttribute("aria-expanded","true");return;}
+  if(t.closest&&t.closest("a"))return;
+  var tr=t.closest&&t.closest("tr.roll");if(tr)toggleRoll(tr);});
+document.addEventListener("keydown",function(e){var tr=e.target;if((e.key==="Enter"||e.key===" ")&&tr&&tr.classList&&tr.classList.contains("roll")){e.preventDefault();toggleRoll(tr);}});
 window.addEventListener("hashchange",setView);
 q.addEventListener("input",search);
 sel.addEventListener("change",function(){proj=sel.value;var u=new URL(location.href);if(proj)u.searchParams.set("project",proj);else u.searchParams.delete("project");history.replaceState(null,"",u.pathname+u.search+u.hash);render();});

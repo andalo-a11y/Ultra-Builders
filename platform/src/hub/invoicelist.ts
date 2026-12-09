@@ -45,6 +45,23 @@ html body.is-company .ub-ap nav.tabs{display:flex!important}
 .ub-ap td .k{display:none}
 .ub-ap .bs-none{color:var(--faint)}
 .ub-ap .controls .btn{height:auto}
+/* supplier roll-up (docs/plans/supplier-materials.md): one row per job per supplier, opening to each invoice */
+.ub-ap .roll-n{display:none;margin-left:8px;color:var(--muted);font-size:11.5px;white-space:nowrap}
+.ub-ap tr.roll td.first .nm::before{content:"\\25B8";display:inline-block;margin-right:6px;color:var(--faint);transition:transform 160ms cubic-bezier(0.23,1,0.32,1)}
+.ub-ap tr.roll[aria-expanded="true"] td.first .nm::before{transform:rotate(90deg)}
+html body .ub-ap tr.roll-x td{padding:0 6px 10px 22px!important}
+.ub-ap tr.roll-x{cursor:default}
+.ub-ap .ri-list{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ub-ap .ri{display:grid;grid-template-columns:minmax(0,7.5em) minmax(0,1fr) auto auto;gap:4px 12px;align-items:baseline;padding:6px 0;border-top:1px solid var(--rule);min-width:0}
+.ub-ap .ri .rd{color:var(--muted);white-space:nowrap}
+.ub-ap .ri .rn{overflow-wrap:anywhere;min-width:0}
+.ub-ap .ri .rn button{all:unset;cursor:pointer;color:var(--link);overflow-wrap:anywhere}
+.ub-ap .ri .ra{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.ub-ap .ri .ro{white-space:nowrap}
+.ub-ap .ri .ro button,.ub-ap .ri .ro a{font:inherit;font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid var(--rule);background:transparent;color:var(--link);cursor:pointer;text-decoration:none}
+.ub-ap .ri .ro .nofile{color:var(--faint);font-size:12px}
+.ub-ap .ri .rv{grid-column:1/-1;min-width:0}
+.ub-ap .ri .rv img{display:block;width:100%;max-width:760px;height:auto;border-radius:8px;background:#fff;margin-top:6px}
 .ub-ap .ub-led{margin-top:18px}
 #v-invoices.ub-inv-on:not(.ub-led-on) > .toolbar,#v-invoices.ub-inv-on:not(.ub-led-on) > .table-wrap,
 #v-invoices.ub-inv-on:not(.ub-led-on) > #inv-empty,#v-invoices.ub-inv-on:not(.ub-led-on) > #inv-note{display:none!important}
@@ -71,6 +88,13 @@ html body.is-company .ub-ap nav.tabs{display:flex!important}
  .ub-ap .note{max-width:none}
  .ub-ap .total h2{font-size:14px}
  .ub-ap .total .gt{font-size:18px}
+ .ub-ap .roll-n{display:inline-block}
+ .ub-ap tr.roll td.ref{display:none}
+ .ub-ap tr.roll-x{display:block;padding:0 0 8px;border-bottom:1px solid var(--rule)}
+ .ub-ap tr.roll-x::after{display:none}
+ html body .ub-ap tr.roll-x td{display:block;width:100%;padding:0 4px!important}
+ .ub-ap .ri{grid-template-columns:auto minmax(0,1fr) auto;font-size:12.5px}
+ .ub-ap .ri .ro{grid-column:1/-1}
 }
 @media print{
  .ub-ap{${AP_PRINT_VARS};background:#fff;color:#14171c;border:0;box-shadow:none;padding:0}
@@ -105,6 +129,15 @@ function fileOf(F, x){
   if (f.url) return okUrl(f.url);
   return /^[0-9a-f]{32}$/.test(str(f.id)) ? "/_blob/" + f.id : null;
 }
+// the invoice's own file (never the QuickBooks link) and whether it can be shown in the page: a picture is shown inline;
+// the site's CSP keeps PDFs out of frames, so a PDF opens in a new tab
+function ownFile(x){
+  var a = Array.isArray(x.attachments) ? x.attachments.filter(function(f){ return f && typeof f === "object" && f.kind !== "payment" && f.kind !== "waiver"; }) : [];
+  var f = a.filter(function(f){ return f.kind === "invoice"; })[0] || a[0]; if (!f) return null;
+  var u = f.url ? okUrl(f.url) : (/^[0-9a-f]{32}$/.test(str(f.id)) ? "/_blob/" + f.id : null); if (!u) return null;
+  var ty = str(f.contentType || f.type).toLowerCase(), nm = str(f.name).toLowerCase();
+  return {url:u, img:/^image\\/(png|jpe?g|gif|webp)$/.test(ty) || (!ty && /\\.(png|jpe?g|gif|webp)$/.test(nm))};
+}
 var store = function(k, v){ try { if (v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); } catch(e){} return null; };
 var STATE = {};
 function stateOf(scope){
@@ -127,11 +160,31 @@ function rowOf(F, p, pname, x, draws){
   var note = str(x.description || x.notes).trim().slice(0, 240);
   return {p:p, pname:pname, x:x, id:str(x.id), vendor:str(x.vendor).trim() || "\\u2014", ref:str(x.invoiceNo).trim(), inv:x.invoiceDate, due:x.retainage ? "" : F.dueOf(x),
     owed:owed, paid:Math.max(0, r2(amt - owed)), amt:amt, unpaid:owed > 0.005, over:a.past > 0 && owed > 0.005, age:a, bs:bs,
-    isNew:!!F.isNewInv(x), pay:F.payable(x) ? okUrl(x.payLink) : null, file:fileOf(F, x), note:note,
+    isNew:!!F.isNewInv(x), pay:F.payable(x) ? okUrl(x.payLink) : null, file:fileOf(F, x), own:ownFile(x), note:note, sup:str(x.supplierGroup).trim(),
     s:[x.vendor, pname, x.invoiceNo, x.description, x.notes, x.reference, bs ? L("hub.ap.s." + bs) : ""].map(str).join(" ").toLowerCase()};
 }
 var amtOf = function(mode, r){ return mode === "unpaid" ? r.owed : mode === "paid" ? r.paid : r.amt; };
 var rank = function(b){ var i = ORDER.indexOf(b); return i < 0 ? ORDER.length : i; };
+// Supplier groups (Builders FirstSource, Ace Hardware, …: the invoice's supplierGroup): every invoice of one supplier on
+// one project becomes ONE row with what is owed there and "N invoices"; tapping it opens the list of its invoices.
+// Amounts are the page's own rules (owedOf / paid / amount) summed, so totals and stats do not change.
+function rollup(rows){
+  var out = [], at = {};
+  rows.forEach(function(r){
+    if (!r.sup){ out.push(r); return; }
+    var k = r.p.id + "|" + r.sup.toLowerCase(), g = at[k];
+    if (!g){ g = at[k] = {roll:true, key:k, p:r.p, pname:r.pname, vendor:r.sup, id:"", ref:"", items:[], owed:0, paid:0, amt:0, unpaid:false, over:false,
+      inv:"", due:"", age:{t:"", past:0}, bs:r.bs, isNew:false, pay:null, file:null, note:""}; out.push(g); }
+    g.items.push(r); g.owed = r2(g.owed + r.owed); g.paid = r2(g.paid + r.paid); g.amt = r2(g.amt + r.amt);
+    g.unpaid = g.unpaid || r.unpaid; g.over = g.over || r.over; g.isNew = g.isNew || r.isNew;
+    if (str(r.inv) > str(g.inv)) g.inv = r.inv;
+    if (r.unpaid && r.due && (!g.due || r.due < g.due)) g.due = r.due;
+    if (r.age.past > g.age.past || (!g.age.t && r.age.t)) g.age = r.age;
+    if (g.bs !== r.bs) g.bs = g.bs && r.bs ? (rank(r.bs) < rank(g.bs) ? r.bs : g.bs) : (g.bs || r.bs);
+  });
+  out.forEach(function(g){ if (g.roll) g.items.sort(function(a, b){ return str(b.inv).localeCompare(str(a.inv)) || a.ref.localeCompare(b.ref, undefined, {numeric:true}); }); });
+  return out;
+}
 
 // The list. host: an element the list owns. o: {scope, rows, projects:[{id,name}], where, inProject, open(row), extra(controls)}
 function draw(host, o){
@@ -181,7 +234,8 @@ function build(host, o, st){
 function paint(host){
   var ui = host.__ub, o = ui.o, st = stateOf(o.scope), F = H.allFmt, mode = st.mode, byProj = st.view === "proj";
   var t = st.q.trim().toLowerCase();
-  var rows = o.rows.filter(function(r){ return (mode === "all" || (mode === "unpaid") === r.unpaid) && (!st.proj || o.inProject || r.p.id === st.proj) && (!t || r.s.indexOf(t) >= 0); });
+  var rows = rollup(o.rows.filter(function(r){ return (mode === "all" || (mode === "unpaid") === r.unpaid) && (!st.proj || o.inProject || r.p.id === st.proj) && (!t || r.s.indexOf(t) >= 0); }));
+  if (!ui.open) ui.open = {};
   [ui.modeNav, ui.viewNav].forEach(function(n, i){ var cur = i ? st.view : mode;
     [].forEach.call(n.children, function(a){ var on = a.getAttribute("data-v") === cur; if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); a.setAttribute("aria-pressed", on ? "true" : "false"); }); });
   if (ui.sel.value !== st.proj) ui.sel.value = st.proj;
@@ -196,7 +250,7 @@ function paint(host){
     .sort(function(a, b){ return b.total - a.total || a.name.localeCompare(b.name); });
   var tk = mode === "unpaid" ? (byProj ? "hub.ap.titleProj" : "hub.ap.titleSub") : "hub.inv.title." + mode + (byProj ? ".proj" : ".sub");
   ui.title.textContent = L(tk, null, "Accounts Payable");
-  var nG = gs.length, nB = rows.length;
+  var nG = gs.length, nB = rows.reduce(function(s, r){ return s + (r.roll ? r.items.length : 1); }, 0);
   ui.sub.textContent = L("hub.inv.subtitle", {where:(o.inProject ? o.where : (st.proj ? (gs[0] && byProj ? gs[0].name : (o.rows.filter(function(r){ return r.p.id === st.proj; })[0] || {}).pname || o.where) : o.where)),
     groups:L(byProj ? (nG === 1 ? "hub.ap.nProjects.one" : "hub.ap.nProjects.other") : (nG === 1 ? "hub.ap.nSubs.one" : "hub.ap.nSubs.other"), {n:nG}),
     bills:L(nB === 1 ? "hub.ap.nBills.one" : "hub.ap.nBills.other", {n:nB})});
@@ -217,6 +271,7 @@ function paint(host){
     th.appendChild(hr); tb.appendChild(th);
     var body = mk("tbody");
     g.rows.forEach(function(r){
+      if (r.roll){ rollRow(host, body, r, byProj, mode, o, ui, dueK); return; }
       var tr = mk("tr"); tr.tabIndex = 0; tr.setAttribute("data-inv", r.id); tr.setAttribute("data-inv-p", r.p.id);
       var td = mk("td", "first"); td.appendChild(mk("span", "nm", byProj ? r.vendor : r.pname));
       if (r.isNew) td.appendChild(mk("span", "rnew", L("hub.ap.new", null, "NEW")));
@@ -243,7 +298,54 @@ function paint(host){
   ui.totalH.textContent = L(mode === "unpaid" ? "hub.ap.total" : "hub.inv.total." + mode, null, "TOTAL");
   ui.grand.textContent = F.money(total);
   // what the rehearsal suites read (numbers only)
-  host.__state = {mode:mode, view:st.view, project:st.proj, q:st.q, total:total, owed:owed, overdue:over, count:nB, groups:gs.map(function(g){ return {name:g.name, total:g.total, n:g.rows.length}; })};
+  host.__state = {mode:mode, view:st.view, project:st.proj, q:st.q, total:total, owed:owed, overdue:over, count:nB, groups:gs.map(function(g){ return {name:g.name, total:g.total, n:g.rows.length}; }),
+    rollups:rows.filter(function(r){ return r.roll; }).map(function(r){ return {project:r.p.id, supplier:r.vendor, total:amtOf(mode, r), n:r.items.length, open:!!ui.open[r.key]}; })};
+}
+// one supplier roll-up row and, when open, the list of its invoices under it (date · # · amount · Open)
+function rollRow(host, body, r, byProj, mode, o, ui, dueK){
+  var F = H.allFmt, n = r.items.length, open = !!ui.open[r.key];
+  var tr = mk("tr", "roll"); tr.tabIndex = 0; tr.setAttribute("data-roll", r.key); tr.setAttribute("data-inv-p", r.p.id); tr.setAttribute("aria-expanded", open ? "true" : "false");
+  var nl = L(n === 1 ? "hub.inv.roll.n.one" : "hub.inv.roll.n.other", {n:n}, n + (n === 1 ? " invoice" : " invoices"));
+  var td = mk("td", "first"); td.appendChild(mk("span", "nm", byProj ? r.vendor : r.pname)); td.appendChild(mk("span", "roll-n", nl));
+  if (r.isNew) td.appendChild(mk("span", "rnew", L("hub.ap.new", null, "NEW")));
+  tr.appendChild(td);
+  var di = mk("td", "d l2"); dateIn(di, r.inv); tr.appendChild(di);
+  var dd = mk("td", "d l2"); dd.appendChild(mk("span", "k", dueK + " ")); dateIn(dd, r.due); tr.appendChild(dd);
+  tr.appendChild(mk("td", "ref l2", nl));
+  tr.appendChild(mk("td", "age l2" + (r.age.past ? " past" : ""), r.age.t || "\\u2014"));
+  tr.appendChild(mk("td", "num amt", F.money(amtOf(mode, r))));
+  tr.appendChild(mk("td", "st l2 bs-" + (r.bs || "none"), r.bs ? L("hub.ap.s." + r.bs) : L("hub.m.bill.notSet", null, "Not set")));
+  function toggle(){ ui.open[r.key] = !ui.open[r.key]; paint(host);
+    var again = [].filter.call(host.querySelectorAll("tr.roll"), function(x){ return x.getAttribute("data-roll") === r.key; })[0]; if (again) again.focus(); }
+  tr.addEventListener("click", toggle);
+  tr.addEventListener("keydown", function(e){ if ((e.key === "Enter" || e.key === " ") && e.target === tr){ e.preventDefault(); toggle(); } });
+  body.appendChild(tr);
+  if (!open) return;
+  var xr = mk("tr", "roll-x"); xr.setAttribute("data-roll-x", r.key);
+  var xd = mk("td"); xd.colSpan = 7;
+  var list = mk("div", "ri-list"); list.setAttribute("role", "list"); list.setAttribute("aria-label", L("hub.inv.roll.aria", {who:r.vendor, where:r.pname}, r.vendor + " invoices, " + r.pname));
+  r.items.forEach(function(it){
+    var li = mk("div", "ri"); li.setAttribute("role", "listitem"); li.setAttribute("data-inv", it.id);
+    var d = mk("span", "rd"); dateIn(d, it.inv); li.appendChild(d);
+    var rn = mk("span", "rn"), b = mk("button", "", it.ref ? "#" + it.ref : L("hub.inv.roll.noNo", null, "No number")); b.type = "button";
+    b.title = L("hub.inv.roll.edit", null, "Open the invoice record"); b.addEventListener("click", function(e){ e.stopPropagation(); o.open(it); }); rn.appendChild(b); li.appendChild(rn);
+    li.appendChild(mk("span", "ra", F.money(amtOf(mode, it))));
+    var ro = mk("span", "ro"), view = null;
+    if (it.own && it.own.img){
+      var ob = mk("button", "", L("hub.inv.roll.open", null, "Open")); ob.type = "button"; ob.setAttribute("aria-expanded", "false"); ob.setAttribute("data-roll-open", "");
+      ob.addEventListener("click", function(e){ e.stopPropagation();
+        if (view){ view.remove(); view = null; ob.textContent = L("hub.inv.roll.open", null, "Open"); ob.setAttribute("aria-expanded", "false"); return; }
+        view = mk("div", "rv"); var im = mk("img"); im.src = it.own.url; im.alt = L("hub.inv.roll.imgAlt", {no:it.ref}, "Invoice " + it.ref); im.decoding = "async";
+        view.appendChild(im); li.appendChild(view); ob.textContent = L("hub.inv.roll.close", null, "Close"); ob.setAttribute("aria-expanded", "true"); });
+      ro.appendChild(ob);
+    } else if (it.own){
+      var oa = mk("a", "", L("hub.inv.roll.open", null, "Open")); oa.href = it.own.url; oa.target = "_blank"; oa.rel = "noopener noreferrer"; oa.setAttribute("data-roll-open", "");
+      oa.addEventListener("click", function(e){ e.stopPropagation(); }); ro.appendChild(oa);
+    } else ro.appendChild(mk("span", "nofile", L("hub.inv.roll.noFile", null, "No file yet")));
+    li.appendChild(ro);
+    list.appendChild(li);
+  });
+  xd.appendChild(list); xr.appendChild(xd); body.appendChild(xr);
 }
 window.__ubInvList = {draw:draw, rowOf:rowOf};
 

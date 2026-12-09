@@ -643,6 +643,29 @@ it can now also name one takeoff of that same project.
   people without the money switch). Amounts are shown only to people who handle money. Nothing is stored.
 - No new table, policy, bucket or third party.
 
+### 8aa. Supplier materials: one row per job per supplier (owner request 2026-12-09) — no schema change, **awaiting owner OK on these rows**
+
+Plan: `docs/plans/supplier-materials.md`. Each supplier invoice (Builders FirstSource from the newest statement; Ace
+Hardware, Fuel Express, Bruin Waste Management, Viking Rentals, England Fence from unpaid QuickBooks bills) becomes its
+own record on its project, with its file; screens group them into one row per job per supplier. Written only by
+`scripts/supplier-import.mjs --apply` after the owner OKs the dry-run report (production refused without
+`SUPPLIER_IMPORT_OWNER_OK=yes`). EAS Framing is never imported (Ultra payroll, not a supplier or A/P bill).
+
+| Data | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Supplier invoice record: vendor, invoice #, date, amount, due, paid amount/date, notes, plus `supplierGroup`, `rollup`, `supplierSource` {kind statement: statement date, job name, sales order # / kind quickbooks: bill id, vendor name}, `supplierHash`, `apOn`/`apAmount`/`apDue` or `apOff` | Builders FirstSource #9000001 · 11/18/2026 · $375.25 · job SAMPLE CABIN | `hub_docs` `projects/<id>/invoices/sup-<supplier>-<#>` (existing money collection) | **C1-financial** (business; no personal data) | As invoices: money people only (`hub_read`); never field staff without the switch, clients, subs or other companies | The import through `hub_sync_write` (version-checked; skips records a person changed); people through the page as any invoice | As any invoice record; copied to the Projects artifact by the two-way sync |
+| Invoice file: the picture of the invoice cut from the statement PDF, or the QuickBooks/Gmail PDF | `sup-bfs-9000001.png` | Existing `hub-files` bucket, attachment kind `invoice` on that record (`hub_sync_files` + `hub_mark_stored`) | **C1-financial**; a ship-to address on a page can name a client's job address (C2) | As the record's files (`/_blob/…`, same checks) | The import | With the record |
+| Unpaid Bills roll-up `ops/supplierbills`: as-of date, suppliers, rows {supplier, project name/id or Other jobs label, owed, count, items {record id/path, invoice #, date, due, amount, owed, file id, file type}}, source, importedAt | Builders FirstSource · 200 Sample Rd · $1,575.75 · 2 invoices | `hub_docs` `ops/supplierbills` (ops record; read by the Unpaid Bills route like the A/P sheet) | **C1-financial** | Same as Unpaid Bills (money people) | The import | Replaced at each import |
+
+- Screens only read these: `src/hub/invoicelist.ts`, `src/hub/bills.ts` (+ `src/app/hub/bills/route.ts` merge), draw
+  draft (`src/hub/drawdraft-core.ts` / `drawdraft.ts`: each invoice a line, all its `invoice` pages in the backup PDF).
+- The owner's job table (`scripts/supplier-jobs.json`) and the dry-run reports hold real job names and amounts: kept
+  out of git (`.gitignore`), only on the office machine running the import.
+- No new table, policy, bucket or third party. QuickBooks and Gmail are not called by the app or the import (read-only
+  exports prepared by hand).
+- **Tested:** `scripts/supplier-import.test.mjs`, `scripts/drawdraft.test.mjs` (supplier block), rehearsal
+  `scripts/rehearsal/supplier-materials.cjs` (made-up data).
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |

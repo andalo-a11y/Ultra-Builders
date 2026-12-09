@@ -1,0 +1,25 @@
+{
+  "_note": "Made-up example of the job table scripts/supplier-import.mjs reads. Copy to scripts/supplier-jobs.json (kept out of git) and fill in the owner's real table. suppliers: name + regex that matches the vendor name; source \"statement\" = use the newest monthly statement, otherwise the unpaid QuickBooks bills. statementJobs / qboJobs: regex on the statement job name or the QuickBooks customer/job; project = the Hub project name, other = goes to Other jobs with this label, flag = note shown in the dry-run report. deliveries: invoice # -> ship-to read off the invoice picture (report only).",
+  "suppliers": [
+    { "name": "Builders FirstSource", "match": "builders?\\s*first\\s*source|\\bbfs\\b", "source": "statement" },
+    { "name": "Ace Hardware", "match": "\\bace\\s*hardware\\b" },
+    { "name": "Fuel Express", "match": "fuel\\s*express" },
+    { "name": "Bruin Waste Management", "match": "bruin\\s*waste|\\bt\\.?\\s*s\\.?\\s*landfill\\b" },
+    { "name": "Viking Rentals", "match": "viking\\s*rentals?" },
+    { "name": "England Fence", "match": "england\\s*fence" }
+  ],
+  "statementJobs": [
+    { "match": "^EXAMPLE RESIDENCE", "project": "100 Example Street" },
+    { "match": "^SAMPLE CABIN", "project": "200 Sample Road", "flag": "Is this the same job as the Sample Lodge?" },
+    { "match": "^MISCELLANEOUS", "other": "MISC" }
+  ],
+  "qboJobs": [
+    { "match": "^100( Example)?$", "project": "100 Example Street" },
+    { "match": "^Shop$", "other": "Shop / no job" }
+  ],
+  "noJob": "Shop / no job",
+  "deliveries": {
+    "_note": "Ship-to on MISC invoice pictures, for the owner's questions.",
+    "9000001": "100 EXAMPLE ST"
+  }
+}
