@@ -107,7 +107,7 @@ summary::-webkit-details-marker{display:none}
 .src{display:block;color:var(--t3);font-size:11.5px;overflow-wrap:anywhere}
 .note{color:var(--t2);font-size:12.5px;white-space:pre-wrap}
 .edit{margin-top:10px}
-.empty{padding:28px 16px;text-align:center;color:var(--t2)}
+.empty{padding:28px 16px;text-align:center;color:var(--t2)}.empty p{margin:0 auto 14px;max-width:46ch;color:var(--t1)}
 .msg{max-width:560px;margin:14vh auto;padding:28px 22px;text-align:center}.msg h1{font-size:20px;margin:0 0 8px}.msg p{color:var(--t2);margin:0}
 dialog{width:min(640px,100vw - 16px);max-height:calc(100dvh - 24px);padding:0;border:1px solid var(--line);border-radius:22px;background:rgba(20,19,21,.98);color:var(--t1)}
 dialog::backdrop{background:rgba(0,0,0,.55)}
@@ -255,7 +255,9 @@ function render(){
   out.textContent="";
   GROUPS.forEach(function(g){var rs=hits.filter(function(r){return groupOf(r.data)===g;});if(!rs.length)return;
     out.appendChild(h("h2",{cls:"sec",id:"sec-"+g,text:L("g."+g)+" · "+rs.length}));out.appendChild(h("div",{cls:"grid"},rs.map(card)));});
-  if(!hits.length)out.appendChild(h("div",{cls:"box empty",text:ROWS.length?L("none"):L("empty")}));
+  // nothing filtered out: say what the list is for and offer the one next step (Add business, people allowed to change it only)
+  if(!hits.length)out.appendChild(ROWS.length?h("div",{cls:"box empty",text:L("none")}):h("div",{cls:"box empty"},[h("p",{text:L(D.canEdit?"empty":"emptyView")}),
+    D.canEdit?h("button",{type:"button",cls:"btn primary",text:L("add"),onclick:function(){openForm(null);}}):null]));
   count.textContent=L("count",{n:hits.length,all:ROWS.length});
   window.__SUBS={shown:hits.length,all:ROWS.length,ids:hits.map(function(r){return r.id;}),crew:ROWS.filter(function(r){return groupOf(r.data)==="crew";}).map(function(r){return r.id;})};
 }

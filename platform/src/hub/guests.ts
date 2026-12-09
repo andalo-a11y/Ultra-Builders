@@ -185,8 +185,9 @@ window.__ubGuests = function(pid, view){
 export const GUESTS_STYLE = `<style>
 .gst-chips{display:flex;gap:6px}.gst-chips .chip[aria-pressed="true"]{background:#fff!important;color:#111!important}
 .gst-list{display:grid;gap:10px}
-.gst{display:flex;gap:14px;align-items:flex-start;padding:12px}
-.gst.done{opacity:.72}
+/* article.gst only: the schedule's status dot is also .gst (span), and this rule blew it up over the phase name (design audit 2026-12-09) */
+article.gst{display:flex;gap:14px;align-items:flex-start;padding:12px}
+article.gst.done{opacity:.72}
 .gst-th{flex:none;width:96px;height:96px;border-radius:10px;overflow:hidden;background:rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center;color:inherit;text-decoration:none}
 .gst-th img{width:100%;height:100%;object-fit:cover}
 .gst-th.file span{font:700 13px/1 var(--mono,monospace);opacity:.8}
@@ -194,5 +195,5 @@ export const GUESTS_STYLE = `<style>
 .gst-h{display:flex;gap:8px;align-items:center}.gst-h b{flex:1;min-width:0;overflow-wrap:anywhere}
 .gst-note{margin:2px 0;white-space:pre-wrap}
 .gst-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
-@media (max-width:560px){.gst{flex-direction:column}.gst-th{width:100%;height:180px}}
+@media (max-width:560px){article.gst{flex-direction:column}.gst-th{width:100%;height:180px}}
 </style>`;

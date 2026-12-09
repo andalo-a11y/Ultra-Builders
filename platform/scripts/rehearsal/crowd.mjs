@@ -151,7 +151,7 @@ async function act(p) {
     async () => { const r = await mw("hub_write bill: add", `projects/${pid}/invoices/n-${p.id.slice(0, 6)}-${rnd(1e9)}`, "set", { vendor: "Crowd Supply", invoiceNo: String(rnd(1e6)), amount: "125.00", status: "unpaid", co: c.key }); if (r.ok && canMoney(p)) added.invoices++; },
     async () => mw("hub_write change order: amount/status", `projects/${pid}/changeOrders/co${1 + rnd(2)}`, "merge", { amount: 100 * (1 + rnd(50)), status: pick(["pending", "approved", "rejected", "void"]) }),
     async () => mw("hub_write draw: amount/status", `projects/${pid}/draws/d${1 + rnd(2)}`, "merge", { amount: 1000 * (1 + rnd(90)), status: pick(["draft", "submitted", "funded"]) }),
-    async () => expect(p, "hub_write schedule: move dates", await w(`projects/${pid}/phases/ph${k}`, "merge", { start: day(), end: day() }), "allowed"),
+    async () => expect(p, "hub_write schedule: move dates", await w(`projects/${pid}/phases/ph${k}`, "merge", { start: day(), finish: day() }), "allowed"),
     async () => expect(p, "hub_write RFI: edit", await w(`projects/${pid}/rfis/r${1 + rnd(2)}`, "merge", { status: pick(["open", "answered", "closed"]), answer: `crowd ${rnd(1e6)}` }), "allowed"),
     async () => { const r = await w(`projects/${pid}/rfis/n-${p.id.slice(0, 6)}-${rnd(1e9)}`, "set", { subject: "Crowd question", status: "open", co: c.key }); expect(p, "hub_write RFI: add", r, "allowed"); if (r.ok) added.rfis++; },
     async () => { const coll = pick(["changeOrders", "draws"]); const r = await call(p.token, "hub_read", { p_company: c.id, p_parent: `projects/${pid}/${coll}` });

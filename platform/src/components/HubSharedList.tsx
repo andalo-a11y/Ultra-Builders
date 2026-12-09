@@ -59,7 +59,7 @@ export default function HubSharedList({ page, rows, empty, projectId, canUpload 
             {files(r.files).length > 0 ? <SharedPhotos files={files(r.files)} projectId={projectId} label={`Site photos ${fmtDate(s(r.date))}`} /> : <div className="faint">No photos on our site for this day.</div>}
           </>}
           {page === "hub-documents" && <>
-            <div className="faint">{[DOC_TYPES.find((t) => t.id === s(r.type))?.label, s(r.discipline), s(r.rev) && `Rev ${s(r.rev)}`, s(r.date) && fmtDate(s(r.date)), s(r.from) && `From ${s(r.from)}`].filter(Boolean).join(" · ")}</div>
+            <div className="faint">{[DOC_TYPES.find((t) => t.id === s(r.type))?.label, s(r.discipline), s(r.rev) && (/^\d/.test(s(r.rev)) ? `Rev ${s(r.rev)}` : s(r.rev)), s(r.date) && fmtDate(s(r.date)), s(r.from) && `From ${s(r.from)}`].filter(Boolean).join(" · ")}</div>
             {s(r.notes) && <NoteText text={s(r.notes)} />}
             {files(r.files).length > 0 && <SharedPhotos files={files(r.files)} projectId={projectId} label={r.title || "Document"} />}
           </>}

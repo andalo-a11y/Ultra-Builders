@@ -29,7 +29,7 @@ export const NEW_RECORD: Record<string, Spec> = {
     type: { enum: ["inspection", "meeting", "deadline", "delivery", "work", "milestone"] },
     status: { enum: ["scheduled", "tentative", "done", "failed", "cancelled"] }, who: { max: 200 }, location: { max: 200 }, notes: { max: 4000 } } },
   phases: { prefix: "ph", defaults: {}, fields: {
-    name: { req: true, max: 200 }, start: { req: true, date: true }, end: { req: true, date: true }, notes: { max: 4000 } } },
+    name: { req: true, max: 200 }, start: { req: true, date: true }, finish: { req: true, date: true }, notes: { max: 4000 } } },   // "finish": what the Hub schedule reads (was "end": bars never drew)
   rfis: { prefix: "rfi", defaults: { status: "draft", costImpact: "unknown", timeImpact: "unknown" }, fields: {
     subject: { req: true, max: 300 }, question: { req: true, max: 8000 }, suggestion: { max: 8000 }, reference: { max: 500 },
     sentTo: { max: 200 }, needBy: { date: true } } },
@@ -58,7 +58,7 @@ export function cleanRecord(collection: string, fields: unknown) {
     out[k] = typeof v === "string" ? v.trim() : v;
   }
   for (const [k, f] of Object.entries(spec.fields)) if (f.req && !out[k]) throw new Error(`"${k}" is required for ${collection}`);
-  if (collection === "phases" && String(out.end) < String(out.start)) throw new Error("end is before start");
+  if (collection === "phases" && String(out.finish) < String(out.start)) throw new Error("finish is before start");
   return out;
 }
 const ID = /^[A-Za-z0-9_.~:@+-]{1,200}$/;

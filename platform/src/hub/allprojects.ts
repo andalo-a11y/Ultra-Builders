@@ -65,7 +65,7 @@ var LISTS = {
     return {t:L("hub.m.drawN", {n:x.number}, "Draw " + x.number), s:join([L("hub.m.dst." + (x.status || "draft"), null, x.status), fd(x.requestedDate)]), a:amt(x.requestedAmount || x.fundedAmount)}; }},
   changes: {money:true, key:"changeOrders", date:function(x){ return x.identified; }, row:function(x){
     return {t:join(["CO " + (x.number || ""), x.description]), s:join([F().CO_STATUS[x.status] || x.status, fd(x.identified)]), a:amt(x.amount)}; }},
-  documents: {key:"documents", date:function(x){ return x.date; }, row:function(x){ return {t:x.title || x.from || "—", s:join([x.rev ? "Rev " + x.rev : "", fd(x.date), x.from])}; }},
+  documents: {key:"documents", date:function(x){ return x.date; }, row:function(x){ return {t:x.title || x.from || "—", s:join([x.rev ? (/^\\d/.test(String(x.rev)) ? "Rev " + x.rev : x.rev) : "", fd(x.date), x.from])}; }},
   closeout: {key:"closeout", date:function(x){ return (x.done ? "0" : "1") + (x.due || ""); }, row:function(x){
     return {t:x.item || "—", s:join([x.responsible, x.done ? L("hub.p.st.done", null, "Done") : fd(x.due)])}; }},
   schedule: {key:"phases", date:function(x){ return x.start; }, row:function(x){

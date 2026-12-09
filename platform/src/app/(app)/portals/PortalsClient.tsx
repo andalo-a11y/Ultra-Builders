@@ -657,7 +657,7 @@ function Page({ t, s, rows, all, menu, fields, kind }: { t: T; s: Screen; rows: 
       default: return String(r.title ?? r.name ?? "");
     }
   };
-  const sub = (r: Row) => [d(r.date ?? r.sentOn ?? r.requestedDate ?? r.invoiceDate ?? r.due ?? r.signedOn), typeof r.location === "string" ? r.location : "", typeof r.rev === "string" ? `Rev ${r.rev}` : ""].filter(Boolean).join(" · ");
+  const sub = (r: Row) => [d(r.date ?? r.sentOn ?? r.requestedDate ?? r.invoiceDate ?? r.due ?? r.signedOn), typeof r.location === "string" ? r.location : "", typeof r.rev === "string" ? (/^\d/.test(r.rev) ? `Rev ${r.rev}` : r.rev) : ""].filter(Boolean).join(" · ");
   const amt = (r: Row) => { const v = r.amount ?? r.requestedAmount; return typeof v === "number" ? money(v) : ""; };
   const st = (r: Row) => (s === "closeout" ? (r.done === undefined ? "" : r.done ? "done" : "open") : r.status);
   return (<>{head(t("portals.pv.items"))}
@@ -694,6 +694,8 @@ function Dialog({ t, mode, edit, contacts, portals, projects, onlyProject, compa
   const selC = contacts.find((c) => c.id === sel) ?? null;
   const kindNow: Kind = adding ? f.kind : selC?.kind ?? "sub";
   const nameNow = adding ? (f.org.trim() || f.name.trim() || t("portals.them")) : selC ? who(selC) : t("portals.them");
+  // no name typed or picked yet: "only their own items", never "only them's items" (design audit 2026-12-09)
+  const named = adding ? !!(f.org.trim() || f.name.trim()) : !!selC;
   const crew = isPayrollCrew(f.name) || isPayrollCrew(f.org);
 
   const submit = async () => {
@@ -808,7 +810,7 @@ function Dialog({ t, mode, edit, contacts, portals, projects, onlyProject, compa
                   {projects.length === 0 && <span className="faint">{t("portals.noHubProjects")}</span>}
                 </div>
               </div>
-              <div className="starts"><I n="spark" /><div>{t(k(`portals.starts.${kindNow}`), { list: starts.join(", "), co: nameNow })}</div></div>
+              <div className="starts"><I n="spark" /><div>{t(k(`portals.starts.${kindNow}${kindNow === "sub" && !named ? "Anon" : ""}`), { list: starts.join(", "), co: nameNow })}</div></div>
             </>
           )}
           {err && <div className="ferr" role="alert" style={{ marginTop: 10 }}>{err}</div>}

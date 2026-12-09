@@ -357,6 +357,8 @@
   .who .t { min-width: 0; flex-basis: calc(100% - 60px); }
   .who .acts { width: 100%; grid-template-columns: 1fr 1fr; }
   .ptl .who .acts .btn { padding: 0 10px; font-size: 13.5px; }
+  /* long Spanish labels ("Copiar su enlace de acceso") wrap to two lines inside the half-width button, never past it */
+  .ptl .who .acts .btn { height: auto; min-height: 44px; padding: 6px 10px; white-space: normal; line-height: 1.2; text-align: center; }
   .savedline { justify-content: flex-start; }
   .jump { display: flex !important; grid-column: 1 / -1; }
   .pmenu { padding: 6px; }
