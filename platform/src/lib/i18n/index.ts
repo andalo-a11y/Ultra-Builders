@@ -64,6 +64,7 @@ export const money = (n: number) => USD.format(+n || 0);
 /** The words the Project Hub page needs (keys starting with "hub."), for the script injected into it. */
 export function hubWords(lang: Lang): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(DICT[lang])) if (k.startsWith("hub.")) out[k] = v;
+  // hub.* plus the one menu's words (menu.*, nav.*: src/lib/menu-def.ts), which the Hub's side menu draws too
+  for (const [k, v] of Object.entries(DICT[lang])) if (k.startsWith("hub.") || k.startsWith("menu.") || k.startsWith("nav.")) out[k] = v;
   return out;
 }

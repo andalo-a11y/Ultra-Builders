@@ -43,7 +43,7 @@ async function login(b, who) {
   check("Side menu has no Sign out until the circle is clicked", !(await p.locator(".gside").getByRole("menuitem", { name: "Sign out" }).count()));
   await p.locator(".gside .gs-me").click(); await sleep(300);
   const items = (await p.locator(".gs-memenu [role=menuitem]").allInnerTexts()).map((x) => x.trim());
-  check("Circle menu offers My settings and Sign out", items.join("|") === "My settings|Sign out", items.join("|"));
+  check("Circle menu offers My settings and Sign out", items.join("|") === "My Settings|Sign Out", items.join("|"));
   await p.keyboard.press("Escape"); await sleep(200);
   check("Escape closes the circle menu", !(await p.locator(".gs-memenu").count()));
   await p.locator(".gside .gs-me").click(); await sleep(300);
@@ -68,7 +68,7 @@ async function login(b, who) {
   const head = await p.locator("#tb-name").innerText();
   check("Hub company view header shows the company's name", head.includes("Fixlane Homes") && !head.includes("Ultra Builders"), head);
 
-  check("Hub menu says Phases / Schedule", (await p.locator('[data-tab="schedule"]').first().innerText()).includes("Phases / Schedule"));
+  check("Hub menu says Schedule (Title Case, one menu)", (await p.locator('[data-tab="schedule"]').first().innerText()).trim().startsWith("Schedule"));
 
   // ---- Invoices: "Pay online (n)" shows only bills with a pay link, each with its Pay Online button ----
   const PID = "103-granite-ridge", INV = `projects/${PID}/invoices/zz_payonline_test`;

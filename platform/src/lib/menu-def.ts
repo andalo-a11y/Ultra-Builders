@@ -81,8 +81,10 @@ export const MENU: MenuEntry[] = [
   { id: "subs", group: "company", label: "hub.subs.nav", icon: "subs", href: "/hub/subs", who: "staff" },
   // Leads (docs/plans/leads.md): owner / admin / office (plan question 8). Not built here: a slot its page fills.
   { id: "leads", group: "company", label: "menu.leads", icon: "leads", slot: true, who: "manager" },
-  // Cost Book: anyone with the money switch (plan question 8). A Hub button (src/hub/estimator.ts) that opens /hub/costbook.
-  { id: "costbook", group: "company", label: "hub.tab.costbook", icon: "book", tab: "costbook", href: "/hub/costbook", who: "money" },
+  // Cost Book: all staff (owner 2026-12-09 with 0036: "everyone should be able to see the cost book"; this overrides
+  // plan question 8's "money switch only"). The Hub button (src/hub/estimator.ts) exists only when the database lets
+  // the person read a cost book, so the menu shows it only when that button is there (no link fallback).
+  { id: "costbook", group: "company", label: "hub.tab.costbook", icon: "book", tab: "costbook", href: "/hub/costbook", who: "staff" },
   { id: "team", group: "company", label: "nav.company", adminLabel: "menu.teamSettings", icon: "team", href: "/settings/company", who: "staff" },
   // Tools (the Hub's top-bar buttons, src/hub/topbar.ts) — owner 2026-12-08
   { id: "search", group: "tools", label: "hub.top.search", icon: "search", tool: ["#top-search", "main"], who: "money" },

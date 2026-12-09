@@ -346,3 +346,35 @@ Answered 2026-12-09: the owner approved the plan with every **Suggested** answer
   address / Hub tab / Tools button, who sees it, reserved slots, the field crew preset). The website's `menuItems()`
   (`src/lib/menu.ts`) and the Hub's Tools (`src/hub/topbar.ts`) are built from it; no visible change. Stale "inbox"
   group slot removed from `Nav.tsx`. Unit test `src/lib/menu-def.test.mjs` (in the nightly `units` suite).
+- **Step 2 (2026-12-09):** the Hub's side menu is the whole menu for staff, built per person on the server from the
+  definition (`hubMenu` in `src/hub/nav.ts` → `window.__ubMenu`, set in `src/app/hub/route.ts`). Today (opens Company
+  View, the Today boxes on top, and is the selected entry), Messages (with the unread number for every staff member),
+  the Clients group (From Clients & Subs, Client Portals, Share With Client), Field › Time, Money › Unpaid Bills, and
+  the Company group (Projects, Subcontractor Contacts, Cost Book, Team & Settings / Company) are in the Hub menu.
+  "Back to Website", the Home pill and the "Old Home page" link are gone. Labels in Title Case ("Schedule",
+  "My Settings", "Sign Out"). The menu title is the company's name. Tools show only what the person's menu lists (no
+  Search Invoices without the money switch). Cost Book: question 8 suggested "money switch only", but the owner's
+  later 0036 decision (2026-12-09, "everyone should be able to see the cost book") wins: it shows for any staff member
+  the database lets read a cost book (the page's own button decides; no link fallback). Field crew keep their
+  preset on top (now with Today first) and their phone bar. Guests (Portals) unchanged until step 6.
+  Rehearsal `scripts/rehearsal/nav.cjs` (new) plus the step 2 list.
+  - Differs from the mockup: only the Hub has the new menu so far (website pages and the stand-alone Hub pages keep
+    theirs until step 3); the phone bar is still the old one (step 4); the Hub's tab labels keep their
+    count badges (the mockup has them only on Messages / From Clients & Subs / Needs Your Call); the Company group shows
+    "3D Walkthroughs" when that page is on (it was already in the Hub menu).
+
+### Step 3 needs splitting before it is built (found 2026-12-09)
+Step 3 is several separate pieces of work, each about the size of step 2, and two of them overlap other projects in
+flight (the speed project changes `Nav.tsx` and `src/app/hub/route.ts`; the messaging project changes the website's
+Messages pages). Suggested split, each shippable and testable on its own:
+- **3a. Website side menu from the definition.** `Nav.tsx` draws `menuFor()` (group headings, white selected pill,
+  dark 95 % box, menu `<Link prefetch={false}>`); Project / Field / Money entries open `/hub#<tab>` for the picked
+  project. Needs React icons for the Hub tabs and the step 5 mapping of saved personal menus (`/home`, `/hub`, `/plans`,
+  `/inbox`) at the same time, or people's saved orders lose their first entries.
+- **3b. The project picker in the website top bar** (same picker as `src/hub/picker.ts`, same `ubp-project` key, as a
+  React component reading the Hub's project list).
+- **3c. The stand-alone Hub pages** (`/hub/subs`, `/hub/bills`, `/hub/estimate`, `/hub/costbook`) get the side menu
+  instead of the back pill: they are server-built HTML without the Hub's `nav.side`, so they need a small shared menu
+  renderer (HTML + the same script and stylesheet).
+- **3d. One clock and one ✦ Ask on every page** (the website top bar gets the Hub's clock button and panel).
+

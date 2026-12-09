@@ -8,36 +8,66 @@
 // Only rearranges the existing buttons; the Hub's own code still switches tabs.
 
 import { NAV_KEY } from "@/lib/nav";
-import { CHAT_ICON, CLOCK_ICON } from "@/hub/crew";
+import { menuFor, GROUP_LABEL, type MenuFor } from "@/lib/menu-def";
+import { MENU_ICONS, type IconPart } from "@/lib/menu-icons";
+import { t, type Lang } from "@/lib/i18n";
 
+// Staff (plan docs/plans/navigation.md step 2, approved 2026-12-09): the Hub's side menu is the whole app's menu, built
+// from the one menu definition (src/lib/menu-def.ts) for the signed-in person on the server (hubMenu below; route.ts
+// puts it in window.__ubMenu). Hub tabs are the page's own buttons, moved into their group; pages (Messages, Time,
+// Unpaid Bills, Projects, Subcontractor Contacts, Client Portals, Team & Settings) are links drawn here; Today opens
+// Company View; Share With Client clicks the project's Share button (src/hub/share.ts). Nobody has to leave the Hub
+// to reach anything, so there is no "Back to Website" any more.
+// Guests (Portals, src/hub/portal.ts) keep GUEST_ORDER until plan step 6.
 // group names are word keys (src/lib/i18n, "hub.nav.…"); the page shows them in the person's language
-// "guests" (From clients & subs, src/hub/guests.ts) is per project: it sits with the project items, not on top of the
-// menu (owner 2026-12-09). Tabs not listed here stay where the page put them, i.e. above every group.
-const ORDER: [string, string[]][] = [
+const GUEST_ORDER: [string, string[]][] = [
   ["project", ["overview", "calendar", "schedule", "guests"]],
   ["field", ["documents", "rfis", "photos", "punch", "closeout"]],
-  ["money", ["invoices", "estimates", "costbook", "budget", "jobcost", "estimator", "changes", "draws"]],   // owner 2026-12-08 order; Cost Book (a link, src/hub/estimator.ts) after Estimate / Takeoff, owner 2026-12-09
+  ["money", ["invoices", "estimates", "costbook", "budget", "jobcost", "estimator", "changes", "draws"]],
 ];
-const EN_WORDS = { project: "Project", field: "Field", money: "Money", title: "Project Hub", shrink: "Make the menu smaller", grow: "Show the menu with words", back: "Back to Website", more: "More", moreSections: "More sections",
-  messages: "Messages", clock: "Time Clock", sSchedule: "Schedule", sPunch: "Punch List", sClock: "Clock", sMessages: "Messages" };
+const EN_WORDS = { project: "Project", field: "Field", money: "Money", title: "Project Hub", shrink: "Make the menu smaller", grow: "Show the menu with words", more: "More", moreSections: "More sections",
+  sSchedule: "Schedule", sPunch: "Punch List", sClock: "Clock", sMessages: "Messages" };
 const PHONE_MAIN = ["overview", "calendar", "photos", "punch"];
-// Field crew (role "field", foremen included; owner 2026-12-09, src/hub/crew.ts): the menu in the order they use it,
-// Schedule, Punch List, Messages, Time Clock, Site Photos on top (no heading), then everything else they had, in its
-// group. "@messages" (a link to /messages) and "@clock" (opens the clock panel, src/hub/clock.ts) are added here.
-// Phone bar: Schedule · Punch List · Clock · Messages · More (Site Photos first inside More). Nothing is hidden.
-// route.ts sets window.__ubCrew = { clock, unread } for the crew only; office, owner and guests keep ORDER above.
-const CREW_ORDER: [string, string[]][] = [
-  ["", ["schedule", "punch", "@messages", "@clock", "photos"]],
-  ["project", ["overview", "calendar", "guests"]],
-  ["field", ["documents", "rfis", "closeout"]],
-  ["money", ORDER[2][1]],
-];
-const CREW_MAIN = ["schedule", "punch", "@clock", "@messages"];   // phone bar slots 1–4, in this order
-const CREW_SHORT: Record<string, string> = { schedule: "sSchedule", punch: "sPunch", "@clock": "sClock", "@messages": "sMessages" };
+// Field crew (role "field", foremen included; owner 2026-12-09, src/hub/crew.ts): their preset comes first in the menu
+// (src/lib/menu-def.ts CREW_TOP). Phone bar: Schedule · Punch List · Clock · Messages · More (Site Photos first inside
+// More) until plan step 4. route.ts sets window.__ubCrew = { clock, unread } for the crew only.
+const CREW_MAIN = ["schedule", "punch", "@time", "@messages"];   // phone bar slots 1-4, in this order
+const CREW_SHORT: Record<string, string> = { schedule: "sSchedule", punch: "sPunch", "@time": "sClock", "@messages": "sMessages" };
+
+/** One menu entry as the Hub's script draws it: [id, words, kind, address or tab, icon parts]. */
+export type HubMenuItem = [string, string, "tab" | "href" | "today" | "share" | "clock", string, IconPart[], string?];
+/** The person's menu for the Hub (everything but Tools, which src/hub/topbar.ts draws from the same definition). */
+export function hubMenu(p: MenuFor, lang: Lang, o: { clock: boolean; unread: number }) {
+  const admin = p.role === "owner" || p.role === "admin";
+  const crew = p.role === "field";
+  const groups = menuFor(p).filter(([g]) => g !== "tools").map(([g, list]) => [g, g ? t(lang, GROUP_LABEL[g]) : "",
+    list.filter((e) => e.tab || e.href || e.tool || e.id === "today").map((e): HubMenuItem => {
+      const label = t(lang, (admin && e.adminLabel) || e.label), icon = MENU_ICONS[e.icon] ?? [];
+      if (e.id === "today") return [e.id, label, "today", "/hub", icon];
+      if (e.id === "share") return [e.id, label, "share", "", icon];
+      if (e.id === "time" && crew && o.clock) return [e.id, t(lang, "hub.nav.clock"), "clock", "", icon];
+      // a tab with an address too (Cost Book): the address when this page has no such button
+      if (e.tab) return e.href ? [e.id, label, "tab", e.tab, icon, e.href] : [e.id, label, "tab", e.tab, icon];
+      return [e.id, label, "href", e.href!, icon];
+    })] as [string, string, HubMenuItem[]]);
+  // Tools this person has (topbar.ts leaves the others out, e.g. Search Invoices without the money switch)
+  const tools = (menuFor(p).find(([g]) => g === "tools")?.[1] ?? []).map((e) => e.dom ?? e.id);
+  return { groups, tools, unread: Math.max(0, Math.min(9999, Math.floor(o.unread || 0))) };
+}
 
 export const NAV_STYLE = `<style>
 body .side.ub-nav .side-ind{display:none!important}
 .ub-nav .ub-grp,.ub-nav .ub-top,.ub-nav .ub-site,.ub-more,.ub-scrim,.ub-tog.ub-small{display:none}
+/* entries the menu adds (pages, Today, Share): links and buttons that look like the page's tabs */
+.ub-nav a.side-btn{text-decoration:none}
+.ub-nav .side-btn.ub-x{font:inherit}
+.ub-nav .side-btn.ub-x[hidden]{display:none!important}
+body .side.ub-nav .side-btn.ub-x[aria-current="page"]{background:#f4f1ec;color:#141316}
+/* Today is Company View's overview: Today is the selected entry, not Overview */
+body.ub-today-on .side.ub-nav .side-btn[data-tab="overview"][aria-selected="true"]{background:transparent;color:inherit}
+@media (hover:hover) and (pointer:fine){body.ub-today-on .side.ub-nav .side-btn[data-tab="overview"][aria-selected="true"]:hover{background:rgba(255,255,255,.08)}}
+.ub-nav .side-btn .ub-cdot{display:none;position:absolute;top:6px;right:8px;width:8px;height:8px;border-radius:50%;background:#5ee69a;box-shadow:0 0 0 2px rgba(20,19,21,.95)}
+.ub-nav .side-btn[data-on="true"] .ub-cdot{display:block}
 body .side.ub-nav .side-btn[aria-selected="true"]{background:#f4f1ec;color:#141316}
 /* ---------- computers and iPad, large menu ---------- */
 @media (min-width:761px){
@@ -59,11 +89,8 @@ body .side.ub-nav .side-btn[aria-selected="true"]{background:#f4f1ec;color:#1413
   body.ub-big .ub-nav .side-n{margin-left:auto}
   body.ub-big .ub-nav .side-btn[aria-selected="true"] .side-n{background:rgba(0,0,0,.1);color:#141316}
   body.ub-big .ub-nav .side-btn[data-n]:not([data-n="0"])::after{position:static;margin-left:auto}
-  body.ub-big .ub-nav .ub-site{display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;margin-top:auto;border-top:1px solid rgba(255,255,255,.1);
-    border-radius:0;color:rgba(255,255,255,.7);font:500 14px "IBM Plex Sans",system-ui,sans-serif;text-decoration:none;padding-top:10px;height:auto;min-height:40px}
-  .ub-site:hover{color:#fff}
-  .ub-site svg,.ub-tog svg{width:18px;height:18px;flex:none}
-  body.ub-big #ub-home{display:none}
+  body.ub-big .ub-nav .side-btn .ub-cdot{position:static;margin-left:auto;flex:none}
+  .ub-tog svg{width:18px;height:18px;flex:none}
   .ub-tog{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#fff;cursor:pointer;flex:none}
   .ub-tog:hover{background:rgba(255,255,255,.14)}
   body:not(.ub-big) .ub-nav .ub-tog.ub-small{display:grid}
@@ -82,7 +109,6 @@ body .side.ub-nav .side-btn[aria-selected="true"]{background:#f4f1ec;color:#1413
 }
 /* ---------- phones: 4 main sections with words + More ---------- */
 @media (max-width:760px){
-  #ub-home{display:none!important}
   body .side.ub-nav{gap:0;padding:6px;border-radius:22px;bottom:calc(10px + env(safe-area-inset-bottom,0px));width:calc(100vw - 20px);max-width:420px;justify-content:space-around}
   body .side.ub-nav:not(.ub-open) .side-btn:not(.ub-main){display:none!important}
   body .side.ub-nav .side-btn.ub-main,body .side.ub-nav .ub-more{width:auto;flex:1;height:52px;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0 2px}
@@ -109,8 +135,6 @@ body .side.ub-nav .side-btn[aria-selected="true"]{background:#f4f1ec;color:#1413
   body .side.ub-nav.ub-open .side-n{margin-left:auto}
   body .side.ub-nav.ub-open .side-btn[data-n]:not([data-n="0"])::after{position:static;margin-left:auto}
   body .side.ub-nav.ub-open .ub-more{display:none!important}
-  .ub-nav.ub-open .ub-site{display:flex;align-items:center;gap:14px;min-height:48px;padding:0 12px;margin-top:8px;border-top:1px solid rgba(255,255,255,.1);color:rgba(255,255,255,.75);font:500 15px "IBM Plex Sans",system-ui,sans-serif;text-decoration:none}
-  .ub-nav.ub-open .ub-site svg{width:20px;height:20px}
   body.ub-sheet .ub-scrim{display:block;position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.45)}
   .wrap{padding-bottom:96px!important}
 }
@@ -119,46 +143,85 @@ body .side.ub-nav .side-btn[aria-selected="true"]{background:#f4f1ec;color:#1413
 
 export const NAV_SCRIPT = `(function(){
 var CREW=window.__ubCrew&&typeof window.__ubCrew==="object"?window.__ubCrew:null;
-var ORDER=CREW?${JSON.stringify(CREW_ORDER)}:${JSON.stringify(ORDER)},MAIN=CREW?${JSON.stringify(CREW_MAIN)}:${JSON.stringify(PHONE_MAIN)};
+// staff: the whole menu for this person (src/lib/menu-def.ts via hubMenu, set inline by route.ts); guests: GUEST_ORDER
+var M=window.__ubMenu&&typeof window.__ubMenu==="object"&&Array.isArray(window.__ubMenu.groups)?window.__ubMenu:null;
+var MAIN=CREW?${JSON.stringify(CREW_MAIN)}:${JSON.stringify(PHONE_MAIN)};
 var nav=document.querySelector("nav.side");if(!nav)return;
 var EN=${JSON.stringify(EN_WORDS)};
 function L(k){var key="hub.nav."+k,s=window.UBL?window.UBL(key):key;return s===key?EN[k]:s;}
-var X={};
+var X={},NS="http://www.w3.org/2000/svg",ORDER;
+// a menu entry that isn't one of the page's tabs: a link or a button that looks like the tabs (icons from fixed
+// constants, built with createElementNS; words as text)
+var mk=function(tag,id,icon,label){var e=document.createElement(tag);e.className="side-btn ub-x";e.id="ub-nav-"+id;e.setAttribute("aria-label",label);e.setAttribute("data-tip",label);
+  var sv=document.createElementNS(NS,"svg");[["viewBox","0 0 24 24"],["fill","none"],["stroke","currentColor"],["stroke-width","1.8"],["stroke-linecap","round"],["stroke-linejoin","round"],["aria-hidden","true"]].forEach(function(a){sv.setAttribute(a[0],a[1]);});
+  (icon||[]).forEach(function(p){var x=document.createElementNS(NS,p[0]);for(var k in p[1])x.setAttribute(k,p[1][k]);sv.appendChild(x);});e.appendChild(sv);
+  var l=document.createElement("span");l.className="side-lbl";l.textContent=label;e.appendChild(l);return e;};
+var today=null,share=null;
+if(M){
+  ORDER=M.groups.map(function(g){return [g[1],g[2].map(function(it){
+    var id=it[0],label=it[1],kind=it[2],to=it[3],icon=it[4];
+    if(kind==="tab"){
+      if(nav.querySelector('.side-btn[data-tab="'+to+'"]'))return to;
+      if(!it[5]||id==="costbook")return null;kind="href";to=it[5];}
+    var e;
+    if(kind==="href"){e=mk("a",id,icon,label);e.href=to;if(id==="subs")e.classList.add("ub-subs-link");
+      if(location.pathname===to)e.setAttribute("aria-current","page");}
+    else if(kind==="clock"){e=mk("button","clock",icon,label);e.type="button";e.setAttribute("data-ub-clock","");e.setAttribute("data-ub-clock-dot","");
+      var cd=document.createElement("span");cd.className="ub-cdot";cd.setAttribute("aria-hidden","true");e.appendChild(cd);}
+    else if(kind==="today"){e=mk("button",id,icon,label);e.type="button";today=e;}
+    else if(kind==="share"){e=mk("button",id,icon,label);e.type="button";e.hidden=true;share=e;}
+    if(!e)return null;
+    if(id==="messages"){var un=Math.max(0,Math.min(999,Math.floor(Number(M.unread)||0)));if(un)e.setAttribute("data-n",un>99?"99+":String(un));}
+    X["@"+id]=e;return "@"+id;}).filter(Boolean),g[0]];});
+  // the page's tabs this person's menu doesn't list (the money tabs without the money switch, which the page hides):
+  // after every group, out of the way; the Cost Book button (a link, not a tab) without the money switch: out
+  var listed={};ORDER.forEach(function(g){g[1].forEach(function(t){listed[t]=1;});});
+  var cb=nav.querySelector('.side-btn[data-tab="costbook"]');if(cb&&!listed.costbook)cb.remove();
+  var rest=[].slice.call(nav.querySelectorAll(".side-btn[data-tab]")).map(function(b){return b.getAttribute("data-tab");}).filter(function(t){return !listed[t];});
+  if(rest.length)ORDER.push(["",rest,"rest"]);
+}else ORDER=${JSON.stringify(GUEST_ORDER)}.map(function(g){return [L(g[0]),g[1]];});
 if(CREW){
   document.body.classList.add("ub-crew");
   // no clock (time tracking not set up): Site Photos takes the clock's place in the phone bar
   if(CREW.clock!==true)MAIN=["schedule","punch","@messages","photos"];
-  var NS="http://www.w3.org/2000/svg";
-  var mk=function(tag,id,icon,label){var e=document.createElement(tag);e.className="side-btn ub-x";e.id="ub-nav-"+id;e.setAttribute("aria-label",label);
-    var sv=document.createElementNS(NS,"svg");[["viewBox","0 0 24 24"],["fill","none"],["stroke","currentColor"],["stroke-width","1.8"],["stroke-linecap","round"],["stroke-linejoin","round"],["aria-hidden","true"]].forEach(function(a){sv.setAttribute(a[0],a[1]);});
-    icon.forEach(function(p){var x=document.createElementNS(NS,p[0]);for(var k in p[1])x.setAttribute(k,p[1][k]);sv.appendChild(x);});e.appendChild(sv);
-    var l=document.createElement("span");l.className="side-lbl";l.textContent=label;e.appendChild(l);return e;};
-  var m=mk("a","messages",${JSON.stringify(CHAT_ICON)},L("messages"));m.href="/messages";
-  var un=Math.max(0,Math.min(999,Math.floor(Number(CREW.unread)||0)));if(un)m.setAttribute("data-n",un>99?"99+":String(un));
-  X["@messages"]=m;
-  if(CREW.clock===true){var c=mk("button","clock",${JSON.stringify(CLOCK_ICON)},L("clock"));c.type="button";c.setAttribute("data-ub-clock","");c.setAttribute("data-ub-clock-dot","");
-    var cd=document.createElement("span");cd.className="ub-cdot";cd.setAttribute("aria-hidden","true");c.appendChild(cd);X["@clock"]=c;}
 }
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return "&#"+c.charCodeAt(0)+";";});}
 var ic=function(d){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';};
-var LEFT='<path d="M15 18l-6-6 6-6"/>',RIGHT='<path d="M9 18l6-6-6-6"/>',CLOSE='<path d="M6 6l12 12M18 6 6 18"/>',PANEL='<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/>',GRID='<circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/>';
+var LEFT='<path d="M15 18l-6-6 6-6"/>',RIGHT='<path d="M9 18l6-6-6-6"/>',CLOSE='<path d="M6 6l12 12M18 6 6 18"/>',GRID='<circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/>';
 nav.classList.add("ub-nav");
 var btn=function(t){return t.charAt(0)==="@"?X[t]||null:nav.querySelector('.side-btn[data-tab="'+t+'"]');};
 var top=document.createElement("div");top.className="ub-top";
-top.innerHTML='<b>'+esc(L("title"))+'</b><button type="button" class="ub-tog ub-shrink" aria-label="'+esc(L("shrink"))+'" title="'+esc(L("shrink"))+'">'+ic(LEFT)+'</button>';
+top.innerHTML='<b></b><button type="button" class="ub-tog ub-shrink" aria-label="'+esc(L("shrink"))+'" title="'+esc(L("shrink"))+'">'+ic(LEFT)+'</button>';
+// one app: the company's name on top for staff (the Hub's title for guests), as text
+top.firstChild.textContent=M&&window.UB_CO_NAME?String(window.UB_CO_NAME):L("title");
 var grow=document.createElement("button");grow.type="button";grow.className="ub-tog ub-small";grow.setAttribute("aria-label",L("grow"));grow.title=L("grow");grow.innerHTML=ic(RIGHT);
 nav.insertBefore(top,nav.firstChild);nav.insertBefore(grow,top.nextSibling);
 var heads=[];
-ORDER.forEach(function(g){var h=null;if(g[0]){h=document.createElement("div");h.className="ub-grp";h.setAttribute("role","presentation");h.textContent=L(g[0]);nav.appendChild(h);}
+ORDER.forEach(function(g){var h=null;if(g[0]){h=document.createElement("div");h.className="ub-grp";h.setAttribute("role","presentation");h.textContent=g[0];
+  if(g[2]){h.setAttribute("data-grp",g[2]);if(g[2]==="company")h.classList.add("ub-grp-co");}nav.appendChild(h);}
   var list=[];g[1].forEach(function(t){var b=btn(t);if(b){nav.appendChild(b);list.push(b);}});if(h)heads.push([h,list]);});
 MAIN.forEach(function(t,i){var b=btn(t);if(!b)return;b.classList.add("ub-main");
   if(CREW){b.setAttribute("data-ub-slot",String(i+1));var k=${JSON.stringify(CREW_SHORT)}[t];
     if(k){var sh=document.createElement("span");sh.className="ub-short";sh.setAttribute("aria-hidden","true");sh.textContent=L(k);b.appendChild(sh);}}});
-var site=document.createElement("a");site.className="ub-site";site.href="/home";site.innerHTML=ic(LEFT)+'<span>'+esc(L("back"))+'</span>';nav.appendChild(site);
+// end of the menu: Tools (src/hub/topbar.ts), Company links (subs.ts, walkthrough.ts) are put before this marker
+var site=document.createElement("span");site.className="ub-site";site.hidden=true;nav.appendChild(site);
 var more=document.createElement("button");more.type="button";more.className="ub-more";more.setAttribute("aria-label",L("moreSections"));more.innerHTML=ic(GRID)+'<span>'+esc(L("more"))+'</span>';
 var punch=btn("punch");nav.insertBefore(more,punch?punch.nextSibling:null);
 var scrim=document.createElement("div");scrim.className="ub-scrim";document.body.appendChild(scrim);
-function sync(){heads.forEach(function(x){var vis=x[1].some(function(b){return getComputedStyle(b).display!=="none";});x[0].classList.toggle("ub-empty",!vis);});}
+// Today: Company View with the Today boxes (the page's own "All Projects" button), on the overview
+function isToday(){var h=document.getElementById("top-home");return !!h&&h.classList.contains("on")&&(location.hash===""||location.hash==="#overview");}
+if(today)today.addEventListener("click",function(){var h=document.getElementById("top-home");if(!h){location.href="/hub";return;}
+  h.click();var o=nav.querySelector('.side-btn[data-tab="overview"]');if(o&&location.hash!=="#overview")o.click();setTimeout(sync,0);});
+if(share)share.addEventListener("click",function(){var a=document.querySelector(".ub-share");if(a)a.click();});
+function sync(){
+  if(today){var on=isToday();if((today.getAttribute("aria-current")==="page")!==on){if(on)today.setAttribute("aria-current","page");else today.removeAttribute("aria-current");}
+    if(document.body.classList.contains("ub-today-on")!==on)document.body.classList.toggle("ub-today-on",on);}
+  if(share){var a=document.querySelector(".ub-share"),vis=!!a&&!a.hidden;if(share.hidden===vis)share.hidden=!vis;}
+  heads.forEach(function(x){var vis=x[1].some(function(b){return getComputedStyle(b).display!=="none";});x[0].classList.toggle("ub-empty",!vis);});}
+if(today||share){addEventListener("hashchange",function(){setTimeout(sync,0);});
+  var th=document.getElementById("top-home");if(th)new MutationObserver(sync).observe(th,{attributes:true,attributeFilter:["class"]});
+  var tn=document.getElementById("tb-name");if(tn)new MutationObserver(function(){setTimeout(sync,0);}).observe(tn,{childList:true,characterData:true,subtree:true});
+  setTimeout(sync,1200);setTimeout(sync,2500);}
 var KEY=${JSON.stringify(NAV_KEY)};
 function want(){var s=null;try{s=localStorage.getItem(KEY);}catch(e){}return s?s==="big":innerWidth>=1000;}
 function setBig(v,save){document.body.classList.toggle("ub-big",v);if(save){try{localStorage.setItem(KEY,v?"big":"small");}catch(e){}}sync();}

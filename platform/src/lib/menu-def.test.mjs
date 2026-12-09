@@ -39,7 +39,7 @@ eq(ids(P.office), ids(P.owner).map((g) => g.replace("assistant,", "")), "office:
 // field crew: the crew preset on top, no Clients group (From Clients & Subs under Project), no Money, no Cost Book, no Search Invoices
 eq(ids(P.field), [
   "top:today,schedule,punch,messages,time,photos", "project:overview,calendar,guests", "field:documents,rfis,closeout",
-  "company:projects,subs,team", "tools:bell,log,allProjects,lookahead,mySettings",
+  "company:projects,subs,costbook,team", "tools:bell,log,allProjects,lookahead,mySettings",
 ], "field menu");
 eq(ids(P.fieldMoney), [
   "top:today,schedule,punch,messages,time,photos", "project:overview,calendar,guests", "field:documents,rfis,closeout",
@@ -78,7 +78,7 @@ eq(hubTools().map(([sel, id, , where]) => `${sel}|${id}|${where}`),
   ["#top-search|search|main", "|assistant|main", "#top-bell|bell|main", "#top-log|log|main", "#top-home|home|more", "#top-dates|dates|more", "header.topbar a.me|me|more"], "hub tools");
 eq(hubTabOrder(), [["project", ["overview", "calendar", "schedule"]], ["clients", ["guests"]], ["field", ["documents", "rfis", "photos", "punch", "closeout"]],
   ["money", ["invoices", "estimates", "budget", "jobcost", "estimator", "changes", "draws"]], ["company", ["costbook"]]], "hub tab order");
-ok(shows(MENU.find((e) => e.id === "costbook"), P.fieldMoney) && !shows(MENU.find((e) => e.id === "costbook"), P.field), "Cost Book follows the money switch");
+ok(shows(MENU.find((e) => e.id === "costbook"), P.fieldMoney) && shows(MENU.find((e) => e.id === "costbook"), P.field), "Cost Book for all staff (0036; the page button decides)");
 
 if (fails) { console.log(fails + " menu check(s) failed"); process.exit(1); }
 console.log("menu-def: all checks passed");

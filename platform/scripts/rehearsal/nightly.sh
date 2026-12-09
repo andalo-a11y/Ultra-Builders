@@ -65,6 +65,7 @@ suite roles node scripts/rehearsal/roles.cjs
 suite clicks node scripts/rehearsal/clicks.cjs
 suite time node scripts/rehearsal/time.cjs
 suite field-home node scripts/rehearsal/field-home.cjs
+suite nav node scripts/rehearsal/nav.cjs
 suite assistant node scripts/rehearsal/assistant.cjs
 suite assistant-bar node scripts/rehearsal/assistant-bar.cjs
 suite assistant-page node scripts/rehearsal/assistant-page.cjs

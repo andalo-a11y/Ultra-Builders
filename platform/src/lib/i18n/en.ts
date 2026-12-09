@@ -30,9 +30,9 @@ const en = {
   "nav.more": "More",
   "nav.allPages": "All pages",
   "nav.close": "Close",
-  "nav.mySettings": "My settings",
-  "nav.signOut": "Sign out",
-  "nav.settingsSignOut": "Settings · Sign out",
+  "nav.mySettings": "My Settings",
+  "nav.signOut": "Sign Out",
+  "nav.settingsSignOut": "Settings · Sign Out",
   "nav.yourAccount": "Your account",
   "nav.grpMain": "Main",
   "nav.grpProjects": "Projects",
@@ -140,7 +140,7 @@ const en = {
   "qs.tabPhotos": "Photos",
   "qs.tabDocuments": "Documents",
   "qs.tabInvoices": "Invoices",
-  "qs.tabSchedule": "Phases / Schedule",
+  "qs.tabSchedule": "Schedule",
 
   // sign-in
   "login.title": "Sign in",
@@ -534,7 +534,7 @@ const en = {
   // side menu tabs, groups, top bar, title block
   "hub.tab.overview": "Overview",
   "hub.tab.calendar": "Calendar",
-  "hub.tab.schedule": "Phases / Schedule",
+  "hub.tab.schedule": "Schedule",
   "hub.tab.invoices": "Invoices",
   "hub.tab.estimates": "Estimates & Proposals",
   "hub.tab.budget": "Budget vs. Actual",

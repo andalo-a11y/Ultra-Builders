@@ -136,7 +136,7 @@ const es: Record<Key, string> = {
   "qs.tabPhotos": "Fotos",
   "qs.tabDocuments": "Documentos",
   "qs.tabInvoices": "Facturas",
-  "qs.tabSchedule": "Fases / Cronograma",
+  "qs.tabSchedule": "Cronograma",
 
   "login.title": "Iniciar sesión",
   "login.codeTitle": "Entrar con un código",
@@ -517,7 +517,7 @@ const es: Record<Key, string> = {
   "hub.cantDelete": "No se pudo borrar",
   "hub.tab.overview": "Resumen",
   "hub.tab.calendar": "Calendario",
-  "hub.tab.schedule": "Fases / Cronograma",
+  "hub.tab.schedule": "Cronograma",
   "hub.tab.invoices": "Facturas",
   "hub.tab.estimates": "Cotizaciones",
   "hub.tab.budget": "Presupuesto vs. real",

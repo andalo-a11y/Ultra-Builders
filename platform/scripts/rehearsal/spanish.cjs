@@ -146,7 +146,7 @@ async function hub(p, tab) {
       await hub(o, "punch");
       await scan(o, `Hub punch list (owner, ${dev})`); await shot(o, `hub-punch-${dev}`);
       const tabs = await o.evaluate(() => [...document.querySelectorAll(".side-btn[data-tab]")].map((b) => b.getAttribute("aria-label")));
-      check(`Hub tab names are Spanish (${dev})`, tabs.includes("Lista de pendientes") && tabs.includes("Fases / Cronograma") && tabs.includes("Fotos de obra"), tabs.join(", "));
+      check(`Hub tab names are Spanish (${dev})`, tabs.includes("Lista de pendientes") && tabs.includes("Cronograma") && tabs.includes("Fotos de obra"), tabs.join(", "));
       if (!phone) {
         // a punch item drawer: labels Spanish, the item's own title untouched
         const card = o.locator("#v-punch [data-p-open]").first();

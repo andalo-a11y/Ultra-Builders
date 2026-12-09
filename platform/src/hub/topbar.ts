@@ -133,7 +133,10 @@ function make(m){
   if(m[4]==="more"){b.setAttribute("role","menuitem");pop.appendChild(b);}else nav.insertBefore(b,site);
   return b;
 }
+// staff: only the tools in this person's menu (src/lib/menu-def.ts via window.__ubMenu.tools)
+var TL=window.__ubMenu&&Array.isArray(window.__ubMenu.tools)?window.__ubMenu.tools:null;
 MOVE.forEach(function(m){
+  if(TL&&TL.indexOf(m[1])<0)return;
   if(m[1]==="assistant"){
     if(!ASSIST)return;
     var ab=make(m);ab.hidden=false;ab.querySelector(".ub-ti").appendChild(svgOf(${JSON.stringify(ASSIST_ICON)}));

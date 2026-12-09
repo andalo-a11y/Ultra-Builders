@@ -32,7 +32,9 @@ const alpha = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c || ""); if (!m) retur
     await o.waitForSelector("#ub-today", { timeout: 15000 }).catch(() => {}); await sleep(1500);
     const today = await o.locator("#ub-today").innerText().catch(() => "");
     check("Overview shows Today: my clock, my to-dos, who is on the clock (owner)", (await o.locator("#ub-today").isVisible()) && /My clock/i.test(today) && /My to-dos/i.test(today) && /On the clock now/.test(today), today.slice(0, 200));
-    check("…and a link to the old Home page", (await o.locator('#ub-today a[href="/home"]').count()) === 1);
+    // one menu (plan docs/plans/navigation.md step 2): no Old Home page link, no Home pill, no Back to Website
+    check("…and no Old Home page link, Home pill or Back to Website (one menu)", (await o.locator('#ub-today a[href="/home"], #ub-home').count()) === 0 &&
+      !(await o.locator("nav.side").innerText()).includes("Back to Website"));
     await o.screenshot({ path: SH + "today-owner-desktop.png" });
 
     // ---- a quieter top bar: project picker, clock, Ask; the rest under Tools in the side menu ----
@@ -80,7 +82,9 @@ const alpha = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c || ""); if (!m) retur
     await H.openTab(o, "overview");
     const order = await o.evaluate(() => [...document.querySelector("nav.side").children].map((e) => e.classList.contains("ub-grp") ? "#" + e.textContent : e.dataset && e.dataset.tab || ""));
     const gi = order.indexOf("guests"), g0 = order.findIndex((x) => x.startsWith("#")), g1 = order.findIndex((x, i) => i > g0 && x.startsWith("#"));
-    check("\"From clients & subs\" sits in the menu's Project group, not on top", gi > g0 && gi < g1 && order[g0] === "#Project", order.join(" "));
+    // owner addition 2026-12-09: the Clients group, right after Project, holds From Clients & Subs (owner / admin / office)
+    const gc = order.indexOf("#Clients"), gn = order.findIndex((x, i) => i > gc && x.startsWith("#"));
+    check("\"From clients & subs\" sits in the menu's Clients group, right after Project", order[g0] === "#Project" && g1 === gc && gi > gc && gi < gn, order.join(" "));
     const panelA = alpha(await o.locator("#v-overview .panel").first().evaluate((e) => getComputedStyle(e).backgroundColor).catch(() => ""));
     check("Hub content boxes are 95% dark", panelA >= 0.95, String(panelA));
 
