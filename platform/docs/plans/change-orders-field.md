@@ -7,7 +7,7 @@ this plan the same day.
 **Status: approved by the owner 2026-12-09** (plan and data rows; answers to the questions below: 1 approved only,
 2 owner, admin and office, 3 the "new" number only, no phone notification). Built in
 `supabase/migrations/0041_change_orders_field.sql` (tests `supabase/tests/co_field.sql`), `src/hub/cofield.ts`,
-`/api/hub/cofield`, `/api/portal/cofield`; DATA-MAP §8ae. Added while building: subs no longer get the amount on the
+`/api/hub/cofield`, `/api/portal/cofield`; DATA-MAP §8af. Added while building: subs no longer get the amount on the
 0024 Change Orders screen either (the price stays out of every sub view).
 
 ## What we have today (facts)

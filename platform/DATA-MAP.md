@@ -783,7 +783,7 @@ Only checks on data the Hub already stores, one extra answer column, and storage
   The staff byte check needs nothing new. Old website code keeps working on a database with 0034 (`hub_write` and the
   `doc_id`/`data` columns of `hub_read` are unchanged).
 
-### 8ae. Change orders for the field crew and subs, without prices (owner request 2026-12-08) — `0041_change_orders_field.sql` — **approved by the owner 2026-12-09 (plan and rows)**
+### 8af. Change orders for the field crew and subs, without prices (owner request 2026-12-08) — `0041_change_orders_field.sql` — **approved by the owner 2026-12-09 (plan and rows)**
 
 Plan in plain words: `docs/plans/change-orders-field.md`. **No new table, bucket or third party; no new personal data, no C3 data.**
 Owner answers 2026-12-09: approved change orders only; owner, admin and office tick "Affects:"; a "new" number on the menu entry only (no phone notification).
