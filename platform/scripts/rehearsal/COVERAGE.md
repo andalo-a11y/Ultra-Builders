@@ -239,7 +239,7 @@ Not part of the 545-cell matrix above (the scripts are not a person's role); rol
 | hub-attach reruns are no-ops (applied.json; and with applied.json deleted, the sha already on the record); same file twice → once | attach | — |
 | hub-attach skips bad paths, path tricks, missing records, non-https sources (http, javascript:), unsupported types, files over 50 MB, missing files | attach | — |
 | Files attached to a document can be opened by field staff; on invoices, draws, change orders only with money access | attach | owner, office open; ✗ field (field opens the document's) |
-| A write with an old version is answered at once, and leaves no retry loop on the database | ✗ attach, ✗ notes (Bug D) | — |
+| A write with an old version is answered at once, and leaves no retry loop on the database | attach, notes, abuse (Bug D, fixed 0034) | — |
 | A person changes the record between the script's read and its write: retried from the new version, their change kept; twice → FAILED, exit 2, next run adds it | attach | office (the person) |
 | hub-notes: rewrite written; only the field changes; the old text is the `before` in hub_changes; a rerun writes nothing | notes | — |
 | hub-notes: record changed before / during the run → skipped, the person's text kept | notes | office, field (the people) |
@@ -311,7 +311,7 @@ money totals on their Documents tab" FAIL on purpose.
 - **Fix:** `plan` now registers the files before it writes any record. Files of records synced before this fix stay
   money-only on the live site until something rewrites those records: see the report of 2026-12-08.
 
-### Bug D: a version conflict makes the database API retry the write forever — OPEN (needs the owner's OK: database change)
+### Bug D: a version conflict makes the database API retry the write forever — FIXED in the rehearsal copy (0026, repeated in 0034; owner runs the SQL)
 - **Found by:** attach-e2e ("a write with an old version is refused at once", the race checks) and notes-e2e.
 - **What happens:** `hub_sync_write` refuses a stale write with SQLSTATE 40001. The database API (PostgREST) retries
   40001 by itself, without end: the script gets no answer (a 504 after 60 s), and the database keeps failing the same
@@ -320,7 +320,11 @@ money totals on their Documents tab" FAIL on purpose.
 - **Fix proposed (tried on the rehearsal copy: answered 409 in 33 ms):** in `private.hub_apply`, raise the conflict with
   `errcode = 'PT409'` instead of `'40001'` (a new migration), and catch `PT409` where `40001` is caught today
   (0011 / 0023 functions, `src/lib/hub-api.ts`). The scripts already accept `PT409`, and no longer resend a write the
-  API timed out on (each resend started another endless loop). The 8 checks for it (6 in attach, 2 in notes) FAIL on purpose until then.
+  API timed out on (each resend started another endless loop). The 8 checks for it (6 in attach, 2 in notes) failed on purpose until then.
+- **Fix (0034_hub_hardening.sql, owner "yes to all" 2026-12-09):** `private.hub_apply` raises `PT409` (0026 did it
+  first; 0034 re-creates the function with the same code, so 0034 alone also fixes it). `assistant_decide` (0028) and
+  `src/lib/hub-api.ts` treat `PT409` like `40001`. The 8 checks pass; `abuse` and `supabase/tests/hub_hardening.sql`
+  check a stale website save and a stale sync write get 409 / PT409 at once.
 
 ### Bug E: the daily health check missed records made after the last sync run — FIXED (hub-health.mjs)
 - **Found by:** health-e2e ("new Gmail-only document (made after the last sync)").
@@ -367,7 +371,8 @@ screens (`pointer: coarse`) primary buttons are now at least 44 × 44 px. Comput
 ### Bug J: money boxes took impossible amounts — FIXED (src/hub/guards.ts)
 Typing `1e309` saved an invoice with no amount; $999 trillion saved as is. The Hub's money boxes (invoice amount and
 paid, expense, change order, draw amounts) now refuse anything that isn't a number up to $50,000,000, with a message in
-the form (English or Spanish). Checked by `abuse`.
+the form (English or Spanish). Checked by `abuse`. **Server side (0034):** the database refuses the same through the API
+or a script (400, names the field); `abuse` sends them straight to `/api/hub/write`.
 
 ### Bug K: an expired session showed "Unexpected token '<'" — FIXED (src/hub/shim.ts)
 When the sign-in had expired, a save got the sign-in page back, showed a raw error and left the unsaved row on screen as
@@ -375,12 +380,16 @@ if it had saved. It now says the save failed and sends the person to sign in. Ch
 
 ### Bug L: one record with a nonsense date stopped the whole Hub — FIXED (hub-page-fixes.mjs "bad-date-no-crash")
 A record whose date was not a real date (possible through the API or a sync) crashed every Hub page with "Invalid time
-value". Bad dates now show as "—". Checked by `abuse`.
+value". Bad dates now show as "—". Checked by `abuse`. **Server side (0034):** a date that isn't a real `YYYY-MM-DD`
+is refused (400) on every Hub write; records that already hold one stay readable.
 
 ### Bug M: two tabs editing one record lost the first person's change — FIXED for different fields (src/hub/shim.ts)
 Tab A changed the notes, tab B (opened earlier) changed the amount; B's save wiped A's notes. The Hub now re-reads the
 record before saving an edit and keeps the other person's changes to other fields. If both changed the same field, the
 last save wins (a full fix needs versioned writes: a database change for the owner to approve). Checked by `abuse`.
+**Same field (0034):** website saves now send the version they read; a save of the same field after someone else's is
+refused and tab B sees "Someone else just changed this — here's their version" with both values, **Re-apply my change**
+or **Keep their version** (src/hub/shim.ts). Lists (comments, files) are combined. `abuse` checks both buttons.
 
 ### Bug N: the Hub Calendar tab was English on Spanish screens — FIXED (hub-page-fixes.mjs "calendar-words", i18n)
 Month / Week / Agenda, Today, Add, the empty messages and the day names are now translated. Checked by `devices`.
@@ -462,5 +471,12 @@ Pass B (2026-12-09), counted by script over the table rows:
 - New in pass B: `office-*` (12 owner suites run as office), `matrix-gaps`, `devices`, `abuse`, `routes`, and the
   iPhone layout check in `unpaid-bills`. Bugs H–O, all fixed (see "Bugs found").
 
-Earlier counts (2026-12-08, 115 rows): covered 278, not covered 174, n/a 123. Bug D is still open (its 6 checks in
-attach and 2 in notes FAIL on purpose until the database change).
+Earlier counts (2026-12-08, 115 rows): covered 278, not covered 174, n/a 123. Bug D: fixed by 0026/0034 (its 6 checks in
+attach and 2 in notes pass).
+
+### Hub hardening (0034, 2026-12-09): fake photos are refused by the server
+Pass B's `abuse` uploaded a text file renamed `.jpg`: the page's own check refused it, but nothing on the server looked
+inside uploads. Now `/api/hub/upload` and `/api/guest/upload` read the first 4 KB back as the uploader and refuse
+bytes that don't match the registered type and name (`src/lib/file-sniff.mjs`; 400 `content_mismatch`, staff upload
+removed). `abuse` (staff) and `uploads` (client) send a text file and an HTML page named `.jpg` straight to the API;
+`attach` checks `hub-attach` skips a fake `.jpg` email attachment.

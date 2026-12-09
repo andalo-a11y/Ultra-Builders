@@ -142,7 +142,11 @@ select pg_temp.check((select count(*) from public.time_crew('8c000000-0000-0000-
 reset role;
 select pg_temp.check((select count(*) = 2 and bool_and(source = 'foreman' and clocked_by = '80000000-0000-0000-0000-0000000000a5' and in_lat = 37.93)
                         from public.time_entries where clock_out is null and user_id in ('80000000-0000-0000-0000-0000000000a3','80000000-0000-0000-0000-0000000000a4')), 'foreman entries not recorded');
-update public.time_entries set clock_in = now() - interval '7 hours' where clock_out is null and source = 'foreman';
+-- 7 hours back, on the same Denver day as their earlier lunch; between 7 and 8 am Denver that earlier lunch (8 h back)
+-- falls on yesterday, so then 4 hours (under the 5-hour question threshold) keeps this test independent of the clock
+update public.time_entries set clock_in = now() - case when private.day_has_lunch(company_id, user_id, now() - interval '7 hours')
+                                                     then interval '7 hours' else interval '4 hours' end
+ where clock_out is null and source = 'foreman';
 -- they already had a lunch earlier today, so no question for them; a fresh day would need it
 set role authenticated; select pg_temp.login('80000000-0000-0000-0000-0000000000a5');
 select pg_temp.check(public.time_crew_out('8c000000-0000-0000-0000-000000000001',array['80000000-0000-0000-0000-0000000000a3','80000000-0000-0000-0000-0000000000a4']::uuid[],37.93,-107.81,8,null) = 2, 'crew clock out');

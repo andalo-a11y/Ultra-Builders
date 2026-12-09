@@ -33,6 +33,7 @@ const SEED = join(HERE, "fake-files"), seedOf = (ext) => join(SEED, readdirSync(
 const put = (dir, name, src) => { copyFileSync(src, join(dir, name)); return readFileSync(join(dir, name)); };
 const files = { "plan.pdf": put(M1, "plan.pdf", seedOf(".pdf")), "site.jpg": put(M1, "site.jpg", seedOf(".jpg")), "spec.docx": put(M1, "spec.docx", seedOf(".docx")) };
 put(M1, "spec-copy.docx", seedOf(".docx")); put(M1, "evil.exe", seedOf(".pdf"));
+writeFileSync(join(M1, "fake.jpg"), "a text file named .jpg (0034: never uploaded)\n".repeat(20));
 const big = join(M1, "huge.pdf"); const fd = openSync(big, "w"); ftruncateSync(fd, 51 * 1048576); closeSync(fd);   // 51 MB (sparse)
 const ok = (path, file, name = file) => ({ path, file, name, source: GMAIL });
 const manifest1 = [
@@ -48,6 +49,7 @@ const manifest1 = [
   { ...ok(DOC, "plan.pdf", "plain-http.pdf"), source: "http://mail.google.com/x" },
   { ...ok(DOC, "plan.pdf", "js.pdf"), source: "javascript:alert(1)" },
   ok(DOC, "evil.exe"),
+  ok(DOC, "fake.jpg"),                                                        // not a photo inside (0034)
   ok(DOC, "huge.pdf"),
   ok(DOC, "not-there.pdf"),
 ];
@@ -62,9 +64,9 @@ check("plan: no record changed, nothing uploaded, no applied.json", versions() =
 
 // 2. apply
 r = script("hub-attach.mjs", ["apply", join(M1, "manifest.json")]);
-check("apply: exit 0, 6 added, 10 skipped, 0 failed", r.code === 0 && /apply: 6 file\(s\) added .*, 10 skipped, 0 failed/.test(r.out), r.out.split("\n").filter(Boolean).pop());
+check("apply: exit 0, 6 added, 11 skipped, 0 failed", r.code === 0 && /apply: 6 file\(s\) added .*, 11 skipped, 0 failed/.test(r.out), r.out.split("\n").filter(Boolean).pop());
 for (const [what, re] of [["bad collection", /SKIP bad path: .*phases\/ph1/], ["not a record path", /SKIP bad path: .*\/invoices$/m], ["non-https source (http)", /SKIP no https source: .* plain-http\.pdf/],
-  ["non-https source (javascript:)", /SKIP no https source: .* js\.pdf/], ["unsupported type", /SKIP unsupported type: evil\.exe/], ["over 50 MB", /SKIP too large \(51\.0 MB\): huge\.pdf/],
+  ["non-https source (javascript:)", /SKIP no https source: .* js\.pdf/], ["unsupported type", /SKIP unsupported type: evil\.exe/], ["contents don't match the name", /SKIP contents don.t match the name: fake\.jpg/], ["over 50 MB", /SKIP too large \(51\.0 MB\): huge\.pdf/],
   ["missing file", /SKIP missing file: not-there\.pdf/], ["record that doesn't exist", /SKIP record not found: .*e2ea_nope/], ["path trick", /SKIP record not found: projects\/\.\.\/invoices/]]) {
   check(`skipped: ${what}`, re.test(r.out));
 }

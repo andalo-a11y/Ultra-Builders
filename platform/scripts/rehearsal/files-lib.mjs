@@ -39,8 +39,8 @@ export function script(file, args, extra = {}) {
 }
 
 // Failed transactions per second on the rehearsal database right now. A write refused for a version conflict
-// (SQLSTATE 40001) is retried by the database API (PostgREST) on its own, forever: found 2026-12-08 by attach-e2e.
-// Hundreds per second after a script finished = that loop is running.
+// (SQLSTATE 40001) was retried by the database API (PostgREST) on its own, forever: found 2026-12-08 by attach-e2e;
+// fixed by answering PT409 (0026/0034). Hundreds per second after a script finished = that loop is back.
 const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 export function rollbacksPerSec() {
   const q = () => Number(sql(`select xact_rollback from pg_stat_database where datname = current_database()`));

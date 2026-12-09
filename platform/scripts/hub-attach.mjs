@@ -21,6 +21,7 @@
 import { readFileSync, writeFileSync, statSync, existsSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { dirname, resolve, basename } from "node:path";
+import { checkUpload } from "../src/lib/file-sniff.mjs";
 
 const [mode, ...manifests] = process.argv.slice(2);
 if (!["plan", "apply"].includes(mode) || !manifests.length) {
@@ -78,6 +79,9 @@ for (const m of manifests) {
     if (!typeOf(name)) { console.log(`SKIP unsupported type: ${name}`); skipped++; continue; }
     const size = statSync(file).size;
     if (size > MAX) { console.log(`SKIP too large (${(size / 1048576).toFixed(1)} MB): ${name}`); skipped++; continue; }
+    // 0034: the file's first bytes must be the kind its name says (a text or HTML file named .jpg is never uploaded)
+    const head = readFileSync(file).subarray(0, 4096), real = checkUpload(new Uint8Array(head), typeOf(name), name);
+    if (!real.ok) { console.log(`SKIP contents don't match the name: ${name} (${real.reason})`); skipped++; continue; }
     const sha = createHash("sha256").update(readFileSync(file)).digest("hex");
     if (done[`${it.path}|${sha}`]) { skipped++; continue; }
     if (!byPath.has(it.path)) byPath.set(it.path, []);

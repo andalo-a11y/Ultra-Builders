@@ -60,6 +60,8 @@ for n, c in (("punch.jpg", (200, 80, 40)), ("site.jpg", (40, 120, 200)), ("staff
     im.save(${JSON.stringify(FX)} + n, exif=ex)
 import zipfile; z = zipfile.ZipFile(${JSON.stringify(FX + "invoice.docx")}, "w"); z.writestr("word/document.xml", "<w/>"); z.close()`]);
   fs.writeFileSync(FX + "bad.html", "<script>alert(1)</script>");
+  fs.writeFileSync(FX + "fake.jpg", "This is a text file pretending to be a photo.\n".repeat(40));
+  fs.writeFileSync(FX + "page.jpg", "<!doctype html><html><body><script>alert(document.cookie)</script></body></html>");
 }
 const EMAILS = "('client@rehearsal.test','sub@rehearsal.test')";
 let oldGuests = "[]";
@@ -140,6 +142,15 @@ const guestDocs = () => JSON.parse(sql(`select coalesce(json_agg(data || jsonb_b
   check("…but not for a punch item that isn't shared with them", notMine.status === 403, JSON.stringify(notMine));
   const html = await apiUpload(c, { project: P, page: "office", item: null, file: FX + "bad.html", name: "bad.html", type: "text/html" });
   check("An HTML file is refused", html.status === 400 && /can.t be added/.test(html.body), JSON.stringify(html));
+  // 0034: the page's own check skipped — a text file and an HTML page renamed .jpg and sent as image/jpeg straight to the
+  // API: the server reads the stored bytes back and refuses them; nothing reaches the office
+  const before0034 = guestDocs().length;
+  for (const [f, label] of [["fake.jpg", "a text file renamed .jpg"], ["page.jpg", "an HTML page renamed .jpg"]]) {
+    const fk = await apiUpload(c, { project: P, page: "office", item: null, file: FX + f, name: f, type: "image/jpeg" });
+    check(`Server-side: ${label} sent as a photo is refused (400, contents don't match)`, fk.status === 400 && /content_mismatch/.test(fk.body), JSON.stringify(fk).slice(0, 240));
+    if (fk.id) check("…and the file never counts as stored (no one can open it)", sql(`select coalesce((select stored::text from hub_files where id = '${fk.id}'), 'gone')`) !== "true");
+  }
+  check("…and nothing was sent to the office (the real photo sent the same way above was accepted)", guestDocs().length === before0034, String(guestDocs().length - before0034));
   await c.goto(BASE + `/projects/${P}/send`); await sleep(1200);
   await c.locator(".guest-up input[type=file]").setInputFiles([FX + "invoice.docx"]); await sleep(300);
   await c.locator(".guest-up textarea").fill("Invoice for the December tile work");

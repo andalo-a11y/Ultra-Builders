@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { NO_STORE } from "@/lib/hub-api";
+import { checkStoredHead } from "@/lib/upload-check";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,19 @@ export async function POST(request: NextRequest) {
 
   if (typeof b.done === "string") {
     if (!/^[0-9a-f]{32}$/.test(b.done)) return bad();
+    // 0034: the upload's first bytes must match the type and name it was registered with (src/lib/upload-check.ts),
+    // read back as this person. guest_upload_pending and the matching storage read rule come with 0034: on a database
+    // without them (PGRST202, or the file can't be read) the check is skipped and guest_file_done decides as before,
+    // so this code works whichever is deployed first.
+    const { data: pend, error: pe } = await sb.rpc("guest_upload_pending", { p_project: b.project, p_id: b.done });
+    if (pe && pe.code !== "PGRST202") return msg(pe);
+    const pf = pend as { company?: string; name?: string; type?: string } | null;
+    if (pf && pf.company) {
+      const chk = await checkStoredHead(sb, `${pf.company}/${b.done}`, String(pf.type), String(pf.name));
+      if (!chk.ok && chk.status === 400) return NextResponse.json({ error: chk.reason, code: "content_mismatch" }, { status: 400, headers: NO_STORE });
+      if (!chk.ok && !chk.missing) return bad("Couldn’t check that file. Please try again.", 500);
+      // missing: not uploaded (guest_file_done refuses it below)
+    }
     const note = typeof b.note === "string" ? b.note.slice(0, 500) : null;
     const { error } = await sb.rpc("guest_file_done", { p_project: b.project, p_page: b.page, p_item: item, p_id: b.done, p_note: note });
     return error ? msg(error) : NextResponse.json({ ok: true }, { headers: NO_STORE });
