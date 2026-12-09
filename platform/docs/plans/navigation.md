@@ -1,6 +1,7 @@
 # Plan: one app, one menu (navigation redesign)
 
-Status: **plan only, waiting for the owner's OK** (2026-12-08). No app code is changed by this plan.
+Status: **approved 2026-12-09** (owner: "go ahead with the navigation redesign"). Every question in section (e) is
+answered with its **Suggested** answer. Being built in the safe steps of section (d); progress under "Build log" at the end.
 Built ahead of it (owner asked, 2026-12-09), **field crew only** (role field, foremen included): big Clock and Messages
 buttons first on landing; Hub menu starts Schedule, Punch List, Messages, Time Clock, Site Photos; phone bar
 Schedule · Punch List · Clock · Messages · More (Site Photos first in More). Office, owner and guests unchanged.
@@ -299,7 +300,22 @@ picked across pages; no page is a dead end; the phone bar never has more than 5 
 
 ---
 
+## Owner addition (2026-12-09): a "Clients" group
+"Clients" (Spanish "Clientes") goes right after Project in the staff side menu, owner / admin / office only (field crew
+don't see it; guests never see staff menus). It holds the client-facing features:
+- **Client Portals** (the Portals page, moved here from Company).
+- **Share With Client** (the share builder for the picked project; the Hub's "Share" button). Hidden in Company View.
+- **From Clients & Subs** (moved here from Project for owner / admin / office; field crew keep it in their Project group).
+- **Change Orders as clients see them**: there is no client-facing change-order view yet (clients only see shared
+  summaries inside their portal), so no entry is added. It slots in when such a page exists.
+- **Selections**: a reserved slot, hidden until its page exists (planned separately; not built here).
+Also reserved and hidden until their pages exist: **Daily Logs** (Field, after Changes). A reserved slot shows only
+when its id is listed as built (`slots` in `src/lib/menu-def.ts` / `window.__ubMenu.slots`), like Field › Changes.
+The database stays the guard; role rules are unchanged.
+
 ## (e) Questions for the owner (each with a suggested answer)
+Answered 2026-12-09: the owner approved the plan with every **Suggested** answer below.
+
 1. **Retire the website Home page into Today?** Suggested: yes. `/home` forwards to Today; the page code is removed
    after two weeks.
 2. **My Work: a menu entry, or a box on Today with "See All"?** Suggested: the box only. It's the same list.
@@ -324,3 +340,9 @@ picked across pages; no page is a dead end; the phone bar never has more than 5 
 - Role rules are read from `src/lib/roles.ts`, `src/lib/menu.ts`, `src/app/hub/route.ts` and `src/hub/portal.ts`
   as of 2026-12-08. The database stays the only real access guard.
 - The mockup uses made-up projects and people.
+
+## Build log
+- **Step 1 (2026-12-09):** `src/lib/menu-def.ts` is the one menu definition (every entry, group, word key, icon,
+  address / Hub tab / Tools button, who sees it, reserved slots, the field crew preset). The website's `menuItems()`
+  (`src/lib/menu.ts`) and the Hub's Tools (`src/hub/topbar.ts`) are built from it; no visible change. Stale "inbox"
+  group slot removed from `Nav.tsx`. Unit test `src/lib/menu-def.test.mjs` (in the nightly `units` suite).

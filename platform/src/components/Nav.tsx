@@ -154,7 +154,7 @@ export function CompanySwitcher({ companies, active }: { companies: { id: string
 // Groups the pages, shrinks to icons with the arrow button, and shares the "big/small" choice with the
 // Hub (same key on this device). iPad upright: starts as icons; opening it slides over the page.
 // Phones (760 px or less) keep the bottom bar (MobileNav).
-const GROUPS: [Key, NavIcon[]][] = [["nav.grpMain", ["home", "chat", "work", "time", "spark"]], ["nav.grpProjects", ["hub", "projects", "plans", "portals"]], ["nav.grpCompany", ["inbox", "team"]]];
+const GROUPS: [Key, NavIcon[]][] = [["nav.grpMain", ["home", "chat", "work", "time", "spark"]], ["nav.grpProjects", ["hub", "projects", "plans", "portals"]], ["nav.grpCompany", ["team"]]];
 const pad = () => window.innerWidth > 760 && window.innerWidth < 1000;
 const ARROW = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
 
