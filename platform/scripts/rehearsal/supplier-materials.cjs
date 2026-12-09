@@ -11,7 +11,7 @@
 //     open the same way; totals add up;
 //  4. (last) "Prepare next draw" lists each supplier invoice as its own line and the supporting-invoices PDF holds every page;
 //  5. money: field staff without the money switch get no list, no amounts and no ops/supplierbills;
-//  6. 390 px (iPhone): nothing wider than the screen, collapsed and expanded. Screenshots (deviceScaleFactor 1):
+//  6. 390 px (iPhone): nothing wider than the screen, collapsed and expanded. Screenshots (also desktop; deviceScaleFactor 1):
 //     SUPPLIER_SHOTS=<dir> (default <work dir>/shots/).
 require("./media-guard.cjs");
 const fs = require("fs");
@@ -149,6 +149,7 @@ const imgOk = (p, sel) => p.waitForFunction((s) => { const i = document.querySel
     await o.selectOption("#ub-all-inv select[data-ub-proj]", PROJ).catch(() => {}); await sleep(400);
     let s = await st(o, "ub-all-inv");
     const g = roll(s, PROJ, "Builders FirstSource");
+    await o.locator("#ub-all-inv").scrollIntoViewIfNeeded().catch(() => {}); await o.screenshot({ path: SH + "supplier-rollup-desktop-collapsed.png" });
     check("All Projects → Invoices: one row for Builders FirstSource on 103 Granite Ridge, $1,575.75, 2 invoices", g && near(g.total, 1575.75) && g.n === 2, JSON.stringify(s && s.rollups));
     check("…and one for Ace Hardware ($42.10, 1 invoice)", (() => { const a = roll(s, PROJ, "Ace Hardware"); return a && near(a.total, 42.1) && a.n === 1; })());
     check("…the invoices are not listed one by one (the row stands for them), totals unchanged", (await o.locator('#ub-all-inv tbody > tr[data-inv^="sup-"]').count()) === 0 && near(s.total, 1617.85) && s.count === 3, JSON.stringify({ t: s.total, c: s.count }));
@@ -160,6 +161,7 @@ const imgOk = (p, sel) => p.waitForFunction((s) => { const i = document.querySel
     check("…aria-expanded follows", (await o.locator(rowSel).getAttribute("aria-expanded")) === "true");
     await items.nth(1).locator("button[data-roll-open]").click();
     check("Open shows the invoice picture in the page", await imgOk(o, "#ub-all-inv tr.roll-x .ri .rv img"));
+    await o.locator(rowSel).scrollIntoViewIfNeeded(); await o.screenshot({ path: SH + "supplier-rollup-desktop-expanded.png" });
     await items.nth(1).locator(".rn button").click(); await sleep(1500);
     check("The invoice # opens the invoice record (its project, its form)", await o.evaluate(() => window.__hubAPI.pid) === PROJ && await H.modalOpen(o));
     await o.keyboard.press("Escape"); await sleep(400);
@@ -188,6 +190,7 @@ const imgOk = (p, sel) => p.waitForFunction((s) => { const i = document.querySel
     await o.fill("#q", "8800003"); await sleep(300);
     check("…search finds a row by one of its invoice numbers", (await o.locator("#view-sub tr.roll:not([hidden])").count()) === 1);
     await o.fill("#q", ""); await sleep(200);
+    await o.screenshot({ path: SH + "supplier-bills-desktop-expanded.png" });   // desktop, a row open with its picture
 
     // ---------------- 5. money ----------------
     const f = await login(b, "field", { viewport: DESK, deviceScaleFactor: 1 });
