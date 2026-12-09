@@ -105,7 +105,8 @@ async function pickerLooks(p, label) {
     const fu = new URL(f.url());
     check("Field picks Español → lands on the Hub's punch list", fu.pathname === "/hub" && fu.hash === "#punch", f.url());
     check("…saved on the profile", langOf("field") === "es");
-    check("…and the Hub is in Spanish", await f.evaluate(() => document.documentElement.lang) === "es" && (await f.locator("body").innerText()).includes("Resumen"));
+    // the field crew's phone bar is Schedule · Punch List · Clock · Messages · More since 6b64675 (owner 2026-12-09), no Overview
+    check("…and the Hub is in Spanish", await f.evaluate(() => document.documentElement.lang) === "es" && /Lista de pendientes/.test(await f.locator("body").innerText()));
     await f.screenshot({ path: SH + "after-es-hub-phone.png" });
     await f.goto(BASE + "/hub"); await sleep(800);
     check("Picker never shows again (/hub)", new URL(f.url()).pathname === "/hub", f.url());

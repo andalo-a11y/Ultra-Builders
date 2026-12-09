@@ -127,7 +127,8 @@ const WIDE = { width: 1700, height: 950 };
   check("Hub: no floating assistant button", (await o.locator(".ai-fab").count()) === 0);
   await sleep(300); check("Hub: the top bar still fits on one line", (await hubBarFits(o)) === true, String(await hubBarFits(o)));
   if ((await o.inputValue("#proj-sel")) !== PROJ) { await o.selectOption("#proj-sel", PROJ); await sleep(800); }
-  const tabs = await o.evaluate(() => [...document.querySelectorAll(".side-btn[data-tab]")].filter((b) => b.getClientRects().length).map((b) => b.dataset.tab));
+  // Estimates, Cost Book and Takeoff are links to their own pages (/hub/estimate, /hub/costbook; owner 2026-12-09), not Hub tabs
+  const tabs = await o.evaluate(() => [...document.querySelectorAll(".side-btn[data-tab]")].filter((b) => b.getClientRects().length && !["estimates", "costbook", "estimator"].includes(b.dataset.tab)).map((b) => b.dataset.tab));
   const missing = [];
   for (const tab of tabs) { await o.click(`.side-btn[data-tab="${tab}"]`); await sleep(150); if (!(await visible(o, "#ub-ask")) || (await onTop(o, "#ub-ask")) !== true) missing.push(tab); }
   check(`Hub: ✦ Ask visible and clickable on every tab (${tabs.length})`, tabs.length >= 10 && !missing.length, missing.join(", "));

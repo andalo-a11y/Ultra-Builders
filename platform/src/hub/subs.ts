@@ -68,6 +68,7 @@ body{background:#1c1a19;color:var(--t1);font:14px/1.45 var(--font);-webkit-font-
 .shows button,.btn{flex:none;min-height:38px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:rgba(14,14,16,.95);color:#fff;font:500 13px var(--font);cursor:pointer;white-space:nowrap}
 .shows button[aria-pressed="true"]{background:#f2f2f4;color:#141416;border-color:#f2f2f4}
 .btn.primary{background:#f2f2f4;color:#141416;border-color:#f2f2f4;font-weight:600}
+@media (pointer:coarse){.btn.primary{min-height:44px}}
 .btn.danger{color:var(--red);border-color:rgba(255,125,125,.4)}
 .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
 .bar .count{color:var(--t3);font-size:12.5px;margin-right:auto}

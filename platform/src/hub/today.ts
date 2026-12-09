@@ -42,6 +42,7 @@ main:has(> #v-overview:not([hidden])) > #ub-today,main:has(> #v-company:not([hid
 #ub-today .ubt-foot{margin-top:auto;font-size:13px;color:rgba(255,255,255,.75)}
 #ub-today [hidden]{display:none!important}
 @media (max-width:760px){#ub-today{grid-template-columns:1fr;gap:10px;margin-bottom:12px}#ub-today .ubt{padding:12px 14px;border-radius:18px}}
+@media (pointer:coarse){#ub-today .ubt-go{height:44px}}
 @media print{#ub-today{display:none!important}}
 </style>`;
 
