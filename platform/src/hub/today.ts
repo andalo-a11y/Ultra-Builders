@@ -25,6 +25,7 @@ main:has(> #v-overview:not([hidden])) > #ub-today,main:has(> #v-company:not([hid
 #ub-today h3 .n{letter-spacing:0;text-transform:none;font-weight:600;padding:1px 8px;border-radius:999px;background:rgba(255,255,255,.1);color:rgba(255,255,255,.86)}
 #ub-today .ubt-main{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
 #ub-today .ubt-main>span{flex:1;min-width:0}
+#ub-today .ubt-main>.ubt-dot{flex:none}
 #ub-today .ubt-dot{flex:none;width:10px;height:10px;border-radius:50%;background:#5ee69a;box-shadow:0 0 0 4px rgba(94,230,154,.18)}
 #ub-today a,#ub-today button.ubt-go{color:inherit;text-decoration:none}
 #ub-today .ubt-go{display:inline-flex;align-items:center;height:34px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);

@@ -33,6 +33,7 @@ import { SUBS_LINK_STYLE, subsLinkScript } from "@/hub/subs";
 import { CLOCK_STYLE, clockScript } from "@/hub/clock";
 import { TODAY_STYLE, todayHtml, withToday, type TodayData } from "@/hub/today";
 import { TOPBAR_STYLE } from "@/hub/topbar";
+import { CREW_STYLE, crewHtml, withCrew } from "@/hub/crew";
 import { nameOf } from "@/lib/data";
 import { isClosed, isOverdue } from "@/lib/format";
 import type { Item } from "@/lib/types";
@@ -132,13 +133,18 @@ export async function GET(req: NextRequest) {
   // The browser's copy of the Hub lists is kept per person + company + role + money switch (src/hub/shim.ts).
   const cache = { scope: [ctx.userId, ctx.active.id, ctx.active.role, money ? "m" : "n"].join(":"), company: ctx.active.id };
   // "Today" on the overview + the clock in the top bar (owner 2026-12-09: staff land here instead of Home)
-  const today = await todayData(sb, ctx.active.id, ctx.userId, manager);
+  // Our field crew (role "field", foremen included; owner 2026-12-09, src/hub/crew.ts): big Clock and Messages buttons on
+  // landing, and the menu in the order they use it. Office, owner and admin pages are unchanged.
+  const crew = ctx.active.role === "field";
+  const [today, unread] = await Promise.all([todayData(sb, ctx.active.id, ctx.userId, manager), crew ? unreadMessages(sb, ctx.active.id) : Promise.resolve(0)]);
+  const crewCfg = crew ? `window.__ubCrew=${JSON.stringify({ clock: !!today.clock, unread })};` : "";
   const { v, drawDraft } = staffPage(money, jobCost, estimator);
   const inl = (js: string) => `<script nonce="${nonce}">${js}</script>`;
-  const head = `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">window.UB_CO_NAME=${jsStr(ctx.active.name)};window.__ubMoney=${money ? "true" : "false"};${hubI18nHead(lang)}${ADD_PROJECT_FLAG}${hubShim(ctx.name, null, cache)}</script>`;
-  const html = withMain(v, withToday(withCompanyName(v.shell, ctx.active.name, logoUrl(branding), lang), todayHtml(today, lang)), head, nonce)
+  const head = `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">window.UB_CO_NAME=${jsStr(ctx.active.name)};window.__ubMoney=${money ? "true" : "false"};${crewCfg}${hubI18nHead(lang)}${ADD_PROJECT_FLAG}${hubShim(ctx.name, null, cache)}</script>`;
+  const withToday1 = withToday(withCompanyName(v.shell, ctx.active.name, logoUrl(branding), lang), todayHtml(today, lang));
+  const html = withMain(v, crew ? withCrew(withToday1, crewHtml({ clock: today.clock, unread }, lang)) : withToday1, head, nonce)
     .replace("</body>", () => `${homeButton(lang)}${ext(JS.bills, nonce)}${ext(JS.i18n, nonce)}${jobCost ? ext(JS.jobcost, nonce) : ""}${estimator ? ext(JS.estimator, nonce) : ""}${drawDraft ? `${inl(`window.__ubMe=${jsStr(ctx.name ?? "")};window.__ubOffice=${manager ? "true" : "false"};`)}${ext(JS.drawDraft, nonce)}` : ""}${ext(JS.nav, nonce)}${inl(subsLinkScript(lang))}${ext(JS.sortable, nonce)}${ext(JS.layout, nonce)}${ext(JS.board, nonce)}${ext(JS.addProject, nonce)}${today.clock ? inl(clockScript(today.clock)) : ""}${ext(JS.picker, nonce)}${ext(JS.selects, nonce)}${ext(JS.invlist, nonce)}${ext(JS.all, nonce)}${ext(JS.attach, nonce)}${ext(JS.notes, nonce)}${HUB_WITH_RFIS ? inl(rfiScript(ctx.name ?? "")) : ""}${HUB_WITH_GUESTS ? inl(guestsScript(ctx.name ?? "")) : ""}${manager ? ext(JS.share, nonce) : ""}${`${inl(`window.__ubAssist=${ctx.active && assistantOn(ctx.active.role) ? "true" : "false"};`)}${ext(JS.topbar, nonce)}`}</body>`)
-    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${SUBS_LINK_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${PICKER_STYLE}${SELECTS_STYLE}${ALL_STYLE}${INVLIST_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${HUB_WITH_GUESTS ? GUESTS_STYLE : ""}${manager ? SHARE_BUTTON_STYLE : ""}${TODAY_STYLE}${today.clock ? CLOCK_STYLE : ""}${TOPBAR_STYLE}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}${drawDraft ? DRAWDRAFT_STYLE : ""}${estimator ? ESTIMATOR_TAB_STYLE : ""}</head>`);
+    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${SUBS_LINK_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${PICKER_STYLE}${SELECTS_STYLE}${ALL_STYLE}${INVLIST_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${HUB_WITH_GUESTS ? GUESTS_STYLE : ""}${manager ? SHARE_BUTTON_STYLE : ""}${TODAY_STYLE}${crew ? CREW_STYLE : ""}${today.clock ? CLOCK_STYLE : ""}${TOPBAR_STYLE}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}${drawDraft ? DRAWDRAFT_STYLE : ""}${estimator ? ESTIMATOR_TAB_STYLE : ""}</head>`);
   // The assistant's "✦ Ask" in the top bar (src/hub/assistant.ts), only for roles that have it (NEXT_PUBLIC_ASSISTANT_ROLES).
   const page = assistantOn(ctx.active.role)
     ? html.replace("</head>", () => `${ASSISTANT_STYLE}</head>`).replace("</body>", () => `${ext(JS.assistant, nonce)}</body>`)
@@ -146,6 +152,16 @@ export async function GET(req: NextRequest) {
   return new NextResponse(page, {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" },
   });
+}
+
+// Unread messages for the crew's Messages button: the same database function as the website menu's badge
+// (msg_unread, 0029: only chats this person is in and hasn't muted). 0 when it can't be read.
+async function unreadMessages(sb: SupabaseClient, companyId: string): Promise<number> {
+  const { data, error } = await sb.rpc("msg_unread", { p_company: companyId });
+  if (error || !data || typeof data !== "object") return 0;
+  let n = 0;
+  for (const v of Object.values(data as Record<string, unknown>)) n += Number(v) || 0;
+  return Math.max(0, Math.min(9999, Math.floor(n)));
 }
 
 // What the "Today" boxes show (src/hub/today.ts), read as the signed-in person: the database's own rules apply.

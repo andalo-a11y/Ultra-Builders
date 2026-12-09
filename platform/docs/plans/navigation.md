@@ -1,6 +1,10 @@
 # Plan: one app, one menu (navigation redesign)
 
 Status: **plan only, waiting for the owner's OK** (2026-12-08). No app code is changed by this plan.
+Built ahead of it (owner asked, 2026-12-09), **field crew only** (role field, foremen included): big Clock and Messages
+buttons first on landing; Hub menu starts Schedule, Punch List, Messages, Time Clock, Site Photos; phone bar
+Schedule · Punch List · Clock · Messages · More (Site Photos first in More). Office, owner and guests unchanged.
+`src/hub/crew.ts`, `src/hub/nav.ts`; rehearsal `field-home.cjs`. When step 4 lands, the crew bar is the field preset.
 Mockup: [navigation/mockup.html](navigation/mockup.html) and the picture [navigation/mockup.png](navigation/mockup.png).
 
 ## What the owner said (2026-12-08)
