@@ -834,6 +834,37 @@ Owner answers 2026-12-09: approved change orders only; owner, admin and office t
   "Changes" screen until 0041 adds it. Old website code keeps working on a database with 0041 (no function it uses
   changed shape; a change order saved without `affects` keeps its list).
 
+### 8ah. Client selections (plan `docs/plans/client-selections.md`) — `0043_client_selections.sql` — **approved by the owner 2026-12-09 ("yes, build all of it"; plan and rows)**
+
+Owner answers 2026-12-09 (the plan's suggested answers): allowances come from the contract with a source document and page,
+or show "Needs input"; an approval over the allowance makes a change-order draft (status Identified) for the office; markup
+shows "Needs input" until the contract terms are set; architects see selections only if the office switches the screen on;
+"Send reminder" only makes an in-portal notice. **No new bucket or third party. No C3 data: no signatures are stored**
+(an approval keeps the person's name, the server time and the exact text they approved).
+
+| Data / behaviour | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Contract terms for allowances: basis (cost / cost + fee), markup %, source document and page (terms without a source are refused) | `{basis: "cost", markup: null, doc: "Contract", page: "Exhibit B"}` | `selection_terms` | Internal (money) | Owner / admin / office, field with the money switch | Owner / admin / office (`selection_terms_save`) | With the project |
+| Allowances: name, amount, source document and page (an amount without a source is refused; no amount = "Needs input", never shown to the client) | `{name: "Kitchen fixtures", amount: 517.83, doc: "Contract", page: "p.12"}` | `selection_allowances` | Internal (money); the client sees name and amount once set | Money staff; the project's client (set allowances only) | Owner / admin / office (`selection_allowance_save` / `_delete`) | With the project |
+| Selections: room, category, title, needed-by date or schedule phase and lead days, who installs it (a sub portal on the project), notes, shared flag, status, approved option | `{room: "Kitchen", category: "plumbing", title: "Kitchen faucet", phase: "ph3", lead: 21}` | `selections` | Internal | Money staff; field without the money switch: approved items, no prices; the project's client when shared; the installing sub: approved items it installs, no prices; architect / other: only when the office switched the screen on, no prices | Owner / admin / office (`selection_save`, `selection_share`, `selection_copy_from`) | With the project |
+| Options (2–4 per selection): name, maker, model, finish, qty, unit, client price (empty = "Needs input"), lead days, supplier name and https link, up to 8 photo ids and 4 spec-sheet ids (files already in the company's Hub files), notes, withdrawn | `{name: "Delta Trinsic", model: "9159-BL-DST", qty: 1, unit: "ea", price: 612.41}` | `selection_options` | Internal; the price is money | As selections; prices only to money staff and the project's client (priced, not withdrawn options) | Owner / admin / office (`selection_option_save` / `_delete`); the approved option's name, qty, price and withdrawn flag are locked | With the project |
+| Our cost and markup per option | `{unitCost: 333.33, markup: null, notes: "…"}` | `selection_option_costs` (separate table) | Internal (money) | **Owner / admin / office only** (never field, clients, subs or architects) | Owner / admin / office (`selection_option_cost_save`) | With the project |
+| Approval records (append-only): approve / reopen; how (client portal, office on the client's behalf with a required note, office reopen with a required reason); person id and name; server time; the exact text shown; language; unit price, qty, line total; allowance snapshot; over/under; overage | `{how: "portal", by: "Cora Client", at: "2026-12-09T17:02Z", text: "I approve Option B: … This is $94.58 over …"}` | `selection_approvals` (no update ever; delete only with the project) | Personal (name) + money | Money staff; the client sees its latest approval | `selection_approve` (the project's client, or owner / admin / office with a note), `selection_reopen` (owner / admin / office, before ordering) | With the project (project record, retention decision 3) |
+| Change-order draft from an over-allowance or upgrade approval (status Identified, amount = overage, markup "Needs input" until terms are set; never sent) | change order `projects/<ref>/changeOrders/sel-<id>` + link row | `hub_docs` (money path) and `selection_co_drafts` | Internal (money) | Money staff (change order); link row owner / admin / office | The database, inside `selection_approve` (skipped while the Hub is not live) | With the change order |
+| Order list: to order / ordered / delivered, dates, order number, who ordered | `{status: "ordered", orderedOn: "2026-12-10", orderNo: "…"}` | `selection_purchasing` | Internal | Money staff | Money staff (`selection_purchase_set`); made at approval | With the project |
+| Reminder notices (in the client's portal only; nothing is emailed or pushed): portal, selections due, count, who sent it, note | `{count: 3, by: "Nicole Office", note: "Tile is due Friday"}` | `selection_reminders` (append-only) | Internal | Owner / admin / office; that client portal (latest notice) | Owner / admin / office (`selection_remind`, at most one a minute) | With the project |
+| A client / sub / architect opens a selection photo or spec sheet only while their portal shows that option | `/_blob/<file id>?p=<project>` | `selection_file`, storage policy "selection file read" | — | As above | — | — |
+| Portal menu: "Selections" appears for the client once something is shared, for a sub once it installs an approved item, and for architect / other only when the office ticks the screen | `{screen: "selections", mode: "all"}` | `private.portal_menu`, `portal_save_screens` (re-created) | — | That portal | Owner / admin / office (Portals page) | — |
+
+- **Tested:** `supabase/tests/selections.sql` (allowance source and "Needs input"; no direct table writes; input attacks:
+  links, HTML, C3, qty, price, another company's files, unknown fields, an installer not on the project; share rules;
+  who reads what for owner, office, field with and without the switch, client, a client of another project, both subs,
+  architect off and on, other company, signed out; approving: refusals, another project, idempotency, one CO draft,
+  office on behalf needs a note, upgrade draft; append-only even for the database owner; no-price views and files;
+  reopen and order list; reminders; copy; moved phase; project delete), plus the standing probes in `attacks14.sql`.
+- **Deploy order:** run 0043, then deploy the website. If the website goes first, `/api/hub/selections` and
+  `/api/portal/selections` answer `{off: true}` (function missing) and the page keeps Selections hidden.
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |
