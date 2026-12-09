@@ -105,7 +105,7 @@ const WIDE = { width: 1700, height: 950 };
   check("Ctrl+J closes", await waitClosed(o, "#ai-dock"));
   await o.keyboard.press("Meta+j"); await sleep(400);
   check("⌘J opens", await isOpen(o, "#ai-dock"));
-  await o.click("#ai-dock .ai-ibtn");
+  await o.click("#ai-dock button.ai-ibtn[aria-label=\"Close\"]");
   check("Close button closes", await waitClosed(o, "#ai-dock"));
   // wide computer: the page narrows to make room instead of being covered
   await o.setViewportSize(WIDE); await o.click(".gbar .gask"); await sleep(450);
@@ -194,7 +194,7 @@ const WIDE = { width: 1700, height: 950 };
   await fr.locator(".ai-compose textarea").click(); await o.keyboard.press("Control+j");
   check("Hub: Ctrl+J inside the panel closes it", await waitClosed(o, "#ub-ai"));
   await o.keyboard.press("Meta+j"); await sleep(400);
-  await fr.locator(".ai-ibtn").click();
+  await fr.locator('button.ai-ibtn[aria-label="Close"]').click();
   check("Hub: ⌘J opens, the close button closes", await waitClosed(o, "#ub-ai"));
   check("Hub closed again: nothing of the assistant catches clicks", (await nothingCatches(o)) === true);
 
