@@ -40,6 +40,8 @@ const keys = (p) => p.$$eval("#v-overview .boxes > .box", (bs) => bs.filter((b) 
     return on.sort().join() === "ub-ask,ub-clock,ubp-btn" && !!hit && !!hit.closest(".lay-edit"); }));
 
   // ---- mouse drag: mid-drag shows the dashed outline and a lifted copy, others already moved ----
+  // the My Clock / My To-dos row (2026-12-09) pushed the third box below a 900 px window: bring the boxes to the top first
+  await p.evaluate(() => window.scrollBy(0, document.querySelector("#v-overview .boxes").getBoundingClientRect().top - 120));await sleep(300);
   const g = p.locator("#v-overview .boxes > .box").first().locator(".grip");
   const gb = await g.boundingBox(), target = await p.locator("#v-overview .boxes > .box").nth(2).boundingBox();
   await p.mouse.move(gb.x + gb.width / 2, gb.y + gb.height / 2); await p.mouse.down();

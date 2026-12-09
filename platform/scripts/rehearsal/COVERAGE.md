@@ -343,7 +343,17 @@ money totals on their Documents tab" FAIL on purpose.
 
 New suites: `office-*`, `matrix-gaps`, `devices`, `abuse`, `routes`; `unpaid-bills` gained an iPhone check. Test fix:
 `estimates.cjs` timed out because the side-menu Estimates button now opens `/hub/estimate`; the helper opens the Hub's
-estimates list directly.
+estimates list directly. Run 1 of the full nightly found four more tests left behind by today's menu work (no app
+bug): `assistant-bar` clicked Cost Book / Estimates as if they were Hub tabs (they open their own pages now);
+`owner-fixes` looked for "My settings" (now "My Settings", 83e713d); `layout` dragged to a box the new My Clock / My
+To-dos row had pushed below a 900 px window; `language-first` looked for "Resumen" on the field crew's phone bar,
+which no longer has Overview (6b64675). All four updated to the owner's new screens. Run 2 found one flaky check:
+`time` gave field 800 ms to be sent away from `/time/review` (the redirect can arrive client-side once the page is
+streaming); it now waits for the address to change.
+
+Results, full nightly twice on stack 17: run 1, 74 of 79 suites passed (the four stale tests above and the Cost Book
+taps in `devices`); run 2, after the fixes, 78 of 79 (the `time` flake, then 36/36 twice on its own). New suites in both
+runs: office-* all pass, matrix-gaps 121/121, devices 381/385 → 385/385, abuse 25/25, routes 21/21, unpaid-bills 63/63.
 
 ### Bug H: Unpaid Bills scrolled sideways on an iPhone — FIXED (src/hub/bills.ts)
 The bills table was wider than a 390 px screen. On phones each bill is now a two-line row: name and amount on top,
@@ -351,7 +361,8 @@ dates, reference, age and status below. `unpaid-bills` section 4b checks it at b
 
 ### Bug I: main buttons were smaller than a finger on touch screens — FIXED (globals.css, today.ts, estimator.ts, subs.ts)
 Save, Got it, Clock in ›, New chat, New project and similar buttons were under 44 px tall on phones and tablets. On touch
-screens (`pointer: coarse`) primary buttons are now at least 44 × 44 px. Computers are unchanged. Checked by `devices`.
+screens (`pointer: coarse`) primary buttons are now at least 44 × 44 px. Computers are unchanged. Checked by `devices`
+(run 1 still caught the Cost Book's Search and Save item buttons at 35 px; fixed in estimator.ts).
 
 ### Bug J: money boxes took impossible amounts — FIXED (src/hub/guards.ts)
 Typing `1e309` saved an invoice with no amount; $999 trillion saved as is. The Hub's money boxes (invoice amount and
