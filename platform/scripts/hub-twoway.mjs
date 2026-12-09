@@ -131,8 +131,8 @@ async function rpc(name, body) {
     await new Promise((res) => setTimeout(res, 1000 * attempt));
   }
 }
-// a write refused because the record changed meanwhile: 40001 today; PT409 once the database answers conflicts with a
-// code its API does not retry (proposed fix); 504 = the API timed out on such a write (it retries 40001 itself, endlessly)
+// a write refused because the record changed meanwhile: PT409 (0026/0034; the API answers 409 and does not retry);
+// 40001 and 504 kept for a database from before 0026, where the API retried 40001 itself, endlessly, until it timed out
 const conflict = (e) => e.code === "40001" || e.code === "PT409" || e.status === 504;
 async function webGet(paths) {
   const out = new Map();

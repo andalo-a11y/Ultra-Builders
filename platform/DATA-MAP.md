@@ -746,6 +746,33 @@ own record on its project, with its file; screens group them into one row per jo
 - **Tested:** `scripts/supplier-import.test.mjs`, `scripts/drawdraft.test.mjs` (supplier block), rehearsal
   `scripts/rehearsal/supplier-materials.cjs` (made-up data).
 
+### 8ad. Hub hardening after the 2026-12-09 stress test (owner "yes to all", 2026-12-09) — `0034_hub_hardening.sql` — **awaiting owner OK on these rows**
+
+Plan in plain words: `docs/plans/hub-hardening.md`. **No new personal data, table, field, bucket or third party.**
+Only checks on data the Hub already stores, one extra answer column, and storage rules (a guest's own unfinished upload; removing forgotten objects).
+
+| Data / behaviour | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Record version sent back to the page (already stored since 0004; now also returned by `hub_read`, and by `/api/hub/read` as `v`) | `{id: "p7", data: {…}, v: 18342}` | `hub_docs.version` (existing column); held in the page's memory only (not in the browser copy of §8x) | Internal (a change number) | Exactly who can read the record already (`hub_read`: company staff; money records only for money people) | The database (each change's number) | As the record |
+| Versioned website saves: the page sends the version it read; a save based on an older version is refused (HTTP 409) and the page shows the other person's version with "Re-apply my change" / "Keep their version" | Tab B's notes vs tab A's notes on the same punch item | `hub_write_checked` (new function, same permission rules as `hub_write`); nothing new stored — the change log `hub_changes` keeps each save as before | Same as the record | — | Staff through the page (`/api/hub/write` with `base`); scripts keep using `hub_write` / `hub_sync_write` | — |
+| Conflict code: a stale write is refused with SQLSTATE `PT409` (HTTP 409 at once), never `40001` (bug D: the database API retried 40001 forever) | sync / hub-attach / hub-notes / website writing over a newer version | `private.hub_apply` (re-created; same as 0026 plus the checks below) | — | — | — | — |
+| Amount and date checks on every Hub write (website, assistant approvals, client/sub uploads, two-way sync): `amount`, `paidAmount`, `apAmount`, `coAmount`, `requestedAmount`, `fundedAmount` must be blank, a number, or a number written as text, between −$50,000,000 and $50,000,000; `date`, `endDate`, `start`, `finish`, `expires`, `invoiceDate`, `dueDate`, `due`, `paidDate`, `requestedDate`, `fundedDate`, `identified`, `noticeDue`, `apDue` must be blank or a real date `YYYY-MM-DD` (a time after it, or a month alone `YYYY-MM`, also allowed). Only the fields a save changes are checked; records already holding a bad value stay readable and editable | `"amount": "abc"` → HTTP 400 "That amount isn't a number or is too large (amount)…" | `private.hub_values_check` inside `private.hub_apply`; project records `projects/<id>/<list>/<id>` only | C1-financial (existing money fields) | — | — | — |
+| Upload content check: the website reads back the first 4 KB of each Hub upload **as the uploader** (one-minute storage link made with their session) and compares it with the registered type and file name; a mismatch is refused (HTTP 400) and the staff upload removed. The bytes are not kept or logged | A text file named `photo.jpg` sent as `image/jpeg` → refused | `src/lib/upload-check.ts` + `src/lib/file-sniff.mjs` in `/api/hub/upload` and `/api/guest/upload`; `scripts/hub-attach.mjs` checks email attachments the same way | Same as the file (C1/C2) | — | — | Nothing new kept |
+| A client's or sub's own unfinished upload (so the website can check its first bytes as them) | their `photo.jpg` before "done" | Storage rule "hub guest read own pending upload" on bucket `hub-files` (same test as their upload rule 0020: registered by them, not finished, guest of that company) + `guest_upload_pending(project, file)` (company, name and type of their own unfinished upload; nothing for anyone else) | C2 (their photo) | **Only the person who uploaded it**, only until it is finished; after that the share rules (0019) apply as before | The uploader | Unfinished uploads as before |
+| Removing a file that no record points to any more (a refused upload, a removed attachment): staff can now actually delete the leftover object. Before, the 0004 delete rule never matched (storage deletes also need a read rule), so such objects stayed in storage; and its "no record" test ran under the person's own row rules, so a money file's object looked forgotten to field staff | the refused fake `photo.jpg` is deleted from storage | Storage rules "hub staff remove forgotten read" (new) and "hub staff delete forgotten" (re-created) on bucket `hub-files`, both through `private.hub_object_forgotten(name)` (checks ALL file records, not only those the person can see) | Same as the file | Staff of that company, live Hub, **only objects with no file record** (nothing a record points to, money or not) | Staff (the upload and forget routes) | Leftover objects are now removed instead of kept |
+| Bucket `hub-files` allowed types (repeated from 0020, unchanged list: photos, PDF, video, Office, CSV/text, DWG/DXF; never HTML/SVG/scripts) | — | `storage.buckets.allowed_mime_types` | — | — | Migration | — |
+
+- **Tested:** `supabase/tests/hub_hardening.sql` (stale write → PT409; versioned saves; bad amounts/dates refused with
+  22023 on the website and sync paths, good ones accepted, stored bad values still readable; other company and
+  signed-out refused; guest read rule present; bucket list; a forgotten object is removable by staff only, never by the
+  other company, and a money file's object is neither visible nor removable for field staff), `src/lib/file-sniff.test.mjs`, rehearsal `abuse.cjs`
+  (server-side amount/date refusals, 409 at once, same-field dialog both ways, fake `.jpg` via the API), `uploads.cjs`
+  (client's fake `.jpg` via the API), `attach-e2e.mjs` (fake `.jpg` email attachment skipped).
+- **Deploy order does not matter:** the website falls back to the old unversioned save when `hub_write_checked` is
+  missing, reads no `v` from an old `hub_read`, and skips the guest byte check when `guest_upload_pending` is missing.
+  The staff byte check needs nothing new. Old website code keeps working on a database with 0034 (`hub_write` and the
+  `doc_id`/`data` columns of `hub_read` are unchanged).
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |

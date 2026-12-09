@@ -9,7 +9,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const NO_STORE = { "cache-control": "private, no-store" };
 
 // Collections of the Project Hub, filtered by the database for the signed-in person.
-//   ?parent=a          → [{id, data}, …]
+//   ?parent=a          → [{id, data, v?}, …]   (v: the record's version, 0034)
 //   ?parents=a|b|c     → {a: [{id, data}, …], b: […], …}   (up to 40 at once: the Hub page asks for
 //                        everything a project screen needs in one request instead of ~15)
 //   &c=<company>       the company the Hub page was built for (src/hub/shim.ts). The records are read for it straight
@@ -32,7 +32,9 @@ export async function GET(request: NextRequest) {
   const results = await Promise.all([...new Set(list)].map(async (p) => {
     const { data, error } = await sb.rpc("hub_read", { p_company: cid, p_parent: p });
     if (error) throw error;
-    return [p, ((data ?? []) as { doc_id: string; data: unknown }[]).map((r) => ({ id: r.doc_id, data: r.data }))] as const;
+    // v: the record's version (0034; absent on a database without it), which the page sends back with its next save
+    return [p, ((data ?? []) as { doc_id: string; data: unknown; version?: number | null }[])
+      .map((r) => typeof r.version === "number" ? { id: r.doc_id, data: r.data, v: r.version } : { id: r.doc_id, data: r.data })] as const;
   })).catch(() => null);
   if (!results) return NextResponse.json({ error: "could not load" }, { status: 500 });
   const out = Object.fromEntries(results);

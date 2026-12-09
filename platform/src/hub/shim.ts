@@ -100,10 +100,16 @@ ${PREP_JS}
   if (SCOPE) setTimeout(cachePrune, 4000);
   try { if (ME && !localStorage.getItem('ubp-me')) localStorage.setItem('ubp-me', ME); } catch (e) {}
   function clone(v){ return v === undefined || v === null ? v : JSON.parse(JSON.stringify(v)); }
-  function same(a, b){ return JSON.stringify(a) === JSON.stringify(b); }
+  // the same value whatever the key order (the database returns keys sorted; the page keeps its own order)
+  function canon(v){
+    if (isList(v)) return '[' + v.map(canon).join(',') + ']';
+    if (v && typeof v === 'object') return '{' + Object.keys(v).sort().filter(function(k){ return v[k] !== undefined; }).map(function(k){ return JSON.stringify(k) + ':' + canon(v[k]); }).join(',') + '}';
+    return v === undefined ? 'undefined' : JSON.stringify(v);
+  }
+  function same(a, b){ return canon(a) === canon(b); }
   function bad(r){
     if (r.status === 401 || r.redirected && /\\/login/.test(r.url)) { location.href = '/login?next=%2Fhub'; return Promise.reject(new Error('Please sign in again')); }
-    return r.json().catch(function(){ return {}; }).then(function(j){ var e = new Error(j.error || ('the server said ' + r.status)); if (j.code) e.code = j.code; throw e; });
+    return r.json().catch(function(){ return {}; }).then(function(j){ var e = new Error(j.error || ('the server said ' + r.status)); if (j.code) e.code = j.code; e.status = r.status; throw e; });
   }
   // a signed-out request is redirected to the sign-in page, which answers 200 with HTML: that is "sign in again", not
   // an answer to parse (pass B 2026-12-09: an expired session showed "Unexpected token '<'" and kept the unsaved row)
@@ -142,6 +148,7 @@ ${PREP_JS}
     if (!loading[parent]) loading[parent] = new Promise(function(ok, fail){
       var given = false;
       fetchCol(parent).then(function(rows){
+        noteV(parent, rows);
         var m = toMap(rows);
         if (!cols[parent]) cols[parent] = m; else fresh(parent, m);
         cachePut(parent); startLive();
@@ -172,14 +179,86 @@ ${PREP_JS}
   // first one had just changed in other fields. The copy keeps the last few versions of each record it saw (hist) and
   // when a form opened (openAt); a form's save of an existing record is checked against the server's copy first and,
   // if someone else changed it since the form opened, only the fields this person changed are written over theirs.
-  var hist = {}, openAt = 0;
-  function track(parent, id, before){ var p = parent + '/' + id, h = hist[p] || (hist[p] = []); h.push({t: Date.now(), before: clone(before)}); if (h.length > 8) h.shift(); }
-  function baseAt(path, t){ var h = hist[path] || []; for (var i = 0; i < h.length; i++) if (h[i].t > t) return {v: h[i].before}; return null; }
+  // Same field, same time (0034, docs/plans/hub-hardening.md): every save now says which version of the record it was
+  // based on (rv, from /api/hub/read and the live feed) and the database refuses it if someone else saved in between.
+  // Then this person's change is compared with theirs again: other fields are combined as above and sent again; if both
+  // changed the same field, nothing is overwritten: the page shows "Someone else just changed this — here's their
+  // version", with both values, and the person can re-apply their change or keep the other version.
+  var hist = {}, openAt = 0, rv = {};
+  function track(parent, id, before){ var p = parent + '/' + id, h = hist[p] || (hist[p] = []); h.push({t: Date.now(), before: clone(before), ver: rv[p]}); if (h.length > 8) h.shift(); }
+  function baseAt(path, t){ var h = hist[path] || []; for (var i = 0; i < h.length; i++) if (h[i].t > t) return {v: h[i].before, ver: h[i].ver}; return null; }
+  function noteV(parent, rows){ rows.forEach(function(x){ var p = parent + '/' + x.id; if (busy[p]) return; if (typeof x.v === 'number') rv[p] = x.v; else delete rv[p]; }); }
+  // bookkeeping fields every save rewrites (not something two people "both changed")
+  var STAMP = {updatedAt: 1, updatedBy: 1, updatedByName: 1};
+  function isList(v){ return Object.prototype.toString.call(v) === '[object Array]'; }
+  // lists (comments, attachments, …): theirs, plus what I added, minus what I removed
+  function mergeList(b, m, t){
+    var key = function(x){ return x && typeof x === 'object' && x.id !== undefined ? 'id:' + x.id : 'j:' + canon(x); };
+    var inB = {}, inM = {}, inT = {}, out = [];
+    (b || []).forEach(function(x){ inB[key(x)] = 1; }); m.forEach(function(x){ inM[key(x)] = 1; }); t.forEach(function(x){ inT[key(x)] = 1; });
+    t.forEach(function(x){ var k = key(x); if (!(inB[k] && !inM[k])) out.push(x); });
+    m.forEach(function(x){ var k = key(x); if (!inB[k] && !inT[k]) out.push(x); });
+    return out;
+  }
   function merge3(base, mine, theirs){
     var out = {}, keys = {}; [base, mine, theirs].forEach(function(o){ Object.keys(o || {}).forEach(function(k){ keys[k] = 1; }); });
-    Object.keys(keys).forEach(function(k){ var b = (base || {})[k], m = mine[k], t = theirs[k];
-      var v = same(m, b) ? t : m; if (v !== undefined) out[k] = v; });
+    Object.keys(keys).forEach(function(k){ var b = (base || {})[k], m = mine[k], t = (theirs || {})[k];
+      var v = STAMP[k] ? (m !== undefined ? m : t) : same(m, b) ? t : same(t, b) ? m
+        : isList(m) && isList(t) && (b === undefined || isList(b)) ? mergeList(b, m, t) : m;
+      if (v !== undefined) out[k] = v; });
     return out;
+  }
+  // the fields both people changed to different values (lists are combined instead, see mergeList)
+  function clash(base, mine, theirs){
+    var keys = {}, out = []; [base, mine, theirs].forEach(function(o){ Object.keys(o || {}).forEach(function(k){ keys[k] = 1; }); });
+    Object.keys(keys).forEach(function(k){ var b = (base || {})[k], m = (mine || {})[k], t = (theirs || {})[k];
+      if (STAMP[k] || same(m, b) || same(t, b) || same(m, t)) return;
+      if (isList(m) && isList(t) && (b === undefined || isList(b))) return;
+      out.push(k); });
+    return out;
+  }
+  var CW = {
+    en: {title: 'Someone else just changed this — here’s their version', body: 'You both changed the same thing. Their version is on the screen now; your change was not saved yet.',
+         theirs: 'Theirs', yours: 'Yours', empty: '(empty)', mine: 'Re-apply my change', keep: 'Keep their version', gone: 'Someone else just deleted this. Your change was not saved.'},
+    es: {title: 'Otra persona acaba de cambiar esto — esta es su versión', body: 'Los dos cambiaron lo mismo. Su versión ya está en la pantalla; su cambio todavía no se guardó.',
+         theirs: 'De ellos', yours: 'Suyo', empty: '(vacío)', mine: 'Volver a aplicar mi cambio', keep: 'Quedarme con su versión', gone: 'Otra persona acaba de borrar esto. Su cambio no se guardó.'}
+  };
+  function cw(){ return CW[window.UB_LANG === 'es' ? 'es' : 'en']; }
+  function show(v){
+    if (v === undefined || v === null || v === '') return cw().empty;
+    var s = typeof v === 'string' ? v : JSON.stringify(v);
+    return s.length > 200 ? s.slice(0, 199) + '…' : s;
+  }
+  function fieldName(k){ var s = String(k).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); }
+  // the dialog; built from text nodes only (record text never becomes HTML)
+  function conflictBox(fields, theirs, mine, onMine){
+    var w = cw(), old = document.getElementById('ub-conflict'); if (old) old.remove();
+    var el = function(tag, css, text){ var e = document.createElement(tag); if (css) e.style.cssText = css; if (text !== undefined) e.textContent = text; return e; };
+    var bg = el('div', 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px');
+    bg.id = 'ub-conflict';
+    var box = el('div', 'background:#fff;color:#111;max-width:480px;width:100%;max-height:80vh;overflow:auto;border-radius:12px;padding:18px 18px 14px;box-shadow:0 10px 40px rgba(0,0,0,.35);font:14px -apple-system,BlinkMacSystemFont,sans-serif');
+    box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'ub-conflict-title');
+    var h = el('h2', 'margin:0 0 8px;font-size:17px', w.title); h.id = 'ub-conflict-title'; box.appendChild(h);
+    box.appendChild(el('p', 'margin:0 0 12px;color:#444', w.body));
+    fields.forEach(function(k){
+      var f = el('div', 'border-top:1px solid #e5e5e5;padding:8px 0'); f.className = 'ub-conflict-field'; f.setAttribute('data-field', k);
+      f.appendChild(el('div', 'font-weight:600;margin-bottom:4px', fieldName(k)));
+      var a = el('div', 'margin:2px 0'); a.appendChild(el('span', 'color:#666', w.theirs + ': ')); var at = el('span', '', show(theirs[k])); at.className = 'ub-conflict-theirs'; a.appendChild(at); f.appendChild(a);
+      var b = el('div', 'margin:2px 0'); b.appendChild(el('span', 'color:#666', w.yours + ': ')); var bt = el('span', '', show(mine[k])); bt.className = 'ub-conflict-yours'; b.appendChild(bt); f.appendChild(b);
+      box.appendChild(f);
+    });
+    var row = el('div', 'display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px');
+    var bt = 'min-height:44px;padding:0 14px;border-radius:8px;font:inherit;font-weight:600;cursor:pointer';
+    var keep = el('button', bt + ';background:#fff;color:#111;border:1px solid #bbb', w.keep); keep.type = 'button'; keep.id = 'ub-conflict-theirs';
+    var redo = el('button', bt + ';background:#1f6feb;color:#fff;border:1px solid #1f6feb', w.mine); redo.type = 'button'; redo.id = 'ub-conflict-mine';
+    var close = function(){ bg.remove(); document.removeEventListener('keydown', esc, true); };
+    var esc = function(e){ if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    keep.onclick = close;
+    redo.onclick = function(){ close(); onMine(); };
+    row.appendChild(keep); row.appendChild(redo); box.appendChild(row); bg.appendChild(box);
+    document.addEventListener('keydown', esc, true);
+    document.body.appendChild(bg);
+    try { redo.focus(); } catch (e) {}
   }
   try {
     new MutationObserver(function(list){ list.forEach(function(r){ var el = r.target; if (el && el.id === 'overlay' && !el.hidden) openAt = Date.now(); }); })
@@ -211,6 +290,7 @@ ${PREP_JS}
     return fetchCol(parent)
       .then(function(rows){ var m = {}; rows.forEach(function(x){ m[x.id] = x.data; }); var was = cols[parent];
         if (was) Object.keys(Object.assign({}, was, m)).forEach(function(k){ if (!same(was[k], m[k])) track(parent, k, was[k], m[k]); });
+        noteV(parent, rows);
         cols[parent] = m; cachePut(parent); if (!GUEST || !same(was, m)) notify(parent); })
       .catch(function(){});
   }
@@ -235,38 +315,91 @@ ${PREP_JS}
   function save(path, op, data){
     var i = path.lastIndexOf('/'), parent = path.slice(0, i), id = path.slice(i + 1);
     if (GUEST) return guestSave(path, op, clone(data), parent, id);
-    var body = JSON.stringify({path: path, op: op, data: data === undefined ? null : clone(data)});
-    var cur = cols[parent] ? cols[parent][id] : undefined;
+    var known = !!cols[parent], cur = known ? cols[parent][id] : undefined;
     // a whole-record save of a record that exists, after a form opened: what it was then (see merge3 above)
     var b0 = op === 'set' && cur !== undefined && openAt ? baseAt(path, openAt) : null, base = b0 ? b0.v : cur, mine = clone(data);
     var check = op === 'set' && cur !== undefined && openAt > 0;
-    applyLocal(parent, id, op === 'delete' ? undefined : op === 'merge' ? Object.assign({}, cur || {}, clone(data)) : clone(data));
+    // what this edit was based on, and the whole record as this person wants it (for the same-field check)
+    var before = check && base ? base : cur;
+    var want = op === 'merge' ? Object.assign({}, cur || {}, clone(data)) : clone(data);
+    applyLocal(parent, id, op === 'delete' ? undefined : want);
     busy[path] = (busy[path] || 0) + 1;
-    var done = function(){ if (!--busy[path]) delete busy[path]; };
     chain[path] = (chain[path] || Promise.resolve()).then(function(){
-      if (!check || !base) return body;
+      // the version to send (read now, after any earlier save of this record landed): -1 for a new record, none for a
+      // delete or when the database gave none (before 0034: the save is unversioned, as it always was)
+      var v = op === 'delete' ? undefined : cur === undefined ? (known ? -1 : undefined) : rv[path];
+      if (!check || !base) return {data: clone(data), v: v};
+      if (b0 && typeof b0.ver === 'number') v = b0.ver;   // the version the form was opened on
       return fetchCol(parent).then(function(rows){
-        var t = null; rows.forEach(function(x){ if (x.id === id) t = x.data; });
-        if (!t || same(t, base) || same(t, mine)) return body;
+        var t, tv; rows.forEach(function(x){ if (x.id === id) { t = x.data; tv = x.v; } });
+        if (t === undefined) return {data: clone(data), v: undefined};          // deleted meanwhile: saved again, as before
+        if (same(t, base) || same(t, mine)) return {data: clone(data), v: typeof tv === 'number' ? tv : undefined};
+        var cf = clash(base, mine, t);
+        if (cf.length) return {conflict: {t: t, tv: tv, fields: cf}};
         var m = merge3(base, mine, t); applyLocal(parent, id, m);
-        return JSON.stringify({path: path, op: op, data: m});
-      }, function(){ return body; });
-    }).then(function(b){
-      return fetch('/api/hub/write', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: b})
-        .then(function(r){ return okJson(r); })
-        .then(function(j){
-          done();
-          // a merge's result can include other people's fields, so let the feed bring the full record
-          if (op !== 'merge' && j && typeof j.version === 'number' && j.version > (ver[path] || 0)) ver[path] = j.version;
-          setTimeout(poll, 300);
-        }, function(e){
-          done();
-          say("Couldn't save: " + ((e && e.message) || 'try again'));
-          return reload(parent);
-        });
+        return {data: m, v: typeof tv === 'number' ? tv : undefined};
+      }, function(){ return {data: clone(data), v: v}; });
+    }).then(function(s){
+      if (s.conflict) return conflicted(path, op, before, want, s.conflict);
+      return send(path, op, s.data, s.v, before, want, 0);
     });
     return Promise.resolve();
   }
+  function saveDone(path){ if (!--busy[path]) delete busy[path]; }
+  function send(path, op, d, v, before, want, n){
+    var i = path.lastIndexOf('/'), parent = path.slice(0, i), id = path.slice(i + 1);
+    var b = {path: path, op: op, data: d === undefined ? null : d}; if (typeof v === 'number') b.base = v;
+    return fetch('/api/hub/write', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify(b)})
+      .then(function(r){ return okJson(r); })
+      .then(function(j){
+        saveDone(path);
+        // a merge's result can include other people's fields, so let the feed bring the full record
+        if (op !== 'merge' && j && typeof j.version === 'number' && j.version > (ver[path] || 0)) ver[path] = j.version;
+        // the copy now matches the database at this version (a set writes the whole record; a versioned merge was
+        // applied to exactly the version this copy had)
+        if (op === 'delete') delete rv[path];
+        else if (j && typeof j.version === 'number' && (op === 'set' || typeof v === 'number')) rv[path] = j.version;
+        setTimeout(poll, 300);
+      }, function(e){
+        // someone else saved since the version sent: compare again (at most 3 times)
+        if (e && e.status === 409 && typeof v === 'number' && n < 3) {
+          return fetchCol(parent).then(function(rows){
+            var t, tv; rows.forEach(function(x){ if (x.id === id) { t = x.data; tv = x.v; } });
+            if (t === undefined) { saveDone(path); say(cw().gone); return reload(parent); }
+            var cf = clash(before, want, t);
+            if (cf.length) return conflicted(path, op, before, want, {t: t, tv: tv, fields: cf});
+            var nd = op === 'merge' ? d : merge3(before, want, t), full = op === 'merge' ? Object.assign({}, t, d) : nd;
+            applyLocal(parent, id, full);
+            return send(path, op, nd, typeof tv === 'number' ? tv : undefined, t, full, n + 1);
+          }, function(){ saveDone(path); say("Couldn't save: " + e.message); return reload(parent); });
+        }
+        saveDone(path);
+        say("Couldn't save: " + ((e && e.message) || 'try again'));
+        return reload(parent);
+      });
+  }
+  // both changed the same field: show their version, keep this person's change only if they ask for it again
+  function conflicted(path, op, before, want, c){
+    var i = path.lastIndexOf('/'), parent = path.slice(0, i), id = path.slice(i + 1);
+    saveDone(path);
+    if (typeof c.tv === 'number') rv[path] = c.tv;
+    applyLocal(parent, id, c.t);
+    conflictBox(c.fields, c.t, want, function(){
+      // re-apply: what is on the screen now (their version, or newer) with this person's changed fields on top,
+      // based on the version on the screen (if it changed again meanwhile, the same check runs again)
+      var now = (cols[parent] || {})[id];
+      if (now === undefined) { say(cw().gone); return; }
+      var mineOnly = pick(want, before), nd = Object.assign({}, now, mineOnly);
+      if (same(nd, now)) return;
+      var pv = rv[path];
+      applyLocal(parent, id, nd);
+      busy[path] = (busy[path] || 0) + 1;
+      chain[path] = (chain[path] || Promise.resolve()).then(function(){
+        return op === 'merge' ? send(path, 'merge', mineOnly, pv, now, nd, 0) : send(path, 'set', nd, pv, now, nd, 0);
+      });
+    });
+  }
+  function pick(want, before){ var o = {}; Object.keys(want || {}).forEach(function(k){ if (!same(want[k], (before || {})[k])) o[k] = want[k]; }); return o; }
   function newId(){ var a = new Uint8Array(10); crypto.getRandomValues(a); return Array.prototype.map.call(a, function(b){ return ('0' + b.toString(16)).slice(-2); }).join(''); }
 
   function collection(parent){
@@ -304,6 +437,7 @@ ${PREP_JS}
           if (c.seq <= (ver[c.path] || 0)) return;                                          // we already have newer
           ver[c.path] = c.seq;
           applyLocal(c.parent, c.id, c.op === 'delete' ? undefined : c.data);
+          if (c.op === 'delete') delete rv[c.path]; else rv[c.path] = c.seq;   // a record's version is its latest change number
         });
         cursor = again === null ? j.head : Math.min(j.head, again - 1);
         if (j.more && again === null) setTimeout(poll, 50);

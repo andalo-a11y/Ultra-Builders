@@ -71,6 +71,20 @@ async function makeFiles() {
   await o.goto(H.BASE + "/home"); await openTab(o, "invoices");
   check("A nonsense date sent to the API: refused, or the Invoices page still opens without errors", (bad.status >= 400 || !o.errs.length) && (await o.locator("#v-invoices").isVisible()), `status ${bad.status} ${o.errs.join(" | ").slice(0, 160)}`);
   H.wipe("invoices", `doc_id = 'abuse_baddate'`);
+  // 0034: the database checks amounts and dates itself, so skipping the page's form guards (src/hub/guards.ts) and
+  // calling the API directly is refused with a 400 and a message naming the field, and nothing is stored
+  check("Server-side: a nonsense date through the API is refused (400, names the field)", bad.status === 400 && /date/i.test(bad.body) && !row(INV("abuse_baddate")), `status ${bad.status} ${bad.body}`);
+  for (const [data, label] of [[{ amount: "abc" }, "amount \"abc\""], [{ amount: 1e300 }, "amount 1e300"], [{ amount: 999999999999999 }, "amount 999,999,999,999,999"],
+    [{ amount: 10, paidAmount: -60000000 }, "paidAmount −60,000,000"], [{ amount: 10, invoiceDate: "2026-02-30" }, "invoiceDate 30 February"], [{ amount: 10, dueDate: 20261201 }, "dueDate as a number"]]) {
+    const r = await H.apiWrite(o, INV("abuse_srv"), "set", { vendor: T + "Server check", ...data });
+    check(`Server-side: ${label} refused (400) with a message, nothing stored`, r.status === 400 && /amount|date/i.test(r.body) && !row(INV("abuse_srv")), `status ${r.status} ${r.body}`);
+  }
+  const good = await H.apiWrite(o, INV("abuse_srv"), "set", { vendor: T + "Server check", amount: "4200.00", paidAmount: "", invoiceDate: H.days(-2), dueDate: "" });
+  check("Server-side: a normal invoice (amount as text, blank paid amount and due date) is accepted", good.status === 200 && !!row(INV("abuse_srv")), `status ${good.status} ${good.body}`);
+  // a save based on an old version: 409 at once (no retry loop), the record unchanged
+  const stale = await o.evaluate(async (path) => { const t = Date.now(); const r = await fetch("/api/hub/write", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path, op: "merge", data: { vendor: "stale" }, base: 1 }) }); return { status: r.status, ms: Date.now() - t, body: (await r.text()).slice(0, 160) }; }, INV("abuse_srv"));
+  check("Server-side: a save based on an old version gets 409 at once and changes nothing", stale.status === 409 && stale.ms < 5000 && row(INV("abuse_srv")).vendor === T + "Server check", JSON.stringify(stale));
+  H.wipe("invoices", `doc_id = 'abuse_srv'`);
 
   // ---- very long text and emoji ----
   const longV = T + "Long " + "Vendorname".repeat(30), longD = "Description ".repeat(1700);
@@ -132,6 +146,26 @@ async function makeFiles() {
   await o2.fill("#cl-notes", "B wins?"); await o2.locator("#cl-save").click(); await sleep(2500);
   const tr2 = row(CL(tid)) || {};
   check("Two tabs, same field: the record holds one of the two whole values (no mix, no error)", ["A wins?", "B wins?"].includes(tr2.notes) && !o.errs.length && !o2.errs.length, tr2.notes);
+  // 0034 (versioned saves): the same field is never silently overwritten. Tab B is shown A's version and can re-apply.
+  const dlg = o2.locator("#ub-conflict");
+  const dlgShown = await dlg.isVisible().catch(() => false), dlgText = dlgShown ? await dlg.innerText() : "";
+  check("Two tabs, same field: A's save is kept, not overwritten by B", tr2.notes === "A wins?", tr2.notes);
+  check("…tab B is told: \"Someone else just changed this — here's their version\", with both values",
+    dlgShown && /Someone else just changed this/.test(dlgText) && dlgText.includes("A wins?") && dlgText.includes("B wins?"), dlgText.slice(0, 300));
+  const bSees = await o2.evaluate((p) => window.claude.use("db").then((db) => db.doc(p).get()).then((s) => (s.data() || {}).notes), CL(tid)).catch((e) => "error " + e.message);
+  check("…and tab B's page holds A's version meanwhile", bSees === "A wins?", bSees);
+  await o2.locator("#ub-conflict-mine").click().catch(() => {}); await sleep(2500);
+  check("…\"Re-apply my change\" saves B's value over A's, on purpose", (row(CL(tid)) || {}).notes === "B wins?" && !(await dlg.isVisible().catch(() => false)), (row(CL(tid)) || {}).notes);
+  // and the other button: keep their version
+  await o.goto(H.BASE + "/hub#closeout"); await o.waitForSelector("#v-closeout:not([hidden])").catch(() => {}); await sleep(2500);
+  await o2.goto(H.BASE + "/hub#closeout"); await o2.waitForSelector("#v-closeout:not([hidden])").catch(() => {}); await sleep(2500);
+  await openCl(o, tid); await openCl(o2, tid);
+  await o.fill("#cl-notes", "A again"); await o.locator("#cl-save").click(); await sleep(1500);
+  await o2.fill("#cl-notes", "B again"); await o2.locator("#cl-save").click(); await sleep(2500);
+  const shown2 = await dlg.isVisible().catch(() => false);
+  await o2.locator("#ub-conflict-theirs").click().catch(() => {}); await sleep(1500);
+  check("…\"Keep their version\": the dialog closes and A's value stays", shown2 && (row(CL(tid)) || {}).notes === "A again" && !(await dlg.isVisible().catch(() => false)), `${shown2} ${(row(CL(tid)) || {}).notes}`);
+  check("…no page errors in either tab", !o.errs.length && !o2.errs.length, o.errs.concat(o2.errs).join(" | ").slice(0, 200));
   await o2.close();
 
   // ---- uploads on a closeout item ----
@@ -158,6 +192,29 @@ async function makeFiles() {
   const broken = await o.evaluate(() => [...document.querySelectorAll("#modal img")].filter((i) => i.complete && i.naturalWidth === 0).map((i) => i.src));
   check("…no broken picture in the item's files", !broken.length, broken.join(" "));
   await o.keyboard.press("Escape");
+
+  // 0034: the page's check skipped — the same three steps the page takes (register, put the bytes, done), straight
+  // against the API. The server reads the stored bytes back: a non-photo named .jpg is refused and removed.
+  const apiUp = (p, name, type, text) => p.evaluate(async ([name, type, text]) => {
+    const bytes = new TextEncoder().encode(text);
+    const post = (b) => fetch("/api/hub/upload", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
+    const r = await post({ name, type, size: bytes.length, money: false }); if (!r.ok) return { status: r.status, body: await r.text() };
+    const j = await r.json();
+    const put = await fetch(j.url, { method: "PUT", headers: { "content-type": type, "x-upsert": "false" }, body: bytes });
+    if (!put.ok) return { status: put.status, body: "put failed", id: j.id };
+    const d = await post({ done: j.id }); return { status: d.status, body: await d.text(), id: j.id };
+  }, [name, type, text]);
+  for (const [name, text, label] of [["not-a-photo.jpg", "This is a text file pretending to be a photo.\n".repeat(50), "a text file renamed .jpg"],
+    ["holiday.jpg", "<!doctype html><script>alert(document.cookie)</script>", "an HTML page renamed .jpg"]]) {
+    const r = await apiUp(o, name, "image/jpeg", text);
+    const left = r.id ? sql(`select count(*) from hub_files where id = '${r.id}'`) + "/" + sql(`select count(*) from storage.objects where bucket_id = 'hub-files' and name like '%/${r.id}'`) : "-";
+    check(`Server-side: ${label} sent as image/jpeg is refused (400, contents don't match)`, r.status === 400 && /content_mismatch/.test(r.body), JSON.stringify(r).slice(0, 240));
+    check("…and removed (no file record, nothing in storage)", left === "0/0", left);
+    if (r.id) check("…and can't be opened", [404].includes(await H.blob(o, r.id)), r.id);
+  }
+  const csvOk = await apiUp(o, "bills.csv", "text/csv", "date,vendor,amount\n2026-12-01,Example Lumber,1850.00\n");
+  check("Server-side: a real CSV sent the same way is accepted", csvOk.status === 200, JSON.stringify(csvOk).slice(0, 200));
+  if (csvOk.id) { sql(`delete from storage.objects where bucket_id = 'hub-files' and name like '%/${csvOk.id}'`); sql(`delete from hub_files where id = '${csvOk.id}'`); }
 
   check("No page errors", ![o, ex].some((p) => p.errs.length), [o, ex].map((p) => p.errs.join(" | ")).join(" ").slice(0, 300));
   await b.close();
