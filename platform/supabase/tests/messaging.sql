@@ -1,4 +1,4 @@
--- Messages and plan markup (0029, approved 2026-12-09) attack tests.
+-- Messages and plan markup (0029, approved 2026-12-09) and messaging people (0040, owner OK 2026-12-09) attack tests.
 -- Cast on company P, project J: owner o, office f, field d (on J), field e (not on J); guests on J: client c,
 -- architect a (through a Portal with Plans & Documents), subs sa + sa2 (Peak Plumbing) and sb (Volt Electric).
 -- Outsider company Q: owner z. Plus signed out (anon) and n (in no company, on no project).
@@ -557,6 +557,269 @@ set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000
 select pg_temp.blocked($q$select public.msg_start('29200000-0000-0000-0000-000000000001', 'group', '{29000000-0000-0000-0000-0000000000a3}', 'Pay to acct 123456789012')$q$, 'bank number in a chat name');
 select pg_temp.blocked(format($q$select public.plan_markup_save('29200000-0000-0000-0000-000000000001', null, %L, '[{"t":"pen","p":[[0.1,0.1]]}]', 'EIN 12-3456789', 'team')$q$, pg_temp.id('s1')), 'EIN in a markup note');
 select pg_temp.blocked(format($q$select public.plan_markup_to_rfi(%L, 'routing 021000021 account 99887766', 'x')$q$, pg_temp.id('mkpub')), 'bank numbers in an RFI subject');
+reset role;
+
+-- ======================================================================= 0040: messaging people (owner OK 2026-12-09)
+-- New cast: pat (b3, staff invite with a name), quinn (b4, typed her own name), rita (b5, portal sub), emp (b6, empty
+-- name), gus (b7, guest invite with a name), mal (b8, someone else's invite).
+insert into auth.users (id, email) values
+ ('29000000-0000-0000-0000-0000000000b3','pat@m29.test'), ('29000000-0000-0000-0000-0000000000b5','rita@m29.test'),
+ ('29000000-0000-0000-0000-0000000000b6','emp@m29.test'), ('29000000-0000-0000-0000-0000000000b7','gus@m29.test'),
+ ('29000000-0000-0000-0000-0000000000b8','mal@m29.test');
+insert into auth.users (id, email, raw_user_meta_data) values ('29000000-0000-0000-0000-0000000000b4','quinn@m29.test', '{"full_name":"Quinn Typed"}');
+update public.profiles set full_name = '' where id = '29000000-0000-0000-0000-0000000000b6';
+
+-- ---------- A. Name on invites: who may create one, what is refused ----------
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000a1');   -- owner
+insert into tx select 'tokPat', public.create_invitation('29100000-0000-0000-0000-000000000001', 'pat@m29.test', 'field', null, null, null, 'Pat Rivera');
+insert into tx select 'tokQuinn', public.create_invitation('29100000-0000-0000-0000-000000000001', 'quinn@m29.test', 'field', null, null, null, 'Q From Office');
+insert into tx select 'tokEmp', public.create_invitation('29100000-0000-0000-0000-000000000001', 'emp@m29.test', 'office', null, null, null, 'Emma Empty');
+insert into tx select 'tokOther', public.create_invitation('29100000-0000-0000-0000-000000000001', 'other@m29.test', 'field', null, null, null, 'Mallory Name');
+insert into tx select 'tokPend', public.create_invitation('29100000-0000-0000-0000-000000000001', 'later@m29.test', 'field', null, null, null, 'Larry Later');
+select pg_temp.blocked($q$select public.create_invitation('29100000-0000-0000-0000-000000000001', 'x1@m29.test', 'field', null, null, null, 'Pat acct 1234567890')$q$, 'A invite name with a bank number');
+select pg_temp.blocked($q$select public.create_invitation('29100000-0000-0000-0000-000000000001', 'x2@m29.test', 'field', null, null, null, repeat('a', 121))$q$, 'A invite name of 121 characters');
+select pg_temp.blocked($q$select public.create_invitation('29100000-0000-0000-0000-000000000001', 'x3@m29.test', 'field', null, null, null, '<b>Pat</b>')$q$, 'A invite name with HTML');
+select pg_temp.blocked($q$select public.create_invitation('29100000-0000-0000-0000-000000000001', 'x4@m29.test', null, '29200000-0000-0000-0000-000000000001', 'sub', 'EAS Framing', 'Eddie')$q$, 'A EAS Framing invited as a sub');
+select pg_temp.allowed($q$select public.create_invitation('29100000-0000-0000-0000-000000000001', 'x5@m29.test', 'field', null, null, null, '   ')$q$, 'A a blank name stops the invite');
+select pg_temp.check((select full_name from public.invitations where email = 'x5@m29.test') is null, 'A a blank name was stored');
+reset role;
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000a2');   -- office: guests yes, staff no
+insert into tx select 'tokGus', public.create_invitation('29100000-0000-0000-0000-000000000001', 'gus@m29.test', null, '29200000-0000-0000-0000-000000000001', 'client', null, 'Gus Client');
+select pg_temp.blocked($q$select public.create_invitation('29100000-0000-0000-0000-000000000001', 'x6@m29.test', 'field', null, null, null, 'Staff By Office')$q$, 'A office invites staff with a name');
+select pg_temp.check(pg_temp.n('public.invitations where full_name = ''Pat Rivera''') = 1, 'A office cannot read the invited name');
+reset role;
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000a3');   -- field
+select pg_temp.blocked($q$select public.create_invitation('29100000-0000-0000-0000-000000000001', 'x7@m29.test', null, '29200000-0000-0000-0000-000000000001', 'client', null, 'Field Guest')$q$, 'A field invites a guest with a name');
+select pg_temp.blocked($q$select public.create_invitation('29100000-0000-0000-0000-000000000001', 'x8@m29.test', 'field', null, null, null, 'Field Staff')$q$, 'A field invites staff with a name');
+select pg_temp.check(pg_temp.n('public.invitations where full_name is not null') = 0, 'A field reads invited names');
+reset role;
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000a5');   -- client
+select pg_temp.blocked($q$select public.create_invitation('29100000-0000-0000-0000-000000000001', 'x9@m29.test', null, '29200000-0000-0000-0000-000000000001', 'client', null, 'Guest Guest')$q$, 'A guest invites with a name');
+select pg_temp.check(pg_temp.n('public.invitations where full_name is not null') = 0, 'A guest reads invited names');
+reset role;
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000b1');   -- other company's owner
+select pg_temp.blocked($q$select public.create_invitation('29100000-0000-0000-0000-000000000001', 'xa@m29.test', 'field', null, null, null, 'Spy')$q$, 'A other company invites into ours with a name');
+select pg_temp.check(pg_temp.n('public.invitations where full_name is not null') = 0, 'A other company reads our invited names');
+select pg_temp.blocked($q$update public.invitations set full_name = 'Hacked'$q$, 'A other company writes an invited name');
+reset role;
+set role anon; select set_config('request.jwt.claims', '', false);
+select pg_temp.blocked($q$select public.create_invitation('29100000-0000-0000-0000-000000000001', 'xb@m29.test', 'field', null, null, null, 'Anon')$q$, 'A signed out invites with a name');
+reset role;
+select pg_temp.check(not exists (select 1 from public.invitations where email in ('x1@m29.test', 'x2@m29.test', 'x3@m29.test', 'x4@m29.test', 'x6@m29.test', 'x7@m29.test', 'x8@m29.test', 'x9@m29.test', 'xa@m29.test', 'xb@m29.test')), 'A a refused invite was stored');
+select pg_temp.blocked($q$update public.invitations set full_name = '<script>' where email = 'pat@m29.test'$q$, 'A the database keeps an HTML name');
+
+-- ---------- A. Name on accept ----------
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000b8');   -- mal opens someone else's link
+select pg_temp.blocked(format($q$select public.accept_invitation(%L)$q$, pg_temp.t('tokOther')), 'A someone else''s invite accepted');
+select pg_temp.blocked(format($q$select public.accept_invitation(%L)$q$, pg_temp.t('tokPat')), 'A pat''s invite accepted by mal');
+reset role;
+select pg_temp.check((select full_name from public.profiles where id = '29000000-0000-0000-0000-0000000000b8') = 'mal', 'A someone else''s token changed my name');
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000b3');
+select pg_temp.allowed(format($q$select public.accept_invitation(%L)$q$, pg_temp.t('tokPat')), 'A pat cannot accept');
+reset role;
+select pg_temp.check((select full_name from public.profiles where id = '29000000-0000-0000-0000-0000000000b3') = 'Pat Rivera', 'A email-prefix name not replaced by the invited name');
+update public.profiles set full_name = 'Patty R' where id = '29000000-0000-0000-0000-0000000000b3';   -- pat renames himself
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000b3');
+select pg_temp.allowed(format($q$select public.accept_invitation(%L)$q$, pg_temp.t('tokPat')), 'A pat cannot re-open his link');
+reset role;
+select pg_temp.check((select full_name from public.profiles where id = '29000000-0000-0000-0000-0000000000b3') = 'Patty R', 'A re-opening the link changed the name again');
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000b4');
+select pg_temp.allowed(format($q$select public.accept_invitation(%L)$q$, pg_temp.t('tokQuinn')), 'A quinn cannot accept');
+reset role;
+select pg_temp.check((select full_name from public.profiles where id = '29000000-0000-0000-0000-0000000000b4') = 'Quinn Typed', 'A a typed name was overwritten');
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000b6');
+select pg_temp.allowed(format($q$select public.accept_invitation(%L)$q$, pg_temp.t('tokEmp')), 'A emp cannot accept');
+reset role;
+select pg_temp.check((select full_name from public.profiles where id = '29000000-0000-0000-0000-0000000000b6') = 'Emma Empty', 'A an empty name not filled');
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000b7');
+select pg_temp.allowed(format($q$select public.accept_invitation(%L)$q$, pg_temp.t('tokGus')), 'A gus cannot accept');
+reset role;
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000a2');
+select pg_temp.check(public.msg_people('29200000-0000-0000-0000-000000000001')::text ~ 'Gus Client', 'A the invited guest name is not in New chat');
+-- portal: the contact's name, the first time; a mismatched email changes nothing
+insert into ids select 'cr', public.contact_save('29100000-0000-0000-0000-000000000001', null, 'Rita Roofer', 'Top Roof', 'sub', null, 'rita@m29.test', null);
+insert into ids select 'pr', public.portal_create(pg_temp.id('cr'), '{29200000-0000-0000-0000-000000000001}');
+insert into tx select 'ptRita', public.portal_invite(pg_temp.id('pr'));
+reset role;
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000b2');   -- n, wrong email
+select pg_temp.blocked(format($q$select public.portal_accept(%L)$q$, pg_temp.t('ptRita')), 'A portal link accepted with another email');
+reset role;
+select pg_temp.check((select full_name from public.profiles where id = '29000000-0000-0000-0000-0000000000b2') = 'n', 'A mismatched portal accept changed a name');
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000b5');
+select pg_temp.allowed(format($q$select public.portal_accept(%L)$q$, pg_temp.t('ptRita')), 'A rita cannot accept her portal');
+reset role;
+select pg_temp.check((select full_name from public.profiles where id = '29000000-0000-0000-0000-0000000000b5') = 'Rita Roofer', 'A portal contact name not filled in');
+update public.profiles set full_name = 'R. Roof' where id = '29000000-0000-0000-0000-0000000000b5';
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000a2');
+insert into tx select 'ptRita2', public.portal_invite(pg_temp.id('pr'));
+reset role;
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000b5');
+select pg_temp.allowed(format($q$select public.portal_accept(%L)$q$, pg_temp.t('ptRita2')), 'A rita cannot re-open her portal');
+reset role;
+select pg_temp.check((select full_name from public.profiles where id = '29000000-0000-0000-0000-0000000000b5') = 'R. Roof', 'A re-opening the portal changed a typed name');
+
+-- ---------- B. Company chats ----------
+-- e: field crew on no job; pat: field, just joined; emp: office
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000a4');
+select pg_temp.check(public.msg_people_company('29100000-0000-0000-0000-000000000001')::text ~ 'Nicole Office'
+                 and public.msg_people_company('29100000-0000-0000-0000-000000000001')::text ~ 'Patty R', 'B unassigned crew cannot list our team');
+select pg_temp.check(public.msg_people_company('29100000-0000-0000-0000-000000000001')::text !~ '(Sam Peak|Gus Client|Rita|Ari Arch|@m29)', 'B company people list shows guests or emails');
+insert into ids select 'CD', public.msg_start(null, 'direct', '{29000000-0000-0000-0000-0000000000a2}', null, null, '29100000-0000-0000-0000-000000000001');
+select pg_temp.check(public.msg_start(null, 'direct', '{29000000-0000-0000-0000-0000000000a2}', null, null, '29100000-0000-0000-0000-000000000001') = pg_temp.id('CD'), 'B the same pair got a second company 1:1');
+insert into ids select 'CG', public.msg_start(null, 'group', '{29000000-0000-0000-0000-0000000000a3,29000000-0000-0000-0000-0000000000b3}', 'Shop crew', null, '29100000-0000-0000-0000-000000000001');
+insert into ids select 'cdm', public.msg_send(pg_temp.id('CD'), 'Can I get Friday off?');
+insert into ids select 'cgm', public.msg_send(pg_temp.id('CG'), 'Truck 2 needs tires');
+select pg_temp.blocked($q$select public.msg_start(null, 'direct', '{29000000-0000-0000-0000-0000000000a5}', null, null, '29100000-0000-0000-0000-000000000001')$q$, 'B company chat with a client');
+select pg_temp.blocked($q$select public.msg_start(null, 'group', '{29000000-0000-0000-0000-0000000000a2,29000000-0000-0000-0000-0000000000a7}', 'With a sub', null, '29100000-0000-0000-0000-000000000001')$q$, 'B company group with a sub');
+select pg_temp.blocked($q$select public.msg_start(null, 'direct', '{29000000-0000-0000-0000-0000000000b1}', null, null, '29100000-0000-0000-0000-000000000001')$q$, 'B company chat with another company''s owner');
+select pg_temp.blocked(format($q$select public.msg_add_people(%L, '{29000000-0000-0000-0000-0000000000b5}')$q$, pg_temp.id('CG')), 'B a sub added to a company group');
+select pg_temp.blocked(format($q$select public.msg_add_people(%L, '{29000000-0000-0000-0000-0000000000a6}')$q$, pg_temp.id('CG')), 'B an architect added to a company group');
+select pg_temp.blocked($q$select public.msg_start(null, 'group', '{29000000-0000-0000-0000-0000000000a2}', 'Linked', '{"type":"rfi","ref":"r1"}', '29100000-0000-0000-0000-000000000001')$q$, 'B company chat about a job item');
+select pg_temp.blocked($q$select public.msg_start(null, 'direct', '{29000000-0000-0000-0000-0000000000a2}')$q$, 'B company chat without a company');
+select pg_temp.check(exists (select 1 from jsonb_array_elements(public.msg_conversations('29100000-0000-0000-0000-000000000001')) x
+                              where x->>'id' = pg_temp.id('CD')::text and x->>'project' is null and x->>'company' = '29100000-0000-0000-0000-000000000001'), 'B company chat missing from my list');
+reset role;
+-- a project chat can't name another company
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000a2');
+select pg_temp.blocked($q$select public.msg_start('29200000-0000-0000-0000-000000000001', 'direct', '{29000000-0000-0000-0000-0000000000a3}', null, null, '29100000-0000-0000-0000-000000000002')$q$, 'B project chat with p_company of another company');
+select pg_temp.check(public.msg_open(pg_temp.id('CD'))::text ~ 'Friday off', 'B office cannot read its own company 1:1');
+select pg_temp.check((public.msg_unread('29100000-0000-0000-0000-000000000001')->>'company')::int >= 1, 'B company chat not in the unread badge');
+reset role;
+-- guests: nothing, even with guest-to-guest on
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000a2');
+select public.msg_settings_save('29200000-0000-0000-0000-000000000001', true, true, false);
+reset role;
+create function pg_temp.guest_walls(u uuid, who text) returns void language plpgsql as $$
+begin
+  perform pg_temp.login(u);
+  perform pg_temp.blocked($q$select public.msg_people_company('29100000-0000-0000-0000-000000000001')$q$, 'B ' || who || ' lists company people');
+  perform pg_temp.blocked($q$select public.msg_start(null, 'direct', '{29000000-0000-0000-0000-0000000000a2}', null, null, '29100000-0000-0000-0000-000000000001')$q$, 'B ' || who || ' starts a company chat');
+  perform pg_temp.blocked(format($q$select public.msg_open(%L)$q$, pg_temp.id('CG')), 'B ' || who || ' opens a company chat');
+  perform pg_temp.blocked(format($q$select public.msg_send(%L, 'hi')$q$, pg_temp.id('CG')), 'B ' || who || ' posts in a company chat');
+  perform pg_temp.blocked(format($q$select public.msg_mark_read(%L)$q$, pg_temp.id('CG')), 'B ' || who || ' marks a company chat read');
+  perform pg_temp.blocked(format($q$select public.msg_new_file(%L, 'a.pdf', 'application/pdf', 100)$q$, pg_temp.id('CG')), 'B ' || who || ' uploads into a company chat');
+  perform pg_temp.blocked($q$select public.msg_export_company('29100000-0000-0000-0000-000000000001')$q$, 'B ' || who || ' exports company chats');
+  perform pg_temp.blocked($q$select public.msg_oversight_company('29100000-0000-0000-0000-000000000001')$q$, 'B ' || who || ' reads the company access log');
+  perform pg_temp.check(not exists (select 1 from jsonb_array_elements(public.msg_conversations('29100000-0000-0000-0000-000000000001', null, true)) x where x->>'project' is null), 'B ' || who || ' lists company chats');
+  perform pg_temp.check(coalesce(public.msg_unread('29100000-0000-0000-0000-000000000001')->>'company', '0') = '0', 'B ' || who || ' gets company unread counts');
+end $$;
+grant execute on all functions in schema pg_temp to authenticated;
+set role authenticated;
+select pg_temp.guest_walls('29000000-0000-0000-0000-0000000000a5', 'client');
+select pg_temp.guest_walls('29000000-0000-0000-0000-0000000000a7', 'sub');
+select pg_temp.guest_walls('29000000-0000-0000-0000-0000000000a6', 'architect');
+select pg_temp.guest_walls('29000000-0000-0000-0000-0000000000b1', 'other company''s owner');
+select pg_temp.guest_walls('29000000-0000-0000-0000-0000000000b2', 'person on nothing');
+reset role;
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000a2');
+select public.msg_settings_save('29200000-0000-0000-0000-000000000001', false, false, false);
+reset role;
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000b1');   -- other company's owner
+select pg_temp.blocked($q$select public.msg_start(null, 'direct', '{29000000-0000-0000-0000-0000000000a1}', null, null, '29100000-0000-0000-0000-000000000002')$q$, 'B outsider starts a company chat in his company with our owner');
+reset role;
+set role anon; select set_config('request.jwt.claims', '', false);
+select pg_temp.blocked($q$select public.msg_people_company('29100000-0000-0000-0000-000000000001')$q$, 'B signed out lists company people');
+select pg_temp.blocked($q$select public.msg_export_company('29100000-0000-0000-0000-000000000001')$q$, 'B signed out exports company chats');
+reset role;
+-- field crew not in a company chat: nothing; office not in it: reads (logged), never posts into a 1:1
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000a3');   -- d is in CG, not in CD
+select pg_temp.blocked(format($q$select public.msg_open(%L)$q$, pg_temp.id('CD')), 'B field crew reads a company 1:1 he is not in');
+select pg_temp.blocked(format($q$select public.msg_send(%L, 'x')$q$, pg_temp.id('CD')), 'B field crew posts into a company 1:1 he is not in');
+select pg_temp.blocked(format($q$select public.msg_redact(%L, 'no')$q$, pg_temp.id('cdm')), 'B field crew removes a company message');
+select pg_temp.blocked(format($q$select public.msg_redact(%L, 'no')$q$, pg_temp.id('cgm')), 'B field crew removes a message in his own company chat');
+select pg_temp.blocked($q$select public.msg_export_company('29100000-0000-0000-0000-000000000001')$q$, 'B field crew exports company chats');
+select pg_temp.check(public.msg_open(pg_temp.id('CG'))::text ~ 'Truck 2', 'B field crew cannot read his company group');
+select pg_temp.check(not exists (select 1 from jsonb_array_elements(public.msg_conversations('29100000-0000-0000-0000-000000000001', null, true)) x where x->>'id' = pg_temp.id('CD')::text), 'B field crew lists a company 1:1 he is not in');
+reset role;
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000a1');   -- owner: not in CD
+select pg_temp.check(public.msg_open(pg_temp.id('CD'))->'conversation'->>'access' = 'oversight', 'B owner cannot oversee a company 1:1');
+select pg_temp.blocked(format($q$select public.msg_send(%L, 'owner here')$q$, pg_temp.id('CD')), 'B owner posts into someone else''s company 1:1');
+select pg_temp.check(exists (select 1 from jsonb_array_elements(public.msg_conversations('29100000-0000-0000-0000-000000000001', null, true)) x where x->>'id' = pg_temp.id('CD')::text), 'B owner does not see company chats in oversight');
+select pg_temp.check(public.msg_oversight_company('29100000-0000-0000-0000-000000000001')->'log' @> '[{"action":"open"}]', 'B company access log missing the opening');
+select pg_temp.check(jsonb_array_length(public.msg_export_company('29100000-0000-0000-0000-000000000001')->'conversations') = 2, 'B company export does not hold the company chats');
+select pg_temp.blocked(format($q$select public.msg_export_company('29100000-0000-0000-0000-000000000001', %L)$q$, pg_temp.id('D1')), 'B company export of a project chat');
+reset role;
+select pg_temp.check(exists (select 1 from public.message_access_log where conversation_id = pg_temp.id('CD') and action = 'open' and user_id = '29000000-0000-0000-0000-0000000000a1' and project_id is null), 'B owner''s opening not logged');
+select pg_temp.check(exists (select 1 from public.message_access_log where action = 'export' and project_id is null and user_id = '29000000-0000-0000-0000-0000000000a1'), 'B company export not logged');
+-- push: titled with the company name
+insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values
+ ('29000000-0000-0000-0000-0000000000a2', 'https://fcm.googleapis.com/fcm/send/ffff', repeat('B', 87), repeat('a', 22));
+truncate public.message_notifications;
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000a4');
+select public.msg_send(pg_temp.id('CD'), 'Back Monday');
+reset role;
+create temp table pushes3 as select * from private.msg_push_claim(now() + interval '1 minute');
+select pg_temp.check((select title from pushes3 where conversation_id = pg_temp.id('CD') and user_id = '29000000-0000-0000-0000-0000000000a2') = 'MsgCo', 'B company chat push not titled with the company');
+-- a removed staff member drops out at once: no read, no post, no push
+delete from public.company_members where company_id = '29100000-0000-0000-0000-000000000001' and user_id = '29000000-0000-0000-0000-0000000000a4';
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000a2');
+select public.msg_send(pg_temp.id('CD'), 'Are you still there?');
+reset role;
+select pg_temp.check(not exists (select 1 from public.message_notifications where user_id = '29000000-0000-0000-0000-0000000000a4'), 'B removed staff notified');
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000a4');
+select pg_temp.blocked(format($q$select public.msg_open(%L)$q$, pg_temp.id('CD')), 'B removed staff reads a company chat');
+select pg_temp.blocked(format($q$select public.msg_send(%L, 'still here')$q$, pg_temp.id('CD')), 'B removed staff posts in a company chat');
+select pg_temp.blocked($q$select public.msg_people_company('29100000-0000-0000-0000-000000000001')$q$, 'B removed staff lists company people');
+reset role;
+-- the office removes a company message (allowed: owner/admin/office)
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000a2');
+select pg_temp.allowed(format($q$select public.msg_redact(%L, 'Wrong chat')$q$, pg_temp.id('cgm')), 'B office cannot remove a company message');
+reset role;
+
+-- ---------- 3. Subcontractors in New chat ----------
+insert into public.hub_docs (company_id, path, parent, doc_id, data, money) values
+ ('29100000-0000-0000-0000-000000000001','subs/diaz-tile','subs','diaz-tile',
+  '{"name":"Diaz Tile","group":"sub","trade":"Tile","emails":[{"address":"Diaz@Tile.test","source":"inv"},{"address":"not an email","source":"x"}],"contacts":[{"name":"Ana Diaz","role":"Owner","source":"inv"}],"projects":["mj1","gone"]}', false),
+ ('29100000-0000-0000-0000-000000000001','subs/peak','subs','peak','{"name":"Peak Plumbing","group":"sub","emails":[],"projects":["mj1"]}', false),
+ ('29100000-0000-0000-0000-000000000001','subs/abbey','subs','abbey','{"name":"Abbey Carpets","group":"supplier","emails":[{"address":"a@abbey.test"}]}', false),
+ ('29100000-0000-0000-0000-000000000001','subs/eas','subs','eas','{"name":"EAS Framing","group":"crew"}', false),
+ ('29100000-0000-0000-0000-000000000001','subs/eas2','subs','eas2','{"name":"EAS Framing LLC","group":"sub"}', false),
+ ('29100000-0000-0000-0000-000000000001','subs/eas3','subs','eas3','{"name":"Framing Crew","aliases":["E.A.S. Framing"],"group":"sub"}', false),
+ ('29100000-0000-0000-0000-000000000001','subs/eas4','subs','eas4','{"name":"EAS","group":"sub"}', false),
+ ('29100000-0000-0000-0000-000000000001','subs/evil','subs','evil','{"name":"<img src=x onerror=alert(1)>","group":"sub","emails":[{"address":"x@evil.test"}]}', false),
+ ('29100000-0000-0000-0000-000000000002','subs/theirs','subs','theirs','{"name":"Their Sub","group":"sub"}', false);
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000a2');   -- office
+insert into tx select 'subs', public.msg_subs('29100000-0000-0000-0000-000000000001')::text;
+select pg_temp.check(pg_temp.t('subs')::jsonb @> '[{"id":"diaz-tile","name":"Diaz Tile","status":"none","contact":"Ana Diaz","emails":["diaz@tile.test"],"projects":[{"id":"29200000-0000-0000-0000-000000000001","name":"J"}]}]', 'subs: Diaz Tile not listed with its email, contact and job');
+select pg_temp.check(pg_temp.t('subs')::jsonb @> '[{"id":"peak","status":"active"}]', 'subs: a sub with an accepted person not marked active');
+select pg_temp.check(pg_temp.t('subs') !~* 'eas|framing', 'subs: EAS Framing listed as a sub');
+select pg_temp.check(pg_temp.t('subs') !~ 'Abbey|Their Sub|not an email', 'subs: a supplier, another company''s sub or a bad email listed');
+select pg_temp.check(pg_temp.t('subs')::jsonb @> '[{"id":"evil","name":"<img src=x onerror=alert(1)>"}]', 'subs: hostile name not returned as plain data');
+insert into tx select 'tokDiaz', public.create_invitation('29100000-0000-0000-0000-000000000001', 'diaz@tile.test', null, '29200000-0000-0000-0000-000000000001', 'sub', 'Diaz Tile', 'Ana Diaz');
+select pg_temp.check(public.msg_subs('29100000-0000-0000-0000-000000000001') @> '[{"id":"diaz-tile","status":"pending"}]', 'subs: an invited sub not marked "Invite sent"');
+select pg_temp.check((select x->>'expires' from jsonb_array_elements(public.msg_subs('29100000-0000-0000-0000-000000000001')) x where x->>'id' = 'diaz-tile') is not null, 'subs: pending invite without its expiry');
+-- pending staff invites: managers only
+select pg_temp.check(public.msg_pending_invites('29100000-0000-0000-0000-000000000001')::text ~ 'Larry Later'
+                 and public.msg_pending_invites('29100000-0000-0000-0000-000000000001')::text !~ 'Pat Rivera|Gus Client', 'pending staff invites wrong for the office');
+reset role;
+create function pg_temp.subs_walls(u uuid, who text) returns void language plpgsql as $$
+begin
+  perform pg_temp.login(u);
+  perform pg_temp.blocked($q$select public.msg_subs('29100000-0000-0000-0000-000000000001')$q$, '3 ' || who || ' lists subs for messaging');
+  perform pg_temp.blocked($q$select public.msg_pending_invites('29100000-0000-0000-0000-000000000001')$q$, '3 ' || who || ' lists pending invites');
+  perform pg_temp.blocked($q$select public.create_invitation('29100000-0000-0000-0000-000000000001', 'diaz2@tile.test', null, '29200000-0000-0000-0000-000000000001', 'sub', 'Diaz Tile', 'Ana Diaz')$q$, '3 ' || who || ' invites a sub');
+end $$;
+grant execute on all functions in schema pg_temp to authenticated;
+set role authenticated;
+select pg_temp.subs_walls('29000000-0000-0000-0000-0000000000a3', 'field crew');
+select pg_temp.subs_walls('29000000-0000-0000-0000-0000000000b3', 'new field crew');
+select pg_temp.subs_walls('29000000-0000-0000-0000-0000000000a5', 'client');
+select pg_temp.subs_walls('29000000-0000-0000-0000-0000000000a7', 'sub');
+select pg_temp.subs_walls('29000000-0000-0000-0000-0000000000b1', 'other company''s owner');
+select pg_temp.subs_walls('29000000-0000-0000-0000-0000000000b2', 'person on nothing');
+reset role;
+set role anon; select set_config('request.jwt.claims', '', false);
+select pg_temp.blocked($q$select public.msg_subs('29100000-0000-0000-0000-000000000001')$q$, '3 signed out lists subs');
+select pg_temp.blocked($q$select public.msg_pending_invites('29100000-0000-0000-0000-000000000001')$q$, '3 signed out lists pending invites');
+reset role;
+-- the sub accepts: they are now a normal person on their job, and the subs list says so
+insert into auth.users (id, email) values ('29000000-0000-0000-0000-0000000000c1','diaz@tile.test');
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000c1');
+select pg_temp.allowed(format($q$select public.accept_invitation(%L)$q$, pg_temp.t('tokDiaz')), '3 the invited sub cannot accept');
+reset role;
+set role authenticated; select pg_temp.login('29000000-0000-0000-0000-0000000000a2');
+select pg_temp.check(public.msg_subs('29100000-0000-0000-0000-000000000001') @> '[{"id":"diaz-tile","status":"active"}]', '3 accepted sub not active in the subs list');
+select pg_temp.check(public.msg_people('29200000-0000-0000-0000-000000000001')::text ~ 'Ana Diaz \(Diaz Tile\)', '3 accepted sub not messageable by name on the job');
 reset role;
 \o
 

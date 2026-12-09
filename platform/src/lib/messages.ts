@@ -7,8 +7,9 @@ import type { Key } from "@/lib/i18n";
 
 export type ConvKind = "everyone" | "group" | "direct";
 export type Link = { type: "rfi" | "punch" | "markup" | "sheet"; ref: string } | null;
+// project is null for a company chat (0040: staff only, not about a job); company comes with 0040 (absent before it).
 export type ConvRow = {
-  id: string; project: string; kind: ConvKind; title: string | null; topic: Link; access: "member" | "oversight";
+  id: string; project: string | null; company?: string; kind: ConvKind; title: string | null; topic: Link; access: "member" | "oversight";
   others: string[] | null; last: { name: string; at: string; text: string; files: number } | null; unread: number; muted: boolean;
 };
 export type MsgFile = { id: string; name: string; type: string; size: number; seconds: number | null };
@@ -18,13 +19,26 @@ export type Msg = {
   earlier?: { action: string; text: string; at: string }[] | null;
 };
 export type Opened = {
-  conversation: { id: string; project: string; kind: ConvKind; title: string | null; topic: Link; access: "member" | "oversight"; members: { id: string; name: string }[] };
+  conversation: { id: string; project: string | null; company?: string; kind: ConvKind; title: string | null; topic: Link; access: "member" | "oversight"; members: { id: string; name: string }[] };
   messages: Msg[]; reads: { user: string; at: string }[];
 };
 export type Person = { id: string; name: string; kind: "manager" | "field" | "client" | "architect" | "sub" };
 export type Settings = { guestToGuest: boolean; clientsInEveryone: boolean; everyoneStaffOnly: boolean };
 // One project the person takes part in (staff of the active company, or a guest), with its company.
 export type MsgProject = { id: string; name: string; company: string; companyName: string; hubRef: string | null; manager: boolean; staff: boolean };
+
+// The person's own company for company chats (0040): staff of the active company only (null for guests).
+export type MsgCompany = { id: string; name: string; manager: boolean };
+// A subcontractor from the Hub's list, for New chat (0040 msg_subs, owner/admin/office only).
+export type SubPick = {
+  id: string; name: string; trade: string | null; emails: string[]; contact: string | null;
+  projects: { id: string; name: string }[]; status: "active" | "pending" | "none"; expires: string | null;
+};
+export type PendingStaff = { id: string; name: string | null; email: string; role: string; expires: string };
+
+// A database function that isn't there yet (the 0040 SQL not run): the page hides that feature instead of failing.
+export const missingFn = (e: { code?: string; message?: string } | null | undefined) =>
+  !!e && (e.code === "PGRST202" || e.code === "42883" || /could not find the function|does not exist/i.test(e.message ?? ""));
 
 export const EDIT_MINUTES = 15;   // owner decision 2026-12-07
 export const MAX_BODY = 4000;
@@ -45,6 +59,7 @@ export function errKey(e: { message?: string; code?: string } | null | undefined
   if (/up to 4,000/i.test(m)) return "msg.err.long";
   if (/Give the group a name/i.test(m)) return "msg.err.groupName";
   if (/A group has/i.test(m)) return "msg.err.groupSize";
+  if (/for our team only/i.test(m)) return "msg.err.teamOnly";
   if (/Say briefly/i.test(m)) return "msg.err.reason";
   if (/already on an RFI/i.test(m)) return "plan.err.already";
   if (/use Send to/i.test(m)) return "plan.err.clientRfi";

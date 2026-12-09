@@ -15,6 +15,8 @@
 //     only adds a chip to the composer (nothing sent, nothing uploaded); text can be typed after it; a chip's x removes
 //     it (that file is never uploaded); Send (and Enter) sends the text and every file as one message;
 //   - New chat lists people by name across all of a person's projects, each once, with a search box.
+//   - 0040 (owner OK 2026-12-09): company chats (team only, Frank on no job is listed, subs refused and walled out),
+//     Hub subs list and pending staff invites for the office only, EAS Framing never listed; skipped if 0040 is not applied.
 //   . <work dir>/env.sh && node scripts/rehearsal/messages.cjs        (MSG_SHOTS=<dir> for the screenshots)
 require("./media-guard.cjs");
 const { chromium } = require("playwright");
@@ -79,6 +81,7 @@ function cleanup() {
   try {
     sql(`delete from conversations where project_id in ('${P}', '${P2}')`);
     sql(`delete from projects where id = '${P2}'`);
+    sql(`delete from conversations where company_id = '${CO}' and project_id is null and title like 'Team (rehearsal %'`);
     sql(`delete from message_access_log where project_id = '${P}'`);
     sql(`delete from message_settings where project_id = '${P}'`);
     sql(`delete from push_subscriptions where endpoint like 'https://fcm.googleapis.com/fcm/send/rehearsal-msg-%'`);
@@ -368,6 +371,38 @@ function cleanup() {
     await shot(owner, "messages-desktop-chat");
     check("Owner can read the oversight log too (answer #2)", (await rpc(await token("owner"), "msg_oversight", { p_project: P })).ok);
     void OWNER; void FRANK;
+
+    // ---------- 0040 (owner OK 2026-12-09): company chats, subs preloaded, pending staff invites ----------
+    if (sql(`select count(*) from pg_proc where proname = 'msg_people_company'`) === "0") {
+      console.log("SKIP company chats / subs list — migration 0040 not applied to this copy");
+    } else {
+      const tOffice = await token("office"), tField = await token("field");
+      const team = JSON.stringify((await rpc(tOffice, "msg_people_company", { p_company: CO })).json || "");
+      check("Company chat: every team member is listed, even one on no job (Frank)", team.includes(FRANK) && team.includes(FIONA));
+      check("Company chat: no subs in the team list", !team.includes(SAM) && !team.includes(VERA));
+      check("Sam (sub) and the outsider can't list our team", !(await rpc(tSam, "msg_people_company", { p_company: CO })).ok && !(await rpc(tOut, "msg_people_company", { p_company: CO })).ok);
+      check("Company chat with a sub in it is refused", !(await rpc(tOffice, "msg_start", { p_project: null, p_kind: "group", p_people: [FRANK, SAM], p_title: "Team " + TAG, p_company: CO })).ok);
+      const cc = await rpc(tOffice, "msg_start", { p_project: null, p_kind: "group", p_people: [FRANK], p_title: "Team " + TAG, p_company: CO });
+      check("Office starts a company chat with Frank (no job)", cc.ok && typeof cc.json === "string", cc.body);
+      if (cc.ok) {
+        check("Frank can post in it", (await rpc(tFrank, "msg_send", { p_conversation: cc.json, p_body: "Yard at 7 " + TAG })).ok);
+        check("Sam and the outsider can't open it", !(await rpc(tSam, "msg_open", { p_conversation: cc.json })).ok && !(await rpc(tOut, "msg_open", { p_conversation: cc.json })).ok);
+        check("It isn't in Sam's list", !JSON.stringify((await rpc(tSam, "msg_conversations", { p_company: CO })).json || "").includes(cc.json));
+        const fi2c = await login(b, "field2"); await openMessages(fi2c);
+        check("Frank's list shows it as a company chat", await waitText(fi2c, "Company chat", 10000));
+        await fi2c.context().close();
+      }
+      const subs = await rpc(tOffice, "msg_subs", { p_company: CO });
+      check("Office gets the Hub subs list", subs.ok && Array.isArray(subs.json), subs.body);
+      check("EAS Framing (our payroll crew) is never in the subs list", !/\beas\b/i.test(JSON.stringify((subs.json || []).map((s) => s.name))));
+      check("Field crew, subs and the outsider can't read the subs list", !(await rpc(tField, "msg_subs", { p_company: CO })).ok && !(await rpc(tSam, "msg_subs", { p_company: CO })).ok && !(await rpc(tOut, "msg_subs", { p_company: CO })).ok);
+      check("Pending staff invites: office yes, field no", (await rpc(tOffice, "msg_pending_invites", { p_company: CO })).ok && !(await rpc(tField, "msg_pending_invites", { p_company: CO })).ok);
+      await openMessages(office, "/messages/new"); await sleep(1200);
+      const nt = await text(office);
+      check("Office's New chat shows the accept hint" + ((subs.json || []).length ? " and the Subcontractors section" : ""), nt.includes("once they accept") && (!(subs.json || []).length || nt.includes("Subcontractors")));
+      await openMessages(fiona, "/messages/new"); await sleep(1200);
+      check("Fiona's New chat has no Subcontractors section or Invite button", !(await text(fiona)).includes("Not invited yet") && (await fiona.locator(".mg-ghost").count()) === 0);
+    }
 
     for (const p of [office, fiona, sam, vera, owner]) check(`No page errors (${new URL(p.url()).pathname})`, p.errs.length === 0, p.errs.join(" | "));
   } catch (e) {

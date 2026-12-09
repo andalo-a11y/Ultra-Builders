@@ -16,9 +16,15 @@ export default async function Team() {
   const admin = isAdmin(co.role);
   const sb = await supabaseServer();
   const t = await getT();
+  // the invited name (0040); before that column exists, read the invites without it
+  const staffInvites = async () => {
+    const q = (cols: string) => sb.from("invitations").select(cols).eq("company_id", co.id).is("project_id", null).is("accepted_at", null);
+    const r = await q("id, email, role, expires_at, full_name");
+    return r.error?.code === "42703" ? await q("id, email, role, expires_at") : r;
+  };
   const [{ data: members }, { data: invites }, { data: hubKeySince }, { data: domainRows }] = await Promise.all([
     sb.from("company_members").select("user_id, role, title, money").eq("company_id", co.id),
-    admin ? sb.from("invitations").select("id, email, role, expires_at").eq("company_id", co.id).is("project_id", null).is("accepted_at", null) : Promise.resolve({ data: [] }),
+    admin ? staffInvites() : Promise.resolve({ data: [] }),
     admin ? sb.rpc("hub_has_sync_key", { p_company: co.id }) : Promise.resolve({ data: null }),
     admin ? sb.rpc("get_company_domain", { p_company: co.id }) : Promise.resolve({ data: [] }),
   ]);
@@ -51,7 +57,7 @@ export default async function Team() {
               <thead><tr><th>{t("off.tm.name")}</th><th>{t("off.tm.role")}</th><th title={t("off.tm.moneyTip")}>{t("off.tm.money")}</th><th /></tr></thead>
               <tbody>
                 {rows.map((r) => <MemberRow key={r.id} member={r} me={ctx.userId} canEdit={admin} viewerIsOwner={co.role === "owner"} />)}
-                {(invites ?? []).map((i) => <PendingInvite key={i.id} invite={i as { id: string; email: string; role: CompanyRole; expires_at: string }} />)}
+                {((invites ?? []) as unknown as { id: string; email: string; role: CompanyRole; expires_at: string; full_name?: string | null }[]).map((i) => <PendingInvite key={i.id} invite={i} />)}
               </tbody>
             </table>
           </div>

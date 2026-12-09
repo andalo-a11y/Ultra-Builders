@@ -1336,6 +1336,18 @@ html.ub-big .gs-a .gbadge { position: static; margin-left: auto; }
 .mg-everyone { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel-2); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .mg-everyone span:last-child { display: grid; gap: 2px; }
 .mg-everyone small { color: var(--ink-3); }
+/* New chat (0040): people not messageable yet (invite sent / sub not invited) are shown greyed, with an Invite form */
+.mg-ghost { display: flex; align-items: center; gap: 10px; padding: 8px 4px; color: var(--ink-3); }
+.mg-ghost > span { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.mg-ghost b { font-weight: 500; color: var(--ink-2); overflow-wrap: anywhere; }
+.mg-ghost small { font-size: 12px; }
+.mg-invite { display: grid; gap: 10px; padding: 12px; margin: 0 0 6px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel-2); animation: mg-pop var(--dur-pop) var(--ease-out); }
+.mg-invite .mg-jobs { display: grid; gap: 2px; }
+.mg-invite .mg-jobs label { display: flex; align-items: center; gap: 10px; padding: 6px 2px; cursor: pointer; }
+.mg-invite .mg-jobs input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+.mg-invite .mg-links-out { display: grid; gap: 6px; }
+.mg-invite .mg-links-out .row { gap: 6px; }
+@media (prefers-reduced-motion: reduce) { .mg-invite { animation: none; } }
 
 .mg-page { max-width: 980px; margin: 0 auto; display: grid; gap: 14px; }
 .mg-page-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

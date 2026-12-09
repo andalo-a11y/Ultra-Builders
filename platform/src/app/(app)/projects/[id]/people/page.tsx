@@ -13,9 +13,13 @@ export default async function People({ params }: { params: Promise<{ id: string 
   const role = ctx.companies.find((c) => c.id === data.project.company_id)?.role ?? null;
   const manager = isManager(role);
   const sb = await supabaseServer();
-  const { data: invites } = manager
-    ? await sb.from("invitations").select("id, email, guest_role, org_name, expires_at").eq("project_id", id).is("accepted_at", null)
-    : { data: [] };
+  // the invited name (0040); before that column exists, read the invites without it
+  const q = (cols: string) => sb.from("invitations").select(cols).eq("project_id", id).is("accepted_at", null);
+  let invites: unknown[] | null = [];
+  if (manager) {
+    const r = await q("id, email, guest_role, org_name, expires_at, full_name");
+    invites = r.error?.code === "42703" ? (await q("id, email, guest_role, org_name, expires_at")).data : r.data;
+  }
   return (
     <>
       <ProjectHeader project={data.project} tab="people" manager={manager} guestRole={null} />
@@ -31,7 +35,7 @@ export default async function People({ params }: { params: Promise<{ id: string 
           <p className="muted" style={{ marginBottom: 10 }}>Clients, architects and subs see only what you share with them on this project — never costs, staff notes or other projects.</p>
           <Guests projectId={id} manager={manager}
             guests={data.guests.map((g) => ({ user_id: g.user_id, name: g.name, email: g.email, role: g.role, org_name: g.org_name }))}
-            invites={(invites ?? []) as { id: string; email: string; guest_role: "client" | "architect" | "sub"; org_name: string | null; expires_at: string }[]} />
+            invites={(invites ?? []) as { id: string; email: string; guest_role: "client" | "architect" | "sub"; org_name: string | null; expires_at: string; full_name?: string | null }[]} />
         </section>
       </div>
     </>

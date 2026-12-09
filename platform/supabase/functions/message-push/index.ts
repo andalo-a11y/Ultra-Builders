@@ -63,7 +63,7 @@ export async function vapidAuth(endpoint: string, pub: string, priv: string, sub
 }
 
 // One row from public.msg_push_claim. title/body were made by the database (preview off: "2 new messages").
-export type DueMsg = { user_id: string; endpoint: string; p256dh: string; auth: string; conversation_id: string; project_id: string; title: string; body: string; lang: string };
+export type DueMsg = { user_id: string; endpoint: string; p256dh: string; auth: string; conversation_id: string; project_id: string | null; title: string; body: string; lang: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function message(d: DueMsg) {
   const c = UUID.test(d.conversation_id) ? d.conversation_id : "";

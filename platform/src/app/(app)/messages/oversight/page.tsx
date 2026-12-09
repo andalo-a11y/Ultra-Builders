@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getCtx } from "@/lib/context";
 import { getT } from "@/lib/i18n/server";
-import { msgProjects } from "@/lib/messages-server";
+import { msgCompany, msgProjects } from "@/lib/messages-server";
 import Oversight from "@/components/messages/Oversight";
 export async function generateMetadata() { return { title: (await getT())("msg.oversight.title") }; }
 
@@ -9,6 +9,8 @@ export async function generateMetadata() { return { title: (await getT())("msg.o
 export default async function OversightPage() {
   const ctx = await getCtx();
   const projects = (await msgProjects(ctx)).filter((p) => p.manager);
-  if (!projects.length) redirect("/messages");
-  return <Oversight projects={projects} />;
+  const company = msgCompany(ctx);
+  // company chats (0040) for owner/admin/office, even with no open project
+  if (!projects.length && !company?.manager) redirect("/messages");
+  return <Oversight projects={projects} company={company?.manager ? company : null} />;
 }

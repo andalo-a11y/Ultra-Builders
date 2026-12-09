@@ -75,13 +75,13 @@ export function MemberRow({ member, me, canEdit, viewerIsOwner }: { member: { id
   );
 }
 
-export function PendingInvite({ invite }: { invite: { id: string; email: string; role: CompanyRole; expires_at: string } }) {
+export function PendingInvite({ invite }: { invite: { id: string; email: string; role: CompanyRole; expires_at: string; full_name?: string | null } }) {
   const toast = useToast();
   const router = useRouter();
   const t = useT();
   return (
     <tr>
-      <td><div style={{ fontWeight: 600 }}>{invite.email}</div><div className="faint">{t("off.tm.pending", { date: fmtDate(t.lang, invite.expires_at) })}</div></td>
+      <td><div style={{ fontWeight: 600 }}>{invite.full_name || invite.email}</div><div className="faint">{invite.full_name ? `${invite.email} · ` : ""}{t("off.tm.pending", { date: fmtDate(t.lang, invite.expires_at) })}</div></td>
       <td>{roleL(t, invite.role)}</td>
       <td />
       <td style={{ textAlign: "right" }}><button className="btn ghost sm" onClick={async () => { const r = await revokeInvite(invite.id); toast.show(r.ok ? t("off.tm.inviteCancelled") : r.error); router.refresh(); }}>{t("off.tm.cancelInvite")}</button></td>
@@ -94,19 +94,21 @@ export function InviteStaff() {
   const router = useRouter();
   const t = useT();
   const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
   const [role, setRole] = useState<CompanyRole>("field");
   const [link, setLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
     <form className="card pad stack" onSubmit={async (e) => {
       e.preventDefault(); setBusy(true);
-      const r = await inviteStaff(email.trim(), role);
+      const r = await inviteStaff(email.trim(), role, name.trim());
       setBusy(false);
       if (!r.ok) return toast.show(r.error);
-      setLink(r.data); setEmail(""); router.refresh();
+      setLink(r.data); setEmail(""); setName(""); router.refresh();
     }}>
       <h3>{t("off.tm.invite")}</h3>
       <div className="row wrap">
+        <label className="field grow">{t("off.tm.inviteName")}<input className="input" maxLength={120} value={name} autoComplete="off" placeholder={t("off.tm.inviteNameHint")} onChange={(e) => setName(e.target.value)} /></label>
         <label className="field grow">{t("off.tm.email")}<input className="input" type="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <label className="field">{t("off.tm.role")}
           <Select aria-label={t("off.tm.role")} value={role} onChange={(v) => setRole(v as CompanyRole)}

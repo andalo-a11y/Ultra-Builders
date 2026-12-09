@@ -4,12 +4,12 @@
 // waiting, and the export for a dispute: a ZIP with the record (JSON + CSV, with earlier versions, removals and the
 // hash chain) and the files, plus a printable page (Print → Save as PDF). The database logs every export.
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import JSZip from "jszip";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useLang, useT } from "@/components/I18n";
 import { fmtDate, fmtTimeOf, type Key } from "@/lib/i18n";
-import { convHref, errKey, rpc, type ConvRow, type MsgProject } from "@/lib/messages";
+import { convHref, errKey, missingFn, rpc, type ConvRow, type MsgCompany, type MsgProject } from "@/lib/messages";
 import Select from "@/components/Select";
 
 type Log = { at: string; action: "open" | "export" | "redact"; by: string; conversation: string | null; title: string | null };
@@ -22,11 +22,23 @@ type Export = { project: { id: string; name: string; address: string | null }; e
 
 const csvCell = (v: unknown) => { const s = v == null ? "" : String(v); return /[",\n\r]/.test(s) || /^[=+\-@]/.test(s) ? `"${(/^[=+\-@]/.test(s) ? "'" : "") + s.replace(/"/g, '""')}"` : s; };
 
-export default function Oversight({ projects }: { projects: MsgProject[] }) {
+// "Company chats" (0040): the company's chats that aren't about a job, for owner/admin/office (value COMPANY).
+const COMPANY = "__company";
+export default function Oversight({ projects, company = null }: { projects: MsgProject[]; company?: MsgCompany | null }) {
   const t = useT(); const lang = useLang();
   const [sb] = useState(supabaseBrowser);
-  const [pid, setPid] = useState(projects.length === 1 ? projects[0].id : "");
-  const p = projects.find((x) => x.id === pid);
+  const [pid, setPid] = useState(projects.length === 1 && !company ? projects[0].id : "");
+  // the company option only once the database has 0040 (before that it isn't offered)
+  const [companyOk, setCompanyOk] = useState(false);
+  useEffect(() => {
+    if (!company) return;
+    rpc(sb, "msg_oversight_company", { p_company: company.id }).then((r) => setCompanyOk(!missingFn(r.error)));
+  }, [sb, company]);
+  const co = pid === COMPANY && company ? company : null;
+  // the chosen place: a project, or the company's own chats (shown with the company's name)
+  const p: (MsgProject & { co?: true }) | undefined = useMemo(() => co
+    ? { id: COMPANY, name: `${t("msg.companyChats")} · ${co.name}`, company: co.id, companyName: co.name, hubRef: null, manager: true, staff: true, co: true as const }
+    : projects.find((x) => x.id === pid), [co, projects, pid, t]);
   const [convs, setConvs] = useState<ConvRow[] | null>(null);
   const [data, setData] = useState<{ log: Log[]; reports: Report[] } | null>(null);
   const [record, setRecord] = useState<Export | null>(null);
@@ -35,10 +47,11 @@ export default function Oversight({ projects }: { projects: MsgProject[] }) {
   const load = useCallback(async () => {
     if (!p) return;
     const [c, o] = await Promise.all([
-      rpc<ConvRow[]>(sb, "msg_conversations", { p_company: p.company, p_project: p.id, p_all: true }),
-      rpc<{ log: Log[]; reports: Report[] }>(sb, "msg_oversight", { p_project: p.id }),
+      rpc<ConvRow[]>(sb, "msg_conversations", { p_company: p.company, p_project: p.co ? null : p.id, p_all: true }),
+      p.co ? rpc<{ log: Log[]; reports: Report[] }>(sb, "msg_oversight_company", { p_company: p.company })
+        : rpc<{ log: Log[]; reports: Report[] }>(sb, "msg_oversight", { p_project: p.id }),
     ]);
-    setConvs(c.data ?? []); setData(o.data);
+    setConvs((c.data ?? []).filter((x) => (p.co ? x.project == null : true))); setData(o.data);
     if (o.error) setMsg(errKey(o.error));
   }, [sb, p]);
   useEffect(() => { setConvs(null); setData(null); setRecord(null); load(); }, [load]);
@@ -47,7 +60,8 @@ export default function Oversight({ projects }: { projects: MsgProject[] }) {
     if (!p) return;
     setBusy(true); setMsg(null);
     try {
-      const r = await rpc<Export>(sb, "msg_export", { p_project: p.id, p_conversation: conv });
+      const r = p.co ? await rpc<Export>(sb, "msg_export_company", { p_company: p.company, p_conversation: conv })
+        : await rpc<Export>(sb, "msg_export", { p_project: p.id, p_conversation: conv });
       if (r.error || !r.data) { setMsg(errKey(r.error)); return; }
       const ex = r.data; setRecord(ex);
       const zip = new JSZip();
@@ -79,7 +93,8 @@ export default function Oversight({ projects }: { projects: MsgProject[] }) {
       <p className="faint noprint">{t("msg.oversight.help")}</p>
       <label className="mg-field noprint"><span>{t("msg.project")}</span>
         <Select value={pid} onChange={setPid} aria-label={t("msg.project")}
-          options={[{ value: "", label: t("msg.chooseProject") }, ...projects.map((x) => ({ value: x.id, label: x.name }))]} />
+          options={[{ value: "", label: t("msg.chooseProject") }, ...(company && companyOk ? [{ value: COMPANY, label: `${t("msg.companyChats")} · ${company.name}` }] : []),
+            ...projects.map((x) => ({ value: x.id, label: x.name }))]} />
       </label>
       {p && (
         <div className="mg-over noprint">
@@ -107,7 +122,7 @@ export default function Oversight({ projects }: { projects: MsgProject[] }) {
             <h2>{t("msg.oversight.log")}</h2>
             {!data ? null : data.log.length === 0 ? <p className="faint">{t("msg.oversight.noLog")}</p> : (
               <table className="mg-log"><thead><tr><th>{t("msg.oversight.when")}</th><th>{t("msg.oversight.who")}</th><th>{t("msg.oversight.what")}</th><th>{t("msg.oversight.chat")}</th></tr></thead>
-                <tbody>{data.log.map((l, i) => <tr key={i}><td>{fmtDate(lang, l.at)} {fmtTimeOf(lang, l.at)}</td><td>{l.by}</td><td>{t(`msg.oversight.act.${l.action}` as Key)}</td><td>{l.title ?? (l.conversation ? "1:1" : t("msg.oversight.wholeProject"))}</td></tr>)}</tbody></table>
+                <tbody>{data.log.map((l, i) => <tr key={i}><td>{fmtDate(lang, l.at)} {fmtTimeOf(lang, l.at)}</td><td>{l.by}</td><td>{t(`msg.oversight.act.${l.action}` as Key)}</td><td>{l.title ?? (l.conversation ? "1:1" : p.co ? t("msg.companyChats") : t("msg.oversight.wholeProject"))}</td></tr>)}</tbody></table>
             )}
           </section>
         </div>

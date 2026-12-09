@@ -1,6 +1,6 @@
 import { getCtx } from "@/lib/context";
 import { getT } from "@/lib/i18n/server";
-import { msgProjects } from "@/lib/messages-server";
+import { msgCompany, msgProjects } from "@/lib/messages-server";
 import Messages from "@/components/messages/Messages";
 export async function generateMetadata() { return { title: (await getT())("msg.new") }; }
 
@@ -10,6 +10,6 @@ export default async function NewChatPage({ searchParams }: { searchParams: Prom
   const ctx = await getCtx();
   const projects = await msgProjects(ctx);
   const sp = await searchParams;
-  return <Messages projects={projects} me={ctx.userId} current={null} view="new" noticeSeen={!!ctx.prefs.msgNotice} preview={ctx.prefs.msgPreview === "off" ? "off" : "on"}
+  return <Messages projects={projects} company={msgCompany(ctx)} me={ctx.userId} current={null} view="new" noticeSeen={!!ctx.prefs.msgNotice} preview={ctx.prefs.msgPreview === "off" ? "off" : "on"}
     startProject={typeof sp.project === "string" ? sp.project : null} />;
 }
