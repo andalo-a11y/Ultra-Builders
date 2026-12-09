@@ -388,6 +388,31 @@ Month / Week / Agenda, Today, Add, the empty messages and the day names are now 
 ### Bug O: the Projects page was English on Spanish screens — FIXED (src/app/(app)/projects/page.tsx, i18n)
 Every fixed word on `/projects` now goes through the translation list. Checked by `devices`.
 
+### Stress test 2026-12-09 (nightly twice + a heavier crowd): what failed and why
+Run 1 (latest code, crowd 20 rounds): 9 of 62 suites failed. One was a page bug; the rest were tests left behind by the
+day's owner changes, timing, or data other suites left. All fixed; run 2 on a fresh copy passed.
+- **Page bug, `/my-work` (boxes):** the Overdue / Assigned to me / Recently changed headings and counts sat straight on
+  the wallpaper (owner rule 2026-12-09: every text in a dark 95% box). Each section is now one `.sbox` with its
+  heading, list and "next due" line inside (`src/app/(app)/my-work/page.tsx`). `boxes.cjs` already checks `/my-work`.
+- **Stale after the owner's menu change (Estimate / Takeoff and Cost Book open their own pages):** `estimates`,
+  `readable-notes` (both opened the project's Estimates tab through the menu, which now goes to `/hub/estimate`;
+  `H.tab()` opens it by `#estimates` like the links inside the Hub do) and `assistant-bar` (it clicked every menu entry
+  and lost the Hub after Cost Book; those entries are now checked to open their page).
+- **Stale after other owner changes:** `fixes` ("My Settings" is title case since the menu change), `layout` (the Today
+  boxes pushed the third box below a 900 px window, so the drag aimed off the screen), `language-first` (the field
+  crew's phone bar no longer shows "Resumen"; it checks the punch list they land on is in Spanish).
+- **Timing (flaky on a busy machine):** `time` (a field worker sent from `/time/review` is redirected in the browser
+  after the streamed page loads; it now waits for the address to change and checks no review content is shown) and
+  `web-board` (an item opened by a click arrived after the fixed 900 ms and broke the drag that followed; it waits now).
+  The third run caught the same redirect timing in `assistant-page` (field sent away from `/assistant`, 500 ms); it and
+  `projects-hub` (field sent away from `/projects/match`, 800 ms) wait for the address now.
+- **Order-dependent data:** `guests`, `shares`, `views`, `web-board` found the website project by its name, which
+  changes to "103 Granite Ridge" once it is matched to the Hub (`projects-hub`, `markup`); they use setup.sh's fixed id.
+  `draw-draft` counted shifts `time.cjs` left on 103 Granite Ridge (18.42 h instead of 14); it now parks the other
+  shifts on that project while it runs and puts them back afterwards.
+- **crowd.mjs** now times every call (p50 / p95 / p99 / max per function), fails on any 5xx (a refusal must be a 4xx,
+  not the server falling over) and takes `CROWD_SCALE` for heavier runs.
+
 ### Observation (not a fixed bug): a punch item with an old status is counted but not shown
 The made-up punch item `p2` has status `open` (an old status). The Punch List header counts it ("6 items"), but no board
 column shows it. Real records with old statuses would be invisible on the board the same way. Not changed here (the Hub

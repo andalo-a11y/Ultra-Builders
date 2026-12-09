@@ -68,7 +68,7 @@ async function loginCode(b, who, opts) {
 }
 
 (async () => {
-  const P = sql(`select id from projects where name = 'Rehearsal website project'`), C = sql(`select company_id from projects where id = '${P}'`);
+  const P = "33333333-3333-3333-3333-333333333333" /* setup.sh's website project, by id: matching it to a Hub project renames it */, C = sql(`select company_id from projects where id = '${P}'`);
   const NOTES = `${BASE}/projects/${P}/notes`;
   // a client on the project (the standard rehearsal has a sub but no client)
   const secret = process.env.REHEARSAL_SECRET;

@@ -130,8 +130,22 @@ const WIDE = { width: 1700, height: 950 };
   // Estimates, Cost Book and Takeoff are links to their own pages (/hub/estimate, /hub/costbook; owner 2026-12-09), not Hub tabs
   const tabs = await o.evaluate(() => [...document.querySelectorAll(".side-btn[data-tab]")].filter((b) => b.getClientRects().length && !["estimates", "costbook", "estimator"].includes(b.dataset.tab)).map((b) => b.dataset.tab));
   const missing = [];
-  for (const tab of tabs) { await o.click(`.side-btn[data-tab="${tab}"]`); await sleep(150); if (!(await visible(o, "#ub-ask")) || (await onTop(o, "#ub-ask")) !== true) missing.push(tab); }
-  check(`Hub: ✦ Ask visible and clickable on every tab (${tabs.length})`, tabs.length >= 10 && !missing.length, missing.join(", "));
+  // Estimate / Takeoff and Cost Book are menu entries that open their own pages (/hub/estimate, /hub/costbook; owner
+  // 2026-12-09), not Hub tabs: note them and come back to the Hub so the next entry is still there (stress test 2026-12-09)
+  const LEAVE = ["estimator", "estimates", "costbook"], leaves = [];   // src/hub/estimator.ts sends these to a page
+  for (const tab of tabs) {
+    if (LEAVE.includes(tab)) {
+      await Promise.all([o.waitForURL((u) => u.pathname !== "/hub", { timeout: 15000 }).catch(() => {}), o.click(`.side-btn[data-tab="${tab}"]`)]);
+      if (new URL(o.url()).pathname === "/hub") missing.push(tab + " (did not open its page)"); else leaves.push(tab);
+      await o.goto(BASE + "/hub"); await o.waitForSelector("#ub-ask"); await sleep(300);
+      if ((await o.inputValue("#proj-sel")) !== PROJ) { await o.selectOption("#proj-sel", PROJ); await sleep(800); }
+      continue;
+    }
+    await o.click(`.side-btn[data-tab="${tab}"]`); await sleep(150);
+    if (new URL(o.url()).pathname !== "/hub") { missing.push(tab + " (left the Hub)"); await o.goto(BASE + "/hub"); await o.waitForSelector("#ub-ask"); continue; }
+    if (!(await visible(o, "#ub-ask")) || (await onTop(o, "#ub-ask")) !== true) missing.push(tab);
+  }
+  check(`Hub: ✦ Ask visible and clickable on every tab (${tabs.length - leaves.length}; ${leaves.join(", ") || "none"} open their own page)`, tabs.length - leaves.length >= 10 && !missing.length, missing.join(", "));
   await o.click('.side-btn[data-tab="punch"]'); await sleep(500);
   await o.screenshot({ path: SH + "hub-desktop-closed.png" });
   check("Hub closed: nothing of the assistant catches clicks", (await nothingCatches(o)) === true);

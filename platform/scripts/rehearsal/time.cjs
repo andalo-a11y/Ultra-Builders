@@ -225,9 +225,12 @@ const pickJob = async (p, name) => {
   check("Office approves a week", sql(`select count(*) from time_entries where user_id='${F}' and approved_at is null`) === "0");
   await owner.goto(BASE + "/time/report?p=150-fox-farm&from=2020-01-01&to=2030-01-01"); await sleep(1500);
   check("Client hours report shows work done", /Paint/.test(await owner.locator("body").innerText()));
-  // the server's redirect can arrive as a client-side replace once the page has started streaming: wait for it, not a fixed 800 ms
-  await field.goto(BASE + "/time/review"); await field.waitForURL((u) => !/\/time\/review/.test(u.pathname), { timeout: 10000 }).catch(() => {});
-  check("Field can’t open the office review page", !/\/time\/review/.test(field.url()));
+  // (app)/loading.tsx streams the page, so the server's redirect arrives in the stream and is applied in the browser
+  // after hydration: wait for it instead of a fixed 800 ms (failed on a busy machine, stress test 2026-12-09). The
+  // page body never renders the review for field staff either way (redirect runs before any data is read).
+  await field.goto(BASE + "/time/review");
+  await field.waitForURL((u) => !/\/time\/review/.test(u.pathname), { timeout: 15000 }).catch(() => {});
+  check("Field can’t open the office review page", !/\/time\/review/.test(field.url()) && !/Approve week|Aprobar semana/.test(await field.locator("body").innerText()), field.url());
   const errs = [owner, field, f2].flatMap((p) => p.errs);
   check("No page errors", !errs.length, errs.join(" | "));
   await b.close();
