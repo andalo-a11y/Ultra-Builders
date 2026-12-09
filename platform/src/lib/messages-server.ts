@@ -1,7 +1,7 @@
 // Server side of Messages and Plans (0029): which projects the signed-in person can talk on. Reads with the
 // person's own login only (RLS on projects decides what comes back); the database functions check every call again.
 import type { Ctx } from "@/lib/context";
-import type { MsgProject } from "@/lib/messages";
+import type { MsgCompany, MsgProject } from "@/lib/messages";
 import { supabaseServer } from "@/lib/supabase/server";
 import { isManager } from "@/lib/roles";
 
@@ -26,3 +26,9 @@ export async function msgProjects(ctx: Ctx): Promise<MsgProject[]> {
 
 // The companies whose chats this person reads (the badge and the list ask each one).
 export const msgCompanies = (ps: MsgProject[]) => [...new Set(ps.map((p) => p.company))];
+
+// Company chats (0040): the active company, for its staff (owner/admin/office/field). Guests never get one.
+export function msgCompany(ctx: Ctx): MsgCompany | null {
+  const a = ctx.active;
+  return a ? { id: a.id, name: a.name, manager: isManager(a.role) } : null;
+}

@@ -1,9 +1,29 @@
 # Plan: message anyone who accepted an invite, shown by the name entered when inviting
 
-Status: **research done; the part that needs no schema change is BUILT on branch `claude/adoring-hamilton-xy0j0i`; the
-rest WAITS FOR OWNER OK** (working agreement: plan → owner OK → code; schema changes need the DATA-MAP rows OK'd
-first). Nothing here is deployed. Related: `docs/plans/messaging-and-plan-markup.md` (approved 2026-12-09), DATA-MAP §2,
+Status: **APPROVED by the owner 2026-12-09 ("I okay that plan") for parts A and B plus an addition: all
+subcontractors preloaded in Messages (see "Owner approval 2026-12-09" below). BUILT in
+`supabase/migrations/0040_messaging_people.sql`** (the number moved from 0031: 0031–0039 were taken), with attack tests in
+`supabase/tests/messaging.sql` and browser checks in `scripts/rehearsal/messages.cjs`. **NOT approved, not built:** part C
+(unsent-upload clean-up) and question 2 (switching people already in to the portal contact name — the backfill).
+Nothing here is deployed; the migration has not run in production. Related: `docs/plans/messaging-and-plan-markup.md` (approved 2026-12-09), DATA-MAP §2,
 §8r, §8w, migrations `0001`, `0024`, `0027`, `0029`.
+
+## Owner approval 2026-12-09 (what was built)
+
+- **A. Name box on invites:** optional Name on the staff invite (Team page) and the project guest invite;
+  `invitations.full_name` (1–120 characters, no bank/tax numbers). On accept the person's name is filled **only** if it is
+  empty or just the start of their email; a name they typed is never overwritten; re-opening the link changes nothing.
+  Portal invites fill the portal contact name the same way, only when the portal link is first accepted. Pending invites
+  show the name.
+- **B. Company chats:** staff (owner/admin/office/field) can 1:1 or group-chat without a job; every accepted team member is
+  listed in New chat; clients, subs and architects never are. Owner/admin/office may read them (each opening logged) and
+  never post into someone else's 1:1. Push title is the company name. Export per company ("Company chats" on Oversight).
+- **Subcontractors preloaded (addition):** managers see a "Subcontractors" section in New chat from the Hub subs list
+  (group "sub"), greyed "Not invited yet" or "Invite sent · expires …" until someone from that sub accepts. Invite opens a
+  form prefilled from the Hub (company, an email from the sub's list, the contact name, the sub's open linked jobs) and
+  makes one guest invite (role sub) per job through the existing path; links are shown to copy, nothing is sent. EAS
+  Framing (our payroll crew) is never listed and can't be invited as a sub. Field staff and guests can't list subs or
+  invite (checked in the database). Managers also see pending staff invites greyed ("Invite sent").
 
 ## The owner's request (2026-12-08, verbatim)
 
@@ -71,9 +91,9 @@ subs unless the office switched it on. Tested in `scripts/rehearsal/messages.cjs
 This means: **everyone who accepted an invite and is on one of your jobs is now in the list by name**, without hunting
 for the right project. What it can't do without a schema change is below.
 
-## 3. Needs a migration (proposal, NOT written): owner OK needed
+## 3. Needs a migration (A and B approved 2026-12-09 and built in `0040_messaging_people.sql`; C not approved)
 
-One new migration (next free number, `0031_messaging_people.sql`), three parts. Each can be approved on its own.
+One new migration, three parts. Each can be approved on its own.
 
 ### A. A "Name" box when inviting, carried into Messages automatically
 - Add **Name** (optional, up to 120 characters) to the staff invite form (Team page) and the project guest invite form
@@ -107,7 +127,7 @@ For "message anyone": field crew who aren't assigned to a job (and anyone the ow
 - Retention: with the company (no project to follow).
 - In the app: New chat shows a "Company (not about a job)" choice for staff; the picker then lists all staff.
 
-### C. Small clean-up for attachments (from the attach fix, same migration)
+### C. Small clean-up for attachments (from the attach fix, same migration) — NOT approved, not built
 Attachments now upload only when Send is pressed. If Send fails after some files uploaded and the person then removes
 that chip, the uploaded file stays stored but never sent, and today nothing clears it (0029's 1-day clean-up only
 removes uploads that never arrived; only the office can delete stored files).
@@ -115,7 +135,7 @@ removes uploads that never arrived; only the office can delete stored files).
   older than 1 day; and a storage rule lets the uploader delete their **own unsent** file (so removing that chip
   deletes it at once). Nothing sent, nobody else's file, and nothing outside `message-files` is touched.
 
-### DATA-MAP rows (to add to §2 and §8w on approval)
+### DATA-MAP rows (added to §2 and §8w 2026-12-09 for A and B; the C row was not added)
 
 | Field | Example | Class | Why | Read | Write | Stored in | Retention | Deleted on user delete | Deleted on company delete | Third parties |
 |---|---|---|---|---|---|---|---|---|---|---|

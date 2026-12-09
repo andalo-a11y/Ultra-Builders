@@ -78,23 +78,33 @@ export async function renameCompany(id: string, name: string): Promise<Result> {
 }
 
 // ---------- invitations ----------
-export async function inviteStaff(email: string, role: CompanyRole): Promise<Result<string>> {
+// create_invitation with the invitee's name (0040, optional). Until 0040 runs the database has no p_name: the invite is
+// then made without the name (same as before), so the forms keep working.
+async function createInvitation(sb: Awaited<ReturnType<typeof supabaseServer>>, args: Record<string, unknown>, name?: string) {
+  const n = (name ?? "").trim();
+  if (!n) return sb.rpc("create_invitation", args);
+  const r = await sb.rpc("create_invitation", { ...args, p_name: n.slice(0, 120) });
+  if (r.error && (r.error.code === "PGRST202" || r.error.code === "42883")) return sb.rpc("create_invitation", args);
+  return r;
+}
+
+export async function inviteStaff(email: string, role: CompanyRole, name?: string): Promise<Result<string>> {
   const ctx = await getCtx();
   if (!ctx.active) return { ok: false, error: "No company selected." };
   const sb = await supabaseServer();
-  const { data, error } = await sb.rpc("create_invitation", { p_company: ctx.active.id, p_email: email, p_role: role });
+  const { data, error } = await createInvitation(sb, { p_company: ctx.active.id, p_email: email, p_role: role }, name);
   if (error) return fail(error);
   revalidatePath("/settings/company");
   return { ok: true, data: `${await siteUrl()}/invite/${data}` };
 }
 
-export async function inviteGuest(projectId: string, email: string, role: GuestRole, org: string): Promise<Result<string>> {
+export async function inviteGuest(projectId: string, email: string, role: GuestRole, org: string, name?: string): Promise<Result<string>> {
   const ctx = await getCtx();
   if (!ctx.active) return { ok: false, error: "No company selected." };
   const sb = await supabaseServer();
-  const { data, error } = await sb.rpc("create_invitation", {
+  const { data, error } = await createInvitation(sb, {
     p_company: ctx.active.id, p_email: email, p_project: projectId, p_guest_role: role, p_org: org || null,
-  });
+  }, name);
   if (error) return fail(error);
   revalidatePath(`/projects/${projectId}/people`);
   return { ok: true, data: `${await siteUrl()}/invite/${data}` };

@@ -5,6 +5,7 @@ import type { CompanyRole, GuestRole } from "@/lib/types";
 import { GUEST_HELP, GUEST_LABEL } from "@/lib/roles";
 import { inviteGuest, removeGuest, revokeInvite, setAssignment } from "@/app/actions";
 import { useToast } from "@/components/Toast";
+import { useT } from "@/components/I18n";
 import Select from "@/components/Select";
 
 export function Staff({ projectId, manager, staff }: { projectId: string; manager: boolean; staff: { id: string; name: string; email: string | null; role: CompanyRole; roleLabel: string; assigned: boolean }[] }) {
@@ -35,11 +36,13 @@ export function Staff({ projectId, manager, staff }: { projectId: string; manage
 export function Guests({ projectId, manager, guests, invites }: {
   projectId: string; manager: boolean;
   guests: { user_id: string; name: string; email: string | null; role: GuestRole; org_name: string | null }[];
-  invites: { id: string; email: string; guest_role: GuestRole; org_name: string | null; expires_at: string }[];
+  invites: { id: string; email: string; guest_role: GuestRole; org_name: string | null; expires_at: string; full_name?: string | null }[];
 }) {
   const toast = useToast();
   const router = useRouter();
+  const t = useT();
   const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
   const [role, setRole] = useState<GuestRole>("client");
   const [org, setOrg] = useState("");
   const [link, setLink] = useState<string | null>(null);
@@ -48,10 +51,10 @@ export function Guests({ projectId, manager, guests, invites }: {
   async function invite(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
-    const r = await inviteGuest(projectId, email.trim(), role, org.trim());
+    const r = await inviteGuest(projectId, email.trim(), role, org.trim(), name.trim());
     setBusy(false);
     if (!r.ok) return toast.show(r.error);
-    setLink(r.data); setEmail(""); setOrg("");
+    setLink(r.data); setEmail(""); setOrg(""); setName("");
     router.refresh();
   }
 
@@ -70,7 +73,7 @@ export function Guests({ projectId, manager, guests, invites }: {
             ))}
             {invites.map((i) => (
               <tr key={i.id}>
-                <td><div style={{ fontWeight: 600 }}>{i.email}</div><div className="faint">Invite pending · expires {new Date(i.expires_at).toLocaleDateString()}</div></td>
+                <td><div style={{ fontWeight: 600 }}>{i.full_name || i.email}</div><div className="faint">{i.full_name ? `${i.email} · ` : ""}Invite pending · expires {new Date(i.expires_at).toLocaleDateString()}</div></td>
                 <td>{GUEST_LABEL[i.guest_role]}{i.org_name && <span className="faint"> · {i.org_name}</span>}</td>
                 <td style={{ textAlign: "right" }}>{manager && <button className="btn ghost sm" onClick={async () => { const r = await revokeInvite(i.id); toast.show(r.ok ? "Invite cancelled" : r.error); router.refresh(); }}>Cancel invite</button>}</td>
               </tr>
@@ -84,6 +87,7 @@ export function Guests({ projectId, manager, guests, invites }: {
         <form className="card pad stack" onSubmit={invite}>
           <h3>Invite someone outside your company</h3>
           <div className="row wrap">
+            <label className="field grow">{t("off.tm.inviteName")}<input className="input" maxLength={120} value={name} autoComplete="off" placeholder={t("off.tm.inviteNameHint")} onChange={(e) => setName(e.target.value)} /></label>
             <label className="field grow">Email<input className="input" type="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
             <label className="field">They are the…
               <Select aria-label="They are the…" value={role} onChange={(v) => setRole(v as GuestRole)}

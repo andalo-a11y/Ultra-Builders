@@ -11,14 +11,15 @@ import { useLang, useT } from "@/components/I18n";
 import { saveMsgPrefs } from "@/app/actions";
 import { fmtDate, fmtTimeOf, type Key } from "@/lib/i18n";
 import {
-  EDIT_MINUTES, MAX_BODY, MAX_FILE, clientKey, convHref, errKey, fileType, linkHref, looksLikeC3, mentionsIn, rpc, uploadFile,
-  type ConvRow, type Msg, type MsgProject, type Opened, type Person,
+  EDIT_MINUTES, MAX_BODY, MAX_FILE, clientKey, convHref, errKey, fileType, linkHref, looksLikeC3, mentionsIn, missingFn, rpc, uploadFile,
+  type ConvRow, type Msg, type MsgCompany, type MsgProject, type Opened, type PendingStaff, type Person, type SubPick,
 } from "@/lib/messages";
+import { inviteGuest } from "@/app/actions";
 import PushCard from "./PushCard";
 import Select from "@/components/Select";
 import Translated from "@/components/Translated";
 
-type Props = { projects: MsgProject[]; me: string; current: string | null; view: "list" | "chat" | "new"; noticeSeen: boolean; preview: "on" | "off"; startProject?: string | null };
+type Props = { projects: MsgProject[]; company?: MsgCompany | null; me: string; current: string | null; view: "list" | "chat" | "new"; noticeSeen: boolean; preview: "on" | "off"; startProject?: string | null };
 
 // ---------- outbox (phone): text messages wait here until the database has them; same id on every retry ----------
 type Out = { key: string; conv: string; body: string; reply: string | null; mentions: string[]; at: string; error?: Key };
@@ -44,12 +45,13 @@ const Svg = ({ d, size = 20 }: { d: string; size?: number }) => (
   <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
 );
 
-export default function Messages({ projects, me, current, view, noticeSeen, preview, startProject = null }: Props) {
+export default function Messages({ projects, company = null, me, current, view, noticeSeen, preview, startProject = null }: Props) {
   const t = useT();
   const [sb] = useState(supabaseBrowser);
   const [notice, setNotice] = useState(!noticeSeen);
   const byId = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
-  const companies = useMemo(() => [...new Set(projects.map((p) => p.company))], [projects]);
+  // the companies whose chats this person reads: their projects' companies, plus their own company (company chats, 0040)
+  const companies = useMemo(() => [...new Set([...(company ? [company.id] : []), ...projects.map((p) => p.company)])], [projects, company]);
   const [convs, setConvs] = useState<ConvRow[] | null>(null);
   const loadList = useCallback(async () => {
     const all: ConvRow[] = [];
@@ -78,11 +80,11 @@ export default function Messages({ projects, me, current, view, noticeSeen, prev
   return (
     <div className={`mg-shell mg-v-${view}`}>
       <aside className="mg-list" aria-label={t("msg.title")}>
-        <ConvList convs={convs} byId={byId} current={current} projects={projects} preview={preview} />
+        <ConvList convs={convs} byId={byId} current={current} projects={projects} company={company} preview={preview} />
       </aside>
       <section className="mg-main">
-        {view === "chat" && current ? <Chat key={current} id={current} me={me} byId={byId} onChange={loadList} />
-          : view === "new" ? <NewChat projects={projects} start={startProject} />
+        {view === "chat" && current ? <Chat key={current} id={current} me={me} byId={byId} company={company} onChange={loadList} />
+          : view === "new" ? <NewChat projects={projects} company={company} start={startProject} />
           : <div className="mg-empty"><Svg d={ICON.send} size={34} /><p>{t("msg.pick")}</p></div>}
       </section>
       {notice && (
@@ -100,11 +102,12 @@ export default function Messages({ projects, me, current, view, noticeSeen, prev
 }
 
 // ---------- the list ----------
-function ConvList({ convs, byId, current, projects, preview }: { convs: ConvRow[] | null; byId: Map<string, MsgProject>; current: string | null; projects: MsgProject[]; preview: "on" | "off" }) {
+function ConvList({ convs, byId, current, projects, company, preview }: { convs: ConvRow[] | null; byId: Map<string, MsgProject>; current: string | null; projects: MsgProject[]; company: MsgCompany | null; preview: "on" | "off" }) {
   const t = useT(); const lang = useLang();
   const [q, setQ] = useState(""); const [proj, setProj] = useState(""); const [menu, setMenu] = useState(false);
   const managerOf = projects.filter((p) => p.manager);
-  const rows = (convs ?? []).filter((c) => (!proj || c.project === proj) && (!q || [title(c, byId, t), c.last?.text ?? "", c.last?.name ?? ""].join(" ").toLowerCase().includes(q.toLowerCase())))
+  const hasCompany = (convs ?? []).some((c) => c.project == null);
+  const rows = (convs ?? []).filter((c) => (!proj || (proj === COMPANY ? c.project == null : c.project === proj)) && (!q || [title(c, byId, t), c.last?.text ?? "", c.last?.name ?? ""].join(" ").toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => (b.unread > 0 ? 1 : 0) - (a.unread > 0 ? 1 : 0) || (b.last?.at ?? "").localeCompare(a.last?.at ?? ""));
   return (
     <>
@@ -118,10 +121,10 @@ function ConvList({ convs, byId, current, projects, preview }: { convs: ConvRow[
       {menu && (
         <div className="mg-menu-card">
           <PushCard preview={preview} />
-          {managerOf.length > 0 && (
+          {(managerOf.length > 0 || company?.manager) && (
             <div className="mg-links">
               <Link href="/messages/oversight" className="btn sm">{t("msg.oversight.title")}</Link>
-              {managerOf.length === 1 ? <Link href={`/messages/settings/${managerOf[0].id}`} className="btn sm">{t("msg.settings.title")}</Link>
+              {managerOf.length === 0 ? null : managerOf.length === 1 ? <Link href={`/messages/settings/${managerOf[0].id}`} className="btn sm">{t("msg.settings.title")}</Link>
                 : <Link href="/messages/settings" className="btn sm">{t("msg.settings.title")}</Link>}
             </div>
           )}
@@ -129,16 +132,17 @@ function ConvList({ convs, byId, current, projects, preview }: { convs: ConvRow[
       )}
       <div className="mg-filters">
         <label className="mg-search"><Svg d={ICON.search} size={16} /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("msg.search")} aria-label={t("msg.search")} /></label>
-        {projects.length > 1 && (
+        {(projects.length > 1 || (hasCompany && projects.length > 0)) && (
           <Select value={proj} onChange={setProj} aria-label={t("msg.filterProject")}
-            options={[{ value: "", label: t("msg.allProjects") }, ...projects.map((p) => ({ value: p.id, label: p.name }))]} />
+            options={[{ value: "", label: t("msg.allProjects") }, ...(hasCompany ? [{ value: COMPANY, label: t("msg.companyChats") }] : []),
+              ...projects.map((p) => ({ value: p.id, label: p.name }))]} />
         )}
       </div>
       {convs === null ? <p className="faint mg-pad">{t("msg.loading")}</p>
         : rows.length === 0 ? (
           <div className="mg-pad mg-none">
             <p>{t("msg.noneYet")}</p>
-            {projects.length > 0 && <Link className="btn primary" href="/messages/new">{t("msg.new")}</Link>}
+            {(projects.length > 0 || company) && <Link className="btn primary" href="/messages/new">{t("msg.new")}</Link>}
           </div>
         ) : (
           <ul className="mg-rows">
@@ -149,7 +153,7 @@ function ConvList({ convs, byId, current, projects, preview }: { convs: ConvRow[
                   <span className="mg-row-mid">
                     <span className="mg-row-top"><b>{title(c, byId, t)}</b>{c.last && <time>{when(lang, c.last.at)}</time>}</span>
                     <span className="mg-row-sub">
-                      <span className="mg-proj">{byId.get(c.project)?.name}</span>
+                      <span className="mg-proj">{c.project ? byId.get(c.project)?.name : t("msg.companyChat")}</span>
                       {c.last && <span className="mg-last">{c.last.name.split(" ")[0]}: {c.last.text || (c.last.files ? t("msg.attachment") : t("msg.deletedShort"))}</span>}
                     </span>
                   </span>
@@ -163,13 +167,13 @@ function ConvList({ convs, byId, current, projects, preview }: { convs: ConvRow[
     </>
   );
 }
-function title(c: { kind: string; title: string | null; project: string; others?: string[] | null }, byId: Map<string, MsgProject>, t: ReturnType<typeof useT>) {
-  if (c.kind === "everyone") return t("msg.everyoneOn", { project: byId.get(c.project)?.name ?? "" });
+function title(c: { kind: string; title: string | null; project: string | null; others?: string[] | null }, byId: Map<string, MsgProject>, t: ReturnType<typeof useT>) {
+  if (c.kind === "everyone") return t("msg.everyoneOn", { project: (c.project && byId.get(c.project)?.name) || "" });
   if (c.title) return c.title;
   return (c.others ?? []).join(", ") || t("msg.justYou");
 }
 const avatar = (c: ConvRow, byId: Map<string, MsgProject>) => {
-  const s = c.kind === "everyone" ? byId.get(c.project)?.name ?? "#" : c.title ?? (c.others ?? [])[0] ?? "?";
+  const s = c.kind === "everyone" ? (c.project && byId.get(c.project)?.name) || "#" : c.title ?? (c.others ?? [])[0] ?? "?";
   return s.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "#";
 };
 function when(lang: "en" | "es", at: string) {
@@ -178,7 +182,7 @@ function when(lang: "en" | "es", at: string) {
 }
 
 // ---------- one chat ----------
-function Chat({ id, me, byId, onChange }: { id: string; me: string; byId: Map<string, MsgProject>; onChange: () => void }) {
+function Chat({ id, me, byId, company, onChange }: { id: string; me: string; byId: Map<string, MsgProject>; company: MsgCompany | null; onChange: () => void }) {
   const t = useT(); const lang = useLang(); const router = useRouter();
   const [sb] = useState(supabaseBrowser);
   const [data, setData] = useState<Opened | null>(null);
@@ -239,7 +243,10 @@ function Chat({ id, me, byId, onChange }: { id: string; me: string; byId: Map<st
   const members = conv?.members ?? [];
   const nameOf = (u: string) => members.find((m) => m.id === u)?.name ?? "";
   const canPost = conv && !(conv.access === "oversight" && conv.kind === "direct");
-  const manager = !!proj?.manager;
+  // a company chat (0040) has no project: the office of the company manages it
+  const companyChat = !!data && data.conversation.project == null;
+  const manager = companyChat ? !!company?.manager && company.id === data?.conversation.company : !!proj?.manager;
+  const filesCompany = data?.conversation.company ?? proj?.company;
 
   // add picked / pasted / dropped / recorded files to the composer as chips; never sends
   function addFiles(list: FileList | File[], seconds?: number) {
@@ -351,7 +358,7 @@ function Chat({ id, me, byId, onChange }: { id: string; me: string; byId: Map<st
       const r = await rpc(sb, "msg_redact", { p_message: m.id, p_reason: why.slice(0, 200) });
       if (r.error) return setErr(errKey(r.error));
       // the stored files of a removed message are deleted for good (storage rule: managers, removed files only)
-      if (m.files.length && proj) await sb.storage.from("message-files").remove(m.files.map((f) => `${proj.company}/${id}/${f.id}`));
+      if (m.files.length && filesCompany) await sb.storage.from("message-files").remove(m.files.map((f) => `${filesCompany}/${id}/${f.id}`));
       load();
     }
   }
@@ -370,7 +377,7 @@ function Chat({ id, me, byId, onChange }: { id: string; me: string; byId: Map<st
         <Link href="/messages" className="mg-ib mg-back" aria-label={t("msg.back")}><Svg d={ICON.back} /></Link>
         <button type="button" className="mg-chat-title" onClick={() => setInfo(true)}>
           <b>{conv ? title({ kind: conv.kind, title: conv.title, project: project ?? "", others: members.filter((x) => x.id !== me).map((x) => x.name) }, byId, t) : "…"}</b>
-          <small>{proj?.name}{conv && conv.kind !== "direct" ? ` · ${t("msg.peopleN", { n: members.length })}` : ""}</small>
+          <small>{companyChat ? t("msg.companyChat") : proj?.name}{conv && conv.kind !== "direct" ? ` · ${t("msg.peopleN", { n: members.length })}` : ""}</small>
         </button>
         <button type="button" className="mg-ib" aria-label={t("msg.info")} onClick={() => setInfo(true)}><Svg d={ICON.info} /></button>
       </header>
@@ -475,7 +482,7 @@ function Chat({ id, me, byId, onChange }: { id: string; me: string; byId: Map<st
           </div>
         </footer>
       ) : conv ? <footer className="mg-compose"><p className="faint">{t("msg.readOnly")}</p></footer> : null}
-      {info && conv && proj && <ChatInfo conv={conv} msgs={list} me={me} project={proj} onClose={() => setInfo(false)} onChanged={() => { load(); onChange(); }} onLeft={() => { onChange(); router.push("/messages"); }} />}
+      {info && conv && (proj || companyChat) && <ChatInfo conv={conv} msgs={list} me={me} project={proj ?? null} manager={manager} onClose={() => setInfo(false)} onChanged={() => { load(); onChange(); }} onLeft={() => { onChange(); router.push("/messages"); }} />}
     </div>
   );
 }
@@ -489,8 +496,8 @@ function Attachment({ f }: { f: { id: string; name: string; type: string; size: 
 }
 
 // ---------- chat info: members, add people, mute, leave, files ----------
-function ChatInfo({ conv, msgs, me, project, onClose, onChanged, onLeft }: {
-  conv: Opened["conversation"]; msgs: Msg[]; me: string; project: MsgProject; onClose: () => void; onChanged: () => void; onLeft: () => void;
+function ChatInfo({ conv, msgs, me, project, manager, onClose, onChanged, onLeft }: {
+  conv: Opened["conversation"]; msgs: Msg[]; me: string; project: MsgProject | null; manager: boolean; onClose: () => void; onChanged: () => void; onLeft: () => void;
 }) {
   const t = useT();
   const [sb] = useState(supabaseBrowser);
@@ -521,7 +528,10 @@ function ChatInfo({ conv, msgs, me, project, onClose, onChanged, onLeft }: {
         <ul className="mg-people">{conv.members.map((m) => <li key={m.id}>{m.name}{m.id === me ? ` · ${t("msg.you")}` : ""}</li>)}</ul>
         {conv.kind === "everyone" && <p className="faint">{t("msg.everyoneHelp")}</p>}
         {conv.kind === "group" && inIt && (
-          people === null ? <button type="button" className="btn sm" onClick={async () => { const r = await rpc<Person[]>(sb, "msg_people", { p_project: project.id }); setPeople((r.data ?? []).filter((p) => !conv.members.some((m) => m.id === p.id))); }}>{t("msg.addPeople")}</button>
+          people === null ? <button type="button" className="btn sm" onClick={async () => {
+            // a company chat adds from our team only (0040); a job chat from the people on the job
+            const r = project ? await rpc<Person[]>(sb, "msg_people", { p_project: project.id }) : await rpc<Person[]>(sb, "msg_people_company", { p_company: conv.company });
+            setPeople((r.data ?? []).filter((p) => !conv.members.some((m) => m.id === p.id))); }}>{t("msg.addPeople")}</button>
             : <div className="mg-pick">
                 {people.length === 0 && <p className="faint">{t("msg.nobodyMore")}</p>}
                 {people.map((p) => <label key={p.id}><input type="checkbox" checked={pick.includes(p.id)} onChange={(e) => setPick(e.target.checked ? [...pick, p.id] : pick.filter((x) => x !== p.id))} /> {p.name} <small className="faint">{t(`msg.kind.${p.kind}` as Key)}</small></label>)}
@@ -539,7 +549,7 @@ function ChatInfo({ conv, msgs, me, project, onClose, onChanged, onLeft }: {
         )}
         <h3>{t("msg.filesHere")} ({files.length})</h3>
         <ul className="mg-people">{files.slice(-50).reverse().map((f) => <li key={f.id}><a href={`/_msg/${f.id}`} target="_blank" rel="noopener noreferrer">{f.name}</a></li>)}</ul>
-        {project.manager && <Link className="btn sm" href={`/messages/settings/${project.id}`}>{t("msg.settings.title")}</Link>}
+        {project?.manager && manager && <Link className="btn sm" href={`/messages/settings/${project.id}`}>{t("msg.settings.title")}</Link>}
         {conv.kind === "group" && inIt && <button type="button" className="btn sm danger" onClick={leave}>{t("msg.leave")}</button>}
         {err && <p className={`mg-error ${err === "msg.saved" ? "ok" : ""}`} role="alert">{t(err)}</p>}
       </div>
@@ -550,15 +560,25 @@ function ChatInfo({ conv, msgs, me, project, onClose, onChanged, onLeft }: {
 // ---------- new chat ----------
 // Owner request 2026-12-08: "when I go to create a message, their name is there". With more than one project the list
 // starts as everyone this person may message on ANY of their projects (msg_people per project, merged by person, so
-// each name appears once), searchable by name. Each chat still belongs to one project (0029): with one shared project
-// it is used; with several the person picks which job; with none the database rule stays and a note says so.
-// The database checks every start again (msg_start); this only shapes the list.
-type PickPerson = Person & { projects: string[] };
-function NewChat({ projects, start }: { projects: MsgProject[]; start: string | null }) {
-  const t = useT(); const router = useRouter();
+// each name appears once), searchable by name. A job chat belongs to one project (0029): with one shared project it is
+// used; with several the person picks which job.
+// 0040 (owner OK 2026-12-09): our own staff also appear when they share no job with me (msg_people_company), and a chat
+// with only our team can be a company chat ("Not about a job"). Clients, subs and architects are never in one. For the
+// office (owner/admin/office) the list also shows staff invites not accepted yet and every subcontractor in the Hub's
+// list that has no one in the app yet, greyed, with an Invite button (it makes the invite link; nothing is sent).
+// The database checks every start again (msg_start); every list here comes from a function that checks who is asking.
+const COMPANY = "__company";
+type PickPerson = Person & { projects: string[]; team?: boolean };
+function NewChat({ projects, company, start }: { projects: MsgProject[]; company: MsgCompany | null; start: string | null }) {
+  const t = useT(); const router = useRouter(); const lang = useLang();
   const [sb] = useState(supabaseBrowser);
-  const [project, setProject] = useState(start && projects.some((p) => p.id === start) ? start : projects.length === 1 ? projects[0].id : "");
+  const [project, setProject] = useState(start && projects.some((p) => p.id === start) ? start : projects.length === 1 && !company ? projects[0].id : "");
   const [people, setPeople] = useState<PickPerson[] | null>(null);
+  // our team for company chats: null while loading, false if the database doesn't have 0040 yet (feature hidden)
+  const [team, setTeam] = useState<Person[] | null | false>(company ? null : false);
+  const [subs, setSubs] = useState<SubPick[] | null>(null);
+  const [invited, setInvited] = useState<PendingStaff[] | null>(null);
+  const [inviting, setInviting] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [pick, setPick] = useState<string[]>([]);
   const [job, setJob] = useState("");
@@ -566,10 +586,28 @@ function NewChat({ projects, start }: { projects: MsgProject[]; start: string | 
   const [err, setErr] = useState<Key | null>(null);
   const [busy, setBusy] = useState(false);
   const projKey = projects.map((p) => p.id).join(",");
+  const manager = !!company?.manager;
+  useEffect(() => {
+    if (!company) return;
+    let live = true;
+    rpc<Person[]>(sb, "msg_people_company", { p_company: company.id }).then((r) => { if (live) setTeam(r.error ? false : r.data ?? []); });
+    return () => { live = false; };
+  }, [sb, company]);
+  const loadOffice = useCallback(async () => {
+    if (!company?.manager) return;
+    const [s, i] = await Promise.all([
+      rpc<SubPick[]>(sb, "msg_subs", { p_company: company.id }),
+      rpc<PendingStaff[]>(sb, "msg_pending_invites", { p_company: company.id }),
+    ]);
+    setSubs(s.error ? (missingFn(s.error) ? null : []) : s.data ?? []);
+    setInvited(i.error ? null : i.data ?? []);
+  }, [sb, company]);
+  useEffect(() => { loadOffice(); }, [loadOffice]);
   useEffect(() => {
     let live = true;
     setPeople(null); setPick([]); setJob("");
-    const ids = project ? [project] : projKey ? projKey.split(",") : [];
+    if (team === null) return;   // wait for our team (company chats) before building the list
+    const ids = project === COMPANY ? [] : project ? [project] : projKey ? projKey.split(",") : [];
     (async () => {
       const merged = new Map<string, PickPerson>();
       for (let i = 0; i < ids.length; i += 6) {   // a few at a time
@@ -579,20 +617,34 @@ function NewChat({ projects, start }: { projects: MsgProject[]; start: string | 
           if (m) m.projects.push(pid); else merged.set(x.id, { ...x, projects: [pid] });
         }
       }
+      // our team, whether or not they share a job with me (not when one job is picked: that list is the job's people)
+      if (team && (project === "" || project === COMPANY)) for (const x of team) {
+        const m = merged.get(x.id);
+        if (m) m.team = true; else merged.set(x.id, { ...x, projects: [], team: true });
+      }
       if (live) setPeople([...merged.values()].sort((a, b) => a.name.localeCompare(b.name)));
     })();
     return () => { live = false; };
-  }, [sb, project, projKey]);
+  }, [sb, project, projKey, team]);
   const nameOfProject = (id: string) => projects.find((p) => p.id === id)?.name ?? "";
-  // the projects every picked person is on (a chat lives in one project)
+  const isCo = project === COMPANY;
+  // the projects every picked person is on (a job chat lives in one project); a chat of only our team may be a company chat
   const chosen = (people ?? []).filter((p) => pick.includes(p.id));
-  const shared = project ? [project] : chosen.length ? chosen.reduce<string[]>((acc, p) => acc.filter((x) => p.projects.includes(x)), chosen[0].projects) : [];
-  const target = project || (shared.length === 1 ? shared[0] : shared.includes(job) ? job : "");
+  const shared = project && !isCo ? [project] : chosen.length ? chosen.reduce<string[]>((acc, p) => acc.filter((x) => p.projects.includes(x)), chosen[0].projects) : [];
+  const canCompany = !!company && !!team && chosen.length > 0 && chosen.every((p) => p.team);
+  const jobNow = job || (shared.length === 1 ? shared[0] : "");
+  const target: { project: string | null } | null = isCo ? { project: null }
+    : project ? { project }
+    : jobNow === COMPANY && canCompany ? { project: null }
+    : jobNow && shared.includes(jobNow) ? { project: jobNow }
+    : shared.length === 0 && canCompany ? { project: null } : null;
+  const showWhich = !project && chosen.length > 0 && (shared.length > 1 || (canCompany && shared.length >= 1));
   async function go(kind: "everyone" | "direct" | "group") {
-    if (!target) return;
+    if (kind === "everyone" ? !project || isCo : !target) return;
     setErr(null); setBusy(true);
-    const r = kind === "everyone" ? await rpc<string>(sb, "msg_everyone", { p_project: target })
-      : await rpc<string>(sb, "msg_start", { p_project: target, p_kind: kind, p_people: pick, p_title: kind === "group" ? name : null, p_topic: null });
+    const r = kind === "everyone" ? await rpc<string>(sb, "msg_everyone", { p_project: project })
+      : target!.project ? await rpc<string>(sb, "msg_start", { p_project: target!.project, p_kind: kind, p_people: pick, p_title: kind === "group" ? name : null, p_topic: null })
+      : await rpc<string>(sb, "msg_start", { p_project: null, p_kind: kind, p_people: pick, p_title: kind === "group" ? name : null, p_topic: null, p_company: company!.id });
     setBusy(false);
     if (r.error || !r.data) return setErr(errKey(r.error));
     router.push(convHref(r.data));
@@ -600,6 +652,13 @@ function NewChat({ projects, start }: { projects: MsgProject[]; start: string | 
   const groups: [Key, Person["kind"][]][] = [["msg.grpStaff", ["manager", "field"]], ["msg.grpClient", ["client", "architect"]], ["msg.grpSubs", ["sub"]]];
   const needle = q.trim().toLowerCase();
   const shown = (people ?? []).filter((p) => !needle || p.name.toLowerCase().includes(needle) || pick.includes(p.id));
+  // the office's extra lists (not when one job is picked for invites of staff; subs of that job only)
+  const subsShown = (subs ?? []).filter((s) => s.status !== "active" && !isCo && (!project || s.projects.some((p) => p.id === project))
+    && (!needle || `${s.name} ${s.trade ?? ""} ${s.contact ?? ""}`.toLowerCase().includes(needle)));
+  const invitedShown = project && !isCo ? [] : (invited ?? []).filter((i) => !needle || `${i.name ?? ""} ${i.email}`.toLowerCase().includes(needle));
+  const officeProjects = projects.filter((p) => p.manager && p.company === company?.id);
+  const projectOptions = [{ value: "", label: t("msg.allProjects") }, ...(team ? [{ value: COMPANY, label: t("msg.companyOnly") }] : []),
+    ...projects.map((p) => ({ value: p.id, label: p.name + (p.staff ? "" : ` · ${p.companyName}`) }))];
   return (
     <div className="mg-chat">
       <header className="mg-chat-head">
@@ -607,17 +666,17 @@ function NewChat({ projects, start }: { projects: MsgProject[]; start: string | 
         <div className="mg-chat-title"><b>{t("msg.new")}</b></div>
       </header>
       <div className="mg-new">
-        {projects.length === 0 && <p className="faint">{t("msg.noProjects")}</p>}
-        {projects.length > 1 && (
+        {projects.length === 0 && !company && <p className="faint">{t("msg.noProjects")}</p>}
+        {(projects.length > 1 || (projects.length > 0 && !!team)) && (
           <label className="mg-field" data-new-project><span>{t("msg.project")}</span>
-            <Select value={project} onChange={setProject} aria-label={t("msg.project")}
-              options={[{ value: "", label: t("msg.allProjects") }, ...projects.map((p) => ({ value: p.id, label: p.name + (p.staff ? "" : ` · ${p.companyName}`) }))]} />
+            <Select value={project} onChange={setProject} aria-label={t("msg.project")} options={projectOptions} />
           </label>
         )}
-        {project && <button type="button" className="mg-everyone" disabled={busy} onClick={() => go("everyone")}>
+        {project && !isCo && <button type="button" className="mg-everyone" disabled={busy} onClick={() => go("everyone")}>
           <span className="mg-av k-everyone" aria-hidden>#</span><span><b>{t("msg.everyoneOn", { project: nameOfProject(project) })}</b><small>{t("msg.everyoneHelp")}</small></span></button>}
-        {projects.length > 0 && people === null && <p className="faint">{t("msg.loading")}</p>}
-        {people && people.length > 0 && (
+        {isCo && <p className="faint" data-company-help>{t("msg.companyHelp")}</p>}
+        {(projects.length > 0 || company) && people === null && <p className="faint">{t("msg.loading")}</p>}
+        {((people && people.length > 0) || subsShown.length > 0 || invitedShown.length > 0) && (
           <label className="mg-search"><Svg d={ICON.search} size={16} /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("msg.findPerson")} aria-label={t("msg.findPerson")} /></label>
         )}
         {people && groups.map(([g, kinds]) => {
@@ -627,21 +686,48 @@ function NewChat({ projects, start }: { projects: MsgProject[]; start: string | 
               <h3>{t(g)}</h3>
               {list.map((p) => (
                 <label key={p.id} data-person={p.id}><input type="checkbox" checked={pick.includes(p.id)} onChange={(e) => { setErr(null); setPick(e.target.checked ? [...pick, p.id] : pick.filter((x) => x !== p.id)); }} />
-                  <span>{p.name}</span><small className="faint">{t(`msg.kind.${p.kind}` as Key)}{!project && projects.length > 1 ? ` · ${p.projects.slice(0, 2).map(nameOfProject).join(", ")}${p.projects.length > 2 ? ` +${p.projects.length - 2}` : ""}` : ""}</small></label>
+                  <span>{p.name}</span><small className="faint">{t(`msg.kind.${p.kind}` as Key)}{!project && (projects.length > 1 || p.team) && p.projects.length ? ` · ${p.projects.slice(0, 2).map(nameOfProject).join(", ")}${p.projects.length > 2 ? ` +${p.projects.length - 2}` : ""}` : ""}</small></label>
               ))}
             </div>
           ) : null;
         })}
-        {people && people.length === 0 && <p className="faint">{project ? t("msg.nobody") : t("msg.nobodyAll")}</p>}
-        {people && people.length > 0 && shown.length === 0 && <p className="faint">{t("msg.noMatch")}</p>}
-        {people && <p className="faint">{t("msg.mixHelp")}</p>}
-        {!project && pick.length > 0 && shared.length === 0 && <p className="mg-error" role="alert">{t("msg.noSharedJob")}</p>}
-        {!project && shared.length > 1 && (
+        {invitedShown.length > 0 && (
+          <div className="mg-pick" data-invited>
+            <h3>{t("msg.invitedTitle")}</h3>
+            {invitedShown.map((i) => (
+              <div key={i.id} className="mg-ghost" aria-disabled="true"><span><b>{i.name || i.email}</b>
+                <small>{t(`off.role.${i.role}` as Key)} · {t("msg.inviteSent", { date: fmtDate(lang, i.expires, { month: "short", day: "numeric" }) })}</small></span></div>
+            ))}
+          </div>
+        )}
+        {manager && subsShown.length > 0 && (
+          <div className="mg-pick" data-subs>
+            <h3>{t("msg.subsTitle")}</h3>
+            <p className="faint" style={{ margin: 0 }}>{t("msg.subsHelp")}</p>
+            {subsShown.map((s) => (
+              <div key={s.id} data-sub={s.id}>
+                <div className="mg-ghost"><span><b>{s.name}</b>
+                  <small>{[s.trade, s.status === "pending" && s.expires ? t("msg.inviteSent", { date: fmtDate(lang, s.expires, { month: "short", day: "numeric" }) }) : t("msg.notInvited")].filter(Boolean).join(" · ")}</small></span>
+                  {s.status === "none" && <button type="button" className="btn sm" aria-expanded={inviting === s.id} onClick={() => setInviting(inviting === s.id ? null : s.id)}>{t("msg.invite")}</button>}
+                </div>
+                {inviting === s.id && <SubInvite sub={s} projects={officeProjects} onDone={loadOffice} onClose={() => setInviting(null)} />}
+              </div>
+            ))}
+          </div>
+        )}
+        {people && people.length === 0 && subsShown.length === 0 && <p className="faint">{project && !isCo ? t("msg.nobody") : t("msg.nobodyAll")}</p>}
+        {people && people.length > 0 && shown.length === 0 && subsShown.length === 0 && <p className="faint">{t("msg.noMatch")}</p>}
+        {people && company && <p className="faint" data-accept-hint>{t("msg.acceptHint")}</p>}
+        {people && !isCo && <p className="faint">{t("msg.mixHelp")}</p>}
+        {!project && pick.length > 0 && shared.length === 0 && !canCompany && <p className="mg-error" role="alert">{t("msg.noSharedJob")}</p>}
+        {showWhich && (
           <label className="mg-field" data-which-job><span>{t("msg.whichJob")}</span>
-            <Select value={job} onChange={setJob} aria-label={t("msg.whichJob")}
-              options={[{ value: "", label: t("msg.chooseProject") }, ...shared.map((id) => ({ value: id, label: nameOfProject(id) }))]} />
+            <Select value={jobNow} onChange={setJob} aria-label={t("msg.whichJob")}
+              options={[...(shared.length > 1 || !jobNow ? [{ value: "", label: t("msg.chooseProject") }] : []), ...(canCompany ? [{ value: COMPANY, label: t("msg.notAboutJob") }] : []),
+                ...shared.map((id) => ({ value: id, label: nameOfProject(id) }))]} />
           </label>
         )}
+        {!isCo && pick.length > 0 && target && target.project === null && <p className="faint" data-company-chat>{t("msg.companyHelp")}</p>}
         {pick.length === 1 && <button type="button" className="btn primary block" disabled={busy || !target} onClick={() => go("direct")}>{t("msg.startDirect")}</button>}
         {pick.length > 1 && (
           <div className="stack">
@@ -652,5 +738,72 @@ function NewChat({ projects, start }: { projects: MsgProject[]; start: string | 
         {err && <p className="mg-error" role="alert">{t(err)}</p>}
       </div>
     </div>
+  );
+}
+
+// Invite one subcontractor (owner/admin/office): their company, an email from their card (editable), the contact's name,
+// and the jobs (their open jobs by default). Each job gets its own guest invite (create_invitation, role sub, through the
+// same server action as Project → People), so they can only see that job. The links are shown to copy and send:
+// nothing is emailed or texted by the app.
+function SubInvite({ sub, projects, onDone, onClose }: { sub: SubPick; projects: MsgProject[]; onDone: () => void; onClose: () => void }) {
+  const t = useT();
+  const [org, setOrg] = useState(sub.name);
+  const [email, setEmail] = useState(sub.emails[0] ?? "");
+  const [who, setWho] = useState(sub.contact ?? "");
+  const [jobs, setJobs] = useState<string[]>(sub.projects.map((p) => p.id).filter((id) => projects.some((p) => p.id === id)));
+  const [links, setLinks] = useState<{ project: string; link: string }[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const listId = `mg-sub-mails-${sub.id}`;
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy || !email.trim() || !org.trim() || !jobs.length) return;
+    setBusy(true); setError(null);
+    const out: { project: string; link: string }[] = [];
+    for (const id of jobs) {
+      const r = await inviteGuest(id, email.trim(), "sub", org.trim(), who.trim());
+      if (!r.ok) { setError(r.error); break; }
+      out.push({ project: projects.find((p) => p.id === id)?.name ?? "", link: r.data });
+    }
+    setBusy(false); setLinks(out);
+    if (out.length) onDone();
+  }
+  const copy = (s: string) => { try { navigator.clipboard?.writeText(s); } catch { /* not allowed */ } };
+  return (
+    <form className="mg-invite" onSubmit={send} data-sub-invite={sub.id}>
+      {links.length === 0 ? <>
+        <label className="mg-field"><span>{t("msg.inv.company")}</span><input className="input" required maxLength={120} value={org} onChange={(e) => setOrg(e.target.value)} /></label>
+        <label className="mg-field"><span>{t("msg.inv.email")}</span>
+          <input className="input" type="email" required maxLength={254} list={listId} value={email} onChange={(e) => setEmail(e.target.value)} />
+          <datalist id={listId}>{sub.emails.map((m) => <option key={m} value={m} />)}</datalist></label>
+        <label className="mg-field"><span>{t("msg.inv.name")}</span><input className="input" maxLength={120} value={who} onChange={(e) => setWho(e.target.value)} placeholder={t("msg.inv.nameHint")} /></label>
+        <div className="mg-field"><span>{t("msg.inv.jobs")}</span>
+          <div className="mg-jobs">
+            {projects.length === 0 && <p className="faint">{t("msg.inv.noJobs")}</p>}
+            {projects.map((p) => (
+              <label key={p.id}><input type="checkbox" checked={jobs.includes(p.id)} onChange={(e) => setJobs(e.target.checked ? [...jobs, p.id] : jobs.filter((x) => x !== p.id))} /> {p.name}</label>
+            ))}
+          </div>
+        </div>
+        <p className="faint" style={{ margin: 0 }}>{t("msg.inv.help")}</p>
+        <div className="row" style={{ gap: 8 }}>
+          <button className="btn primary sm" disabled={busy || !email.trim() || !org.trim() || !jobs.length}>{busy ? t("msg.inv.creating") : t("msg.invite")}</button>
+          <button type="button" className="btn sm ghost" onClick={onClose}>{t("msg.cancel")}</button>
+        </div>
+      </> : (
+        <div className="mg-links-out" role="status">
+          <p style={{ margin: 0 }}>{t("msg.inv.done")}</p>
+          {links.map((l) => (
+            <div key={l.link} className="stack" style={{ gap: 4 }}>
+              <small className="faint">{l.project}</small>
+              <div className="row"><input className="input" readOnly value={l.link} onFocus={(e) => e.target.select()} aria-label={t("msg.inv.linkFor", { project: l.project })} />
+                <button type="button" className="btn sm" onClick={() => copy(l.link)}>{t("off.tm.copy")}</button></div>
+            </div>
+          ))}
+          <div><button type="button" className="btn sm ghost" onClick={onClose}>{t("msg.close")}</button></div>
+        </div>
+      )}
+      {error && <p className="mg-error" role="alert">{error}</p>}
+    </form>
   );
 }
