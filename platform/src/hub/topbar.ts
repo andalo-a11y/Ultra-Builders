@@ -140,7 +140,14 @@ MOVE.forEach(function(m){
   if(m[1]==="assistant"){
     if(!ASSIST)return;
     var ab=make(m);ab.hidden=false;ab.querySelector(".ub-ti").appendChild(svgOf(${JSON.stringify(ASSIST_ICON)}));
-    ab.addEventListener("click",function(){location.href="/assistant";});return;
+    // owner 2026-12-09: opens the side chat (✦ Ask, src/hub/assistant.ts) right here instead of leaving the Hub;
+    // the chat is saved, so it's on the Assistant page too. Without the side chat (it failed to load), the page.
+    ab.addEventListener("click",function(){
+      if(nav.classList.contains("ub-open")){nav.classList.remove("ub-open");document.body.classList.remove("ub-sheet");}
+      var ask=document.getElementById("ub-ask");
+      if(!ask){location.href="/assistant";return;}
+      if(ask.getAttribute("aria-expanded")!=="true")ask.click();
+    });return;
   }
   var b=make(m),ic=b.querySelector(".ub-ti"),n=b.querySelector(".ub-tn");
   var it={sel:m[0],key:m[1],btn:b,icon:ic,num:n,label:b.title,el:null};items.push(it);

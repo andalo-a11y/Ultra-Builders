@@ -756,10 +756,45 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .ai-x:hover { color: #fff; }
 .ai-msg { max-width: 88%; padding: 10px 14px; border-radius: 18px; line-height: 1.5; font-size: 14.5px; }
 .ai-msg.user { align-self: flex-end; background: #fff; color: #111; border-bottom-right-radius: 6px; }
-.ai-msg.assistant { align-self: flex-start; background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .08); border-bottom-left-radius: 6px; }
-.ai-msg.assistant:has(.ai-text:empty):not(:has(.ai-sugg)) { display: none; }
-.ai-msg.err { border-color: rgba(255, 125, 125, .55); }
+/* answers read like a chat app's (owner 2026-12-09): no bubble, full width, real headings, lists and tables
+   (components/Markdown.tsx). Questions stay in the white bubble on the right. */
+.ai-msg.assistant { align-self: stretch; max-width: none; padding: 2px 2px 0; background: none; border: 0; border-radius: 0; color: rgba(255, 255, 255, .92); font-size: 15px; line-height: 1.6; }
+.ai-msg.assistant:not(:has(.ai-text)):not(:has(.ai-sugg, .ai-card)) { display: none; }
+.ai-msg.assistant.err { padding: 10px 14px; border-radius: 14px; background: rgba(255, 110, 110, .1); border: 1px solid rgba(255, 125, 125, .45); font-size: 14px; }
 .ai-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-text.md { white-space: normal; overflow-wrap: break-word; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md p { margin: 0 0 .75em; }
+.md h3, .md h4, .md h5, .md h6 { margin: 1.15em 0 .45em; font-family: Archivo, sans-serif; font-stretch: 92%; font-weight: 600; line-height: 1.3; color: #fff; letter-spacing: .005em; }
+.md h3 { font-size: 1.14em; } .md h4 { font-size: 1.04em; } .md h5, .md h6 { font-size: .95em; }
+.md strong { font-weight: 600; color: #fff; }
+.md em { font-style: italic; }
+.md del { opacity: .6; }
+.md a { color: #9cc4ff; text-decoration: underline; text-decoration-color: rgba(156, 196, 255, .45); text-underline-offset: 2px; overflow-wrap: anywhere; }
+.md a:hover { text-decoration-color: currentColor; }
+.md ul, .md ol { margin: 0 0 .8em; padding-left: 1.35em; }
+.md li { margin: .28em 0; padding-left: .2em; }
+.md li::marker { color: rgba(255, 255, 255, .5); }
+.md ol > li::marker { font-variant-numeric: tabular-nums; }
+.md li > ul, .md li > ol { margin: .2em 0 .3em; }
+.md hr { margin: 1.1em 0; border: 0; border-top: 1px solid rgba(255, 255, 255, .12); }
+.md blockquote { margin: 0 0 .8em; padding: .15em 0 .15em 12px; border-left: 3px solid rgba(255, 255, 255, .22); color: rgba(255, 255, 255, .78); }
+.md code { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .86em; padding: .12em .38em; border-radius: 6px; background: rgba(255, 255, 255, .1); }
+.md pre { margin: 0 0 .8em; padding: 11px 13px; border-radius: 12px; background: rgba(0, 0, 0, .32); border: 1px solid rgba(255, 255, 255, .08); overflow-x: auto; }
+.md pre code { padding: 0; background: none; font-size: 12.5px; line-height: 1.55; white-space: pre; }
+.md-table { margin: .2em 0 .9em; max-width: 100%; overflow-x: auto; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .03); }
+.md-table:focus-visible { outline: 2px solid rgba(156, 196, 255, .7); outline-offset: 2px; }
+.md table { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.md th, .md td { padding: 8px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+.md th { font-weight: 600; font-size: 12.5px; color: rgba(255, 255, 255, .7); background: rgba(255, 255, 255, .05); white-space: nowrap; }
+.md tbody tr:last-child td { border-bottom: 0; }
+@media (hover: hover) and (pointer: fine) { .md tbody tr:hover td { background: rgba(255, 255, 255, .035); } }
+.ai-acts { display: flex; gap: 2px; margin: 6px 0 0 -6px; }
+.ai-act { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; border: 0; background: none; color: rgba(255, 255, 255, .5); cursor: pointer; transition: color .15s ease, background-color .15s ease; }
+.ai-act svg { width: 16px; height: 16px; }
+@media (hover: hover) and (pointer: fine) { .ai-act:hover { color: #fff; background: rgba(255, 255, 255, .08); } }
+a.ai-ibtn { text-decoration: none; }
 .ai-sugg { margin-top: 8px; padding: 9px 11px; border-radius: 12px; border: 1px dashed rgba(255, 255, 255, .2); display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .ai-status { display: flex; align-items: center; gap: 10px; font-size: 13px; color: rgba(255, 255, 255, .65); }
 .ai-dots { display: inline-flex; gap: 4px; }
@@ -841,6 +876,8 @@ body:has(.clock-embed-root)::before { display: none !important; }
 .aip-main { display: flex; flex-direction: column; overflow: hidden; }
 .ai-panel.page .ai-body { padding: 10px 28px 20px; }
 .ai-panel.page .ai-msg { max-width: min(760px, 88%); }
+.ai-panel.page .ai-msg.assistant { max-width: 760px; width: 100%; align-self: center; }
+.ai-panel.page .ai-msg.user { margin-right: max(0px, calc((100% - 760px) / 2)); }
 .ai-panel.page .ai-form { padding: 10px 22px 18px; }
 .aip-changes { max-width: 960px; }
 .aip-changes > .muted:first-child { margin-top: 0; }

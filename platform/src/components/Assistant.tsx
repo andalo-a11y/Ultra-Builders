@@ -12,6 +12,7 @@ import { createPortal } from "react-dom";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useLang, useT } from "@/components/I18n";
 import { PROPOSAL_COLS, ProposalCard, type Proposal } from "@/components/AssistantCard";
+import Markdown from "@/components/Markdown";
 
 type Msg = { role: "user" | "assistant"; text: string; proposals?: { id: string; row?: Proposal }[]; error?: boolean };
 type Row = { role: "user" | "assistant"; text: string; created_at: string };
@@ -27,6 +28,9 @@ export const SPARK = (
 );
 const X = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>;
 const UP = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" /></svg>;
+const FULL = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" /></svg>;
+const COPY = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="8.5" y="8.5" width="11" height="11" rx="2.5" /><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" /></svg>;
+const CHECK = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>;
 const STOP = <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden><rect x="7" y="7" width="10" height="10" rx="2" /></svg>;
 
 export const isPhone = () => typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches;
@@ -35,7 +39,7 @@ export const shortcut = () => (typeof navigator !== "undefined" && /Mac|iP(hone|
 /** The chat itself: header, messages, composer. Used in the app's dock and in the Hub's frame (embedded). */
 /** page: the full-size chat on /assistant (no close button; the page lists the past chats). openChat: the page asks
  *  for a chat (id, or null for a new one; n changes each time). onChat: tells the page which chat is showing. */
-export function AssistantPanel({ companyId, onClose, context, onClearContext, focusKey, page = false, openChat, onChat }: {
+export function AssistantPanel({ companyId, onClose, context, onClearContext, focusKey, embedded = false, page = false, openChat, onChat }: {
   companyId: string; onClose?: () => void; context?: AiContext | null; onClearContext?: () => void;
   focusKey?: number; embedded?: boolean; page?: boolean; openChat?: { id: string | null; n: number }; onChat?: (id: string | null) => void;
 }) {
@@ -47,6 +51,7 @@ export function AssistantPanel({ companyId, onClose, context, onClearContext, fo
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
+  const [copied, setCopied] = useState<number | null>(null);
   const abort = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -141,6 +146,9 @@ export function AssistantPanel({ companyId, onClose, context, onClearContext, fo
         <span className="ai-mark">{SPARK}</span>
         <strong className="ai-h">{t("ai.title")}</strong>
         <button type="button" className="ai-chip-btn" onClick={() => { if (!busy) { setChat(null); setMsgs([]); } }} disabled={busy || !msgs.length}>{t("ai.new")}</button>
+        {/* the same chat, full size on the Assistant page (every chat from here is listed there too) */}
+        {!page && <a className="ai-ibtn" href={chat ? `/assistant?chat=${encodeURIComponent(chat)}` : "/assistant"} target={embedded ? "_top" : undefined}
+          aria-label={t("ai.full")} title={t("ai.full")}>{FULL}</a>}
         {onClose && <button type="button" className="ai-ibtn" onClick={onClose} aria-label={t("ai.close")} title={`${t("ai.close")} (Esc)`}>{X}</button>}
       </header>
       <div className="ai-body">
@@ -161,8 +169,15 @@ export function AssistantPanel({ companyId, onClose, context, onClearContext, fo
         )}
         {msgs.map((m, i) => (
           <div key={i} className={`ai-msg ${m.role} ${m.error ? "err" : ""}`}>
-            <div className="ai-text">{m.text}</div>
+            {m.role === "assistant" && !m.error ? <Markdown text={m.text} className="ai-text md" /> : <div className="ai-text">{m.text}</div>}
             {m.proposals?.map((p) => <ProposalCard key={p.id} id={p.id} initial={p.row} />)}
+            {m.role === "assistant" && !m.error && m.text && !(busy && i === msgs.length - 1) && (
+              <div className="ai-acts">
+                <button type="button" className="ai-act" aria-label={copied === i ? t("ai.copied") : t("ai.copy")} title={copied === i ? t("ai.copied") : t("ai.copy")}
+                  onClick={() => { navigator.clipboard?.writeText(m.text).then(() => { setCopied(i); setTimeout(() => setCopied((c) => (c === i ? null : c)), 1600); }, () => {}); }}>
+                  {copied === i ? CHECK : COPY}
+                </button>
+              </div>)}
           </div>))}
         {status && <div className="ai-status"><span className="ai-dots" aria-hidden><i /><i /><i /></span>{status}</div>}
         <div ref={end} />
@@ -243,6 +258,22 @@ export default function AssistantBar({ companyId }: { companyId: string }) {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [open, show]);
+  // The menu's "Assistant" (side menu, top menu, phone bar) opens this side chat instead of leaving the page
+  // (owner 2026-12-09). The chat is saved, so it's on the Assistant page too; ⤢ in the chat opens it there.
+  // Cmd/Ctrl-click or middle-click still opens the page; on the Assistant page itself the link works as usual.
+  useEffect(() => {
+    const click = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a || a.target === "_blank" || dock.current?.contains(a)) return;
+      const u = new URL(a.href, location.href);
+      if (u.origin !== location.origin || u.pathname !== "/assistant" || u.search || location.pathname === "/assistant") return;
+      e.preventDefault(); e.stopPropagation();
+      show(true);
+    };
+    document.addEventListener("click", click, true);
+    return () => document.removeEventListener("click", click, true);
+  }, [show]);
   const drag = useSheetDrag(dock, scrim, () => show(false));
 
   return (
