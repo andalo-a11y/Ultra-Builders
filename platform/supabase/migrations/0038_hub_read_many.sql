@@ -1,5 +1,5 @@
--- 0038: read many Project Hub lists in one call (speed, owner 2026-12-09 "it is all so slow"). PROTOTYPE: awaiting
--- owner OK; measured in the speed report (perf measure report, 2026-12-09).
+-- 0038: read many Project Hub lists in one call (speed, owner 2026-12-09 "it is all so slow"). owner OK 2026-12-09
+-- (speed step 1); measured in the speed report (perf measure report, 2026-12-09).
 --
 -- Why: the Hub asks for ~130 lists when it opens (12 projects x 11 lists). /api/hub/read called hub_read() once per
 -- list, so one page load made ~130 database calls, each checking staff and money access again for every record

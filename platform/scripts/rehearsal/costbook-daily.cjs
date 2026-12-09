@@ -110,7 +110,10 @@ const L = (o) => ({ vendor: V, invoice_no: "INV-5001", date: DAY, project: "Test
     o.on("dialog", (d) => { check("no script ran from invoice text", false, d.message()); d.dismiss().catch(() => {}); });
     await o.setViewportSize({ width: 1440, height: 900 });
     await o.goto(BASE + "/hub/costbook"); await o.waitForSelector("#cb-data", { state: "attached", timeout: 20000 }).catch(() => {});
-    const data = await o.evaluate(() => JSON.parse(document.getElementById("cb-data").textContent).book);
+    // the page gets its rows a page at a time from /hub/costbook/rows (speed step 1): ask it the way the page's search does
+    const rowsOf = async (qs) => (await (await o.request.get(BASE + "/hub/costbook/rows?" + qs)).json()).rows || [];
+    const data = { rates: await rowsOf("tab=rates&q=" + encodeURIComponent("2x6 spf #2 16ft")),
+      lines: (await rowsOf("tab=items&q=" + encodeURIComponent("spf 2x6 #2 16ft"))).map((l) => [l.dt, l.i]) };
     const rate = data.rates.find((x) => x.id === item), y = Object.fromEntries(rate?.y ?? []);
     check("page: the item counts the new accepted prices (3 old + 3 new)", rate && rate.n === 6, rate && rate.n);
     check("page: the item's graph data moved (this year's median includes the new prices)", rate && y[Number(DAY.slice(0, 4))] === 9.825 && rate.dt === DAY, JSON.stringify(rate && rate.y));

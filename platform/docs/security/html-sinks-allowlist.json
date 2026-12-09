@@ -446,8 +446,8 @@
    "file": "src/hub/costbook.ts",
    "sink": "innerHTML",
    "target": "$(\"#cb-panel\")",
-   "count": 1,
-   "why": "Reviewed 2026-12-09: every cost-book value (item, unit, vendor, project, CSI code, notes, dates) goes through esc(); numbers through num()/money()/qty()/pct(); URLs through encodeURIComponent; labels from the fixed i18n list."
+   "count": 2,
+   "why": "Reviewed 2026-12-09: every cost-book value (item, unit, vendor, project, CSI code, notes, dates) goes through esc(); numbers through num()/money()/qty()/pct(); URLs through encodeURIComponent; labels from the fixed i18n list. 2nd (speed step 1, 2026-12-09): the fixed \"didn't load\" message through esc(); the rows from /hub/costbook/rows are drawn by the same esc()/money() code."
   }
  ]
 }

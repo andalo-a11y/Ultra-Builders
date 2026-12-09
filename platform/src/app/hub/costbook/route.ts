@@ -7,6 +7,7 @@ import { effectiveBackground } from "@/lib/branding";
 import { isManager } from "@/lib/roles";
 import { loadSettings, type ObsRow, type RateRow } from "@/lib/estimator/data";
 import { getBook, type Book } from "@/lib/estimator/book";
+import { queryBook, parseQuery, QUERY_TABS } from "@/lib/estimator/book-query";
 import { DIVISIONS } from "@/lib/estimator/model";
 import { costbookPage, messagePage, type CostbookView } from "@/hub/estimator";
 import { costbookBookPage, CB_TABS, CB_STAFF_TABS, type CbTab } from "@/hub/costbook";
@@ -22,7 +23,8 @@ const OBS_COLS = "id, item_id, source_kind, source_ref, vendor, own_crew, projec
 // estimator_settings (money people only). Until 0036 runs they read no rows, so they keep getting "no access".
 // Guests (subs, clients, architects) have no active company here and never reach it. Pages:
 //  - the main page = the Master Cost Book artifact's layout (src/hub/costbook.ts): Unit Rates, Labor & Equipment, Line
-//    Items, Vendors, Sources & Tax (#tab or ?tab=), built from the whole book (src/lib/estimator/book.ts);
+//    Items, Vendors, Sources & Tax (#tab or ?tab=), from the whole book (src/lib/estimator/book.ts), sent a page of
+//    rows at a time (src/lib/estimator/book-query.ts, ./rows);
 //  - ?item=<id>: one item's price history and chart; ?tab=review: the review queue (everyone with money sees it, only
 //    office/admin can decide — the database checks that too); ?tab=settings: the estimate defaults and "New item".
 // A database error is shown as "didn't load", never as an empty book (2026-12-09: the old list's view ran past the 8 s
@@ -82,7 +84,11 @@ export async function GET(req: NextRequest) {
     failed = true;
     console.error("costbook: load failed", (e as { message?: string })?.message ?? e);
   }
-  const page = costbookBookPage({ nonce, lang, wall, company: ctx.active.name, tab, pending: pending ?? 0, money, book, failed,
+  // the first page of rows for the tab asked for (Unit Rates when it is Labor or Sources), so the page draws at once;
+  // the page's script asks /hub/costbook/rows for the rest (speed step 1)
+  const q = new URLSearchParams({ tab: (QUERY_TABS as readonly string[]).includes(tab) ? tab : "rates" });
+  const first = book ? queryBook(book, parseQuery(q)) : null;
+  const page = costbookBookPage({ nonce, lang, wall, company: ctx.active.name, tab, pending: pending ?? 0, money, book, failed, first,
     labor: money ? settings.labor_rates : [], taxes: money ? settings.tax_rates : [], sources: money ? settings.sources : [] });
   return new NextResponse(page, { status: failed ? 503 : 200, headers: HTML });
 }

@@ -62,6 +62,13 @@ const ready = (p) => p.waitForFunction(() => document.body.dataset.cbTab && docu
     t0 = Date.now(); res = await o.request.get(BASE + "/hub/costbook"); await res.text();
     check("owner: next open (cached a minute) under 1.5 s", Date.now() - t0 < 1500, (Date.now() - t0) + " ms");
     check("cost book page: no-store", /no-store/.test(res.headers()["cache-control"] || ""));
+    // speed step 1: one page of rows in the page, the rest from /hub/costbook/rows (the whole book was ~4.9 MB)
+    check("speed: the page no longer carries the whole book (under 400 KB)", html.length < 400000, html.length + " bytes");
+    let rw = await o.request.get(BASE + "/hub/costbook/rows?tab=items&page=3&q=" + encodeURIComponent(someItem[1]));
+    let rj = await rw.json().catch(() => ({}));
+    check("rows: a page of Line Items for the search, private and no-store", rw.status() === 200 && /no-store/.test(rw.headers()["cache-control"] || "") && rj.tab === "items" && rj.total >= 3 && rj.rows.every((l) => l.i && l.dt) && rj.page === Math.min(3, rj.pages - 1), rw.status() + " " + JSON.stringify(rj).slice(0, 200));
+    rj = await (await o.request.get(BASE + "/hub/costbook/rows?tab=rates&page=1")).json();
+    check("rows: page 2 of Unit Rates is 60 rows with the division counts", rj.page === 1 && rj.rows.length === 60 && rj.all > 8000 && Object.keys(rj.divs).length > 3, `${rj.page} ${rj.rows && rj.rows.length} ${rj.all}`);
     await o.setViewportSize({ width: 1440, height: 900 });
     await o.goto(BASE + "/hub/costbook"); await ready(o);
     check("owner: all tabs (Unit Rates, Labor, Line Items, Vendors, Sources & Tax, Review, Defaults)", JSON.stringify(await tabsOf(o)) === JSON.stringify(["rates", "labor", "items", "vendors", "sources", "review", "settings"]), (await tabsOf(o)).join(","));
@@ -140,6 +147,8 @@ const ready = (p) => p.waitForFunction(() => document.body.dataset.cbTab && docu
     const f0 = await login(b, "field");
     res = await f0.request.get(BASE + "/hub/costbook"); html = await res.text();
     check("before 0036: field without the switch gets 'no access'", res.status() === 403 && !html.includes("Made-up item"), res.status());
+    rw = await f0.request.get(BASE + "/hub/costbook/rows?tab=rates");
+    check("before 0036: their rows request is refused too", rw.status() === 403 && !(await rw.text()).includes("Made-up"), rw.status());
     await f0.goto(BASE + "/hub#overview"); await f0.waitForFunction(() => window.__hubAPI, null, { timeout: 15000 }).catch(() => {}); await sleep(2000);
     check("before 0036: no Cost Book button for them", (await visible(f0, 'nav.side .side-btn[data-tab="costbook"]')) === 0);
     res = await o.request.get(BASE + "/hub/costbook");
@@ -155,12 +164,20 @@ const ready = (p) => p.waitForFunction(() => document.body.dataset.cbTab && docu
     const out = await login(b, "outsider");
     x = await out.request.get(BASE + "/hub/costbook"); tx = await x.text();
     check("other company: none of our book", !tx.includes("Made-up item") && !tx.includes("Made-up Supply"), x.status());
+    for (const [who, p] of [["sub guest", sub], ["other company", out]]) {
+      for (const t of ["rates", "items", "vendors"]) {
+        const y = await p.request.get(BASE + "/hub/costbook/rows?tab=" + t + "&q=made-up"), yt = await y.text();
+        check(`${who}: rows request for ${t} returns none of our book`, !yt.includes("Made-up") && !yt.includes(someItem[1]), y.status() + " " + yt.slice(0, 80));
+      }
+    }
     const otok = await token("outsider");
     const oq = await rest(otok, `cost_observations?select=id&company_id=eq.${CO_ID}&limit=3`);
     check("other company: database API returns none of our prices", oq.rows && oq.rows.length === 0);
     const anon = await b.newContext();
     x = await anon.request.get(BASE + "/hub/costbook", { maxRedirects: 0 });
     check("signed out: sent to sign in", x.status() >= 300 && x.status() < 400, x.status());
+    x = await anon.request.get(BASE + "/hub/costbook/rows?tab=rates", { maxRedirects: 0 }); tx = await x.text();
+    check("signed out: no rows", (x.status() >= 300 && x.status() < 500 && x.status() !== 200) && !tx.includes("Made-up"), x.status());
 
     // ---- 5. iPhone 390, iPad, Spanish
     const phone = async (who, w, h, shot) => {
