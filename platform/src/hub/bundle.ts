@@ -23,6 +23,7 @@ import { BILLS_LINK_SCRIPT, withBillsLink } from "@/hub/bills";
 import { DRAWDRAFT_SCRIPT, withDrawDraft } from "@/hub/drawdraft";
 import { TOPBAR_SCRIPT } from "@/hub/topbar";
 import { TRANSLATE_SCRIPT } from "@/hub/translate";
+import { GUARDS_SCRIPT } from "@/hub/guards";
 import { asset, splitMain, withSpeed, type HubAsset } from "@/hub/speed";
 
 // The Hub page with the Job Cost tab added (office roles only). null if the artifact changed the
@@ -90,12 +91,14 @@ export const JS = {
   assistant: asset("assistant", ASSISTANT_SCRIPT),
   // translation of typed text (src/hub/translate.ts, 0033; staff pages)
   translate: asset("translate", TRANSLATE_SCRIPT),
+  // form guards: money boxes over $50,000,000 or not a number stop the save (src/hub/guards.ts, pass B 2026-12-09)
+  guards: asset("guards", GUARDS_SCRIPT),
 };
 // What Home asks the browser to fetch ahead (in idle time) so the first Hub visit already has its code
 // (`office`: owner/admin/office, who get Estimate + "Prepare next draw" when those hooks match).
 export const prefetchUrls = (office: boolean) => {
   const main = office ? (PAGE_DD_ESTIMATOR ?? PAGE_DD_JOBCOST ?? PAGE_DD_BASE ?? PAGE_BASE).main : PAGE_BASE.main;
   return [main, JS.bills, JS.i18n, office ? JS.jobcost : null, office && PAGE_ESTIMATOR ? JS.estimator : null, office ? JS.drawDraft : null,
-    JS.nav, JS.sortable, JS.layout, JS.board, JS.addProject, JS.picker, JS.selects, JS.invlist, JS.all, JS.attach, JS.notes, JS.translate, JS.topbar]
+    JS.nav, JS.sortable, JS.layout, JS.board, JS.addProject, JS.picker, JS.selects, JS.invlist, JS.all, JS.attach, JS.notes, JS.translate, JS.guards, JS.topbar]
     .filter((a): a is HubAsset => !!a).map((a) => a.url);
 };

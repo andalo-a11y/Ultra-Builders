@@ -1480,3 +1480,8 @@ html.ub-big .gs-a .gbadge { position: static; margin-left: auto; }
 .tx-fix-err { margin: 0; color: #ff8f8f; font-size: 13px; }
 .tx-fix-btns { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 @media (prefers-reduced-motion: reduce) { .tx-fix { animation: none; } }
+
+/* touch screens (pass B 2026-12-09): a main button is at least 44 px to tap (Apple / WCAG target size) */
+@media (pointer: coarse) {
+  .btn.primary, button.primary, button[type="submit"] { min-height: 44px; min-width: 44px; }
+}

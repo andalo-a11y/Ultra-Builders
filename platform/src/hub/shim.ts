@@ -105,6 +105,9 @@ ${PREP_JS}
     if (r.status === 401 || r.redirected && /\\/login/.test(r.url)) { location.href = '/login?next=%2Fhub'; return Promise.reject(new Error('Please sign in again')); }
     return r.json().catch(function(){ return {}; }).then(function(j){ var e = new Error(j.error || ('the server said ' + r.status)); if (j.code) e.code = j.code; throw e; });
   }
+  // a signed-out request is redirected to the sign-in page, which answers 200 with HTML: that is "sign in again", not
+  // an answer to parse (pass B 2026-12-09: an expired session showed "Unexpected token '<'" and kept the unsaved row)
+  function okJson(r){ return r.ok && !(r.redirected && /\\/login/.test(r.url)) ? r.json() : bad(r); }
 
   // ---- local copy of each collection the page has opened: parent -> {id: data} ----
   var cols = {}, loading = {}, listeners = [];   // listeners: {parent, id|null, cb}
@@ -115,7 +118,7 @@ ${PREP_JS}
     var batch = queue; queue = []; queueT = null;
     var parents = batch.map(function(q){ return q.parent; });
     fetch((GUEST ? GUEST.read : '/api/hub/read?' + CO) + 'parents=' + parents.map(encodeURIComponent).join('%7C'), {credentials:'same-origin', cache:'no-store'})
-      .then(function(r){ return r.ok ? r.json() : bad(r); })
+      .then(function(r){ return okJson(r); })
       .then(function(all){ batch.forEach(function(q){ q.ok(all[q.parent] || []); }); }, function(e){ batch.forEach(function(q){ q.fail(e); }); });
   }
   function fetchCol(parent){
@@ -164,9 +167,28 @@ ${PREP_JS}
     load(parent).then(function(m){ if (listeners.indexOf(l) >= 0) cb(id === null ? colSnap(m) : docSnap(m, id)); }, function(e){ if (err) err(e); });
     return function(){ var i = listeners.indexOf(l); if (i >= 0) listeners.splice(i, 1); };
   }
+  // Two people (or two tabs) with the same record open (pass B 2026-12-09, scripts/rehearsal/abuse.cjs): the page's
+  // forms save the whole record as it was when the form opened plus what was typed, so a second save wiped what the
+  // first one had just changed in other fields. The copy keeps the last few versions of each record it saw (hist) and
+  // when a form opened (openAt); a form's save of an existing record is checked against the server's copy first and,
+  // if someone else changed it since the form opened, only the fields this person changed are written over theirs.
+  var hist = {}, openAt = 0;
+  function track(parent, id, before){ var p = parent + '/' + id, h = hist[p] || (hist[p] = []); h.push({t: Date.now(), before: clone(before)}); if (h.length > 8) h.shift(); }
+  function baseAt(path, t){ var h = hist[path] || []; for (var i = 0; i < h.length; i++) if (h[i].t > t) return {v: h[i].before}; return null; }
+  function merge3(base, mine, theirs){
+    var out = {}, keys = {}; [base, mine, theirs].forEach(function(o){ Object.keys(o || {}).forEach(function(k){ keys[k] = 1; }); });
+    Object.keys(keys).forEach(function(k){ var b = (base || {})[k], m = mine[k], t = theirs[k];
+      var v = same(m, b) ? t : m; if (v !== undefined) out[k] = v; });
+    return out;
+  }
+  try {
+    new MutationObserver(function(list){ list.forEach(function(r){ var el = r.target; if (el && el.id === 'overlay' && !el.hidden) openAt = Date.now(); }); })
+      .observe(document.documentElement, {attributes: true, subtree: true, attributeFilter: ['hidden']});
+  } catch (e) {}
   function applyLocal(parent, id, data, quiet){   // data undefined = deleted; quiet = update the copy, don't redraw
     var m = cols[parent]; if (!m) return;
     if (data === undefined ? !(id in m) : same(m[id], data)) return;
+    track(parent, id, m[id], data);
     if (data === undefined) delete m[id]; else m[id] = data;
     cachePut(parent);
     if (!quiet) notify(parent, id);
@@ -187,7 +209,9 @@ ${PREP_JS}
   }
   function reload(parent){
     return fetchCol(parent)
-      .then(function(rows){ var m = {}; rows.forEach(function(x){ m[x.id] = x.data; }); var was = cols[parent]; cols[parent] = m; cachePut(parent); if (!GUEST || !same(was, m)) notify(parent); })
+      .then(function(rows){ var m = {}; rows.forEach(function(x){ m[x.id] = x.data; }); var was = cols[parent];
+        if (was) Object.keys(Object.assign({}, was, m)).forEach(function(k){ if (!same(was[k], m[k])) track(parent, k, was[k], m[k]); });
+        cols[parent] = m; cachePut(parent); if (!GUEST || !same(was, m)) notify(parent); })
       .catch(function(){});
   }
   addEventListener('beforeunload', function(e){ if (Object.keys(busy).length) { e.preventDefault(); e.returnValue = ''; } });
@@ -201,7 +225,7 @@ ${PREP_JS}
     if (GUEST.act && m && op !== 'delete' && cur && cur.status !== 'done' && next && next.status === 'done') {
       applyLocal(parent, id, Object.assign({}, cur, {status: 'done'}));
       return fetch(GUEST.act, {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({kind: 'done', ref: m[1], doc: id})})
-        .then(function(r){ return r.ok ? r.json() : bad(r); })
+        .then(function(r){ return okJson(r); })
         .then(function(){ return reload(parent); }, function(e){ say(GUEST.words.cantSave + ((e && e.message) ? ' ' + e.message : '')); return reload(parent); });
     }
     if (Date.now() - saidView > 4000) { saidView = Date.now(); say(GUEST.words.viewOnly); }
@@ -213,12 +237,23 @@ ${PREP_JS}
     if (GUEST) return guestSave(path, op, clone(data), parent, id);
     var body = JSON.stringify({path: path, op: op, data: data === undefined ? null : clone(data)});
     var cur = cols[parent] ? cols[parent][id] : undefined;
+    // a whole-record save of a record that exists, after a form opened: what it was then (see merge3 above)
+    var b0 = op === 'set' && cur !== undefined && openAt ? baseAt(path, openAt) : null, base = b0 ? b0.v : cur, mine = clone(data);
+    var check = op === 'set' && cur !== undefined && openAt > 0;
     applyLocal(parent, id, op === 'delete' ? undefined : op === 'merge' ? Object.assign({}, cur || {}, clone(data)) : clone(data));
     busy[path] = (busy[path] || 0) + 1;
     var done = function(){ if (!--busy[path]) delete busy[path]; };
     chain[path] = (chain[path] || Promise.resolve()).then(function(){
-      return fetch('/api/hub/write', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: body})
-        .then(function(r){ return r.ok ? r.json() : bad(r); })
+      if (!check || !base) return body;
+      return fetchCol(parent).then(function(rows){
+        var t = null; rows.forEach(function(x){ if (x.id === id) t = x.data; });
+        if (!t || same(t, base) || same(t, mine)) return body;
+        var m = merge3(base, mine, t); applyLocal(parent, id, m);
+        return JSON.stringify({path: path, op: op, data: m});
+      }, function(){ return body; });
+    }).then(function(b){
+      return fetch('/api/hub/write', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: b})
+        .then(function(r){ return okJson(r); })
         .then(function(j){
           done();
           // a merge's result can include other people's fields, so let the feed bring the full record
@@ -348,7 +383,7 @@ ${PREP_JS}
           || /^(invoices|estimates|jobcost|budget|draws|changes|changeOrders)$/.test((document.querySelector('.tab[aria-selected="true"]') || {dataset:{}}).dataset.tab || '');
       return ubPrep(file).then(function(p){
         return fetch('/api/hub/upload', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({name: p.name, type: p.type, size: p.blob.size, money: money})})
-          .then(function(r){ return r.ok ? r.json() : bad(r); })
+          .then(function(r){ return okJson(r); })
           .then(function(j){
             // XMLHttpRequest rather than fetch so a big plan set or video can show how far along it is
             return new Promise(function(res, rej){

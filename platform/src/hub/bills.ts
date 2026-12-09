@@ -144,6 +144,28 @@ tr.roll-x td{padding:0 6px 10px 22px}
 .ri .nofile{color:var(--faint);font-size:12px}.ri .rv{grid-column:1/-1;min-width:0}.ri .rv img{display:block;width:100%;max-width:760px;height:auto;border-radius:8px;background:#fff;margin-top:6px}
 @media (max-width:640px){.roll-n{display:inline-block}tr.roll td.ref{display:none}tr.roll-x td{padding:0 4px 8px}.ri-list{position:sticky;left:0;width:calc(100vw - 72px);max-width:100%}.ri{grid-template-columns:auto minmax(0,1fr) auto;font-size:12.5px}.ri .ro{grid-column:1/-1}}
 @media print{tr.roll-x[hidden]{display:none!important}}
+/* phone (pass B 2026-12-09: the 640 px table made the page scroll sideways on an iPhone): each bill is two lines like
+   the Hub's invoice list (src/hub/invoicelist.ts): name and amount, then dates · ref · aging · status */
+@media screen and (max-width:640px){
+ .tw{overflow:visible}
+ table,tbody{display:block;min-width:0;width:100%}
+ thead{display:none}
+ tbody tr{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:0;padding:9px 4px;border-bottom:1px solid var(--rule)}
+ tbody tr::after{content:"";order:1;flex-basis:100%;height:3px}
+ tbody td{display:block;border:0!important;padding:0;width:auto}
+ td.first{order:0;flex:1 1 0;min-width:0;width:auto;padding-right:10px}
+ td.amt{order:0;flex:none;width:auto;font-weight:600;font-size:14px}
+ td.d,td.ref,td.age,td.st{order:2;flex:none;font-size:11.5px;width:auto;padding:0}
+ td.d{color:var(--muted)}
+ td.d ~ td::before{content:"\\00b7";margin:0 6px;color:var(--faint);font-weight:400}
+ td.amt::before{content:none!important}
+ td.ref br{display:none}td.ref .chip{margin:0 0 0 6px}
+ td.st{padding-left:0}
+ .note{max-width:none}
+ tr.roll-x{display:block;padding:0 0 8px}tr.roll-x::after{display:none}
+ tr.roll-x td{display:block;width:100%;padding:0 4px!important}
+ .ri-list{position:static;width:100%}
+}
 .ap-from{color:var(--faint);font-size:11px;margin:10px 0 0}
 .ap-msg{max-width:560px;margin:12vh auto;text-align:center}.ap-msg h1{font-size:20px}.ap-msg p{color:var(--muted)}
 #ub-hub{position:fixed;left:22px;bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:45;display:flex;align-items:center;gap:8px;height:42px;padding:0 16px 0 12px;border-radius:999px;

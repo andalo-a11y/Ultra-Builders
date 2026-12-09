@@ -103,6 +103,12 @@ suite boxes node scripts/rehearsal/boxes.cjs
 # owner 2026-12-09: no "Pick a Project" anywhere (All Projects lists every section), one Estimate / Takeoff page, Cost Book in the phone menu
 suite allprojects node scripts/rehearsal/allprojects.cjs
 suite invoice-list node scripts/rehearsal/invoice-list.cjs
+# pass B (owner 2026-12-09, "every single function has to be touched"): the owner's page flows again as office (same
+# rights; the matrix's office column), the matrix's remaining sub / outsider / field cells, the routes no suite opened
+for t in invoices change-orders draws draw-draft estimates schedule closeout budget documents calendar overview readable-notes; do
+  suite office-$t env REHEARSAL_OWNER_AS=office node scripts/rehearsal/$t.cjs
+done
+suite matrix-gaps node scripts/rehearsal/matrix-gaps.cjs
 # owner 2026-12-09: Needs Your Call cards and record notes laid out as question / summary / Facts / Assumptions / Opinion
 suite review-cards node scripts/rehearsal/review-cards.cjs
 # Unpaid Bills in the app (owner 2026-12-09): import, tiles open it in-app, the sheet's rules, money-gating
@@ -114,6 +120,12 @@ suite subs node scripts/rehearsal/subs.cjs
 suite messages node scripts/rehearsal/messages.cjs
 suite translation node scripts/rehearsal/translation.cjs
 suite markup node scripts/rehearsal/markup.cjs
+# pass B: every role's main pages on an iPhone, an iPad and a computer (sideways scroll, 44 px taps, cut-off words, console
+# errors, broken links, English on Spanish screens); then broken inputs on the forms; then the routes no suite opened
+# (it signs the owner out at the end, so it runs after every suite that uses the owner's session)
+suite devices node scripts/rehearsal/devices.cjs
+suite abuse node scripts/rehearsal/abuse.cjs
+suite routes node scripts/rehearsal/routes.cjs
 # the owner's 14-attacks checklist in the browser (last: its wrong-sign-in-code step can use up the code-check limit)
 suite attacks14 node scripts/rehearsal/attacks14.cjs
 stop_ai

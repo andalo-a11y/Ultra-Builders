@@ -359,6 +359,49 @@ $("#f-payon").onclick = () => { const s = $("#f-status"); s.value = s.value === 
     find: "function renderInvoices(){\n",
     replace: "function renderInvoices(){\n  try { if (window.__ubInvTab) window.__ubInvTab(); } catch(e){}\n",
   },
+  {
+    // Pass B 2026-12-09 (scripts/rehearsal/abuse.cjs): one record with a date that isn't a date (e.g. "2026-13-45" from
+    // an import or the API) threw "Invalid time value" in localISO() on every redraw, so the whole Hub stopped drawing.
+    // A bad date now counts as no date ("" / "—"), like an empty one; good dates read exactly as before.
+    name: "bad-date-no-crash",
+    find: 'const localISO = (d = new Date()) => new Date(d - d.getTimezoneOffset()*60000).toISOString().slice(0,10);\nconst addDays = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate()+n); return localISO(d); };\nconst fdate = iso => iso ? new Date(iso + "T12:00:00").toLocaleDateString(',
+    replace: 'const localISO = (d = new Date()) => { const t = new Date(d - d.getTimezoneOffset()*60000); return isNaN(t) ? "" : t.toISOString().slice(0,10); };\nconst addDays = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate()+n); return localISO(d); };\nconst fdate = iso => iso && !isNaN(new Date(iso + "T12:00:00")) ? new Date(iso + "T12:00:00").toLocaleDateString(',
+  },
+  {
+    // Pass B 2026-12-09 (scripts/rehearsal/devices.cjs, Spanish on the iPhone): the Calendar tab's own words were fixed
+    // English ("Today", "Week", "3-Week Lookahead", "+ Add Event", day names …) on Spanish screens. They now come from
+    // the "hub.calv." words (src/lib/i18n); English reads exactly as before. Each text must be in renderCalendar() once.
+    name: "calendar-words",
+    apply: (html) => {
+      const a = html.indexOf("function renderCalendar("), b = a < 0 ? -1 : html.indexOf("\n}\n", a);
+      if (a < 0 || b < 0) throw new Error('page fix "calendar-words": renderCalendar() not found');
+      let f = html.slice(a, b);
+      const R = [
+        ['<option value="">All Projects</option>', '<option value="">${LB("hub.calv.allProjects")}</option>'],
+        ['data-cal-today>Today</button>', 'data-cal-today>${LB("hub.calv.today")}</button>'],
+        ['data-cal-mode="${m}">${tc(m)}</button>', 'data-cal-mode="${m}">${LB("hub.calv.mode." + m)}</button>'],
+        ['data-cal-add>+ Add Event</button>', 'data-cal-add>${LB("hub.calv.add")}</button>'],
+        ['>Nothing in the next 60 days with these filters.</p>', '>${LB("hub.calv.none60")}</p>'],
+        ['<p class="box-empty">Nothing scheduled. <button', '<p class="box-empty">${LB("hub.calv.noneDay")} <button'],
+        ['data-cal-add="${calSel}">Add an event</button>', 'data-cal-add="${calSel}">${LB("hub.calv.addOne")}</button>'],
+        ['<h2>3-Week Lookahead</h2>', '<h2>${LB("hub.calv.lookahead")}</h2>'],
+        ['<b>Needs follow-up</b>', '<b>${LB("hub.calv.followUp")}</b>'],
+        ['<p class="box-empty">Nothing in the next three weeks.</p>', '<p class="box-empty">${LB("hub.calv.none3w")}</p>'],
+        ['data-cal-nav="-1" aria-label="Previous">', 'data-cal-nav="-1" aria-label="${LB("hub.calv.prev")}">'],
+        ['data-cal-nav="1" aria-label="Next">', 'data-cal-nav="1" aria-label="${LB("hub.calv.next")}">'],
+        ['"Week of " + fdate(from)', 'LB("hub.calv.weekOf", {date:fdate(from)})'],
+        ['"Next 60 Days"', 'LB("hub.calv.next60")'],
+        ['title="Needs attention"', 'title="${LB("hub.calv.attention")}"'],
+        ['["Sun","Mon","Tue","Wed","Thu","Fri","Sat"]', 'String(LB("hub.calv.dows")).split(",")'],
+      ];
+      for (const [x, y] of R) {
+        const n = f.split(x).length - 1;
+        if (n !== 1) throw new Error(`page fix "calendar-words": expected ${JSON.stringify(x)} once, found ${n}`);
+        f = f.replace(x, () => y);
+      }
+      return html.slice(0, a) + f + html.slice(b);
+    },
+  },
 ];
 export function applyPageFixes(html) {
   for (const f of PAGE_FIXES) {

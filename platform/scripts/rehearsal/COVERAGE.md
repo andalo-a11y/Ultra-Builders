@@ -23,16 +23,16 @@ Counts at the bottom.
 |---|---|---|---|---|---|
 | Open the tab / list | invoices | roles | ✗ invoices (tab hidden, #invoices → Overview) | ✗ invoices (reads nothing) | ✗ invoices (reads nothing) |
 | Add (vendor, amount, date required) | invoices, crowd | roles, crowd | ✗ invoices, ✗ roles, ✗ crowd | ✗ invoices | ✗ invoices |
-| EAS Framing refused as a vendor (our payroll) | invoices | — | n/a: can't add | n/a | n/a |
-| Edit amount | invoices, crowd | invoices, crowd | ✗ invoices, ✗ crowd | — | ✗ invoices |
-| Edit vendor / date (due date follows) | invoices, crowd | crowd | ✗ crowd | — | ✗ crowd |
-| Overdue display | invoices | — | n/a | n/a | n/a |
-| Pay in full (amount, date, method) | invoices | — | n/a | n/a | n/a |
-| Attach a screenshot to an existing invoice: no duplicate warning | invoices | — | n/a | n/a | n/a |
-| Duplicate rules (same # written differently, same amount new #, other vendor, edit into a dup) | invoices | — | n/a | n/a | n/a |
-| Search / status filter | invoices | — | n/a | n/a | n/a |
-| Export CSV | invoices | — | n/a | n/a | n/a |
-| Delete (two presses) | invoices | — | ✗ invoices | — | ✗ invoices |
+| EAS Framing refused as a vendor (our payroll) | invoices | office-invoices | n/a: can't add | n/a | n/a |
+| Edit amount | invoices, crowd | invoices, crowd | ✗ invoices, ✗ crowd | ✗ matrix-gaps | ✗ invoices |
+| Edit vendor / date (due date follows) | invoices, crowd | crowd | ✗ crowd | ✗ matrix-gaps | ✗ crowd |
+| Overdue display | invoices | office-invoices | n/a | n/a | n/a |
+| Pay in full (amount, date, method) | invoices | office-invoices | n/a | n/a | n/a |
+| Attach a screenshot to an existing invoice: no duplicate warning | invoices | office-invoices | n/a | n/a | n/a |
+| Duplicate rules (same # written differently, same amount new #, other vendor, edit into a dup) | invoices | office-invoices | n/a | n/a | n/a |
+| Search / status filter | invoices | office-invoices | n/a | n/a | n/a |
+| Export CSV | invoices | office-invoices | n/a | n/a | n/a |
+| Delete (two presses) | invoices | office-invoices | ✗ invoices | ✗ matrix-gaps | ✗ invoices |
 | Field with the money switch on → allowed; switched off → refused at once | n/a | n/a | invoices (field2@), crowd | n/a | n/a |
 
 ## Change orders
@@ -40,32 +40,32 @@ Counts at the bottom.
 | Action | owner | office | field | sub | outsider |
 |---|---|---|---|---|---|
 | Open the tab / list | change-orders | change-orders | ✗ change-orders (hidden, reads nothing, no amounts on Overview) | ✗ change-orders | ✗ change-orders |
-| Add (numbering, required fields, notice due) | change-orders | — | ✗ change-orders | — | — |
-| Edit amount / description / notes | change-orders, crowd | crowd | ✗ change-orders, ✗ crowd | — | ✗ change-orders, ✗ crowd |
+| Add (numbering, required fields, notice due) | change-orders | office-change-orders | ✗ change-orders | ✗ matrix-gaps | ✗ matrix-gaps |
+| Edit amount / description / notes | change-orders, crowd | crowd | ✗ change-orders, ✗ crowd | ✗ matrix-gaps | ✗ change-orders, ✗ crowd |
 | Status change (every status; signed / rejected totals) | change-orders, crowd | change-orders, crowd | ✗ change-orders, ✗ crowd | ✗ change-orders | ✗ crowd |
-| Notice late → Overview Needs Attention; work started not signed flag | change-orders | — | n/a | n/a | n/a |
-| Attach a file (money file) | change-orders, attachments | — | ✗ change-orders, ✗ attachments (can't open it) | ✗ change-orders (can't open it) | — |
-| Company View shows open change orders | change-orders | — | n/a | n/a | n/a |
-| Share Hub change orders with a guest | ✗ change-orders (share builder refuses money) | — | n/a | ✗ change-orders (guest_hub section refused) | n/a |
+| Notice late → Overview Needs Attention; work started not signed flag | change-orders | office-change-orders | n/a | n/a | n/a |
+| Attach a file (money file) | change-orders, attachments | office-change-orders | ✗ change-orders, ✗ attachments (can't open it) | ✗ change-orders (can't open it) | ✗ matrix-gaps |
+| Company View shows open change orders | change-orders | office-change-orders | n/a | n/a | n/a |
+| Share Hub change orders with a guest | ✗ change-orders (share builder refuses money) | office-change-orders | n/a | ✗ change-orders (guest_hub section refused) | n/a |
 | Website change orders shared with a sub's company | — | — | n/a | change-orders (sees only theirs, no crew names / prices) | ✗ change-orders |
-| Delete | change-orders | — | ✗ change-orders | — | — |
+| Delete | change-orders | office-change-orders | ✗ change-orders | ✗ matrix-gaps | ✗ matrix-gaps |
 
 ## Loan draws
 
 | Action | owner | office | field | sub | outsider |
 |---|---|---|---|---|---|
 | Open the tab / list | draws | draws | ✗ draws (hidden, reads nothing, no amounts on Overview) | ✗ draws | ✗ draws |
-| Create (numbering, duplicate # and 0 refused) | draws | — | ✗ draws | — | — |
-| Put invoices in a draw (invoice form) / take one out | draws | — | ✗ draws | — | — |
-| Totals, documented count, Use invoice total | draws | — | n/a | n/a | n/a |
-| Status draft → submitted → funded (billing status on invoices) | draws, crowd | crowd | ✗ draws, ✗ crowd | — | ✗ crowd |
+| Create (numbering, duplicate # and 0 refused) | draws | office-draws | ✗ draws | ✗ matrix-gaps | ✗ matrix-gaps |
+| Put invoices in a draw (invoice form) / take one out | draws | office-draws | ✗ draws | ✗ matrix-gaps | ✗ matrix-gaps |
+| Totals, documented count, Use invoice total | draws | office-draws | n/a | n/a | n/a |
+| Status draft → submitted → funded (billing status on invoices) | draws, crowd | crowd | ✗ draws, ✗ crowd | ✗ matrix-gaps | ✗ crowd |
 | Edit amount | crowd | draws, crowd | ✗ crowd | ✗ draws | ✗ draws, ✗ crowd |
-| Company View: awaiting funding, Late after 30 days | draws | — | n/a | n/a | n/a |
-| Attach a file (money file) | draws | — | — | — | — |
-| Backup CSV / invoices filter by draw | draws | — | n/a | n/a | n/a |
-| Delete (invoices stay, unassigned) | draws | — | ✗ draws | — | — |
+| Company View: awaiting funding, Late after 30 days | draws | office-draws | n/a | n/a | n/a |
+| Attach a file (money file) | draws | office-draws | — | ✗ matrix-gaps | ✗ matrix-gaps |
+| Backup CSV / invoices filter by draw | draws | office-draws | n/a | n/a | n/a |
+| Delete (invoices stay, unassigned) | draws | office-draws | ✗ draws | ✗ matrix-gaps | ✗ matrix-gaps |
 | Prepare next draw (2026-12-09): cutoff, EAS Framing billed as labor, statement/hold/retainage/duplicates left off, draft only | draw-draft | draw-draft (Spanish panel) | ✗ draw-draft (no button, writes refused, crew-hours API 403); field + money switch: button, crew-hours API 403, reads crew totals only (no names/hours), no crew table or LABOR SUPPORT page | ✗ draw-draft | — |
-| Draft: remove/add bills, own lines, crew hours from the time clock (this project only; trade, rates, unapproved; office-only per-person lines), fee % project/one-off (default 12%), totals, cumulative Excel/PDF, "Framing / GC Labor" section, backup PDF (FRAMING / GC LABOR divider, LABOR SUPPORT, EAS divider), ready, delete; never submitted/funded | draw-draft | — | n/a | n/a | n/a |
+| Draft: remove/add bills, own lines, crew hours from the time clock (this project only; trade, rates, unapproved; office-only per-person lines), fee % project/one-off (default 12%), totals, cumulative Excel/PDF, "Framing / GC Labor" section, backup PDF (FRAMING / GC LABOR divider, LABOR SUPPORT, EAS divider), ready, delete; never submitted/funded | draw-draft | office-draw-draft | n/a | n/a | n/a |
 | Supplier materials (2026-12-09): import (dry run, apply twice, person-edited records kept), one row per job per supplier with "N invoices" in All Projects Invoices, project Invoices and Unpaid Bills (statement line replaced), Open shows the picture inline / PDF in a new tab, 390 px, each invoice a draw line with all pages in the backup PDF | supplier-materials | — (strings in es.ts) | n/a | n/a | n/a |
 
 ## Estimates
@@ -73,36 +73,36 @@ Counts at the bottom.
 | Action | owner | office | field | sub | outsider |
 |---|---|---|---|---|---|
 | Open the tab / list | estimates | estimates | ✗ estimates (hidden, reads nothing) | ✗ estimates | ✗ estimates |
-| Add with PDF, download from list | estimates | — | ✗ estimates (can't open the PDF) | — | — |
-| Edit amount / notes | estimates | — | ✗ estimates | ✗ estimates | — |
+| Add with PDF, download from list | estimates | office-estimates | ✗ estimates (can't open the PDF) | ✗ matrix-gaps | ✗ matrix-gaps |
+| Edit amount / notes | estimates | office-estimates | ✗ estimates | ✗ estimates | ✗ matrix-gaps |
 | Status change (accepted, declined, expired on Overview) | estimates | estimates | n/a | n/a | n/a |
-| Invoice against it; left to bill / Over; Budget "Quoted" | estimates | — | n/a | n/a | n/a |
-| Export CSV | estimates | — | n/a | n/a | n/a |
-| Delete (invoices stay, unlinked) | estimates | — | ✗ estimates | — | ✗ estimates |
+| Invoice against it; left to bill / Over; Budget "Quoted" | estimates | office-estimates | n/a | n/a | n/a |
+| Export CSV | estimates | office-estimates | n/a | n/a | n/a |
+| Delete (invoices stay, unlinked) | estimates | office-estimates | ✗ estimates | ✗ matrix-gaps | ✗ estimates |
 
 ## Schedule (phases)
 
 | Action | owner | office | field | sub | outsider |
 |---|---|---|---|---|---|
-| Open / list (date order, late, KPI, Make-Ready) | schedule | — | schedule | ✗ schedule (reads nothing directly) | ✗ schedule |
-| Add (name required, finish not before start) | schedule | — | schedule | — | ✗ schedule |
-| Move dates (reorders) | schedule, crowd | crowd | crowd | ✗ schedule | — |
-| Edit % / status / constraints, mark Done | schedule, crowd | crowd | schedule, crowd | — | — |
-| Set Baseline, slip shown (+4d) | schedule | — | — | n/a | n/a |
-| Attach files | attachments | attachments (office's files) | attachments (opens office's files) | — | — |
+| Open / list (date order, late, KPI, Make-Ready) | schedule | office-schedule | schedule | ✗ schedule (reads nothing directly) | ✗ schedule |
+| Add (name required, finish not before start) | schedule | office-schedule | schedule | ✗ matrix-gaps | ✗ schedule |
+| Move dates (reorders) | schedule, crowd | crowd | crowd | ✗ schedule | ✗ matrix-gaps |
+| Edit % / status / constraints, mark Done | schedule, crowd | crowd | schedule, crowd | ✗ matrix-gaps | ✗ matrix-gaps |
+| Set Baseline, slip shown (+4d) | schedule | office-schedule | matrix-gaps | n/a | n/a |
+| Attach files | attachments | attachments (office's files) | attachments (opens office's files) | ✗ matrix-gaps | ✗ matrix-gaps |
 | Drag to reorder | reorder | — | — | n/a | n/a |
-| Delete | schedule | — | — | — | ✗ schedule |
+| Delete | schedule | office-schedule | matrix-gaps | ✗ matrix-gaps | ✗ schedule |
 
 ## Closeout
 
 | Action | owner | office | field | sub | outsider |
 |---|---|---|---|---|---|
 | Open / list (types, overdue, open count, Overview, Company View) | closeout | closeout | closeout (reads it) | ✗ closeout | ✗ closeout |
-| Add item / document | closeout | — | closeout (owner decision 2026-12-07, 0023; office sees it) | — | — |
-| Edit due date / notes | closeout | — | — | — | — |
-| Mark done / reopen | closeout | closeout | closeout | ✗ closeout | — |
-| Attach a file | closeout | — | — | — | — |
-| Delete | closeout | — | — | — | ✗ closeout |
+| Add item / document | closeout | office-closeout | closeout (owner decision 2026-12-07, 0023; office sees it) | ✗ matrix-gaps | ✗ matrix-gaps |
+| Edit due date / notes | closeout | office-closeout | matrix-gaps | ✗ matrix-gaps | ✗ matrix-gaps |
+| Mark done / reopen | closeout | closeout | closeout | ✗ closeout | ✗ matrix-gaps |
+| Attach a file | closeout | office-closeout | matrix-gaps | ✗ matrix-gaps | ✗ matrix-gaps |
+| Delete | closeout | office-closeout | matrix-gaps | ✗ matrix-gaps | ✗ closeout |
 
 ## Budget and Project Settings
 
@@ -110,62 +110,62 @@ Counts at the bottom.
 |---|---|---|---|---|---|
 | Open the Budget tab | budget | budget | ✗ budget (no tab; their project copy has no budget / loan) | ✗ budget | ✗ budget |
 | Edit / add / remove lines (used line can't go), totals | budget | budget | ✗ budget (refused, rolled back) | ✗ budget | ✗ budget |
-| Over-budget line in red; line opens its invoices | budget | — | n/a | n/a | n/a |
-| Export CSV | budget | — | n/a | n/a | n/a |
-| Project Settings: lender, loan #, loan amount → top bar | budget | — | ✗ budget (top bar shows —) | — | — |
+| Over-budget line in red; line opens its invoices | budget | office-budget | n/a | n/a | n/a |
+| Export CSV | budget | office-budget | n/a | n/a | n/a |
+| Project Settings: lender, loan #, loan amount → top bar | budget | office-budget | ✗ budget (top bar shows —) | — | — |
 | Edit the project record (address etc.) | crowd | crowd | ✗ roles, ✗ crowd | — | ✗ crowd |
 
 ## Plans & Documents
 
 | Action | owner | office | field | sub | outsider |
 |---|---|---|---|---|---|
-| Open / list | documents | — | documents | ✗ documents (reads nothing directly) | ✗ documents |
-| Add with file (required fields) | documents | — | documents | — | — |
-| Change-order document: number, cost, linked estimate, CO totals panel | documents | — | ✗ documents (cost cut out by the database, totals and cost input hidden, cost change refused; their save keeps the cost — bug B fixed, 0023) | n/a | n/a |
-| Filters (type, discipline, search), superseded / current only | documents | — | — | n/a | n/a |
-| Edit status (superseded, approved) | documents | — | ✗ documents (can't change the linked estimate) | ✗ documents | — |
-| Export register CSV | documents | — | n/a | n/a | n/a |
-| Delete | documents | — | — | — | ✗ documents |
+| Open / list | documents | office-documents | documents | ✗ documents (reads nothing directly) | ✗ documents |
+| Add with file (required fields) | documents | office-documents | documents | ✗ matrix-gaps | ✗ matrix-gaps |
+| Change-order document: number, cost, linked estimate, CO totals panel | documents | office-documents | ✗ documents (cost cut out by the database, totals and cost input hidden, cost change refused; their save keeps the cost — bug B fixed, 0023) | n/a | n/a |
+| Filters (type, discipline, search), superseded / current only | documents | office-documents | — | n/a | n/a |
+| Edit status (superseded, approved) | documents | office-documents | ✗ documents (can't change the linked estimate) | ✗ documents | ✗ matrix-gaps |
+| Export register CSV | documents | office-documents | n/a | n/a | n/a |
+| Delete | documents | office-documents | matrix-gaps | ✗ matrix-gaps | ✗ documents |
 | Shared with a client (no change orders, contracts hand-picked) | portals | — | n/a | portals (not switched on → can't open) | n/a |
 
 ## Calendar (events and inspections)
 
 | Action | owner | office | field | sub | outsider |
 |---|---|---|---|---|---|
-| Add (title + date required, end not before start, https source) | calendar | — | calendar | — | ✗ calendar |
-| Every status; failed / past inspection flagged on Overview | calendar | — | — | n/a | n/a |
-| Move to another day; multi-day | calendar | — | calendar | ✗ calendar | — |
-| Company View asks which project | calendar | — | n/a | n/a | n/a |
-| Shows on Overview Coming Up and the Schedule's inspections row | calendar | — | — | n/a | n/a |
+| Add (title + date required, end not before start, https source) | calendar | office-calendar | calendar | ✗ matrix-gaps | ✗ calendar |
+| Every status; failed / past inspection flagged on Overview | calendar | office-calendar | matrix-gaps | n/a | n/a |
+| Move to another day; multi-day | calendar | office-calendar | calendar | ✗ calendar | ✗ matrix-gaps |
+| Company View asks which project | calendar | office-calendar | n/a | n/a | n/a |
+| Shows on Overview Coming Up and the Schedule's inspections row | calendar | office-calendar | — | n/a | n/a |
 | No money items on the calendar | n/a | n/a | calendar | n/a | n/a |
-| Read | calendar | — | calendar | ✗ calendar | ✗ calendar |
-| Delete | calendar | — | — | — | — |
+| Read | calendar | office-calendar | calendar | ✗ calendar | ✗ calendar |
+| Delete | calendar | office-calendar | matrix-gaps | ✗ matrix-gaps | ✗ matrix-gaps |
 
 ## Overview, Needs Your Call, Update Log
 
 | Action | owner | office | field | sub | outsider |
 |---|---|---|---|---|---|
-| Needs Your Call: Yes, Do It (note required) / Ignore | overview | — | ✗ overview (no box, reads nothing, refused) | ✗ overview | ✗ overview |
-| Update line → Update Log | overview | — | overview (no line shown) | n/a | n/a |
-| KPI tiles open their tab | overview | — | — | n/a | n/a |
-| Company View: Needs Your Call opens the job | overview | — | n/a | n/a | n/a |
-| Needs Your Call detail readable: bullet lines, bold labels, link chips (Email ↗ office-only tip, QuickBooks ↗), Show more; `<img onerror>` text stays text | readable-notes | — | n/a (no box) | n/a | n/a |
-| Notes box → "Sources" chips (de-duplicated, attachments' source links, no javascript:) | readable-notes (invoice, draw) | — | — | n/a | n/a |
-| Open a record → its files with "Open ↗" (invoices, estimates, documents, draws, change orders; javascript: url defused) | readable-notes | — | ✗ readable-notes (reads no draws / change orders) | — | — |
+| Needs Your Call: Yes, Do It (note required) / Ignore | overview | office-overview | ✗ overview (no box, reads nothing, refused) | ✗ overview | ✗ overview |
+| Update line → Update Log | overview | office-overview | overview (no line shown) | n/a | n/a |
+| KPI tiles open their tab | overview | office-overview | — | n/a | n/a |
+| Company View: Needs Your Call opens the job | overview | office-overview | n/a | n/a | n/a |
+| Needs Your Call detail readable: bullet lines, bold labels, link chips (Email ↗ office-only tip, QuickBooks ↗), Show more; `<img onerror>` text stays text | readable-notes | office-readable-notes | n/a (no box) | n/a | n/a |
+| Notes box → "Sources" chips (de-duplicated, attachments' source links, no javascript:) | readable-notes (invoice, draw) | office-readable-notes | — | n/a | n/a |
+| Open a record → its files with "Open ↗" (invoices, estimates, documents, draws, change orders; javascript: url defused) | readable-notes | office-readable-notes | ✗ readable-notes (reads no draws / change orders) | — | — |
 
 ## Punch list, RFIs, photos
 
 | Action | owner | office | field | sub | outsider |
 |---|---|---|---|---|---|
 | Punch: add / edit / status / comment / photo | clicks, crowd | clicks, roles, crowd | clicks, roles, crowd | uploads (through their portal: a photo for a punch item shared with them, API; Sam opens it once office adds it) | ✗ roles, ✗ crowd |
-| Punch: board drag (mouse, keyboard, touch) | board | — | — | n/a | n/a |
-| Punch: delete | crowd | roles | roles | — | — |
+| Punch: board drag (mouse, keyboard, touch) | board | — | matrix-gaps | n/a | n/a |
+| Punch: delete | crowd | roles | roles | ✗ matrix-gaps | ✗ matrix-gaps |
 | RFIs: write / required / send / answer / overdue / CSV | rfis | crowd | rfis, crowd | share (client/sub see shared RFIs, ask a question) | ✗ crowd |
 | RFIs: edit status / answer under load | crowd | crowd | crowd | n/a | ✗ crowd |
-| RFIs: attach | attachments | — | attachments (sees it) | — | — |
-| RFIs: delete a draft (sent can't be) | rfis | — | rfis | — | — |
+| RFIs: attach | attachments | — | attachments (sees it) | ✗ matrix-gaps | ✗ matrix-gaps |
+| RFIs: delete a draft (sent can't be) | rfis | — | rfis | ✗ matrix-gaps | ✗ matrix-gaps |
 | Site photos: upload / open (GPS stripped) | uploads | roles | roles | uploads | — |
-| Site photos: missing file → retried, then "Photo not available yet" tile + Open in Dropbox ↗, no broken image | readable-notes | — | — | — | n/a |
+| Site photos: missing file → retried, then "Photo not available yet" tile + Open in Dropbox ↗, no broken image | readable-notes | office-readable-notes | — | — | n/a |
 
 ## Sharing, guests, website items
 
@@ -184,7 +184,7 @@ Counts at the bottom.
 | Action | owner | office | field | sub | outsider |
 |---|---|---|---|---|---|
 | Pin a job site | crowd | time | n/a | n/a | n/a |
-| Clock in / lunch / switch job / clock out | n/a | n/a | time, crowd | — | ✗ crowd (other company) |
+| Clock in / lunch / switch job / clock out | n/a | n/a | time, crowd | ✗ matrix-gaps | ✗ crowd (other company) |
 | Off-site flag, foreman clocks a worker, dispute, auto-close | n/a | time | time | n/a | n/a |
 | Review, approve week, client hours report | — | time | ✗ time | n/a | n/a |
 | Money / foreman switch for someone | crowd | crowd | ✗ crowd | n/a | n/a |
@@ -204,7 +204,7 @@ Counts at the bottom.
 
 | Action | owner | office | field | sub | outsider |
 |---|---|---|---|---|---|
-| Home dashboard / sub's project list | roles | — | roles | roles | — |
+| Home dashboard / sub's project list | roles | devices (opens, phone / tablet / computer) | roles | roles | devices (opens on phone / tablet / computer) |
 | Open the Hub | roles | roles | roles | ✗ roles | ✗ roles (sees none of ours) |
 | Projects page ↔ Hub projects, add a project | projects-hub, fixes | — | — | n/a | n/a |
 | Project picker (search, keyboard, Company View, phone) | picker | — | picker | n/a | n/a |
@@ -218,7 +218,7 @@ table headers whose words don't fit, broken images, page errors or a page langua
 
 | Action | owner | office | field | sub | outsider |
 |---|---|---|---|---|---|
-| Step 1 screens (sign-in, Home, My Work, Time clock, menu, Hub punch / schedule / photos / RFIs), switch back to English | spanish | spanish | spanish | — | n/a |
+| Step 1 screens (sign-in, Home, My Work, Time clock, menu, Hub punch / schedule / photos / RFIs), switch back to English | spanish | spanish | spanish | devices (sub@ in Spanish on an iPhone: Home, portal Hub, Messages) | n/a |
 | Step 2 office & money screens (Hub Overview, Invoices, Estimates, Budget, Documents, Draws, Change orders, Closeout, Job Cost, Hub forms; Needs Your Call, Team, My settings, Assistant settings, Reminder keys, Review time, Client hours, Job pins, Portals, Client & sub views); English unchanged | spanish-office | spanish-office | spanish-office (without and with "Can handle money") | — | n/a |
 
 ## Files, email attachments, notes, health check (owner request 2026-12-08)
@@ -339,6 +339,44 @@ money totals on their Documents tab" FAIL on purpose.
   be tested. `nightly.sh` now stops only its own port; suites read `REHEARSAL_BASE` / `REHEARSAL_DB` /
   `NEXT_PUBLIC_SUPABASE_URL` / `REHEARSAL_INBOX` from `env.sh` (which now also exports `REHEARSAL_BASE`).
 
+### Pass B (2026-12-09): devices, abuse and the remaining matrix cells
+
+New suites: `office-*`, `matrix-gaps`, `devices`, `abuse`, `routes`; `unpaid-bills` gained an iPhone check. Test fix:
+`estimates.cjs` timed out because the side-menu Estimates button now opens `/hub/estimate`; the helper opens the Hub's
+estimates list directly.
+
+### Bug H: Unpaid Bills scrolled sideways on an iPhone — FIXED (src/hub/bills.ts)
+The bills table was wider than a 390 px screen. On phones each bill is now a two-line row: name and amount on top,
+dates, reference, age and status below. `unpaid-bills` section 4b checks it at both list views.
+
+### Bug I: main buttons were smaller than a finger on touch screens — FIXED (globals.css, today.ts, estimator.ts, subs.ts)
+Save, Got it, Clock in ›, New chat, New project and similar buttons were under 44 px tall on phones and tablets. On touch
+screens (`pointer: coarse`) primary buttons are now at least 44 × 44 px. Computers are unchanged. Checked by `devices`.
+
+### Bug J: money boxes took impossible amounts — FIXED (src/hub/guards.ts)
+Typing `1e309` saved an invoice with no amount; $999 trillion saved as is. The Hub's money boxes (invoice amount and
+paid, expense, change order, draw amounts) now refuse anything that isn't a number up to $50,000,000, with a message in
+the form (English or Spanish). Checked by `abuse`.
+
+### Bug K: an expired session showed "Unexpected token '<'" — FIXED (src/hub/shim.ts)
+When the sign-in had expired, a save got the sign-in page back, showed a raw error and left the unsaved row on screen as
+if it had saved. It now says the save failed and sends the person to sign in. Checked by `abuse`.
+
+### Bug L: one record with a nonsense date stopped the whole Hub — FIXED (hub-page-fixes.mjs "bad-date-no-crash")
+A record whose date was not a real date (possible through the API or a sync) crashed every Hub page with "Invalid time
+value". Bad dates now show as "—". Checked by `abuse`.
+
+### Bug M: two tabs editing one record lost the first person's change — FIXED for different fields (src/hub/shim.ts)
+Tab A changed the notes, tab B (opened earlier) changed the amount; B's save wiped A's notes. The Hub now re-reads the
+record before saving an edit and keeps the other person's changes to other fields. If both changed the same field, the
+last save wins (a full fix needs versioned writes: a database change for the owner to approve). Checked by `abuse`.
+
+### Bug N: the Hub Calendar tab was English on Spanish screens — FIXED (hub-page-fixes.mjs "calendar-words", i18n)
+Month / Week / Agenda, Today, Add, the empty messages and the day names are now translated. Checked by `devices`.
+
+### Bug O: the Projects page was English on Spanish screens — FIXED (src/app/(app)/projects/page.tsx, i18n)
+Every fixed word on `/projects` now goes through the translation list. Checked by `devices`.
+
 ### Observation (not a fixed bug): a punch item with an old status is counted but not shown
 The made-up punch item `p2` has status `open` (an old status). The Punch List header counts it ("6 items"), but no board
 column shows it. Real records with old statuses would be invisible on the board the same way. Not changed here (the Hub
@@ -353,19 +391,15 @@ invoices without a date would behave the same way. Worth knowing for the sync.
 
 The `—` cells above fall into these groups:
 
-- **Office on owner-only flows** (many `—` in the office column): office has the same database rights as the owner
-  (`can_money`). The office column covers one representative edit per money tab (invoices, change orders, draws,
-  estimates, budget, closeout) plus crowd's API edits. The page flows the owner tests are not repeated for office.
-  **Not covered yet**; low risk, because the rights are identical.
-- **Sub on Hub actions with no guest path** (`—` in the sub column): the sub can't open `/hub`, and guests reach Hub
-  data only through `guest_hub` (punch, phases, RFIs, photos, documents sections) and `guest_items`. Each tab has at
-  least one refused sub read or write. The remaining `—` cells are other ops on the same refused path, so they are
-  covered in kind, not one by one.
-- **Outsider `—` cells:** the other company's Hub is not live, so every write from it gets the same 403 ("still a
-  read-only copy"). Each tab tests at least one refused outsider read and write.
-- **Field `—` on schedule Baseline, calendar statuses and delete, closeout edit / attach, punch board:** these are
-  allowed for field (closeout too since 0023) through the same write rule the field add / move checks already
-  exercise. **Not covered yet** as page flows.
+- **Office on owner-only flows:** covered since pass B (2026-12-09): the twelve owner page suites run again as office
+  (`office-*` in nightly, `REHEARSAL_OWNER_AS=office`). The office `—` cells left are flows outside those suites
+  (website board, share files, assistant, picker, settings) where office has the owner's rights.
+- **Sub and outsider on Hub actions:** covered since pass B by `matrix-gaps`: every write op (add, edit, status,
+  attach, move, delete) on every Hub collection is refused with their real logins and the database is unchanged, and
+  their reads come back empty. The `—` cells left are non-Hub flows (assistant, shares, saved views, settings).
+- **Field on schedule Baseline, calendar statuses and delete, closeout edit / attach, punch statuses, RFI files:**
+  covered since pass B by `matrix-gaps`. Still `—` for field: drag to reorder phases, document filters, KPI tiles and
+  some share / website-board flows (same write rule as the covered ones).
 - **Job Cost tab:** read-only. It shows the nightly accounting sheet (`jobcost`, `ops/apsheet`), which the sync writes,
   not people. There is no user action besides reading. Field is refused (money) in `roles` ("every Hub tab opens").
   **Can't test yet** beyond opening it, because the rehearsal has no fake accounting sheet to compare against.
@@ -376,19 +410,21 @@ The `—` cells above fall into these groups:
   real services. **Can't test.**
 - **Bot check on sign-in (Turnstile):** needs `REHEARSAL_CAPTCHA=1` and a separate setup; it runs as `captcha.cjs`,
   not nightly (see README).
-- **Sub and outsider on the time clock:** subs have no time-clock screens. The outsider is covered only as "another
-  company" in crowd. **Not covered** with the actual logins.
-- **Sub in Spanish** (Language rows): clients and subs see the Hub through Portals; Portals words are Spanish since step 1,
-  but no suite signs a guest in with `lang = es` yet. **Not covered yet.**
+- **Sub and outsider on the time clock:** covered since pass B by `matrix-gaps`: clocking in to our job and clocking our
+  crew in are refused by the database with their real logins, nothing is written, and their Time page has no clock.
+- **Sub in Spanish:** covered since pass B by `devices` (sub@ with `lang = es` on an iPhone: Home, portal Hub,
+  Messages; no English left).
 
 ## Counts
 
-- 115 actions (rows) × 5 roles = 575 cells.
-- **Covered: 278** (done and must succeed, or tried and must be refused and rolled back).
-- **Not covered: 174** (`—`, explained above).
-- Not applicable: 123 (`n/a`: the role has no such action, e.g. a sub has no time clock).
-- Rows covered for every role that has the action: 22. Rows with no coverage at all: 0.
-- Bugs found: 2 (A, B); the 3 checks that show them FAIL on purpose until they are fixed.
-- Files / attachments / notes / health (2026-12-08, outside the matrix): 21 rows above, 6 new suites
-  (script-units, sync-files, attach, notes, health, files-shown) plus the broken-file guard in every browser suite.
-  Bugs C–G; C, E, F, G fixed, D open (its 6 checks in attach and 2 in notes FAIL on purpose until the database change).
+Pass B (2026-12-09), counted by script over the table rows:
+
+- 121 actions (rows) × 5 roles = 605 cells.
+- **Covered: 416** (was 292 before pass B).
+- **Not covered: 53** (was 177; `—`, explained above).
+- Not applicable: 136 (`n/a`: the role has no such action, e.g. a sub has no time clock).
+- New in pass B: `office-*` (12 owner suites run as office), `matrix-gaps`, `devices`, `abuse`, `routes`, and the
+  iPhone layout check in `unpaid-bills`. Bugs H–O, all fixed (see "Bugs found").
+
+Earlier counts (2026-12-08, 115 rows): covered 278, not covered 174, n/a 123. Bug D is still open (its 6 checks in
+attach and 2 in notes FAIL on purpose until the database change).

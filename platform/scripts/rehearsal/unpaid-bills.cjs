@@ -131,6 +131,23 @@ const money = (s) => Number(String(s).replace(/[$,]/g, ""));
     setTile(TILE);
     check("no page errors (owner)", o.errs.length === 0, o.errs.join(" | "));
 
+    // ---- 4b. on an iPhone (pass B 2026-12-09: the 640 px table made the page scroll sideways) ----
+    const ph = await login(b, "owner", require("playwright").devices["iPhone 13"]);
+    for (const v of ["", "#by-project"]) {
+      await ph.goto(BASE + "/hub/bills" + v); await sleep(800);
+      const lay = await ph.evaluate(() => {
+        const W = document.documentElement.clientWidth, rows = [...document.querySelectorAll(".group:not([hidden]) tbody tr:not([hidden]):not(.roll-x)")].filter((r) => r.offsetParent);
+        // the amount on the name's line, the dates below it
+        const bad = rows.filter((r) => { const f = r.querySelector("td.first"), a = r.querySelector("td.amt"), d = r.querySelector("td.d");
+          return !f || !a || !d || Math.abs(a.getBoundingClientRect().top - f.getBoundingClientRect().top) > 4 || d.getBoundingClientRect().top < f.getBoundingClientRect().bottom - 2; }).length;
+        return { sw: document.documentElement.scrollWidth, W, wide: [...document.querySelectorAll(".tw, table")].filter((e) => e.offsetParent && e.getBoundingClientRect().right > W + 1).length, rows: rows.length, bad };
+      });
+      check(`iPhone ${v || "#by-subcontractor"}: no sideways scrolling (page and every table fit 390 px)`, lay.sw <= lay.W + 1 && lay.wide === 0, JSON.stringify(lay));
+      check(`iPhone ${v || "#by-subcontractor"}: each bill is a card (name and amount on top, dates · ref · aging · status below)`, lay.rows > 0 && lay.bad === 0, JSON.stringify(lay));
+    }
+    check("no page errors (iPhone)", ph.errs.length === 0, ph.errs.join(" | "));
+    await ph.context().close();
+
     // ---- 5. money-gating
     const off = await login(b, "office");
     let res = await off.request.get(BASE + "/hub/bills");

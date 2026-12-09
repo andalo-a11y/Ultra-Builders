@@ -145,6 +145,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,.btn:focus-visib
 .btn{display:inline-flex;align-items:center;gap:6px;font:inherit;font-weight:600;font-size:13px;padding:7px 14px;border-radius:999px;cursor:pointer;text-decoration:none;
 background:rgba(14,14,16,.95);color:#fff;border:1px solid rgba(255,255,255,.22)}.btn:hover{border-color:rgba(255,255,255,.4)}
 .btn.primary{background:#f2f2f4;color:#141416;border-color:#f2f2f4}.btn.small{padding:3px 10px;font-size:12px}.btn.danger{color:var(--red)}
+@media (pointer:coarse){.btn.primary{min-height:44px}}
 .btn[disabled]{opacity:.5;cursor:default}
 .tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.tabs a{padding:6px 14px;border-radius:999px;background:rgba(14,14,16,.95);border:1px solid rgba(255,255,255,.22);color:#fff;text-decoration:none}
 .tabs a[aria-current="page"]{background:#f2f2f4;color:#141416}
