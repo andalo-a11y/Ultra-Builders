@@ -42,7 +42,7 @@ create temp table tabs (t text primary key, grp text);   -- grp: money | staff
 grant select on tabs to anon, authenticated, service_role;
 -- the cost book (items, prices, unit aliases, the rates view) is for all staff since 0036 (owner 2026-12-09)
 insert into tabs values ('estimator_settings','money'), ('cost_items','staff'), ('cost_observations','staff'), ('cost_unit_aliases','staff'),
-  ('takeoffs','money'), ('takeoff_lines','money'), ('takeoff_notes','money'), ('walkthrough_models','staff'), ('cost_item_rates','staff');
+  ('takeoffs','money'), ('takeoff_lines','money'), ('takeoff_notes','money'), ('walkthrough_models','wt'), ('cost_item_rates','staff');
 \o /dev/null
 
 select pg_temp.check((select count(*) from pg_tables where schemaname = 'public' and tablename in (select t from tabs) and rowsecurity) = 8,
@@ -117,7 +117,9 @@ reset role;
 -- ===== 1. reads =====
 select pg_temp.login('f3a00000-0000-0000-0000-0000000000a5') \g /dev/null
 set role authenticated;
-select pg_temp.check(pg_temp.vis(t, 'f3c00000-0000-0000-0000-00000000000a') > 0, 'money-switch field cannot read own ' || t) from tabs;
+select pg_temp.check(pg_temp.vis(t, 'f3c00000-0000-0000-0000-00000000000a') > 0, 'money-switch field cannot read own ' || t) from tabs where grp <> 'wt';
+-- 0035: a walkthrough with no project is managers only; field staff see only their assigned projects' (walkthroughs.sql)
+select pg_temp.check(pg_temp.vis('walkthrough_models', 'f3c00000-0000-0000-0000-00000000000a') = 0, 'unassigned field reads a walkthrough');
 select pg_temp.check(pg_temp.vis(t, 'f3c00000-0000-0000-0000-00000000000b') = 0, 'A reads B''s ' || t) from tabs;
 select pg_temp.check((select n = 2 and lo = 10 and hi = 12.5 and latest = 12.5 and median_12m = 12.5 and median_prev_12m = 10
   from public.cost_item_rates where item_id = 'f3e0000a-0000-0000-0000-000000000001'), '1 rate/trend view wrong (pending prices must not count)');
@@ -126,11 +128,11 @@ select pg_temp.login('f3a00000-0000-0000-0000-0000000000a3') \g /dev/null
 set role authenticated;
 select pg_temp.check(pg_temp.vis(t, 'f3c00000-0000-0000-0000-00000000000a') > 0, 'office cannot read ' || t) from tabs;
 reset role;
--- field staff without the switch: no estimates or settings, but the cost book and the walkthrough are visible
+-- field staff without the switch: no estimates or settings, but the cost book is visible (0036); 0035: not assigned to the walkthrough's project, so no walkthrough
 select pg_temp.login('f3a00000-0000-0000-0000-0000000000a4') \g /dev/null
 set role authenticated;
 select pg_temp.check(pg_temp.vis(t, 'f3c00000-0000-0000-0000-00000000000a') <= 0, 'field without money switch reads ' || t) from tabs where grp = 'money';
-select pg_temp.check(pg_temp.vis('walkthrough_models', 'f3c00000-0000-0000-0000-00000000000a') = 1, 'field cannot see the walkthrough');
+select pg_temp.check(pg_temp.vis('walkthrough_models', 'f3c00000-0000-0000-0000-00000000000a') = 0, 'unassigned field sees the walkthrough (0035 rule)');
 select pg_temp.check(pg_temp.vis(t, 'f3c00000-0000-0000-0000-00000000000a') > 0, 'field without money switch cannot read the cost book: ' || t) from tabs where grp = 'staff';
 reset role;
 -- another company's owner

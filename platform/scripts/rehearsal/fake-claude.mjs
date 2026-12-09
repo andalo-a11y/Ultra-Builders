@@ -26,6 +26,31 @@ function translation(j) {
     unsure: /tabla/i.test(x.text) ? [{ phrase: "la tabla", options: ["the board", "the drywall sheet"] }] : [] }));
   return [{ type: "text", text: JSON.stringify({ items }) }];
 }
+// The 3D walkthrough builder (supabase/functions/walkthrough): answers the JSON it asks for, from the sheet's own text.
+// A sheet whose title says "<X> FLOOR PLAN" is level "<X> Floor"; ALL-CAPS words are rooms (BATH and KITCHEN tile, the
+// rest oak); "UP" marks the foot of a stair going up 12 ft along -z; BEDROOM gets a bed, LIVING a sofa, DINING a table.
+// A sheet with the word EXPENSIVE reports 3 million input tokens, so the $10-per-build stop can be tested.
+const isWalkthrough = (j) => Array.isArray(j.system) && /^You help a construction company turn an architect's plan set/.test(j.system[0]?.text ?? "");
+function walkthrough(j) {
+  const msg = j.messages.at(-1), q = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("\n");
+  if (/^The spec book/.test(q)) {
+    const finishes = /KITCHEN[^\n]{0,80}TILE/i.test(q) ? [{ room: "Kitchen", floor: "tile", fixtures: [] }] : [];
+    return { text: JSON.stringify({ finishes, notes: ["Spec book read (rehearsal model)"] }), expensive: false };
+  }
+  let texts = [];
+  try { texts = JSON.parse(q.slice(q.indexOf("\n[") + 1)); } catch { /* none */ }
+  const title = texts.find((t) => /FLOOR PLAN/.test(t[1]));
+  if (!title) return { text: JSON.stringify({ floor_plan: false, level: null, rooms: [], stairs: [], furniture: [], notes: ["Not a floor plan"] }), expensive: /EXPENSIVE/.test(q) };
+  const level = title[1].replace(/\s*FLOOR PLAN.*$/, "").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) + " Floor";
+  const skip = /PLAN|SCALE|SHEET|NORTH|^UP$|^DN$|EXPENSIVE|REHEARSAL|^A\d/;
+  const rooms = texts.filter((t) => /^[A-Z][A-Z ]{2,19}$/.test(t[1]) && !skip.test(t[1]))
+    .map((t) => ({ i: t[0], name: t[1].toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()), floor: /BATH|KITCHEN/.test(t[1]) ? "tile" : "oak" }));
+  const up = texts.find((t) => t[1] === "UP");
+  const stairs = up ? [{ a: [up[2], up[3]], b: [up[2], up[3] - 12], w: 3.5, to_level: null, dir: "up" }] : [];
+  const FURN = { BEDROOM: "bed", LIVING: "sofa", DINING: "dining" };
+  const furniture = texts.filter((t) => FURN[t[1]]).map((t) => ({ type: FURN[t[1]], room_i: t[0] }));
+  return { text: JSON.stringify({ floor_plan: true, level, elevation_ft: null, ceiling_ft: 9, rooms, stairs, furniture, notes: [] }), expensive: /EXPENSIVE/.test(q) };
+}
 const isTranslator = (j) => Array.isArray(j.system) && /^You translate short notes/.test(j.system[0]?.text ?? "");
 
 function plan(messages) {
@@ -64,11 +89,12 @@ http.createServer((req, res) => {
     if (req.method !== "POST" || !req.url.startsWith("/v1/messages")) { res.writeHead(404); return res.end(); }
     const j = JSON.parse(body);
     fs.appendFileSync(LOG, JSON.stringify(j) + "\n");
-    const blocks = isTranslator(j) ? translation(j) : plan(j.messages);
+    const wt = isWalkthrough(j) ? walkthrough(j) : null;
+    const blocks = wt ? [{ type: "text", text: wt.text }] : isTranslator(j) ? translation(j) : plan(j.messages);
     res.writeHead(200, { "Content-Type": "text/event-stream", "request-id": "req_fake" });
     const ev = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
     ev("message_start", { message: { id: "msg_fake", type: "message", role: "assistant", model: j.model, content: [], stop_reason: null, stop_sequence: null,
-      usage: { input_tokens: 1000, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } });
+      usage: { input_tokens: wt && wt.expensive ? 3000000 : 1000, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } });
     blocks.forEach((b, index) => {
       if (b.type === "text") {
         ev("content_block_start", { index, content_block: { type: "text", text: "" } });

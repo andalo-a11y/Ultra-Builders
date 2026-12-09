@@ -35,6 +35,7 @@ import { TODAY_STYLE, todayHtml, withToday, type TodayData } from "@/hub/today";
 import { TOPBAR_STYLE } from "@/hub/topbar";
 import { TRANSLATE_STYLE } from "@/hub/translate";
 import { CREW_STYLE, crewHtml, withCrew } from "@/hub/crew";
+import { WT_NAV_STYLE, wtNavScript, wtPortalNavScript } from "@/hub/walkthrough";
 import { nameOf } from "@/lib/data";
 import { isClosed, isOverdue } from "@/lib/format";
 import type { Item } from "@/lib/types";
@@ -147,8 +148,8 @@ export async function GET(req: NextRequest) {
   const head = `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">window.UB_CO_NAME=${jsStr(ctx.active.name)};window.__ubMoney=${money ? "true" : "false"};${crewCfg}${hubI18nHead(lang)}${ADD_PROJECT_FLAG}${hubShim(ctx.name, null, cache)}</script>`;
   const withToday1 = withToday(withCompanyName(v.shell, ctx.active.name, logoUrl(branding), lang), todayHtml(today, lang));
   const html = withMain(v, crew ? withCrew(withToday1, crewHtml({ clock: today.clock, unread }, lang)) : withToday1, head, nonce)
-    .replace("</body>", () => `${homeButton(lang)}${ext(JS.bills, nonce)}${ext(JS.i18n, nonce)}${jobCost ? ext(JS.jobcost, nonce) : ""}${estimator ? ext(JS.estimator, nonce) : ""}${drawDraft ? `${inl(`window.__ubMe=${jsStr(ctx.name ?? "")};window.__ubOffice=${manager ? "true" : "false"};`)}${ext(JS.drawDraft, nonce)}` : ""}${staffBook ? inl(COSTBOOK_STAFF_NAV_SCRIPT) : ""}${ext(JS.nav, nonce)}${inl(subsLinkScript(lang))}${ext(JS.sortable, nonce)}${ext(JS.layout, nonce)}${ext(JS.board, nonce)}${ext(JS.addProject, nonce)}${today.clock ? inl(clockScript(today.clock)) : ""}${ext(JS.picker, nonce)}${ext(JS.selects, nonce)}${ext(JS.invlist, nonce)}${ext(JS.all, nonce)}${ext(JS.attach, nonce)}${ext(JS.notes, nonce)}${ext(JS.translate, nonce)}${ext(JS.guards, nonce)}${HUB_WITH_RFIS ? inl(rfiScript(ctx.name ?? "")) : ""}${HUB_WITH_GUESTS ? inl(guestsScript(ctx.name ?? "")) : ""}${manager ? ext(JS.share, nonce) : ""}${`${inl(`window.__ubAssist=${ctx.active && assistantOn(ctx.active.role) ? "true" : "false"};`)}${ext(JS.topbar, nonce)}`}</body>`)
-    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${SUBS_LINK_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${PICKER_STYLE}${SELECTS_STYLE}${ALL_STYLE}${INVLIST_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${TRANSLATE_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${HUB_WITH_GUESTS ? GUESTS_STYLE : ""}${manager ? SHARE_BUTTON_STYLE : ""}${TODAY_STYLE}${crew ? CREW_STYLE : ""}${today.clock ? CLOCK_STYLE : ""}${TOPBAR_STYLE}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}${drawDraft ? DRAWDRAFT_STYLE : ""}${estimator ? ESTIMATOR_TAB_STYLE : ""}</head>`);
+    .replace("</body>", () => `${homeButton(lang)}${ext(JS.bills, nonce)}${ext(JS.i18n, nonce)}${jobCost ? ext(JS.jobcost, nonce) : ""}${estimator ? ext(JS.estimator, nonce) : ""}${drawDraft ? `${inl(`window.__ubMe=${jsStr(ctx.name ?? "")};window.__ubOffice=${manager ? "true" : "false"};`)}${ext(JS.drawDraft, nonce)}` : ""}${staffBook ? inl(COSTBOOK_STAFF_NAV_SCRIPT) : ""}${ext(JS.nav, nonce)}${inl(subsLinkScript(lang))}${inl(wtNavScript(lang))}${ext(JS.sortable, nonce)}${ext(JS.layout, nonce)}${ext(JS.board, nonce)}${ext(JS.addProject, nonce)}${today.clock ? inl(clockScript(today.clock)) : ""}${ext(JS.picker, nonce)}${ext(JS.selects, nonce)}${ext(JS.invlist, nonce)}${ext(JS.all, nonce)}${ext(JS.attach, nonce)}${ext(JS.notes, nonce)}${ext(JS.translate, nonce)}${ext(JS.guards, nonce)}${HUB_WITH_RFIS ? inl(rfiScript(ctx.name ?? "")) : ""}${HUB_WITH_GUESTS ? inl(guestsScript(ctx.name ?? "")) : ""}${manager ? ext(JS.share, nonce) : ""}${`${inl(`window.__ubAssist=${ctx.active && assistantOn(ctx.active.role) ? "true" : "false"};`)}${ext(JS.topbar, nonce)}`}</body>`)
+    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${SUBS_LINK_STYLE}${WT_NAV_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${PICKER_STYLE}${SELECTS_STYLE}${ALL_STYLE}${INVLIST_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${TRANSLATE_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${HUB_WITH_GUESTS ? GUESTS_STYLE : ""}${manager ? SHARE_BUTTON_STYLE : ""}${TODAY_STYLE}${crew ? CREW_STYLE : ""}${today.clock ? CLOCK_STYLE : ""}${TOPBAR_STYLE}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}${drawDraft ? DRAWDRAFT_STYLE : ""}${estimator ? ESTIMATOR_TAB_STYLE : ""}</head>`);
   // The assistant's "✦ Ask" in the top bar (src/hub/assistant.ts), only for roles that have it (NEXT_PUBLIC_ASSISTANT_ROLES).
   const page = assistantOn(ctx.active.role)
     ? html.replace("</head>", () => `${ASSISTANT_STYLE}</head>`).replace("</body>", () => `${ext(JS.assistant, nonce)}</body>`)
@@ -235,9 +236,14 @@ async function portalHub(req: NextRequest, ctx: Ctx): Promise<NextResponse | nul
   const act = !asPortal && c.kind === "sub" ? `/api/portal/act?c=${c.company.id}` : null;
   const shim = hubShim(c.org || c.name, { read, act, words: { viewOnly: t(lang, "hub.portal.viewOnly"), cantSave: t(lang, "hub.portal.cantSave") } });
   const want = wantRef && cfg.projects.some((p) => p.ref === wantRef) ? wantRef : null;
+  // 3D walkthroughs (0035): a client's own "Walkthrough" page, only when the office shared one with them (Reviewed only).
+  // Before 0035 is applied, or for subs and architects, the function answers nothing and no link is added.
+  const wt = !asPortal && c.kind === "client" && c.company.id
+    ? await sb.rpc("walkthrough_portal_list", { p_company: c.company.id }).then((r) => (Array.isArray(r.data) && r.data.length ? c.company.id : null), () => null)
+    : null;
   const head = `<script nonce="${nonce}">window.UB_CO_NAME=${jsStr(c.company.name)};${portalHead(cfg, want)}${hubI18nHead(lang, true)}${shim}</script>`;
   const html = withMain(PAGE_GUEST, withCompanyName(PAGE_GUEST.shell, c.company.name, null, lang), head, nonce)
-    .replace("</body>", () => `${ext(JS.i18n, nonce)}${ext(JS.nav, nonce)}${ext(JS.picker, nonce)}${ext(JS.selects, nonce)}${ext(JS.attach, nonce)}${ext(JS.notes, nonce)}${HUB_WITH_RFIS ? `<script nonce="${nonce}">${rfiScript(c.org || c.name)}</script>` : ""}<script nonce="${nonce}">${portalScript(cfg)}</script></body>`)
-    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${PICKER_STYLE}${SELECTS_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${PORTAL_STYLE}${look}</head>`);
+    .replace("</body>", () => `${ext(JS.i18n, nonce)}${ext(JS.nav, nonce)}${ext(JS.picker, nonce)}${ext(JS.selects, nonce)}${ext(JS.attach, nonce)}${ext(JS.notes, nonce)}${HUB_WITH_RFIS ? `<script nonce="${nonce}">${rfiScript(c.org || c.name)}</script>` : ""}<script nonce="${nonce}">${portalScript(cfg)}</script>${wt ? `<script nonce="${nonce}">${wtPortalNavScript(lang, wt)}</script>` : ""}</body>`)
+    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${PICKER_STYLE}${SELECTS_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${PORTAL_STYLE}${wt ? WT_NAV_STYLE : ""}${look}</head>`);
   return new NextResponse(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" } });
 }

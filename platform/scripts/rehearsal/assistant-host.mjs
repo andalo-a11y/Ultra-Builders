@@ -2,13 +2,13 @@
 // because the rehearsal copy of Supabase has no Edge runtime. A tiny stand-in for Deno.serve/Deno.env, and `npm:`
 // imports are loaded from $AI_DEPS (installed by nightly.sh). Pair it with fake-claude.mjs.
 //   AI_DEPS=<dir with node_modules> node --experimental-strip-types scripts/rehearsal/assistant-host.mjs [port] [function]
-// [function]: "assistant" (default) or "translate" (supabase/functions/translate/index.ts, the same way).
+// [function]: "assistant" (default), "translate" or "walkthrough" (supabase/functions/<name>/index.ts, the same way).
 import http from "node:http";
 import { register } from "node:module";
 import { pathToFileURL } from "node:url";
 import { Readable } from "node:stream";
 const PORT = Number(process.argv[2] || 54399);
-const FN = process.argv[3] === "translate" ? "translate" : "assistant";
+const FN = ["translate", "walkthrough"].includes(process.argv[3]) ? process.argv[3] : "assistant";
 const deps = pathToFileURL((process.env.AI_DEPS || process.env.REHEARSAL_DIR + "/ai-deps") + "/").href;
 
 // npm:@scope/name@1.2.3/sub → resolve "@scope/name/sub" from the deps folder
