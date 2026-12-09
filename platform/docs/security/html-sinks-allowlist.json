@@ -420,6 +420,34 @@
    "target": "box",
    "count": 1,
    "why": "Cost-book search results: item name, source, unit and count through esc(), median through Number().toFixed, fixed words escaped on the server (escHtml / JSON.stringify)."
+  },
+  {
+   "file": "src/hub/costbook.ts",
+   "sink": "innerHTML",
+   "target": "$(\"#cb-strip\")",
+   "count": 1,
+   "why": "Reviewed 2026-12-09: every cost-book value (item, unit, vendor, project, CSI code, notes, dates) goes through esc(); numbers through num()/money()/qty()/pct(); URLs through encodeURIComponent; labels from the fixed i18n list."
+  },
+  {
+   "file": "src/hub/costbook.ts",
+   "sink": "innerHTML",
+   "target": "$(\"#cb-rail\")",
+   "count": 1,
+   "why": "Reviewed 2026-12-09: every cost-book value (item, unit, vendor, project, CSI code, notes, dates) goes through esc(); numbers through num()/money()/qty()/pct(); URLs through encodeURIComponent; labels from the fixed i18n list."
+  },
+  {
+   "file": "src/hub/costbook.ts",
+   "sink": "innerHTML",
+   "target": "$(\"#cb-div\")",
+   "count": 1,
+   "why": "Reviewed 2026-12-09: every cost-book value (item, unit, vendor, project, CSI code, notes, dates) goes through esc(); numbers through num()/money()/qty()/pct(); URLs through encodeURIComponent; labels from the fixed i18n list."
+  },
+  {
+   "file": "src/hub/costbook.ts",
+   "sink": "innerHTML",
+   "target": "$(\"#cb-panel\")",
+   "count": 1,
+   "why": "Reviewed 2026-12-09: every cost-book value (item, unit, vendor, project, CSI code, notes, dates) goes through esc(); numbers through num()/money()/qty()/pct(); URLs through encodeURIComponent; labels from the fixed i18n list."
   }
  ]
 }
