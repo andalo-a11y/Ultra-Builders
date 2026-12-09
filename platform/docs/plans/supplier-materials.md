@@ -56,7 +56,8 @@ lien-waiver files); `src/hub/drawdraft.ts` puts all of their pages in the suppor
 Dry run by default; writes a report and a preview. Reads only local files: the statement (`pdftotext -layout`), the
 invoice pictures (`pdfimages`), and a read-only QuickBooks export of unpaid bills. Statement items due on or before
 `--paid-through` are recorded as paid on `--paid-on` (the statement's 1–30 bucket was paid). Reconciles per job, the
-statement total and the aging buckets. `--apply` writes through the sync RPCs (version-checked, never deletes, keeps
+statement total and the aging buckets. Optional: `--invoices` (invoices emailed after the statement: new, unpaid, each
+with its page), `--files` (a file per QuickBooks bill), `--hub` (read-only Hub draws: marks next-draw invoices). `--apply` writes through the sync RPCs (version-checked, never deletes, keeps
 records a person edited) and refuses production unless `SUPPLIER_IMPORT_OWNER_OK=yes`.
 
 ## Tests
@@ -64,12 +65,17 @@ records a person edited) and refuses production unless `SUPPLIER_IMPORT_OWNER_OK
 `scripts/rehearsal/supplier-materials.cjs` (import twice, both Invoices lists, Unpaid Bills, money totals, 390 px,
 draw draft + backup PDF pages). All fixtures are made up.
 
-## Questions for the owner (from the dry run)
-1. MISC statement invoices: which job each belongs to (ship-to addresses are in the report).
-2. Two statement job names that may be one project (see the report).
-3. One address with two Hub projects: which one (see the report).
-4. The old statement credits (31–90 days): take any off a job?
-5. Ace Hardware's overdue QuickBooks bills: really still unpaid, or already paid on the statement?
-6. Personal and shop items: keep under Other jobs?
-7. The statement header shows the supplier's former name; OK to treat it as Builders FirstSource?
-8. Download the QuickBooks/Gmail invoice files before applying (many open bills have no file yet)?
+## Owner answers (2026-12-09), now in the job table and the import
+1. MISC statement invoices: all go to one Other jobs place (job table `other`).
+2. The two statement job names are one Hub project (job table).
+3. The address goes on the Deck project (job table).
+4. Old statement credits stay left out of what is owed (`creditsNote`).
+5. Ace Hardware bills dated through September are already paid, though QuickBooks still shows them open: supplier
+   `paidThrough` + `paidNote` mark them paid (still owed $0, no payment date invented; the records stay for history
+   and draws). QuickBooks is not changed; the owner marks them there.
+6. Personal and shop items stay under Other jobs; a supplier with `other` (fuel) goes to one place, "All jobs (fuel)".
+7. Shown as Builders FirstSource everywhere (vendor name comes from the supplier group, never the statement header).
+8. Only invoices for each project's **next draw** need their file: dated after the project's last draw that went out
+   (status submitted/sent/funded, its requested date), read-only from the Hub (`--hub`). Their copies come from the
+   supplier's invoice emails (read-only download; `--invoices` for invoices newer than the statement, `--files` for
+   QuickBooks bills). The report lists next-draw invoices, how many have a file, and the ones missing.

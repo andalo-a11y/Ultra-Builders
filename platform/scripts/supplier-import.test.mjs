@@ -1,7 +1,7 @@
 // Unit tests for scripts/supplier-import.mjs (docs/plans/supplier-materials.md). Made-up data only: a fake statement in
 // the `pdftotext -layout` shape, a fake QuickBooks export and a fake job table.
 import assert from "node:assert/strict";
-import { parseStatement, buildPlan, rollups, recordOf, report, place, supplierOf } from "./supplier-import.mjs";
+import { parseStatement, buildPlan, rollups, recordOf, report, place, supplierOf, lastSentDraws } from "./supplier-import.mjs";
 
 const pad = (s, n) => s + " ".repeat(Math.max(2, n - s.length));
 const txn = (d, type, desc, due, amt) => " " + pad(d, 16) + pad(type, 27) + pad(desc, 52) + pad(due || "", 23) + pad(amt, 30) + amt;
@@ -92,4 +92,35 @@ assert.match(md, /\| Builders FirstSource \| \$1,000\.00 \| 1 \|/);
 assert.match(md, /## Reconciliation/);
 assert.match(md, /Not placed on a Hub project/);
 assert.match(md, /Old statement credits left out/);
+
+// owner answers 2026-12-09: a supplier paid through a date (QuickBooks still open), a supplier that is "all jobs",
+// invoices emailed after the statement, and the next draw = invoices dated after the project's last draw that went out
+const JOBS2 = { ...JOBS, suppliers: [JOBS.suppliers[0], { name: "Ace Hardware", match: "\\bace\\b", paidThrough: "2026-08-01", paidNote: "Already paid (owner)." },
+  { name: "Fuel Co", match: "fuel", other: "All jobs (fuel)" }, JOBS.suppliers[2]] };
+const HUB = { projects: [{ id: "rh", name: "Rehearsal House" }],
+  draws: [{ project: "rh", status: "funded", requestedDate: "2026-11-01" }, { project: "rh", status: "submitted", requestedDate: "2026-11-15" }, { project: "rh", status: "draft", requestedDate: "2026-12-01" }] };
+assert.equal(lastSentDraws(HUB).date.get("rh"), "2026-11-15", "a draft is not a sent draw");
+const qbo2 = [...qbo, { billId: "6", vendor: "Fuel Co", ref: "F1", date: "2026-11-20", due: "2026-12-20", total: 40, open: 40, memo: "", job: "Rehearsal House" }];
+const EMAILED = [{ supplier: "Builders FirstSource", no: "5000009", date: "2026-12-03", due: "2027-01-10", job: "REHEARSAL ONE-1", total: 25.5, file: "/m/5000009.png" },
+  { supplier: "Builders FirstSource", no: "5000003", date: "2026-11-20", job: "UNKNOWN JOB-9", total: 50, file: "/m/5000003.png" }];
+const plan2 = buildPlan({ jobs: JOBS2, statement: S, images: [{ map: { "i-003-001": "5000002" }, dir: "/x" }], qbo: qbo2, invoices: EMAILED, files: {}, hub: HUB, paidThrough: "2026-11-10", paidOn: "2026-12-02" });
+const by2 = (no) => plan2.items.find((x) => x.no === no);
+for (const c of plan2.recon) assert.ok(c.ok, c.what);
+assert.equal(by2("D1/6").paid, true); assert.equal(by2("D1/6").owed, 0, "paid through the owner's date");
+assert.equal(by2("D2/6").paid, false, "dated after that date: still owed");
+const pr = recordOf(by2("D1/6"), { paidOn: "2026-12-02" });
+assert.equal(pr.paidAmount, 20); assert.equal(pr.paidDate, "", "no invented payment date"); assert.match(pr.notes, /Already paid/);
+assert.equal(by2("F1").where, "All jobs (fuel)"); assert.equal(by2("F1").project, null);
+assert.equal(by2("5000009").source, "email"); assert.equal(by2("5000009").owed, 25.5); assert.equal(by2("5000009").where, "Rehearsal House");
+assert.deepEqual(by2("5000003").files, ["/m/5000003.png"], "an emailed copy of a statement invoice only lends its file");
+assert.equal(plan2.items.filter((x) => x.no === "5000003").length, 1);
+assert.equal(recordOf(by2("5000009"), { statementDate: "2026-11-30" }).supplierSource.kind, "email");
+assert.equal(by2("5000009").nextDraw, true, "after the last sent draw");
+assert.equal(by2("5000002").nextDraw, false, "11/12 is before the 11/15 draw");
+assert.equal(by2("D1/6").nextDraw, false);
+assert.equal(by2("5000003").nextDraw, undefined, "not on a Hub project");
+const md2 = report(plan2, { now: "2026-12-09T00:00:00Z" });
+assert.match(md2, /## Next-draw invoices: 1, file found for 1, missing 0/);
+const plan3 = buildPlan({ jobs: JOBS2, statement: S, images: [], qbo: [], invoices: [{ ...EMAILED[0], file: "" }], hub: HUB });
+assert.match(report(plan3, {}), /no file found \(1\)[\s\S]*#5000009/);
 console.log("supplier import tests passed");
