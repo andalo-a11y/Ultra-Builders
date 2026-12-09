@@ -168,6 +168,8 @@ function toast(m){try{H().toast(m);}catch(e){}}
 document.body.classList.add("ubg");
 // "Changes" (0041, src/hub/cofield.ts): subs only; the database decides which signed change orders they get
 if(SUB){window.__ubCoQ=CFG.viewAs?{as:CFG.viewAs.portal}:{c:CFG.company.id};if(window.__ubCoFieldKick)window.__ubCoFieldKick();}
+// "Updates" (0042, src/hub/dailylog.ts): published client updates; never subs (the database refuses them anyway)
+else{window.__ubUpQ=CFG.viewAs?{as:CFG.viewAs.portal}:{c:CFG.company.id};if(window.__ubUpdatesKick)window.__ubUpdatesKick();}
 
 // ---------- "Open as them" bar ----------
 if(CFG.viewAs){document.body.classList.add("ubg-viewas");var bar=document.createElement("div");bar.className="ubg-as";

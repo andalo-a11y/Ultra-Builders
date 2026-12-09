@@ -34,6 +34,8 @@ export function menuItems(ctx: Ctx, lang: Lang = "en"): NavItem[] {
     { href: "/plans", label: t(lang, "nav.plans"), icon: "plans" },
     // Portals (0024): what each client, sub and architect sees in the Hub. Owner / admin / office only.
     ...(isManager(role) ? [{ href: "/portals", label: t(lang, "nav.portals"), icon: "portals" as const }] : []),
+    // Daily logs, every job (0042): owner / admin / office (each project's own log is a Hub tab for the crew)
+    ...(isManager(role) ? [{ href: "/daily-logs", label: t(lang, "nav.dailyLogs"), icon: "plans" as const }] : []),
     { href: "/settings/company", label: isAdmin(role) ? t(lang, "nav.team") : t(lang, "nav.company"), icon: "team" },
   ];
 }

@@ -245,3 +245,12 @@ rounded to ~1 km, a **general company contact** in the User-Agent (a setting the
 (6) architects only if the office switches Updates on for their portal, subs nothing; (7) inspection results on the log
 also update the calendar event; (8) "Draft it for me" offered, always marked "AI draft" until approved, under the
 assistant's monthly cap; (9) 4:30 pm reminder to the foreman, weekdays (a later step).
+
+**Build notes (migration 0042):**
+- "On the job" = owner / admin / office, or field staff assigned to the project on the website **or who clocked in on
+  it in the last 30 days** (assumption: assignments are often not kept up to date for foremen moving between jobs).
+- The crew snapshot is its own table (`daily_log_crew`) rather than a column, so its read rule can be managers-only
+  while the log itself is readable by everyone on the job. The automatic weather lives in `daily_log_weather` (server
+  writes only) and is copied onto the log at sign-off. The 4:30 pm reminder uses `daily_log_reminders` (one a day).
+- Client updates are written by owner / admin / office only (the plan's "managers"); field on the job read the
+  published ones.

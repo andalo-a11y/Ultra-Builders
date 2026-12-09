@@ -14,8 +14,8 @@ import { CHAT_ICON, CLOCK_ICON } from "@/hub/crew";
 // "guests" (From clients & subs, src/hub/guests.ts) is per project: it sits with the project items, not on top of the
 // menu (owner 2026-12-09). Tabs not listed here stay where the page put them, i.e. above every group.
 const ORDER: [string, string[]][] = [
-  ["project", ["overview", "calendar", "schedule", "guests"]],
-  ["field", ["documents", "rfis", "photos", "punch", "cofield", "closeout"]],
+  ["project", ["overview", "updates", "calendar", "schedule", "guests"]],
+  ["field", ["documents", "rfis", "photos", "dailylog", "punch", "cofield", "closeout"]],
   ["money", ["invoices", "estimates", "costbook", "budget", "jobcost", "estimator", "changes", "draws"]],   // owner 2026-12-08 order; Cost Book (a link, src/hub/estimator.ts) after Estimate / Takeoff, owner 2026-12-09
 ];
 const EN_WORDS = { project: "Project", field: "Field", money: "Money", title: "Project Hub", shrink: "Make the menu smaller", grow: "Show the menu with words", back: "Back to Website", more: "More", moreSections: "More sections",
@@ -29,7 +29,7 @@ const PHONE_MAIN = ["overview", "calendar", "photos", "punch"];
 const CREW_ORDER: [string, string[]][] = [
   ["", ["schedule", "punch", "@messages", "@clock", "photos"]],
   ["project", ["overview", "calendar", "guests"]],
-  ["field", ["documents", "rfis", "cofield", "closeout"]],
+  ["field", ["documents", "rfis", "dailylog", "cofield", "closeout"]],
   ["money", ORDER[2][1]],
 ];
 const CREW_MAIN = ["schedule", "punch", "@clock", "@messages"];   // phone bar slots 1–4, in this order
