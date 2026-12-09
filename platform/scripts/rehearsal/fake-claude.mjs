@@ -13,6 +13,21 @@ import fs from "node:fs";
 const PORT = Number(process.argv[2] || 54398);
 const LOG = (process.env.REHEARSAL_DIR || "/tmp") + "/fake-claude.jsonl";
 
+// The translator (supabase/functions/translate): answers the JSON it asks for. Each text comes back as
+// "[EN] <text>" / "[ES] <text>" (target language), so tests can tell a translation from the original; a text with the
+// word "tabla" also gets one unsure phrase.
+function translation(j) {
+  const msg = j.messages.at(-1);
+  const q = typeof msg.content === "string" ? msg.content : msg.content.find((b) => b.type === "text").text;
+  const target = /into Spanish/.test(q) ? "es" : "en";
+  let texts = [];
+  try { texts = JSON.parse(q.slice(q.indexOf("\n") + 1)); } catch { /* answer nothing */ }
+  const items = texts.map((x) => ({ id: x.id, from: target === "en" ? "es" : "en", text: `[${target.toUpperCase()}] ${x.text}`,
+    unsure: /tabla/i.test(x.text) ? [{ phrase: "la tabla", options: ["the board", "the drywall sheet"] }] : [] }));
+  return [{ type: "text", text: JSON.stringify({ items }) }];
+}
+const isTranslator = (j) => Array.isArray(j.system) && /^You translate short notes/.test(j.system[0]?.text ?? "");
+
 function plan(messages) {
   // the latest question (a user turn with plain text) and the tool results since then
   let qi = messages.length - 1;
@@ -49,7 +64,7 @@ http.createServer((req, res) => {
     if (req.method !== "POST" || !req.url.startsWith("/v1/messages")) { res.writeHead(404); return res.end(); }
     const j = JSON.parse(body);
     fs.appendFileSync(LOG, JSON.stringify(j) + "\n");
-    const blocks = plan(j.messages);
+    const blocks = isTranslator(j) ? translation(j) : plan(j.messages);
     res.writeHead(200, { "Content-Type": "text/event-stream", "request-id": "req_fake" });
     const ev = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
     ev("message_start", { message: { id: "msg_fake", type: "message", role: "assistant", model: j.model, content: [], stop_reason: null, stop_sequence: null,

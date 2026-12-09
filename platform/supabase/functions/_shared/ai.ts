@@ -12,8 +12,9 @@ export interface AiProvider {
   name: string;
   // One model turn, streaming text to onText. `messages`/`tools` are in the Anthropic Messages format, which the
   // adapter translates for other providers.
+  // effort: how hard the model thinks (default "high", the assistant's setting; the translator asks for "low").
   turn(opts: { model: string; system: string; messages: unknown[]; tools: unknown[]; maxTokens: number;
-               onText: (t: string) => void; signal?: AbortSignal }): Promise<TurnResult>;
+               onText: (t: string) => void; signal?: AbortSignal; effort?: "low" | "medium" | "high" }): Promise<TurnResult>;
 }
 
 // List prices in USD per million tokens (Anthropic, 2026-12). Unknown models are charged at the highest listed price.
@@ -30,13 +31,13 @@ export function anthropicProvider(apiKey: string): AiProvider {
   const client = new Anthropic({ apiKey });
   return {
     name: "anthropic",
-    async turn({ model, system, messages, tools, maxTokens, onText, signal }) {
+    async turn({ model, system, messages, tools, maxTokens, onText, signal, effort }) {
       const stream = client.messages.stream({
         model,
         max_tokens: maxTokens,
         system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
-        output_config: { effort: "high" },
-        tools: tools as Anthropic.ToolUnion[],
+        output_config: { effort: effort ?? "high" },
+        tools: tools.length ? (tools as Anthropic.ToolUnion[]) : undefined,
         messages: messages as Anthropic.MessageParam[],
       }, { signal });
       stream.on("text", (d: string) => onText(d));

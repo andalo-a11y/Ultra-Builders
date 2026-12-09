@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { deleteGuestNote, markGuestNote, saveGuestNote, type GuestNoteKind } from "@/app/actions";
 import { fmtDate } from "@/lib/format";
 import { useToast } from "@/components/Toast";
+import Translated from "@/components/Translated";
 
 export interface GuestNote {
   id: string; author_id: string; author_role: "client" | "sub" | "architect"; author_org: string | null;
@@ -157,9 +158,9 @@ function StaffSide({ projectId, notes, names }: { projectId: string; notes: Gues
   const row = (n: GuestNote) => (
     <li key={n.id} className={`card gn-item${n.status === "new" ? " gn-new" : ""}`}>
       <div className="gn-main">
-        <div className="gn-title"><span className="chip">{KIND_LABEL[n.kind]}</span> <b>{n.title}</b>{n.status === "new" && <span className="gn-dot" aria-label="New" />}</div>
+        <div className="gn-title"><span className="chip">{KIND_LABEL[n.kind]}</span> <Translated path={"gnote/" + n.id} field="title" text={n.title} as="span" className="gn-tt" />{n.status === "new" && <span className="gn-dot" aria-label="New" />}</div>
         <div className="muted">{[when(n), who(n)].filter(Boolean).join(" — ")}</div>
-        {n.details && <p className="gn-details">{n.details}</p>}
+        {n.details && <Translated path={"gnote/" + n.id} field="details" text={n.details} as="p" className="gn-details" />}
       </div>
       <div className="gn-side row wrap">
         {n.status === "new" && <button type="button" className="btn sm" disabled={pending} onClick={() => mark(n, "seen")}>Mark seen</button>}
