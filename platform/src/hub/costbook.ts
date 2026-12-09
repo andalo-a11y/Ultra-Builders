@@ -172,7 +172,7 @@ function rows4(tab){ return tab === "rates" ? B.rates : tab === "labor" ? LAB : 
 function divCounts(){ var c = {}, all = 0; rows4(st.tab).forEach(function(r){ if (r.d) c[r.d] = (c[r.d] || 0) + 1; all++; }); return [c, all]; }
 function drawRail(){
   var x = divCounts(), c = x[0], keys = Object.keys(c).sort();
-  var btn = function(code, name, n){ return '<button type="button" data-div="' + code + '" aria-pressed="' + (st.div === code) + '"><span class="code">' + (code === "all" ? "\\u2014" : esc(code)) + '</span><span class="nm">' + esc(name) + '</span><span class="ct">' + num(n) + '</span></button>'; };
+  var btn = function(code, name, n){ return '<button type="button" data-div="' + esc(code) + '" aria-pressed="' + (st.div === code) + '"><span class="code">' + (code === "all" ? "\\u2014" : esc(code)) + '</span><span class="nm">' + esc(name) + '</span><span class="ct">' + num(n) + '</span></button>'; };
   $("#cb-rail").innerHTML = "<h2>" + esc(w("cbx.rail")) + "</h2>" + btn("all", w("cbx.allDivs"), x[1]) + keys.map(function(k){ return btn(k, DIVS[k] || ("Division " + k), c[k]); }).join("");
   $("#cb-div").innerHTML = '<option value="all">' + esc(w("cbx.allDivs")) + " (" + num(x[1]) + ")</option>" + keys.map(function(k){ return '<option value="' + esc(k) + '"' + (st.div === k ? " selected" : "") + ">" + esc(k + " \\u00b7 " + (DIVS[k] || "") + " (" + num(c[k]) + ")") + "</option>"; }).join("");
 }
@@ -242,7 +242,7 @@ function rates(){
     var pills = (r.q ? ' <span class="pill q">' + esc(w("cbx.p.quoteOnly")) + "</span>" : "") + (r.rv ? ' <span class="pill r">' + esc(w("cbx.p.check")) + "</span>" : "") + (r.dup ? ' <span class="pill d">' + esc(w("cbx.p.alsoIn", {n: r.dup})) + "</span>" : "");
     return "<tr>" + '<td class="div c-x">' + esc(r.d) + "</td>" +
       '<td class="item c-name"><a href="' + itemUrl(r.id) + '" title="' + esc(w("cbx.open")) + '">' + esc(r.i) + "</a>" + pills + '<span class="sub">' + esc(r.c) + (vs ? " \\u00b7 " + esc(vs) : "") + "</span></td>" +
-      '<td class="c-x">' + esc(r.u) + '</td><td class="n c-x">' + r.n + '</td><td class="n num c-x">' + money(r.lo) + '</td><td class="n num c-main"><b>' + money(r.md) + '</b><span class="pu"> /' + esc(r.u) + "</span></td>" +
+      '<td class="c-x">' + esc(r.u) + '</td><td class="n c-x">' + num(r.n) + '</td><td class="n num c-x">' + money(r.lo) + '</td><td class="n num c-main"><b>' + money(r.md) + '</b><span class="pu"> /' + esc(r.u) + "</span></td>" +
       '<td class="n num c-x">' + money(r.hi) + '</td><td class="c-x">' + rangeBar(r.lo, r.md, r.hi) + '</td><td class="n num c-x">' + money(r.la) + '<span class="sub">' + esc(mon(r.dt)) + "</span></td>" +
       '<td class="c-x">' + trend(r.tr) + '</td><td class="c-x">' + spark(r) + "</td>" +
       '<td class="m2">' + esc(r.n + "\\u00d7 \\u00b7 " + money(r.lo) + "\\u2013" + money(r.hi)) + (r.tr != null && Math.abs(r.tr) >= 0.005 ? " \\u00b7 " + trend(r.tr) : "") + (r.rv ? " \\u00b7 " + esc(w("cbx.p.check")) : "") + (r.dup ? " \\u00b7 " + esc(w("cbx.p.alsoIn", {n: r.dup})) : "") + "</td></tr>";
