@@ -42,6 +42,7 @@ export async function POST(request: NextRequest) {
 
 // links: also the storage links of every picture these lists show (src/lib/blob-links.ts), except those whose id starts
 // with one of the 8-character prefixes the page says it still has a fresh link for; sent as "#links" ({id: link}).
+const LINK_LISTS = 40;
 async function answer(list: string[], many: boolean, given: string | null, links: Set<string> | null = null) {
   if (!list.every(okParent)) return NextResponse.json({ error: "bad path" }, { status: 400 });
   let cid: string;
@@ -56,7 +57,9 @@ async function answer(list: string[], many: boolean, given: string | null, links
   if (!rows) return NextResponse.json({ error: "could not load" }, { status: 500 });
   // v: the record's version (0034; absent on a database without it), which the page sends back with its next save
   const out: Record<string, unknown> = Object.fromEntries([...rows].map(([p, r]) => [p, r.map((x) => typeof x.version === "number" ? { id: x.doc_id, data: x.data, v: x.version } : { id: x.doc_id, data: x.data })]));
-  if (many && links) {
+  // Not for big reads (All Projects asks ~130 lists at once): signing every picture of every project took ~1.2 s and
+  // added ~350 KB (measured on live-size made-up data), for pictures mostly not on screen; those use /_blob as before.
+  if (many && links && list.length <= LINK_LISTS) {
     const ids = [...blobIdsIn([...rows.values()].flatMap((r) => r.map((x) => x.data)))].filter((id) => !links.has(id.slice(0, 8)));
     const got: Record<string, string> = ids.length ? await blobLinks(sb, cid, ids).catch(() => ({})) : {};
     // "" for an id with no link (not a picture, or not for this person): the page then uses /_blob and doesn't ask again for a while
