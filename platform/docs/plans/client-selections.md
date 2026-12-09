@@ -257,7 +257,7 @@ Built as planned, with the owner's suggested answers (§7). Differences and limi
   stay **Needs input** until the office types them from the contract (root rule: never invent numbers).
 - **Upgrade with no allowance**: approving it makes a CO draft for the full option price (markup Needs input).
 - **Record "PDF"** is a print view of the approval record (browser Print / Save as PDF), not a stored PDF file.
-- **Reminders** are in-portal notices only (shown on the client's Selections screen and Overview); no email, text or
+- **Reminders** are in-portal notices only (top of the client's Selections screen); no email, text or
   push is sent. The office still presses "Send reminder" each time (§7 Q5).
 - **No signature** is stored: the record is the exact approval text, the person, the time and how (portal / on
   behalf with a required note). DocuSign is not connected.
