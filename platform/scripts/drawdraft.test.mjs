@@ -192,6 +192,16 @@ assert.match(ROUTE, /window\.__ubOffice=\$\{manager \? "true" : "false"\}/);
   assert.deepEqual(J(DD.invoiceFiles(sup[2])), []);
   const UI2 = readFileSync(new URL("../src/hub/drawdraft.ts", import.meta.url), "utf8");
   assert.match(UI2, /files = i \? DD\.invoiceFiles\(i\) : \[\]/, "the backup PDF uses every invoice file of each line");
+  // draw-day rule (owner 2026-12-09): a supplier invoice dated ON the last sent draw's day is new on the next draw;
+  // one dated before it with the billing status the import sets (already billed) is left off
+  const sent1 = [{ id: "d9", number: 9, status: "funded", requestedDate: "2026-11-23" }];
+  const day = DD.plan({ draws: sent1, invoices: [
+    { id: "t1", vendor: "Builders FirstSource", supplierGroup: "Builders FirstSource", invoiceNo: "9100001", invoiceDate: "2026-11-23", amount: 10, attachments: [page(1)] },
+    { id: "t2", vendor: "Builders FirstSource", supplierGroup: "Builders FirstSource", invoiceNo: "9100002", invoiceDate: "2026-11-22", amount: 11, billStatus: "paid", attachments: [page(2)] },
+    { id: "t3", vendor: "Rehearsal Tile", invoiceNo: "T9", invoiceDate: "2026-11-23", amount: 12, attachments: pdf }], project: {}, company: "Ultra Builders, LLC" });
+  assert.equal(day.lines.find((l) => l.invoiceId === "t1").flag, "new", "supplier invoice dated on the draw day: new");
+  assert.equal(day.lines.find((l) => l.invoiceId === "t3").flag, "earlier", "other bills keep the old rule");
+  assert.ok(day.skipped.some((x) => x.invoiceId === "t2" && /already billed/i.test(x.reason)), "already billed supplier invoice is left off");
   assert.match(UI2, /function onePage\(\)\{ if \(fk >= files\.length\) return Promise\.resolve\(\);/);
 }
 console.log("drawdraft core tests passed");

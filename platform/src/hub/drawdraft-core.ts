@@ -327,7 +327,9 @@ var DD = (function(){
       }
       if (why) { skip(i, why); return; }
       seen.push(i);
-      var flag = cutoff && (i.invoiceDate || "") > cutoff ? "new" : (last ? "earlier" : "new");
+      // a supplier invoice dated ON the draw day was not on that draw (owner 2026-12-09): it is new on the next one
+      var onDay = !!String(i.supplierGroup || "").trim() && !!cutoff && (i.invoiceDate || "") === cutoff;
+      var flag = cutoff && ((i.invoiceDate || "") > cutoff || onDay) ? "new" : (last ? "earlier" : "new");
       lines.push(line(i, flag, cutoff, project, learned, lastLbl));
     });
     var warn = [];

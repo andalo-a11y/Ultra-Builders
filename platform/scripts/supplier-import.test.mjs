@@ -118,6 +118,29 @@ assert.equal(recordOf(by2("5000009"), { statementDate: "2026-11-30" }).supplierS
 assert.equal(by2("5000009").nextDraw, true, "after the last sent draw");
 assert.equal(by2("5000002").nextDraw, false, "11/12 is before the 11/15 draw");
 assert.equal(by2("D1/6").nextDraw, false);
+// draw-day rule (owner 2026-12-09): dated ON the last draw's day = not on that draw, goes on the next; the day before = drawn
+const planDay = buildPlan({ jobs: JOBS2, statement: S, images: [], qbo: [], hub: HUB, invoices: [
+  { supplier: "Builders FirstSource", no: "5000010", date: "2026-11-15", job: "REHEARSAL ONE-1", total: 10, file: "/m/10.png" },
+  { supplier: "Builders FirstSource", no: "5000011", date: "2026-11-14", job: "REHEARSAL ONE-1", total: 11, file: "/m/11.png" }] });
+assert.equal(planDay.items.find((x) => x.no === "5000010").nextDraw, true, "dated on the draw day: next draw");
+assert.equal(planDay.items.find((x) => x.no === "5000011").nextDraw, false, "dated the day before: already drawn");
+// already drawn = billing status of the draw that covered it (funded: Billed and Funded; submitted: Billed and Not Funded)
+assert.equal(by2("5000002").billStatus, "open", "11/12 was covered by the submitted 11/15 draw");
+assert.equal(recordOf(by2("5000002"), {}).billStatus, "open");
+assert.match(recordOf(by2("5000002"), {}).notes, /Billed to the client on the draw sent 2026-11-15/);
+assert.equal(by2("D1/6").billStatus, "paid", "08/01 was covered by the funded 11/01 draw");
+assert.equal(by2("5000009").billStatus, undefined, "next-draw invoices get no billing status");
+assert.equal(planDay.items.find((x) => x.no === "5000010").billStatus, undefined, "draw-day invoice is not billed yet");
+assert.equal(planDay.items.find((x) => x.no === "5000011").billStatus, "open");
+// the same invoice already in the Hub on that project is reused, not written again
+const planEx = buildPlan({ jobs: JOBS2, statement: S, images: [], qbo: [], hub: HUB, existing: [{ path: "projects/rh/invoices/old-1", vendor: "Builders First Source", no: "5000002" },
+  { path: "projects/other/invoices/old-2", vendor: "Builders FirstSource", no: "5000001" }, { path: "projects/rh/invoices/old-3", vendor: "Someone Else", no: "5000001" }] });
+assert.equal(planEx.items.find((x) => x.no === "5000002").existingPath, "projects/rh/invoices/old-1");
+assert.equal(planEx.items.find((x) => x.no === "5000001").existingPath, undefined, "another project or another vendor is not a match");
+assert.match(report(planEx, {}), /Already in the Hub, not written again \(1\)/);
+const mdDay = report(planDay, {});
+assert.match(mdDay, /#5000010 \| 2026-11-15 \| \$10\.00 \| next draw \(dated on the draw day\)/);
+assert.match(mdDay, /#5000011 \| 2026-11-14 \| \$11\.00 \| already drawn/);
 assert.equal(by2("5000003").nextDraw, undefined, "not on a Hub project");
 const md2 = report(plan2, { now: "2026-12-09T00:00:00Z" });
 assert.match(md2, /## Next-draw invoices: 1, file found for 1, missing 0/);

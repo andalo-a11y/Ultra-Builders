@@ -1,6 +1,6 @@
 # Supplier materials: one row per job per supplier (owner request 2026-12-09)
 
-Status: **built and rehearsed; the production import waits for the owner's OK on the dry-run report.**
+Status: **approved by the owner 2026-12-09 (DATA-MAP rows and the production import).**
 No schema change (records live in the existing `hub_docs` collections). DATA-MAP §8ab rows: **awaiting owner OK**.
 
 ## What the owner asked for
@@ -66,6 +66,11 @@ records a person edited) and refuses production unless `SUPPLIER_IMPORT_OWNER_OK
 draw draft + backup PDF pages). All fixtures are made up.
 
 ## Owner answers (2026-12-09), now in the job table and the import
+0. Draw-day rule: an invoice dated ON the day of a project's last sent draw was not on that draw; it goes on the next
+   one (next draw = dated on or after the last sent draw's day). Invoices dated before it were billed: the import sets
+   `billStatus` from the sent draw that covered each one (funded = Billed and Funded, submitted = Billed and Not
+   Funded), so the draw draft leaves them off; the draft treats a supplier invoice dated on the draw day as new. An
+   invoice already in the Hub on the same project (`--existing`, read-only list) is not written again.
 1. MISC statement invoices: all go to one Other jobs place (job table `other`).
 2. The two statement job names are one Hub project (job table).
 3. The address goes on the Deck project (job table).

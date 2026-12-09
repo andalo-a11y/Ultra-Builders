@@ -19,6 +19,8 @@
 //                                      reads them from the Hub (the sync list ops/hubsync plus changes since)
 //   --invoices <invoices.json>         optional: invoices emailed after the statement [{supplier, no, date, due, job, total,
 //                                      file}] (one picture or PDF per invoice); added as new unpaid invoices
+//   --existing <existing.json>         optional read-only list of the suppliers' invoice records already in the Hub
+//                                      [{path, vendor, no}]: the same invoice on the same project is not written again
 //   --hub <hub.json>                   optional read-only Hub export {projects:[{id,name}], draws:[{project, status,
 //                                      requestedDate}]}: marks the invoices dated after each project's last draw that
 //                                      went out (the NEXT draw) and lists those without a file
@@ -191,7 +193,17 @@ export function buildPlan(o) {
       const pid = last.idOf.get(x.project.toLowerCase());
       x.projectId = pid || null;
       x.lastDraw = pid ? (last.date.get(pid) || "") : "";
-      x.nextDraw = !!(pid && x.type === "invoice" && (!x.lastDraw || (x.date && x.date > x.lastDraw)));
+      // an invoice dated ON the draw day was not on that draw (owner 2026-12-09): it goes on the next one
+      x.nextDraw = !!(pid && x.type === "invoice" && (!x.lastDraw || (x.date && x.date >= x.lastDraw)));
+      // dated before the last sent draw = already billed to the client (owner 2026-12-09): the first sent draw after
+      // the invoice date covered it; funded → "Billed and Funded", submitted → "Billed and Not Funded". This keeps
+      // these invoices off the next draw draft ("billing status says it was already billed").
+      if (pid && x.type === "invoice" && !x.nextDraw && x.date) {
+        const d = (last.sent.get(pid) || []).find((s) => s.date > x.date);
+        if (d) { x.billStatus = d.status === "funded" ? "paid" : "open"; x.billedOn = d.date; }
+      }
+      const ex = pid && (o.existing || []).find((e) => e.path.split("/")[1] === pid && refKey(e.no) && refKey(e.no) === refKey(x.no) && supplierOf(J, e.vendor) === x.supplier);
+      if (ex) x.existingPath = ex.path;
     }
   }
   // a number twice for the same supplier = one record; say so
@@ -201,17 +213,23 @@ export function buildPlan(o) {
   return { items: uniq, recon, issues };
 }
 
+const refKey = (s) => String(s || "").toLowerCase().replace(/[^0-9a-z]/g, "");
+const addDays = (d, n) => { const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 /** Each Hub project's last draw that went out (status submitted, sent or funded; its requested date), from a
  *  read-only Hub export {projects:[{id,name}], draws:[{project, status, requestedDate}]}. */
 export function lastSentDraws(hub) {
-  const idOf = new Map(), date = new Map();
+  const idOf = new Map(), date = new Map(), sent = new Map();
   for (const p of (hub && hub.projects) || []) idOf.set(String(p.name).toLowerCase(), p.id);
   for (const d of (hub && hub.draws) || []) {
     if (!/^(submitted|sent|funded)$/i.test(String(d.status || ""))) continue;
     const t = String(d.requestedDate || d.sentDate || d.submittedDate || "").slice(0, 10);
-    if (t && t > (date.get(d.project) || "")) date.set(d.project, t);
+    if (!t) continue;
+    if (t > (date.get(d.project) || "")) date.set(d.project, t);
+    if (!sent.has(d.project)) sent.set(d.project, []);
+    sent.get(d.project).push({ date: t, status: String(d.status).toLowerCase() });
   }
-  return { idOf, date };
+  for (const xs of sent.values()) xs.sort((a, b) => a.date.localeCompare(b.date));
+  return { idOf, date, sent };
 }
 
 /** One row per place (project or Other jobs bucket) per supplier: what is still owed there and how many invoices. */
@@ -243,7 +261,9 @@ export function recordOf(x, o = {}) {
   };
   if (x.paid) { r.paidAmount = r2(x.amount); r.paidDate = x.paidOn !== undefined ? x.paidOn : (o.paidOn || ""); r.apAmount = 0; }
   if (x.type === "credit" && x.owed === 0) { delete r.apOn; delete r.apAmount; delete r.apDue; r.apOff = true; }   // left out: owner question
-  if (x.flags.length) r.notes = x.flags.join(" ");
+  const fl = x.billStatus ? [...x.flags, `Billed to the client on the draw sent ${x.billedOn} (dated before it).`] : x.flags;
+  if (x.billStatus) r.billStatus = x.billStatus;
+  if (fl.length) r.notes = fl.join(" ");
   if (x.delivered) r.supplierSource.deliveredTo = x.delivered;
   return r;
 }
@@ -274,7 +294,7 @@ export function report(plan, o = {}) {
     // the invoices that go on each project's NEXT draw need their file (owner 2026-12-09); older ones were already drawn
     const nd = plan.items.filter((x) => x.nextDraw), have = nd.filter((x) => !x.noFile), miss = nd.filter((x) => x.noFile);
     L.push("", `## Next-draw invoices: ${nd.length}, file found for ${have.length}, missing ${miss.length}`, "",
-      "Supplier invoices on a Hub project dated after that project's last draw that went out (submitted or funded). Older invoices were already drawn and need no file.", "",
+      "Supplier invoices on a Hub project dated on or after the day of that project's last draw that went out (submitted or funded; an invoice dated on the draw day was not on it). Older invoices were already drawn and need no file.", "",
       "| Hub project | Last draw sent | Supplier | Next-draw invoices | With a file | Amount |", "|---|---|---|---:|---:|---:|");
     const g = new Map();
     for (const x of nd) { const k = `${x.project}|${x.supplier}`; if (!g.has(k)) g.set(k, { x, n: 0, f: 0, a: 0 }); const e = g.get(k); e.n++; if (!x.noFile) e.f++; e.a = r2(e.a + x.amount); }
@@ -283,6 +303,18 @@ export function report(plan, o = {}) {
     L.push("", `### Next-draw invoices with no file found (${miss.length})`, "");
     if (!miss.length) L.push("None.");
     for (const x of miss) L.push(`- ${x.supplier} #${x.no} · ${x.date} · ${money(x.amount)} · ${x.project}${x.source === "quickbooks" ? " (QuickBooks bill " + x.billId + ")" : ""}`);
+    // invoices dated in the week up to each project's last draw: on the draw day = next draw, before it = already drawn
+    const near = plan.items.filter((x) => x.project && x.lastDraw && x.type === "invoice" && x.date && x.date <= x.lastDraw && x.date >= addDays(x.lastDraw, -7));
+    if (near.length) {
+      L.push("", "### Invoices dated in the week up to the last draw", "", "| Hub project | Last draw sent | Invoice | Date | Amount | Goes on |", "|---|---|---|---|---:|---|");
+      for (const x of near.sort((a, b) => a.project.localeCompare(b.project, undefined, { numeric: true }) || b.date.localeCompare(a.date)))
+        L.push(`| ${x.project} | ${x.lastDraw} | ${x.supplier} #${x.no} | ${x.date} | ${money(x.amount)} | ${x.nextDraw ? "next draw (dated on the draw day)" : "already drawn"} |`);
+    }
+    const reuse = plan.items.filter((x) => x.existingPath);
+    if (reuse.length) { L.push("", `### Already in the Hub, not written again (${reuse.length})`, "");
+      for (const x of reuse) L.push(`- ${x.supplier} #${x.no} · ${x.date} · ${money(x.amount)} · ${x.project}: existing record ${x.existingPath}`); }
+    const billed = plan.items.filter((x) => x.billStatus);
+    if (billed.length) L.push("", `Already billed to the client (dated before the project's last sent draw): ${billed.length} invoices, ${money(r2(billed.reduce((a, x) => a + x.amount, 0)))}; they get billing status "${billed.some((x) => x.billStatus === "open") ? "Billed and Funded / Billed and Not Funded" : "Billed and Funded"}" from the draw that covered them, so the next draw draft leaves them off.`);
     const unk = [...new Set(plan.items.filter((x) => x.project && x.projectId === null).map((x) => x.project))];
     if (unk.length) L.push("", "Hub project not found for: " + unk.join(", "));
   }
@@ -344,7 +376,7 @@ async function apply(plan, o) {
     if (x.project && !id) missing.add(x.project);
     x.projectId = id;
     if (!id) continue;
-    const path = `projects/${id}/invoices/${x.id}`;
+    const path = x.existingPath && x.existingPath.split("/")[1] === id ? x.existingPath : `projects/${id}/invoices/${x.id}`;
     const want = recordOf(x, o), [cur] = await rpc("hub_sync_get", { p_paths: [path] });
     const have = cur && cur.version !== -1 ? cur.data : null;
     // a person changed our fields in the Hub since our last write (paid it, moved it, edited it): leave it alone
@@ -388,7 +420,7 @@ function args(argv) {
     const a = argv[i], v = argv[i + 1];
     if (a === "--images") { o.images.push({ map: v }); i++; }
     else if (a === "--imgdir") { o.images[o.images.length - 1].dir = v; i++; }
-    else if (/^--(statement|qbo|files|jobs|paid-through|paid-on|projects|report|preview|hub|invoices)$/.test(a)) { o[a.slice(2).replace(/-(\w)/g, (m, c) => c.toUpperCase())] = v; i++; }
+    else if (/^--(statement|qbo|files|jobs|paid-through|paid-on|projects|report|preview|hub|invoices|existing)$/.test(a)) { o[a.slice(2).replace(/-(\w)/g, (m, c) => c.toUpperCase())] = v; i++; }
   }
   return o;
 }
@@ -408,7 +440,8 @@ async function main() {
   const files = A.files ? JSON.parse(readFileSync(A.files, "utf8")) : {};
   const hub = A.hub ? JSON.parse(readFileSync(A.hub, "utf8")) : null;   // read-only Hub export: projects + draws
   const invoices = A.invoices ? JSON.parse(readFileSync(A.invoices, "utf8")) : [];
-  const plan = buildPlan({ jobs, statement, images, qbo, files, invoices, paidThrough: A.paidThrough, paidOn: A.paidOn, hub });
+  const existing = A.existing ? JSON.parse(readFileSync(A.existing, "utf8")) : [];   // read-only: invoice records already in the Hub [{path, vendor, no}]
+  const plan = buildPlan({ jobs, statement, images, qbo, files, invoices, existing, paidThrough: A.paidThrough, paidOn: A.paidOn, hub });
   const o = { statementDate, paidOn: A.paidOn, asOf: statement ? statement.asOf : "", projects: A.projects ? JSON.parse(readFileSync(A.projects, "utf8")) : null,
     creditsNote: jobs.creditsNote, answers: jobs._answers, noFileNote: "Builders FirstSource files are the invoice pictures inside the statements (all open ones found). For QuickBooks bills the file is the bill's attachment in QuickBooks (record keeps the bill id) and, for Ace Hardware, the store's e-mail \"Invoice <number>\" (the QuickBooks memo \"Fwd: Invoice …\" names it). They are not downloaded yet: download them read-only into a folder and list them with --files before --apply, or the records are made without a file and draws say \"No file\".",
     sources: [statement && `Builders FirstSource statement ${statementDate} (open items as of ${statement.asOf})`, qbo.length && `QuickBooks export (${qbo.length} unpaid bills)`, A.paidThrough && `items due on or before ${A.paidThrough} counted as paid ${A.paidOn || ""}`, invoices.length && `${invoices.length} emailed invoice copies`, hub && `Hub draws read-only (${(hub.draws || []).length} draws)`].filter(Boolean).join("; ") };
