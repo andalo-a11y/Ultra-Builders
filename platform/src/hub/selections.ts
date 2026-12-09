@@ -604,15 +604,21 @@ function printRec(s){
 }
 
 // ---------- Company View: due soon across every job (money people; the route refuses anyone else) ----------
+// where the box goes: Company View's dashboard, or All Projects on the Selections section (src/hub/allprojects.ts)
+function dueHost(){ var c = document.getElementById("v-company"), a = document.getElementById("v-all");
+  if (c && !c.hidden) return c; if (st.view === "selections" && a && document.body.classList.contains("is-company")) return a; return null; }
 function due(){
-  if (GUEST || st.off) return; var host0 = document.getElementById("v-company"); if (!host0 || host0.hidden) return;
+  if (GUEST || st.off) return; var host0 = dueHost(); if (!host0) return;
+  // both redraw themselves as data arrives (not always through render()): put the box back when it is wiped
+  if (!host0.__ubSelObs){ host0.__ubSelObs = new MutationObserver(function(){ if (st.due && st.due.length && !document.getElementById("ub-sel-due") && H().pid === H().COMPANY && dueHost() === host0) paintDue(); });
+    host0.__ubSelObs.observe(host0, {childList:true}); }
   if (!st.dueBusy && Date.now() - st.dueAt > 60000){ st.dueBusy = true;
     fetch("/api/hub/selections?due=1", {credentials:"same-origin", cache:"no-store"}).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; })
       .then(function(j){ st.dueBusy = false; st.dueAt = Date.now(); st.due = j && Array.isArray(j.due) ? j.due : []; if (j && j.off) st.off = true; paintDue(); }); }
   paintDue();
 }
 function paintDue(){
-  var host0 = document.getElementById("v-company"); if (!host0) return; var box = document.getElementById("ub-sel-due");
+  var host0 = dueHost(), box = document.getElementById("ub-sel-due"); if (!host0){ if (box) box.remove(); return; }
   if (!st.due || !st.due.length){ if (box) box.remove(); return; }
   if (box && box.parentNode === host0 && box.getAttribute("data-k") === JSON.stringify(st.due)) return;
   if (box) box.remove(); box = mk("div", "panel"); box.id = "ub-sel-due"; box.setAttribute("data-k", JSON.stringify(st.due));
@@ -626,6 +632,7 @@ function paintDue(){
 
 window.__ubSel = function(pid, view){
   if (!pid) return;
+  st.view = view;
   if (pid === H().COMPANY){ setTimeout(due, 0); return; }
   load(pid, false);
   if (view === "selections") setTimeout(draw, 0);

@@ -98,6 +98,8 @@ export async function POST(request: NextRequest) {
   if (error) {
     if (isMissing(error)) return NextResponse.json({ off: true, error: "Selections aren't switched on yet." }, { status: 409, headers: NO_STORE });
     if (error.code === "22023" || error.code === "54000") return NextResponse.json({ error: error.message }, { status: 400, headers: NO_STORE });
+    // a table rule (no < or >, lengths, amounts within limits, no account numbers): a plain refusal, not a server error
+    if (error.code === "23514" || error.code === "22001" || error.code === "22003" || error.code === "22P02") return NextResponse.json({ error: "Check what you typed: no < or >, no account numbers, and keep it short." }, { status: 400, headers: NO_STORE });
     if (error.code === "42501") return NextResponse.json({ error: "You don’t have permission to do that." }, { status: 403, headers: NO_STORE });
     console.error("selections", q.fn, error.code, error.message);
     return NextResponse.json({ error: "Couldn’t save that. Please try again." }, { status: 500, headers: NO_STORE });
