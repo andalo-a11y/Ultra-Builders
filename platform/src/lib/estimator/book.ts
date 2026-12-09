@@ -180,5 +180,11 @@ export function getBook(sb: SupabaseClient, cid: string, settings: Settings, tod
   if (cache.size > 50) cache.delete(cache.keys().next().value!);
   return book;
 }
+/** The cached book when this server built it less than BOOK_TTL_MS ago (same key as getBook), else null: the Cost Book's
+ * page-of-rows requests skip reading the estimate settings when the book is already here. Callers check access first. */
+export function peekBook(cid: string, money: boolean): Promise<Book> | null {
+  const hit = cache.get(`${cid}:${money ? "m" : "s"}`);
+  return hit && Date.now() - hit.at < BOOK_TTL_MS ? hit.book : null;
+}
 /** After this server changes a price, item or the reference tables. */
 export function forgetBook(cid: string) { cache.delete(`${cid}:m`); cache.delete(`${cid}:s`); }

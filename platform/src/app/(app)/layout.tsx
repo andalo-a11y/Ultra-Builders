@@ -47,14 +47,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <style dangerouslySetInnerHTML={{ __html: `html:root[data-skin="glass"]{--wall:${wall}}` }} />
       <SideNav items={items} brand={brand} brandMark={initials(ctx.active?.name ?? "UB")} brandLogo={logo} homeHref={homeHref} me={initials(ctx.name)} meName={ctx.name} ordered={!!ctx.prefs.menu?.order?.length} msgCompanies={msgCompanies} />
       <header className="gbar">
-        <Link href={homeHref} className="gbrand" title={brand}>
+        <Link prefetch={false} href={homeHref} className="gbrand" title={brand}>
           <BrandMark letters={initials(ctx.active?.name ?? "UB")} logo={logo} /><span>{brand}</span>
         </Link>
         <CompanySwitcher companies={ctx.companies} active={ctx.active?.id ?? null} />
         <TopNav items={items} msgCompanies={msgCompanies} />
         <QuickSearch pages={menuItems(ctx, lang).map(({ href, label, plain }) => ({ href, label, plain }))} siteProjects={(siteProjects ?? []) as { id: string; name: string }[]} hasHub={!!ctx.active} />
         {showAi && ctx.active && <AssistantBar companyId={ctx.active.id} />}
-        <Link href="/settings/me" className="gme" title={`${ctx.name} · ${t(lang, "nav.mySettings")}`} aria-label={t(lang, "nav.mySettings")}>{initials(ctx.name)}</Link>
+        <Link prefetch={false} href="/settings/me" className="gme" title={`${ctx.name} · ${t(lang, "nav.mySettings")}`} aria-label={t(lang, "nav.mySettings")}>{initials(ctx.name)}</Link>
       </header>
       <main className="gmain"><ToastProvider>{children}</ToastProvider></main>
       <MobileNav items={items} msgCompanies={msgCompanies} />

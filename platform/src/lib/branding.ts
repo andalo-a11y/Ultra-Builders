@@ -8,7 +8,7 @@ export type Wallpaper = { id: string; label: string; kind: "photo" | "plain" | "
 // Free-license photos live in public/wallpapers/ (credits in public/wallpapers/CREDITS.md); none are fetched from the
 // stock sites at runtime. "classic" is the mountain-house photo the Hub has always used (the owner's own).
 export const PHOTOS: { id: string; label: string; file: string; credit?: string }[] = [
-  { id: "classic", label: "Mountain house", file: "/glass-wallpaper.jpg" },
+  { id: "classic", label: "Mountain house", file: "/wallpapers/mountain-house.1b81aba849.jpg" },
 ];
 
 const GRADIENTS: Record<string, { label: string; css: string }> = {

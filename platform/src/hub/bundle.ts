@@ -25,7 +25,7 @@ import { DRAWDRAFT_SCRIPT, withDrawDraft } from "@/hub/drawdraft";
 import { TOPBAR_SCRIPT } from "@/hub/topbar";
 import { TRANSLATE_SCRIPT } from "@/hub/translate";
 import { GUARDS_SCRIPT } from "@/hub/guards";
-import { asset, splitMain, withSpeed, type HubAsset } from "@/hub/speed";
+import { asset, assetFile, splitMain, withSpeed, type HubAsset } from "@/hub/speed";
 
 // The Hub page with the Job Cost tab added (office roles only). null if the artifact changed the
 // text the tab hooks into; the Hub then loads without the tab.
@@ -96,11 +96,74 @@ export const JS = {
   // form guards: money boxes over $50,000,000 or not a number stop the save (src/hub/guards.ts, pass B 2026-12-09)
   guards: asset("guards", GUARDS_SCRIPT),
 };
-// What Home asks the browser to fetch ahead (in idle time) so the first Hub visit already has its code
-// (`office`: owner/admin/office, who get Estimate + "Prepare next draw" when those hooks match).
-export const prefetchUrls = (office: boolean) => {
-  const main = office ? (PAGE_DD_ESTIMATOR ?? PAGE_DD_JOBCOST ?? PAGE_DD_BASE ?? PAGE_BASE).main : PAGE_BASE.main;
-  return [main, JS.bills, JS.i18n, office ? JS.jobcost : null, office && PAGE_ESTIMATOR ? JS.estimator : null, office ? JS.drawDraft : null,
-    JS.nav, JS.sortable, JS.layout, JS.board, JS.addProject, JS.picker, JS.selects, JS.invlist, JS.all, JS.attach, JS.notes, JS.translate, JS.guards, JS.topbar]
-    .filter((a): a is HubAsset => !!a).map((a) => a.url);
-};
+// ---- the whole page's code in ONE file (speed step 1, owner OK 2026-12-09) ----
+// The page used to load ~22 code files (/hub/a/<name>.<hash>.js). On the live site requests arriving at the same moment
+// can each start another copy of the server (~6 s the first time), so 22 files meant many slow starts. Now each page
+// variant's code is one file, named by its content, with the parts in the order the separate files ran. Code only: no
+// records, no names, no company (those come with the page itself). Public, kept a year by the browser and Netlify's CDN,
+// so after a deploy each variant reaches the server at most a few times (src/app/hub/a/[file]).
+// Per-request scripts that used to sit between two files (names, words, the clock) stay inline in the page as
+// window.__ubSlots.<slot> functions; the file calls each slot exactly where that inline script used to run. Each part
+// runs in its own try/catch, so one failing part doesn't stop the rest (as with separate files). Every part is a
+// self-contained function call (checked by scripts/hub-code.cjs), so wrapping changes no variable's scope.
+const RUN = "window.__ubSlot=function(k){var f=window.__ubSlots&&window.__ubSlots[k];if(f){try{f()}catch(e){setTimeout(function(){throw e})}}};\n";
+type Piece = HubAsset | `@${string}` | null | false | undefined;
+function joined(name: string, pieces: Piece[]): HubAsset {
+  const body = pieces.filter((p): p is HubAsset | `@${string}` => !!p)
+    .map((p) => (typeof p === "string" ? `window.__ubSlot(${JSON.stringify(p.slice(1))});\n` : `try{\n${p.body}\n}catch(e){setTimeout(function(){throw e})}\n`)).join("");
+  return asset(name, "/* Ultra Builders Project Hub: page code only, no records */\n" + RUN + body);
+}
+// The staff page variants whose code can be in a bundle, by position (the position is part of the bundle's name).
+const MAINS: (HubVariant | null)[] = [PAGE_BASE, PAGE_JOBCOST, PAGE_ESTIMATOR, PAGE_DD_BASE, PAGE_DD_JOBCOST, PAGE_DD_ESTIMATOR];
+const NO_MAIN: HubVariant = { shell: "", main: null };
+export interface BundleFlags { jobCost: boolean; estimator: boolean; drawDraft: boolean; share: boolean; assistant: boolean }
+const built = new Map<string, HubAsset>();
+// The staff page's code: the page itself (when it could be split off), then every file and slot in the old order.
+export function staffBundle(v: HubVariant, f: BundleFlags): HubAsset {
+  const i = v.main ? MAINS.indexOf(v) : -1;
+  const key = `all-${i >= 0 ? i : "x"}${f.jobCost ? "j" : ""}${f.estimator ? "e" : ""}${f.drawDraft ? "d" : ""}${f.share ? "s" : ""}${f.assistant ? "a" : ""}`;
+  let a = built.get(key);
+  if (!a) {
+    a = joined(key, [i >= 0 && v.main, JS.bills, JS.i18n, f.jobCost && JS.jobcost, f.estimator && JS.estimator, f.drawDraft && JS.drawDraft, "@book",
+      JS.nav, "@nav", JS.sortable, JS.layout, JS.board, JS.addProject, "@clock", JS.picker, JS.selects, JS.invlist, JS.all, JS.attach, JS.notes,
+      JS.translate, JS.guards, "@people", f.share && JS.share, JS.topbar, f.assistant && JS.assistant]);
+    built.set(key, a);
+  }
+  return a;
+}
+// The portal page's code (clients, subs, architects; portalHub in src/app/hub/route.ts).
+export function guestBundle(): HubAsset {
+  const key = PAGE_GUEST.main ? "all-g" : "all-gx";
+  let a = built.get(key);
+  if (!a) { a = joined(key, [PAGE_GUEST.main, JS.i18n, JS.nav, JS.picker, JS.selects, JS.attach, JS.notes, "@people", "@portal"]); built.set(key, a); }
+  return a;
+}
+// A bundle asked for by name on a server copy that hasn't built it yet: build it from the name (same code everywhere, so
+// the same content and hash), then look the file up as usual. Unknown names and old hashes stay 404.
+const BUNDLE_NAME = /^all-(?:(gx?)|([0-5x])(j?)(e?)(d?)(s?)(a?))\.[0-9a-f]{16}\.js$/;
+export function hubCodeFile(file: string): HubAsset | undefined {
+  const known = assetFile(file);
+  if (known) return known;
+  const m = BUNDLE_NAME.exec(file);
+  if (!m) return undefined;
+  if (m[1]) guestBundle();
+  else {
+    const v = m[2] === "x" ? NO_MAIN : MAINS[Number(m[2])];
+    if (v) staffBundle(v, { jobCost: !!m[3], estimator: !!m[4], drawDraft: !!m[5], share: !!m[6], assistant: !!m[7] });
+  }
+  return assetFile(file);
+}
+// Every bundle a page can ask for (the security scan reads them all through scripts/hub-code.cjs).
+export function allBundles(): HubAsset[] {
+  const out = [guestBundle()];
+  for (const v of [...MAINS, NO_MAIN]) if (v) for (let n = 0; n < 32; n++)
+    out.push(staffBundle(v, { jobCost: !!(n & 1), estimator: !!(n & 2), drawDraft: !!(n & 4), share: !!(n & 8), assistant: !!(n & 16) }));
+  return out;
+}
+// What Home asks the browser to fetch ahead (in idle time) so the first Hub visit already has its code: the one file the
+// Hub will ask this person for (`office`: owner/admin/office; field staff get the page without the money switch).
+export function prefetchUrls(office: boolean, manager: boolean, assistant: boolean) {
+  const jobCost = office && PAGE_JOBCOST !== null, estimator = jobCost && PAGE_ESTIMATOR !== null;
+  const { v, drawDraft } = staffPage(office, jobCost, estimator);
+  return [staffBundle(v, { jobCost, estimator, drawDraft, share: manager, assistant }).url];
+}

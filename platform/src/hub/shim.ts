@@ -31,7 +31,28 @@ ${PREP_JS}
   var SCOPE = GUEST ? null : ${JSON.stringify(cache ? cache.scope : null)};
   var CO = GUEST ? '' : ${JSON.stringify(cache ? "c=" + encodeURIComponent(cache.company) + "&" : "")};   // the company the page was built for: the server reads it without looking the person up again (the database still checks)
   // a small preview for pictures shown in lists and grids (falls back to the full file on the server when there is none)
-  window.ubT = function(u){ return typeof u === 'string' && /^\\/_blob\\/[0-9a-f]{32}$/.test(u) ? u + '?s=t' : u; };
+  // Speed step 1 (owner OK 2026-12-09): staff pages get the storage links of a whole screen's pictures with the lists
+  // themselves ("#links" from /api/hub/read, same rules as /_blob) instead of one /_blob request per picture. Kept for
+  // 50 minutes (links last 60) in localStorage "ubh-lnk:<scope>" so a page drawn from the browser's copy uses them too;
+  // removed with the Hub's copy when the sign-in page shows. An empty link means "use /_blob" (not a picture, or not
+  // answered); anything not known goes through /_blob/<id>?s=t as before.
+  var LNK = 'ubh-lnk:' + SCOPE, LINKS = {}, LINK_MS = 50 * 60e3;
+  if (SCOPE) try { var lk = JSON.parse(localStorage.getItem(LNK) || '{}'), now0 = Date.now(); Object.keys(lk).forEach(function(k){ var x = lk[k]; if (Array.isArray(x) && x[1] > now0 && typeof x[0] === 'string' && (x[0] === '' || /^https?:\\/\\//.test(x[0]))) LINKS[k] = x; }); } catch (e) {}
+  if (SCOPE) try { Object.keys(localStorage).forEach(function(k){ if (k.indexOf('ubh-lnk:') === 0 && k !== LNK) localStorage.removeItem(k); }); } catch (e) {}   // other people's / companies' / roles' links go
+  function linkOf(id){ var x = LINKS[id]; return x && x[1] > Date.now() + 2 * 60e3 ? x[0] : null; }
+  function linksHave(){ var out = [], t = Date.now() + 10 * 60e3; Object.keys(LINKS).forEach(function(k){ if (LINKS[k][1] > t) out.push(k.slice(0, 8)); }); return out.slice(0, 5000); }
+  function linksAdd(m){
+    if (!m || typeof m !== 'object' || !SCOPE) return;
+    var exp = Date.now() + LINK_MS, n = 0;
+    Object.keys(m).forEach(function(k){ if (/^[0-9a-f]{32}$/.test(k) && typeof m[k] === 'string') { LINKS[k] = [m[k], exp]; n++; } });
+    if (!n) return;
+    var now = Date.now(); Object.keys(LINKS).forEach(function(k){ if (LINKS[k][1] <= now) delete LINKS[k]; });
+    try { localStorage.setItem(LNK, JSON.stringify(LINKS)); } catch (e) {}
+  }
+  window.ubT = function(u){
+    if (typeof u !== 'string' || !/^\\/_blob\\/[0-9a-f]{32}$/.test(u)) return u;
+    var l = linkOf(u.slice(7)); return l || u + '?s=t';
+  };
 
   // ---- the browser's copy of the lists (see the note in src/hub/shim.ts) ----
   var DAY = 864e5, KEEP = 14 * DAY, idbP = null;
@@ -123,14 +144,19 @@ ${PREP_JS}
   function fetchMany(){
     var batch = queue; queue = []; queueT = null;
     var parents = batch.map(function(q){ return q.parent; });
-    fetch((GUEST ? GUEST.read : '/api/hub/read?' + CO) + 'parents=' + parents.map(encodeURIComponent).join('%7C'), {credentials:'same-origin', cache:'no-store'})
+    // staff: one POST for the whole batch (up to 200 lists; one server request and one database call, speed report
+    // 2026-12-09); guests (portals) keep the 40-list GET of their own read
+    // with the pictures' links ("#links"; staff with a kept copy only), except those it still has
+    (GUEST || (!SCOPE && parents.length <= 40)
+      ? fetch((GUEST ? GUEST.read : '/api/hub/read?' + CO) + 'parents=' + parents.map(encodeURIComponent).join('%7C'), {credentials:'same-origin', cache:'no-store'})
+      : fetch('/api/hub/read', {method:'POST', credentials:'same-origin', cache:'no-store', headers:{'content-type':'application/json'}, body: JSON.stringify({parents: parents, c: CO ? decodeURIComponent(CO.slice(2, -1)) : null, links: !!SCOPE, have: SCOPE ? linksHave() : []})}))
       .then(function(r){ return okJson(r); })
-      .then(function(all){ batch.forEach(function(q){ q.ok(all[q.parent] || []); }); }, function(e){ batch.forEach(function(q){ q.fail(e); }); });
+      .then(function(all){ linksAdd(all && all['#links']); batch.forEach(function(q){ q.ok(all[q.parent] || []); }); }, function(e){ batch.forEach(function(q){ q.fail(e); }); });
   }
   function fetchCol(parent){
     return new Promise(function(ok, fail){
       queue.push({parent: parent, ok: ok, fail: fail});
-      if (queue.length >= 40) { clearTimeout(queueT); fetchMany(); } else if (!queueT) queueT = setTimeout(fetchMany, 15);
+      if (queue.length >= (GUEST ? 40 : 200)) { clearTimeout(queueT); fetchMany(); } else if (!queueT) queueT = setTimeout(fetchMany, 15);
     });
   }
   function toMap(rows){ var m = {}; rows.forEach(function(x){ m[x.id] = x.data; }); return m; }

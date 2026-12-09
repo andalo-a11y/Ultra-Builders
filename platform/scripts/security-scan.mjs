@@ -124,6 +124,23 @@ function scanBundle() {
   check(`3 built browser code has no secret (${n} files in ${path.relative(ROOT, dir) || dir}/static${exact.length ? ", incl. this copy's real service key" : ""})`, found.length === 0, [...new Set(found)].slice(0, 20).join("; "));
 }
 
+// ---------------------------------------------------------------- 3: the Hub's public code files
+// Since speed step 1 (owner OK 2026-12-09) /hub/a/<file> is public and kept by the CDN: every file a page can ask for
+// must be code only. Built here from the source (scripts/hub-code.cjs): no secret, no e-mail address or phone number.
+async function scanHubCode() {
+  const { createRequire } = await import("node:module");
+  let r;
+  try { r = createRequire(import.meta.url)("./hub-code.cjs").hubCode(); }
+  catch (e) { return check("3 the Hub's public code files have no secret and no personal data", false, `could not build them: ${e.message}`); }
+  const found = [];
+  for (const f of r.files) {
+    for (const line of f.body.split("\n")) for (const k of findSecrets(line)) found.push(`${k} in ${f.file}`);
+    if (/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]*[a-z]{2,}\b/.test(f.body.replace(/@(?:media|keyframes|supports|font-face|import|charset)\b/g, ""))) found.push(`an e-mail address in ${f.file}`);
+    if (/\(?\b[2-9]\d{2}\)?[-. ]\d{3}[-. ]\d{4}\b/.test(f.body)) found.push(`a phone number in ${f.file}`);
+  }
+  check(`3 the Hub's public code files have no secret and no personal data (${r.files.length} files)`, !found.length && !r.problems.length, [...new Set([...found, ...r.problems])].slice(0, 20).join("; "));
+}
+
 // ---------------------------------------------------------------- 11: raw-HTML sinks against the allowlist
 function sinks() {
   const ALLOW = "docs/security/html-sinks-allowlist.json";
@@ -172,6 +189,7 @@ function sinks() {
 sinks();
 scanTree();
 scanBundle();
+await scanHubCode();
 await scanHistory();
 const ok = results.filter(Boolean).length;
 console.log(`\nsecurity-scan: ${ok}/${results.length} checks passed`);

@@ -25,6 +25,8 @@ export default function Plans({ project, sets, startSheet, startMarkup }: Props)
   const [open, setOpen] = useState<number | null>(null);
   const [focusMarkup, setFocusMarkup] = useState<string | null>(startMarkup);
   const [msg, setMsg] = useState<Key | null>(null);
+  // drawn at /plans (only one project, or ?ref=): show this project's own address, without loading the page again
+  useEffect(() => { if (location.pathname === "/plans") history.replaceState(null, "", `/plans/${project.id}${location.hash}`); }, [project.id]);
   const load = useCallback(async () => {
     const r = await rpc<Sheet[]>(sb, "plan_sheets", { p_project: project.id, p_doc: null });
     setSheets(r.data ?? []);

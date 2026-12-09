@@ -9,6 +9,10 @@
 //     Labor & Equipment (crew / equipment), Line Items (source and document filters, notes), Vendors (billed, projects,
 //     active dates), Sources & Tax (draw packages read with repeats and pages to review; sales tax charged);
 //   - sortable columns (tap a heading; a Sort menu on phones) and 60 rows a page.
+// Speed step 1 (owner OK 2026-12-09): the page no longer receives the whole book (~4.9 MB for the live book). The server
+// searches, filters, sorts and pages Unit Rates, Line Items and Vendors (src/lib/estimator/book-query.ts, the same
+// rules this script used) and sends one page of 60 rows at a time (/hub/costbook/rows); Labor & Equipment and Sources &
+// Tax (small, from the estimate settings) are still drawn here from the page's own data.
 // Added for the app: each rate's price by year as a small graph with the change since the first year, the 12-month
 // trend, a "Show" filter (prices going up / down, the same item in other units = duplicates to clean up, units to
 // check), rows that open the item's price history (/hub/costbook?item=), and the Review queue and Defaults tabs.
@@ -18,6 +22,7 @@ import { t, type Lang } from "@/lib/i18n";
 import en, { type Key } from "@/lib/i18n/en";
 import { DIVISIONS } from "@/lib/estimator/model";
 import type { Book } from "@/lib/estimator/book";
+import { bookCounts, type QueryResult } from "@/lib/estimator/book-query";
 import { escHtml, jsonData, shell, cbTabs, CB_TAB_CSS } from "@/hub/estimator";
 
 export const CB_TABS = ["rates", "labor", "items", "vendors", "sources"] as const;
@@ -27,6 +32,8 @@ export const CB_STAFF_TABS: readonly CbTab[] = ["rates", "items", "vendors"];
 export type CostbookBookView = {
   nonce: string; lang: Lang; wall: string; company: string; tab: CbTab; pending: number; money: boolean;
   book: Book | null; labor: Record<string, unknown>[]; taxes: Record<string, unknown>[]; sources: Record<string, unknown>[]; failed?: boolean;
+  // the first page of rows for the tab asked for (Unit Rates when that tab is drawn here); the script asks for the others
+  first: QueryResult | null;
 };
 
 // words the page script uses (client side): every cbx.* plus a few shared cost-book words
@@ -127,7 +134,7 @@ ${tabs}
 <div class="cb-body"><nav class="cb-rail" id="cb-rail" aria-label="${escHtml(t(lang, "cbx.rail"))}"></nav>
 <section style="min-width:0"><div class="cb-toolbar cb-divsel"><label for="cb-div">${escHtml(t(lang, "cbx.rail"))}<select id="cb-div"></select></label></div><div id="cb-panel"></div></section></div>
 <p class="cb-foot" id="cb-foot"></p></div>
-<script type="application/json" id="cb-data">${jsonData({ book: v.book, labor: v.labor, taxes: v.taxes, sources: v.sources, divs, words, tab: v.tab, lang, tabs: v.money ? CB_TABS : CB_STAFF_TABS })}</script>`;
+<script type="application/json" id="cb-data">${jsonData({ meta: v.book.meta, counts: bookCounts(v.book), first: v.first, labor: v.labor, taxes: v.taxes, sources: v.sources, divs, words, tab: v.tab, lang, tabs: v.money ? CB_TABS : CB_STAFF_TABS })}</script>`;
   const script = v.book ? `<script nonce="${v.nonce}">${CLIENT}</script>` : "";
   return shell(lang, t(lang, "cb.title"), v.wall, CSS + CB_TAB_CSS + body, script);
 }
@@ -135,7 +142,7 @@ ${tabs}
 // the page script (mirrors the artifact's own script; data from #cb-data, words in the page's language)
 const CLIENT = `(function(){
 "use strict";
-var X = JSON.parse(document.getElementById("cb-data").textContent), B = X.book, W = X.words, M = B.meta, V = B.V, P = B.P, DIVS = X.divs;
+var X = JSON.parse(document.getElementById("cb-data").textContent), W = X.words, M = X.meta, CNT = X.counts, R = X.first, DIVS = X.divs;
 var $ = function(s){ return document.querySelector(s); };
 var w = function(k, v){ var s = W[k] || k; if (v) for (var n in v) s = s.split("{" + n + "}").join(v[n]); return s; };
 var esc = function(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); };
@@ -148,16 +155,29 @@ var day = function(s){ if (!s) return w("cb.undated"); var d = new Date(s + "T12
 var num = function(n){ return Number(n || 0).toLocaleString("en-US"); };
 var itemUrl = function(id){ return "/hub/costbook?item=" + encodeURIComponent(id); };
 
-// search text per row, like the artifact (item, category, vendors, projects)
-B.rates.forEach(function(r){ r.s = (r.i + " " + r.c + " " + r.u + " " + r.v.map(function(k){ return V[k]; }).join(" ") + " " + r.p.map(function(k){ return P[k]; }).join(" ")).toLowerCase(); });
-var LINES = B.lines.map(function(l){ return {dt: l[0], i: l[1], v: V[l[2]], doc: l[3], q: l[4], u: l[5], up: l[6], lt: l[7], tx: l[8], d: l[9], c: l[10], p: P[l[11]], nt: l[12], id: l[13], own: l[14]}; });
-LINES.forEach(function(r){ r.s = (r.i + " " + r.v + " " + r.p + " " + r.c + " " + r.nt).toLowerCase(); });
+// Unit Rates, Line Items and Vendors come a page at a time from the server (R: the page of rows on screen, with its
+// division counts); Labor & Equipment is small and filtered here
+var SERVER = {rates: 1, items: 1, vendors: 1};
 var LAB = (X.labor || []).map(function(r){ var o = {}; for (var k in r) o[k] = r[k]; o.p = Array.isArray(r.p) ? r.p : []; o.s = [r.r, r.v, r.c].concat(o.p).join(" ").toLowerCase(); return o; });
-var VEN = B.vendors.map(function(r){ var o = {}; for (var k in r) o[k] = r[k]; o.pn = r.p.map(function(k){ return P[k]; }); o.s = (r.v + " " + r.c.join(" ") + " " + o.pn.join(" ")).toLowerCase(); return o; });
 
 var TABS = X.tabs || ["rates", "labor", "items", "vendors", "sources"];
 var st = {tab: X.tab, div: "all", q: "", page: 0, sort: {}, f: {quotes: "all", minObs: "1", show: "all", kind: "labor", src: "all", doc: "all"}};
 var h = (location.hash || "").slice(1); if (TABS.indexOf(h) >= 0) st.tab = h;
+function qstr(){
+  var s = st.sort[st.tab], f = st.f, e = encodeURIComponent;
+  return "tab=" + st.tab + "&div=" + e(st.div) + "&q=" + e(st.q) + "&page=" + st.page + "&sort=" + (s ? s.k + ":" + s.dir : "") +
+    "&fq=" + e(f.quotes) + "&fo=" + e(f.minObs) + "&fw=" + e(f.show) + "&fs=" + e(f.src) + "&fd=" + e(f.doc);
+}
+if (R) { var t0 = st.tab; st.tab = R.tab; R.qs = qstr(); st.tab = t0; }
+var asked = null, failedQ = null;
+function load(qs){
+  if (asked === qs) return;
+  asked = qs; $("#cb-panel").setAttribute("aria-busy", "true");
+  fetch("/hub/costbook/rows?" + qs, {credentials: "same-origin", cache: "no-store"})
+    .then(function(r){ if (!r.ok || (r.redirected && /\\/login/.test(r.url))) throw new Error(String(r.status)); return r.json(); })
+    .then(function(j){ if (asked !== qs) return; j.qs = qs; R = j; st.page = j.page; R.qs = qstr(); asked = null; failedQ = null; $("#cb-panel").removeAttribute("aria-busy"); render(); },
+      function(){ if (asked !== qs) return; asked = null; failedQ = qs; $("#cb-panel").removeAttribute("aria-busy"); render(); });
+}
 
 // strip, lede, footer
 // labor, PDFs and duplicate counts come from the estimate settings: money people only (they're not in a staff book)
@@ -168,8 +188,10 @@ if (!FULL) $("#cb-strip").classList.add("s4");
 $("#cb-lede").textContent = w("cbx.lede", {first: mon(M.first), last: mon(M.last), legacy: num(M.legacy)});
 $("#cb-foot").textContent = ((FULL ? w("cbx.foot", {dups: num(M.dups)}) : "") + (M.review ? " " + w("cbx.footReview", {n: num(M.review)}) : "")).trim();
 
-function rows4(tab){ return tab === "rates" ? B.rates : tab === "labor" ? LAB : tab === "vendors" ? VEN : tab === "items" ? LINES : []; }
-function divCounts(){ var c = {}, all = 0; rows4(st.tab).forEach(function(r){ if (r.d) c[r.d] = (c[r.d] || 0) + 1; all++; }); return [c, all]; }
+function divCounts(){
+  if (SERVER[st.tab]) return R && R.tab === st.tab ? [R.divs, R.all] : [{}, CNT[st.tab] || 0];
+  var c = {}, all = 0; (st.tab === "labor" ? LAB : []).forEach(function(r){ if (r.d) c[r.d] = (c[r.d] || 0) + 1; all++; }); return [c, all];
+}
 function drawRail(){
   var x = divCounts(), c = x[0], keys = Object.keys(c).sort();
   var btn = function(code, name, n){ return '<button type="button" data-div="' + esc(code) + '" aria-pressed="' + (st.div === code) + '"><span class="code">' + (code === "all" ? "\\u2014" : esc(code)) + '</span><span class="nm">' + esc(name) + '</span><span class="ct">' + num(n) + '</span></button>'; };
@@ -177,7 +199,7 @@ function drawRail(){
   $("#cb-div").innerHTML = '<option value="all">' + esc(w("cbx.allDivs")) + " (" + num(x[1]) + ")</option>" + keys.map(function(k){ return '<option value="' + esc(k) + '"' + (st.div === k ? " selected" : "") + ">" + esc(k + " \\u00b7 " + (DIVS[k] || "") + " (" + num(c[k]) + ")") + "</option>"; }).join("");
 }
 function drawTabs(){
-  var counts = {rates: B.rates.length, labor: LAB.length, items: LINES.length, vendors: VEN.length, sources: (X.sources || []).length};
+  var counts = {rates: CNT.rates, labor: LAB.length, items: CNT.items, vendors: CNT.vendors, sources: (X.sources || []).length};
   document.querySelectorAll(".cb-tabs a[data-tab]").forEach(function(a){ var k = a.getAttribute("data-tab");
     if (k === st.tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     var c = a.querySelector(".c"); if (c && counts[k] != null) c.textContent = num(counts[k]); });
@@ -202,7 +224,7 @@ function sortSel(tab, defKey, defDir){
 }
 var PAGE = 60;
 function pager(total){
-  var pages = Math.max(1, Math.ceil(total / PAGE)); if (st.page >= pages) st.page = pages - 1;
+  var pages = SERVER[st.tab] ? R.pages : Math.max(1, Math.ceil(total / PAGE)); if (st.page >= pages) st.page = pages - 1;
   if (pages <= 1) return "";
   return '<div class="cb-pager"><span>' + esc(w("cbx.page", {p: st.page + 1, n: pages})) + '</span><button class="btn" type="button" data-pg="-1"' + (st.page === 0 ? " disabled" : "") + ">" + esc(w("cb.prev")) + '</button><button class="btn" type="button" data-pg="1"' + (st.page >= pages - 1 ? " disabled" : "") + ">" + esc(w("cb.next")) + "</button></div>";
 }
@@ -229,16 +251,13 @@ var kindPill = function(k){ return '<span class="pill ' + (KIND_PILL[k] || "") +
 
 // ---- the tabs (same columns, filters and notes as the artifact)
 function rates(){
-  var f = st.f;
-  var rows = B.rates.filter(function(r){ return matchD(r) && matchQ(r) && (f.quotes === "all" || !r.q) && r.n >= +f.minObs &&
-    (f.show === "all" || (f.show === "up" && r.tr != null && r.tr > 0.005) || (f.show === "down" && r.tr != null && r.tr < -0.005) || (f.show === "dups" && r.dup > 0) || (f.show === "review" && r.rv)); });
+  var f = st.f, rows = R.rows, total = R.total;
   COLS.rates = [];
   var head = th("rates", "d", w("cbx.c.div"), "", "n", "desc") + th("rates", "i", w("cb.item"), "", "n", "desc") + th("rates", "u", w("cb.unit"), "", "n", "desc") + th("rates", "n", w("cbx.c.obs"), "n", "n", "desc") +
     th("rates", "lo", w("cb.lo"), "n", "n", "desc") + th("rates", "md", w("cb.med"), "n", "n", "desc") + th("rates", "hi", w("cb.hi"), "n", "n", "desc") + '<th scope="col">' + esc(w("cbx.c.spread")) + "</th>" +
     th("rates", "la", w("cb.latest"), "n", "n", "desc") + th("rates", "tr", w("cbx.c.trend"), "", "n", "desc") + th("rates", "up", w("cbx.c.byYear"), "", "n", "desc");
-  rows = sortRows(rows, "rates", "n", "desc");
-  var body = rows.slice(st.page * PAGE, (st.page + 1) * PAGE).map(function(r){
-    var vs = r.v.slice(0, 3).map(function(k){ return V[k]; }).join(", ") + (r.v.length > 3 ? " +" + (r.v.length - 3) : "");
+  var body = rows.map(function(r){
+    var vs = r.vs;
     var pills = (r.q ? ' <span class="pill q">' + esc(w("cbx.p.quoteOnly")) + "</span>" : "") + (r.rv ? ' <span class="pill r">' + esc(w("cbx.p.check")) + "</span>" : "") + (r.dup ? ' <span class="pill d">' + esc(w("cbx.p.alsoIn", {n: r.dup})) + "</span>" : "");
     return "<tr>" + '<td class="div c-x">' + esc(r.d) + "</td>" +
       '<td class="item c-name"><a href="' + itemUrl(r.id) + '" title="' + esc(w("cbx.open")) + '">' + esc(r.i) + "</a>" + pills + '<span class="sub">' + esc(r.c) + (vs ? " \\u00b7 " + esc(vs) : "") + "</span></td>" +
@@ -250,9 +269,9 @@ function rates(){
   return '<div class="cb-toolbar">' + sel("fq", w("cbx.f.pricing"), [["all", w("cbx.f.allPricing")], ["inv", w("cbx.f.invOnly")]], f.quotes) +
     sel("fo", w("cbx.f.seen"), [["1", "1\\u00d7"], ["2", "2\\u00d7"], ["3", "3\\u00d7"], ["5", "5\\u00d7"]], f.minObs) +
     sel("fw", w("cbx.f.show"), [["all", w("cbx.f.all")], ["up", w("cbx.f.rising")], ["down", w("cbx.f.falling")], ["dups", w("cbx.f.dups")], ["review", w("cbx.f.review")]], f.show) +
-    sortSel("rates", "n", "desc") + '<span class="count">' + esc(w("cbx.n.rates", {n: num(rows.length)})) + "</span></div>" +
+    sortSel("rates", "n", "desc") + '<span class="count">' + esc(w("cbx.n.rates", {n: num(total)})) + "</span></div>" +
     '<p class="cb-note">' + esc(w("cbx.note.rates")) + "</p>" +
-    (rows.length ? '<div class="cb-tbl"><table class="t-rates"><thead><tr>' + head + "</tr></thead><tbody>" + body + "</tbody></table></div>" + pager(rows.length) : '<div class="cb-empty">' + esc(w("cbx.none.rates")) + "</div>");
+    (rows.length ? '<div class="cb-tbl"><table class="t-rates"><thead><tr>' + head + "</tr></thead><tbody>" + body + "</tbody></table></div>" + pager(total) : '<div class="cb-empty">' + esc(w("cbx.none.rates")) + "</div>");
 }
 function labor(){
   var f = st.f;
@@ -271,14 +290,11 @@ function labor(){
     (rows.length ? '<div class="cb-tbl"><table><thead><tr>' + head + "</tr></thead><tbody>" + body + "</tbody></table></div>" + pager(rows.length) : '<div class="cb-empty">' + esc(w("cbx.none.labor")) + "</div>");
 }
 function items(){
-  var f = st.f;
-  var rows = LINES.filter(function(r){ return matchD(r) && matchQ(r) && (f.src === "all" || (f.src === "L") === (r.doc === "legacy")) && (f.doc === "all" || r.doc === f.doc); });
-  var docs = []; LINES.forEach(function(r){ if (docs.indexOf(r.doc) < 0) docs.push(r.doc); }); docs.sort();
+  var f = st.f, rows = R.rows, total = R.total, docs = R.docs || [];
   COLS.items = [];
   var head = th("items", "dt", w("cb.date"), "n", "dt", "desc") + th("items", "i", w("cb.item"), "", "dt", "desc") + th("items", "v", w("cb.vendor"), "", "dt", "desc") + th("items", "doc", w("cbx.c.type"), "", "dt", "desc") +
     th("items", "q", w("cb.qty"), "n", "dt", "desc") + th("items", "u", w("cb.unit"), "", "dt", "desc") + th("items", "up", w("cb.price"), "n", "dt", "desc") + th("items", "lt", w("cbx.c.total"), "n", "dt", "desc") + th("items", "tx", w("cbx.c.tax"), "n", "dt", "desc");
-  rows = sortRows(rows, "items", "dt", "desc");
-  var body = rows.slice(st.page * PAGE, (st.page + 1) * PAGE).map(function(r){
+  var body = rows.map(function(r){
     return '<tr><td class="n c-x">' + esc(day(r.dt)) + '</td><td class="item c-name"><a href="' + itemUrl(r.id) + '">' + esc(r.i) + '</a><span class="sub">' + esc(r.c) + (r.p ? " \\u00b7 " + esc(r.p) : "") + "</span>" +
       (r.nt ? '<details class="notes"><summary>' + esc(w("cbx.notes")) + "</summary>" + esc(r.nt) + "</details>" : "") + "</td>" +
       '<td class="c-x">' + esc(r.v) + (r.own ? ' <span class="faint">(' + esc(w("cb.ownCrew")) + ")</span>" : "") + '</td><td class="c-x">' + kindPill(r.doc) + "</td>" +
@@ -288,23 +304,22 @@ function items(){
   }).join("");
   return '<div class="cb-toolbar">' + sel("fs", w("cbx.f.source"), [["all", w("cbx.f.allRows")], ["N", w("cbx.f.draws")], ["L", w("cbx.f.legacy")]], f.src) +
     sel("fd", w("cbx.f.doc"), [["all", w("cbx.f.allTypes")]].concat(docs.map(function(d){ return [d, w("cbx.k." + d)]; })), f.doc) + sortSel("items", "dt", "desc") +
-    '<span class="count">' + esc(w("cbx.n.lines", {n: num(rows.length)})) + "</span></div>" + '<p class="cb-note">' + esc(w("cbx.note.items")) + "</p>" +
-    (rows.length ? '<div class="cb-tbl"><table><thead><tr>' + head + "</tr></thead><tbody>" + body + "</tbody></table></div>" + pager(rows.length) : '<div class="cb-empty">' + esc(w("cbx.none.lines")) + "</div>");
+    '<span class="count">' + esc(w("cbx.n.lines", {n: num(total)})) + "</span></div>" + '<p class="cb-note">' + esc(w("cbx.note.items")) + "</p>" +
+    (rows.length ? '<div class="cb-tbl"><table><thead><tr>' + head + "</tr></thead><tbody>" + body + "</tbody></table></div>" + pager(total) : '<div class="cb-empty">' + esc(w("cbx.none.lines")) + "</div>");
 }
 function vendors(){
-  var rows = VEN.filter(function(r){ return matchD(r) && matchQ(r); });
+  var rows = R.rows, total = R.total;
   COLS.vendors = [];
   var head = th("vendors", "d", w("cbx.c.div"), "", "n", "desc") + th("vendors", "v", w("cb.vendor"), "", "n", "desc") + th("vendors", "n", w("cbx.c.lines"), "n", "n", "desc") + th("vendors", "amt", w("cbx.c.billed"), "n", "n", "desc") +
     '<th scope="col" class="n">' + esc(w("cbx.c.projects")) + "</th>" + th("vendors", "f", w("cbx.c.active"), "", "n", "desc") + '<th scope="col">' + esc(w("cbx.c.where")) + "</th>";
-  rows = sortRows(rows, "vendors", "n", "desc");
-  var body = rows.slice(st.page * PAGE, (st.page + 1) * PAGE).map(function(r){
+  var body = rows.map(function(r){
     var act = mon(r.f) + (r.l && r.l !== r.f ? " \\u2013 " + mon(r.l) : "");
     return '<tr><td class="div c-x">' + esc(r.d) + '</td><td class="item c-name"><b>' + esc(r.v) + "</b>" + (r.own ? ' <span class="faint">(' + esc(w("cb.ownCrew")) + ")</span>" : "") + '<span class="sub">' + esc(r.c.join(" \\u00b7 ")) + "</span></td>" +
       '<td class="n c-x">' + num(r.n) + '</td><td class="n num c-main"><b>' + money(r.amt, 0) + '</b></td><td class="n c-x">' + r.pn.length + '</td><td class="c-x nowrap">' + esc(act) + '</td><td class="c-x">' + esc(r.pn.join(", ")) + "</td>" +
       '<td class="m2">' + esc(w("cbx.n.lines", {n: num(r.n)}) + " \\u00b7 " + r.pn.length + " " + w("cbx.c.projects").toLowerCase() + (act ? " \\u00b7 " + act : "")) + "</td></tr>";
   }).join("");
-  return '<div class="cb-toolbar">' + sortSel("vendors", "n", "desc") + '<span class="count">' + esc(w("cbx.n.vendors", {n: num(rows.length)})) + "</span></div>" + '<p class="cb-note">' + esc(w("cbx.note.vendors")) + "</p>" +
-    (rows.length ? '<div class="cb-tbl"><table><thead><tr>' + head + "</tr></thead><tbody>" + body + "</tbody></table></div>" + pager(rows.length) : '<div class="cb-empty">' + esc(w("cbx.none.vendors")) + "</div>");
+  return '<div class="cb-toolbar">' + sortSel("vendors", "n", "desc") + '<span class="count">' + esc(w("cbx.n.vendors", {n: num(total)})) + "</span></div>" + '<p class="cb-note">' + esc(w("cbx.note.vendors")) + "</p>" +
+    (rows.length ? '<div class="cb-tbl"><table><thead><tr>' + head + "</tr></thead><tbody>" + body + "</tbody></table></div>" + pager(total) : '<div class="cb-empty">' + esc(w("cbx.none.vendors")) + "</div>");
 }
 function sources(){
   var rows = (X.sources || []).filter(function(r){ return !st.q || ((r.f || "") + " " + (r.p || "")).toLowerCase().indexOf(st.q) >= 0; }).slice().sort(function(a, b){ return (b.dt || "").localeCompare(a.dt || ""); });
@@ -322,7 +337,14 @@ function sources(){
     '<div class="cb-tbl"><table><thead><tr><th class="n">' + esc(w("cbx.c.rate")) + "</th><th>" + esc(w("cb.vendor")) + '</th><th class="n">' + esc(w("cbx.c.lines")) + "</th><th>" + esc(w("cbx.c.projects")) + "</th></tr></thead><tbody>" + tx + "</tbody></table></div></div></div>";
 }
 function render(){
-  drawTabs(); drawRail();
+  drawTabs();
+  if (SERVER[st.tab] && (!R || R.qs !== qstr())) {
+    var qs = qstr();
+    if (failedQ === qs) { drawRail(); $("#cb-panel").innerHTML = '<div class="cb-empty">' + esc(w("cbx.failed")) + "</div>"; return; }
+    if (!R || R.tab !== st.tab) drawRail();   // otherwise the rows on screen stay until the next page arrives
+    load(qs); return;
+  }
+  drawRail();
   var fn = {rates: rates, labor: labor, items: items, vendors: vendors, sources: sources}[st.tab];
   $("#cb-panel").innerHTML = fn();
   document.body.setAttribute("data-cb-tab", st.tab);

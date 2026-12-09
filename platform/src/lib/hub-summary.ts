@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { hubReadMany } from "./hub-read";
+import { blobLinks } from "./blob-links";
 
 // Reads the Project Hub copy (through the hub_read database function, which applies the same
 // staff / money rules as the Hub page) and boils it down for the home dashboard.
@@ -42,12 +44,11 @@ export async function hubSummary(sb: SupabaseClient, companyId: string): Promise
   const projects = (await read("projects")).filter((p) => str(p.data.name));
   const today = localDate();
   const end = addDays(today, 14);
-  const per = await Promise.all(projects.map(async (p) => {
-    const [events, punch, photos] = await Promise.all([
-      read(`projects/${p.doc_id}/events`), read(`projects/${p.doc_id}/punch`), read(`projects/${p.doc_id}/photos`),
-    ]);
-    return { p, events, punch, photos };
-  }));
+  // every project's events, punch and photos in one database call (src/lib/hub-read.ts) instead of three per project
+  const lists = projects.flatMap((p) => ["events", "punch", "photos"].map((c) => `projects/${p.doc_id}/${c}`));
+  const got = await hubReadMany(sb, companyId, lists).catch(() => new Map<string, unknown[]>());
+  const rows = (k: string) => (got.get(k) ?? []) as Doc[];
+  const per = projects.map((p) => ({ p, events: rows(`projects/${p.doc_id}/events`), punch: rows(`projects/${p.doc_id}/punch`), photos: rows(`projects/${p.doc_id}/photos`) }));
 
   const cards: HubProjectCard[] = [];
   const upcoming: HubEvent[] = [];
@@ -85,6 +86,11 @@ export async function hubSummary(sb: SupabaseClient, companyId: string): Promise
   }
   upcoming.sort((a, b) => a.date.localeCompare(b.date) || a.projectName.localeCompare(b.projectName));
   cards.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  // the covers' storage links in one call (speed step 1, src/lib/blob-links.ts; same rules as /_blob) instead of one
+  // /_blob request per card; a cover without one keeps its /_blob preview address
+  const coverId = (c: HubProjectCard) => /^\/_blob\/([0-9a-f]{32})\?s=t$/.exec(c.cover ?? "")?.[1];
+  const links = await blobLinks(sb, companyId, cards.map(coverId).filter((x): x is string => !!x)).catch(() => ({} as Record<string, string>));
+  for (const c of cards) { const id = coverId(c); if (id && links[id]) c.cover = links[id]; }
   return {
     ready: projects.length > 0,
     projects: cards,

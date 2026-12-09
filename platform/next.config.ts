@@ -17,6 +17,13 @@ const config: NextConfig = {
       { source: "/:path*", headers: securityHeaders },
       { source: "/:path((?!assistant/embed$|clock/embed$).*)", headers: [{ key: "X-Frame-Options", value: "DENY" }] },
       ...FRAMEABLE.map((source) => ({ source, headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }] })),
+      // Speed step 1 (owner OK 2026-12-09): pictures and fonts named by their content never change, so browsers keep
+      // them a year; the two fixed names (the old wallpaper address the Hub page still names, the tab icon) a week.
+      // Netlify serves these files itself: scripts/deploy.sh writes the same rules into its _headers file.
+      { source: "/wallpapers/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      { source: "/fonts/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      { source: "/glass-wallpaper.jpg", headers: [{ key: "Cache-Control", value: "public, max-age=604800" }] },
+      { source: "/favicon.ico", headers: [{ key: "Cache-Control", value: "public, max-age=604800" }] },
     ];
   },
 };

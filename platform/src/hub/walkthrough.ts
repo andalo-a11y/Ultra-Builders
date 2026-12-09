@@ -7,6 +7,7 @@
 //    same viewer. Sign-in only: no open link, no download, never the build notes.
 // "Illustrative only, not for dimensions" is on every one of these pages and always on screen in the viewer (owner).
 // Pages are built on the server from what the signed-in person's own database session returns. Words: wt.* in src/lib/i18n.
+import { HUB_FONTS_LINK } from "@/lib/fonts";
 import { t, type Lang } from "@/lib/i18n";
 import type { Key } from "@/lib/i18n/en";
 import { escHtml, jsonData, shell } from "@/hub/estimator";
@@ -193,7 +194,7 @@ body.touch #joy{display:block}
   #room{bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 128px);max-width:calc(100vw - 24px)}#lvbar button{min-width:62px}}
 @media (prefers-reduced-motion:reduce){.b,#lvbar button{transition:none}.b:active{transform:none}}
 </style>`;
-const FONTS = `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">`;
+const FONTS = HUB_FONTS_LINK;   // self-hosted Poppins (speed step 1, scripts/fonts-selfhost.mjs)
 
 /** The full-screen viewer. The model comes in a JSON block; nothing here can download it as a file. */
 export function wtViewerPage(o: { nonce: string; lang: Lang; title: string; project: string; model: unknown; back: string; draft: boolean }) {

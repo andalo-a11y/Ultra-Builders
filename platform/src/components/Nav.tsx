@@ -71,7 +71,7 @@ function NavLinks({ items, short, unread = 0 }: { items: NavItem[]; short?: bool
         const label = short && i.icon === "hub" ? t("nav.hubShort") : i.label;
         return i.plain
           ? <a key={i.href} href={i.href}><Icon name={i.icon} /><span>{label}</span></a>
-          : <Link key={i.href} href={i.href} aria-current={isOn(path, i.href) ? "page" : undefined} aria-label={i.icon === "chat" && unread ? `${label}, ${t("msg.unreadN", { n: unread })}` : undefined}><Icon name={i.icon} /><span>{label}</span>{i.icon === "chat" && <Badge n={unread} />}</Link>;
+          : <Link prefetch={false} key={i.href} href={i.href} aria-current={isOn(path, i.href) ? "page" : undefined} aria-label={i.icon === "chat" && unread ? `${label}, ${t("msg.unreadN", { n: unread })}` : undefined}><Icon name={i.icon} /><span>{label}</span>{i.icon === "chat" && <Badge n={unread} />}</Link>;
       })}
     </>
   );
@@ -103,7 +103,7 @@ export function MobileNav({ items, msgCompanies = [] }: { items: NavItem[]; msgC
   const moreOn = rest.some((i) => isOn(path, i.href)) || path.startsWith("/settings/me");
   const link = (i: NavItem, label: string) => i.plain
     ? <a key={i.href} href={i.href}><Icon name={i.icon} /><span>{label}</span></a>
-    : <Link key={i.href} href={i.href} aria-current={isOn(path, i.href) ? "page" : undefined} aria-label={i.icon === "chat" && unread ? `${label}, ${t("msg.unreadN", { n: unread })}` : undefined}><Icon name={i.icon} /><span>{label}</span>{i.icon === "chat" && <Badge n={unread} />}</Link>;
+    : <Link prefetch={false} key={i.href} href={i.href} aria-current={isOn(path, i.href) ? "page" : undefined} aria-label={i.icon === "chat" && unread ? `${label}, ${t("msg.unreadN", { n: unread })}` : undefined}><Icon name={i.icon} /><span>{label}</span>{i.icon === "chat" && <Badge n={unread} />}</Link>;
   const restUnread = rest.some((i) => i.icon === "chat") ? unread : 0;
   return (
     <>
@@ -126,7 +126,7 @@ export function MobileNav({ items, msgCompanies = [] }: { items: NavItem[]; msgC
               const list = items.filter((i) => icons.includes(i.icon));
               return list.length ? <div key={name} className="gsheet-grp"><div className="gsheet-h">{t(name)}</div>{list.map((i) => link(i, i.label))}</div> : null;
             })}
-            <div className="gsheet-grp"><Link href="/settings/me" aria-current={path.startsWith("/settings/me") ? "page" : undefined}>
+            <div className="gsheet-grp"><Link prefetch={false} href="/settings/me" aria-current={path.startsWith("/settings/me") ? "page" : undefined}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4-6 8-6s7 2 8 6" /></svg><span>{t("nav.mySettings")}</span></Link>
               <div className="gsheet-lang"><span>{t("lang.label")}</span><LangSwitch /></div></div>
           </div>
@@ -193,7 +193,7 @@ export function SideNav({ items, brand, brandMark, brandLogo = null, homeHref, m
                 const inner = <><Icon name={i.icon} /><span className="gs-l">{i.label}</span>{i.icon === "chat" && <Badge n={unread} />}</>;
                 return i.plain
                   ? <a key={i.href} href={i.href} className="gs-a" data-tip={i.label}>{inner}</a>
-                  : <Link key={i.href} href={i.href} className="gs-a" data-tip={i.label} aria-current={isOn(path, i.href) ? "page" : undefined}>{inner}</Link>;
+                  : <Link prefetch={false} key={i.href} href={i.href} className="gs-a" data-tip={i.label} aria-current={isOn(path, i.href) ? "page" : undefined}>{inner}</Link>;
               })}
             </div>
           ))}
@@ -241,7 +241,7 @@ function MeMenu({ me, meName, current }: { me: string; meName: string; current: 
       </button>
       {open && createPortal(
         <div ref={menu} className="gs-memenu" role="menu" aria-label={t("nav.yourAccount")} style={pos}>
-          <Link role="menuitem" href="/settings/me" className="gs-mi" onClick={() => setOpen(false)}>{t("nav.mySettings")}</Link>
+          <Link prefetch={false} role="menuitem" href="/settings/me" className="gs-mi" onClick={() => setOpen(false)}>{t("nav.mySettings")}</Link>
           <div className="gs-lang"><span>{t("lang.label")}</span><LangSwitch /></div>
           <form action="/auth/signout" method="post"><button role="menuitem" className="gs-mi">{t("nav.signOut")}</button></form>
         </div>, document.body)}

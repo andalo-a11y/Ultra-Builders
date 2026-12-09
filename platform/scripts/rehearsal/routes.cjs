@@ -14,7 +14,8 @@ const { check, done } = H.suite("routes");
 
   // ---- the Hub's code files ----
   const srcs = await o.evaluate(() => [...document.scripts].map((s) => s.getAttribute("src") || "").filter((s) => s.startsWith("/hub/a/")));
-  check("The Hub loads its code as files from /hub/a/", srcs.length >= 5, srcs.length + " files");
+  // speed step 1 (owner OK 2026-12-09): all of the page's code is ONE public, CDN-kept file
+  check("The Hub loads its code as one file from /hub/a/", srcs.length === 1 && /^\/hub\/a\/all-[0-5x]j?e?d?s?a?\.[0-9a-f]{16}\.js$/.test(srcs[0]), srcs.join(" "));
   let okAll = true, bad = "";
   for (const s of srcs) {
     const r = await o.request.get(BASE + s);
@@ -27,8 +28,22 @@ const { check, done } = H.suite("routes");
   const trav = await o.request.get(BASE + "/hub/a/..%2F..%2Fpackage.json");
   check("A path trick on /hub/a/ is 404", trav.status() === 404, trav.status());
   const anon = await b.newContext();
-  if (srcs[0]) { const r = await anon.request.get(BASE + srcs[0], { maxRedirects: 0 });
-    check("Signed out: the Hub's code is not served (sent to sign in)", r.status() >= 300 && r.status() < 400 && /\/login/.test(r.headers().location || ""), `${r.status()} ${r.headers().location}`); }
+  if (srcs[0]) {
+    // the code file is public (code only; the security scan checks every one for secrets and personal data) …
+    const r = await anon.request.get(BASE + srcs[0], { maxRedirects: 0 });
+    const body = r.status() === 200 ? await r.text() : "";
+    const h = r.headers();
+    check("Signed out: the Hub's code file is public, kept a year by browser and CDN", r.status() === 200 && /public/.test(h["cache-control"] || "") && /immutable/.test(h["cache-control"] || "") && /durable/.test(h["netlify-cdn-cache-control"] || ""), `${r.status()} ${h["cache-control"]} / ${h["netlify-cdn-cache-control"]}`);
+    // … and carries no records: no company, project or person name from the database
+    const names = sql(`select string_agg(x, '|') from (select name x from companies union all select coalesce(nullif(trim(full_name), ''), 'x-none') from profiles union all select coalesce(data->>'name', 'x-none') from hub_docs where parent = 'projects') s`).split("|").filter((n) => n.length >= 6 && n !== "x-none" && n !== "Ultra Builders");
+    const leak = names.filter((n) => body.includes(n));
+    check("…and holds no company, person or project name", body.length > 1000 && !leak.length, leak.slice(0, 3).join(", ") + ` (${names.length} names checked)`);
+    // … while the page itself still needs a sign-in
+    const p = await anon.request.get(BASE + "/hub", { maxRedirects: 0 });
+    check("Signed out: the Hub page itself is not served (sent to sign in)", p.status() >= 300 && p.status() < 400 && /\/login/.test(p.headers().location || ""), `${p.status()} ${p.headers().location}`);
+    const portal = await anon.request.get(BASE + "/hub/a/all-g.0000000000000000.js");
+    check("A made-up code file name is 404", portal.status() === 404, portal.status());
+  }
 
   // ---- message files ----
   for (const id of ["0123456789abcdef0123456789abcdef", "nothex", "../../etc/passwd"]) {

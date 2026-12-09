@@ -273,7 +273,7 @@ table.t td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align
    Company background and logo: Team → Look (lib/branding.ts); each person can pick their own background.
    ===================================================================== */
 html:root[data-skin="glass"] {
-  --wallpaper: url(/glass-wallpaper.jpg);
+  --wallpaper: url(/wallpapers/mountain-house.1b81aba849.jpg);
   --bg: #1b1a1d; --panel: rgba(22, 21, 23, .95);   /* content boxes 95% dark (owner 2026-12-09) */
   --panel-2: rgba(255, 255, 255, .06); --line: rgba(255, 255, 255, .1);
   --ink: #ffffff; --ink-2: rgba(255, 255, 255, .86); --ink-3: rgba(255, 255, 255, .68);   /* brighter (owner 2026-12-06) */
