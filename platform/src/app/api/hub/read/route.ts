@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { getCtx } from "@/lib/context";
+import { hubReadMany } from "@/lib/hub-read";
 
 export const dynamic = "force-dynamic";
 const PARENT = /^[A-Za-z0-9_.~:@+-]{1,200}(\/[A-Za-z0-9_.~:@+-]{1,200}){0,14}$/;
@@ -12,6 +13,10 @@ const NO_STORE = { "cache-control": "private, no-store" };
 //   ?parent=a          → [{id, data}, …]
 //   ?parents=a|b|c     → {a: [{id, data}, …], b: […], …}   (up to 40 at once: the Hub page asks for
 //                        everything a project screen needs in one request instead of ~15)
+//   POST {parents:[…], c} → the same as ?parents=, up to 200 lists. The Hub's first load asks for ~130 lists at once:
+//                        one request and one database call (src/lib/hub-read.ts) instead of four requests making
+//                        ~130 calls. On the live site each extra request at the same moment can start another server
+//                        copy, which takes ~6 s the first time (speed report 2026-12-09).
 //   &c=<company>       the company the Hub page was built for (src/hub/shim.ts). The records are read for it straight
 //                      away: hub_read itself returns nothing to anyone who isn't that company's staff, and money only
 //                      to money people, so looking the person up first (one more database round trip) adds nothing.
@@ -19,22 +24,29 @@ export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
   const many = sp.get("parents");
   const list = many !== null ? many.split("|") : [sp.get("parent") ?? ""];
-  if (!list.length || list.length > 40 || !list.every(okParent)) return NextResponse.json({ error: "bad path" }, { status: 400 });
-  const given = sp.get("c");
+  if (!list.length || list.length > 40) return NextResponse.json({ error: "bad path" }, { status: 400 });
+  return answer(list, many !== null, sp.get("c"));
+}
+
+export async function POST(request: NextRequest) {
+  const body = (await request.json().catch(() => null)) as { parents?: unknown; c?: unknown } | null;
+  const list = Array.isArray(body?.parents) ? (body.parents as unknown[]) : null;
+  if (!list || !list.length || list.length > 200 || !list.every((p) => typeof p === "string")) return NextResponse.json({ error: "bad path" }, { status: 400 });
+  return answer(list as string[], true, typeof body?.c === "string" ? body.c : null);
+}
+
+async function answer(list: string[], many: boolean, given: string | null) {
+  if (!list.every(okParent)) return NextResponse.json({ error: "bad path" }, { status: 400 });
   let cid: string;
   if (given && UUID.test(given)) cid = given;
   else {
     const ctx = await getCtx();
-    if (!ctx.active) return NextResponse.json(many !== null ? Object.fromEntries(list.map((p) => [p, []])) : [], { headers: NO_STORE });
+    if (!ctx.active) return NextResponse.json(many ? Object.fromEntries(list.map((p) => [p, []])) : [], { headers: NO_STORE });
     cid = ctx.active.id;
   }
   const sb = await supabaseServer();
-  const results = await Promise.all([...new Set(list)].map(async (p) => {
-    const { data, error } = await sb.rpc("hub_read", { p_company: cid, p_parent: p });
-    if (error) throw error;
-    return [p, ((data ?? []) as { doc_id: string; data: unknown }[]).map((r) => ({ id: r.doc_id, data: r.data }))] as const;
-  })).catch(() => null);
-  if (!results) return NextResponse.json({ error: "could not load" }, { status: 500 });
-  const out = Object.fromEntries(results);
-  return NextResponse.json(many !== null ? out : out[list[0]], { headers: NO_STORE });
+  const rows = await hubReadMany(sb, cid, list).catch(() => null);
+  if (!rows) return NextResponse.json({ error: "could not load" }, { status: 500 });
+  const out = Object.fromEntries([...rows].map(([p, r]) => [p, r.map((x) => ({ id: x.doc_id, data: x.data }))]));
+  return NextResponse.json(many ? out : out[list[0]], { headers: NO_STORE });
 }

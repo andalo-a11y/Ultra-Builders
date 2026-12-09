@@ -117,14 +117,18 @@ ${PREP_JS}
   function fetchMany(){
     var batch = queue; queue = []; queueT = null;
     var parents = batch.map(function(q){ return q.parent; });
-    fetch((GUEST ? GUEST.read : '/api/hub/read?' + CO) + 'parents=' + parents.map(encodeURIComponent).join('%7C'), {credentials:'same-origin', cache:'no-store'})
+    // staff: one POST for the whole batch (up to 200 lists; one server request and one database call, speed report
+    // 2026-12-09); guests (portals) keep the 40-list GET of their own read
+    (GUEST || parents.length <= 40
+      ? fetch((GUEST ? GUEST.read : '/api/hub/read?' + CO) + 'parents=' + parents.map(encodeURIComponent).join('%7C'), {credentials:'same-origin', cache:'no-store'})
+      : fetch('/api/hub/read', {method:'POST', credentials:'same-origin', cache:'no-store', headers:{'content-type':'application/json'}, body: JSON.stringify({parents: parents, c: CO ? decodeURIComponent(CO.slice(2, -1)) : null})}))
       .then(function(r){ return okJson(r); })
       .then(function(all){ batch.forEach(function(q){ q.ok(all[q.parent] || []); }); }, function(e){ batch.forEach(function(q){ q.fail(e); }); });
   }
   function fetchCol(parent){
     return new Promise(function(ok, fail){
       queue.push({parent: parent, ok: ok, fail: fail});
-      if (queue.length >= 40) { clearTimeout(queueT); fetchMany(); } else if (!queueT) queueT = setTimeout(fetchMany, 15);
+      if (queue.length >= (GUEST ? 40 : 200)) { clearTimeout(queueT); fetchMany(); } else if (!queueT) queueT = setTimeout(fetchMany, 15);
     });
   }
   function toMap(rows){ var m = {}; rows.forEach(function(x){ m[x.id] = x.data; }); return m; }

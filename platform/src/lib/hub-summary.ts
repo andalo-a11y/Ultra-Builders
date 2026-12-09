@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { hubReadMany } from "./hub-read";
 
 // Reads the Project Hub copy (through the hub_read database function, which applies the same
 // staff / money rules as the Hub page) and boils it down for the home dashboard.
@@ -42,12 +43,11 @@ export async function hubSummary(sb: SupabaseClient, companyId: string): Promise
   const projects = (await read("projects")).filter((p) => str(p.data.name));
   const today = localDate();
   const end = addDays(today, 14);
-  const per = await Promise.all(projects.map(async (p) => {
-    const [events, punch, photos] = await Promise.all([
-      read(`projects/${p.doc_id}/events`), read(`projects/${p.doc_id}/punch`), read(`projects/${p.doc_id}/photos`),
-    ]);
-    return { p, events, punch, photos };
-  }));
+  // every project's events, punch and photos in one database call (src/lib/hub-read.ts) instead of three per project
+  const lists = projects.flatMap((p) => ["events", "punch", "photos"].map((c) => `projects/${p.doc_id}/${c}`));
+  const got = await hubReadMany(sb, companyId, lists).catch(() => new Map<string, unknown[]>());
+  const rows = (k: string) => (got.get(k) ?? []) as Doc[];
+  const per = projects.map((p) => ({ p, events: rows(`projects/${p.doc_id}/events`), punch: rows(`projects/${p.doc_id}/punch`), photos: rows(`projects/${p.doc_id}/photos`) }));
 
   const cards: HubProjectCard[] = [];
   const upcoming: HubEvent[] = [];
