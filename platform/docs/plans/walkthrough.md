@@ -4,8 +4,36 @@ Owner request (2026-12-09): a page in the web app that makes 3D virtual walkthro
 for the artifact" for the Appel residence. "We can work through this together, but please look at that and see how we
 did it to import it."
 
-**Status: PLAN ONLY, awaiting owner OK.** Nothing is built. No schema change, no deploy, no production write. The repo rule
-is plan → owner OK → code; schema changes need the owner's OK on the DATA-MAP rows in §6 first.
+**Status (2026-12-09): BUILT on a branch, owner decisions below; awaiting the owner's OK to run migration 0035.** Not
+deployed, nothing written to production. DATA-MAP §8ac rows say "owner decisions 2026-12-09; awaiting owner OK to run the SQL".
+
+### Owner decisions (2026-12-09) and where they are in the code
+- **Page:** "Walkthroughs" (`/hub/walkthrough`, side menu): project dropdown, a big switch Build / Completed walkthroughs
+  (like the estimator's); each project's Documents tab and Overview show a "3D walkthrough" pill to its own walkthroughs.
+- **Appel** is imported as the first completed walkthrough and keeps its look (`site.preset = "appel"`); new houses get a
+  neutral look. Import: `scripts/walkthrough-import.mjs` (sync key, `--dry-run`); the Appel data and its site settings
+  stay out of git.
+- **Viewer:** ported from the Appel engine (`public/w3d/viewer-1.js`), three.js 0.160 served from our own site
+  (`public/vendor/three-0.160.0/`, no CDN); walk, dollhouse, level buttons, minimap, phone joystick; phone, iPad, desktop.
+- **Plans:** vector CAD PDFs only (scans refused). pdf.js (our own copy, `public/vendor/pdfjs-4.10.38/`) reads them in the
+  office's browser; Claude makes the judgement calls (which sheets are floor plans, level names, room names, stairs,
+  furniture, finishes) through the `walkthrough` Edge Function. The spec book is optional.
+- **AI spend:** $10 per build, checked before every request; the build stops and says so. The real tokens and cost are
+  logged on the walkthrough and in the company's AI usage (so the monthly assistant budget and the company AI switch /
+  model in `assistant_settings` apply too).
+- **Disclaimer** "Illustrative, not for dimensions" always on screen: on the page, the client's page and in the viewer.
+- **Who:** owner / admin / office build and edit; field crew see only projects they're assigned to; other staff see all.
+  Draft → Reviewed; only Reviewed can be shared; a client sees it only through their portal sign-in on their own
+  "Walkthrough" page. Never an open link or a download.
+- **Retention:** stays with the project. A Draft unused for 90 days is archived (hidden, kept, restorable).
+  **Later option (not built):** a copy into the project's Dropbox folder.
+
+### What is sent to the AI (and nothing else)
+Per floor-plan candidate sheet: the sheet picture (JPEG, at most 1600 px), its text with positions in feet, a count and
+bounding box of the wall shapes, the scale note, and the level names found so far. Once per build, if a spec book is
+picked: the text of its finish / fixture pages (at most 30,000 characters, C3-looking numbers masked). Never: the client's
+or anyone's name, email, the project name or address, the company, prices, or any other project record. The client name
+on the drawings' title block is not blanked (owner: skipped), but only what is listed above is sent.
 
 Sources:
 - the artifact "Appel Residence Walkthrough" (slug `9cc9857c-0377-461f-a6ed-19ba547cbb48`, version `1796501519-0212`), read
