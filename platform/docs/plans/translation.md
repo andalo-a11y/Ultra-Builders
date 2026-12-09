@@ -1,6 +1,6 @@
 # Plan: automatic Spanish ↔ English translation of typed text
 
-Owner request (2026-12-09): "if one of our field workers types something in Spanish, is there a way to translate that onto my end if I choose English?" — owner said yes to a plan. **Status: approved by the owner 2026-12-09** (all four decisions: yes; automatic; areas as listed; clients/subs later), DATA-MAP §8aa approved.
+Owner request (2026-12-09): "if one of our field workers types something in Spanish, is there a way to translate that onto my end if I choose English?" — owner said yes to a plan. **Status: approved by the owner 2026-12-09** (all four decisions: yes; automatic; areas as listed; clients/subs later), DATA-MAP §8aa approved. **Built 2026-12-09** (not deployed): migration `0033_translations.sql`, Edge Function `supabase/functions/translate`, `/api/translate`, `src/components/Translated.tsx`, Hub `src/hub/translate.ts`; switches in Settings → Assistant (company) and My settings (person); tests `supabase/tests/translations.sql`, `scripts/rehearsal/translation.cjs`.
 
 ## What people see
 - Each person already picks English or Spanish for the app. With translation on, text **someone else typed** in the other

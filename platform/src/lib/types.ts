@@ -40,5 +40,6 @@ export interface Prefs {
   // Messages (0029): lock-screen previews ("off" = the push says only "1 new message"; owner answer 2026-12-09 #5) and
   // when the person was shown "Your company can review project messages" (owner answer 2026-12-09 #2).
   msgPreview?: "on" | "off";
+  translate?: "on" | "off";   // translation of others' text (0033); default on
   msgNotice?: string;
 }

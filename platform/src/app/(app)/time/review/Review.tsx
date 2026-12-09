@@ -8,6 +8,7 @@ import { accept, addEntry, approveWeek, correct, deleteEntry, setForeman } from 
 import { Flag, OTHER, Where, cleanPlace, placeOk } from "../TimeClock";
 import Select from "@/components/Select";
 import { useT } from "@/components/I18n";
+import Translated from "@/components/Translated";
 import { hasKey, type Key, type T } from "@/lib/i18n";
 
 export interface Change { entry_id: string; action: string; reason: string | null; actor_name: string | null; at: string; before: Record<string, unknown> | null; after: Record<string, unknown> | null }
@@ -146,7 +147,7 @@ export default function Review({ week, entries, changes, people, projects, crew 
                           {spanMin(e, now) > 720 && <span className="h-pill p-amber">{t("off.rv.longShift")}</span>}
                           {e.approved_at && <span className="h-pill p-green">{t("off.rv.approved")}</span>}
                         </div>
-                        {(e.work?.length > 0 || e.notes) ? <div className="t-notes">{(e.work ?? []).map((k) => WORK_LABEL[t.lang][k] ?? k).join(", ")}{e.work?.length && e.notes ? " · " : ""}{e.notes}</div> : <div className="faint">{t("off.rv.noWork")}</div>}
+                        {(e.work?.length > 0 || e.notes) ? <div className="t-notes">{(e.work ?? []).map((k) => WORK_LABEL[t.lang][k] ?? k).join(", ")}{e.work?.length && e.notes ? " · " : ""}{e.notes && <Translated path={"time/" + e.id} field="notes" text={e.notes} as="span" />}</div> : <div className="faint">{t("off.rv.noWork")}</div>}
                         <div className="faint">{e.source === "foreman" ? t("off.rv.byForeman", { name: name(e.clocked_by ?? "") }) : e.source === "worker" ? t("off.rv.byWorker") : ""}{e.lunch_answer === "tapped" ? " · " + t("off.rv.lunchTapped", { n: lunchMin(e) ?? "" }) : e.lunch_answer === "none" ? " · " + t("off.rv.noLunch") : e.lunch_answer ? " · " + t("off.rv.lunchAnswered", { n: e.lunch_answer }) : ""}</div>
                         {!e.approved_at && (
                           <div className="t-row">

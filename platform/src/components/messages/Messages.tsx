@@ -16,6 +16,7 @@ import {
 } from "@/lib/messages";
 import PushCard from "./PushCard";
 import Select from "@/components/Select";
+import Translated from "@/components/Translated";
 
 type Props = { projects: MsgProject[]; me: string; current: string | null; view: "list" | "chat" | "new"; noticeSeen: boolean; preview: "on" | "off"; startProject?: string | null };
 
@@ -391,7 +392,7 @@ function Chat({ id, me, byId, onChange }: { id: string; me: string; byId: Map<st
               {m.removed ? <p className="mg-gone">{t("msg.removedNote")}</p>
                 : m.deleted ? <p className="mg-gone">{t("msg.deletedNote")}</p>
                 : <>
-                  {m.body && <p className="mg-text">{m.body}</p>}
+                  {m.body && (m.kind === "system" ? <p className="mg-text">{m.body}</p> : <Translated path={"msg/" + m.id} field="body" text={m.body} mine={m.mine} as="p" className="mg-text" />)}
                   {m.files.length > 0 && <div className={`mg-files n${Math.min(m.files.length, 3)}`}>{m.files.map((f) => <Attachment key={f.id} f={f} />)}</div>}
                   {m.link && (lh ? <Link className="mg-linkcard" href={lh}>{t(`msg.link.${m.link.type}` as Key)}</Link> : <span className="mg-linkcard">{t(`msg.link.${m.link.type}` as Key)}</span>)}
                 </>}

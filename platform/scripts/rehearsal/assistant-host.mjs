@@ -1,12 +1,14 @@
 // Rehearsal only: runs the real `assistant` Edge Function code (supabase/functions/assistant/index.ts) under Node,
 // because the rehearsal copy of Supabase has no Edge runtime. A tiny stand-in for Deno.serve/Deno.env, and `npm:`
 // imports are loaded from $AI_DEPS (installed by nightly.sh). Pair it with fake-claude.mjs.
-//   AI_DEPS=<dir with node_modules> node --experimental-strip-types scripts/rehearsal/assistant-host.mjs [port]
+//   AI_DEPS=<dir with node_modules> node --experimental-strip-types scripts/rehearsal/assistant-host.mjs [port] [function]
+// [function]: "assistant" (default) or "translate" (supabase/functions/translate/index.ts, the same way).
 import http from "node:http";
 import { register } from "node:module";
 import { pathToFileURL } from "node:url";
 import { Readable } from "node:stream";
 const PORT = Number(process.argv[2] || 54399);
+const FN = process.argv[3] === "translate" ? "translate" : "assistant";
 const deps = pathToFileURL((process.env.AI_DEPS || process.env.REHEARSAL_DIR + "/ai-deps") + "/").href;
 
 // npm:@scope/name@1.2.3/sub → resolve "@scope/name/sub" from the deps folder
@@ -29,7 +31,7 @@ globalThis.Deno = {
       const out = await handler(r);
       res.writeHead(out.status, Object.fromEntries(out.headers));
       if (out.body) Readable.fromWeb(out.body).pipe(res); else res.end();
-    }).listen(PORT, "127.0.0.1", () => console.log("assistant function on " + PORT));
+    }).listen(PORT, "127.0.0.1", () => console.log(FN + " function on " + PORT));
   },
 };
-await import(new URL("../../supabase/functions/assistant/index.ts", import.meta.url).href);
+await import(new URL(`../../supabase/functions/${FN}/index.ts`, import.meta.url).href);

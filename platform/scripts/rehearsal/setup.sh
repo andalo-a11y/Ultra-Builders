@@ -100,6 +100,8 @@ export REHEARSAL_SITE=http://localhost:$SITE_PORT REHEARSAL_BASE=http://localhos
 # the assistant function runs on this machine (assistant-host.mjs, port base+99) and answers with the scripted fake
 # model (fake-claude.mjs, port base+98); per stack, so two rehearsals side by side never share or stop each other's
 export NEXT_PUBLIC_ASSISTANT_URL=http://127.0.0.1:$((PB+99)) REHEARSAL_AI_PORT=$((PB+99)) REHEARSAL_FAKE_MODEL_PORT=$((PB+98)) AI_DEPS=$WORK/ai-deps/node_modules
+# the translate function the same way (assistant-host.mjs … translate, port base+97); the site calls it server-side
+export TRANSLATE_FUNCTION_URL=http://127.0.0.1:$((PB+97)) REHEARSAL_TR_PORT=$((PB+97))
 ENV
 [ "${REHEARSAL_CAPTCHA:-}" = 1 ] && echo "export NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA REHEARSAL_CAPTCHA=1  # Cloudflare test key" >> env.sh
 . ./env.sh && (cd app && npx next build >/dev/null)

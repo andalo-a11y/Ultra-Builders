@@ -49,6 +49,10 @@ export default function PrefsForm({ name, email, prefs, menu }: { name: string; 
             </label>
           ))}
         </div>
+        <label className="ck">
+          <input type="checkbox" role="switch" className="ub-switch" data-tr-me checked={p.translate !== "off"} onChange={(e) => update({ ...p, translate: e.target.checked ? "on" : "off" })} />
+          <span><b>{t("tr.me")}</b><br /><span className="muted" style={{ fontSize: 13.5 }}>{t("tr.me.help")}</span></span>
+        </label>
       </section>
     </>
   );

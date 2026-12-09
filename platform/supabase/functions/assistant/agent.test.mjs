@@ -122,5 +122,9 @@ for (const [input, why] of [
 ok(props.length === 3, "a refused attachment was proposed");
 ok(systemPrompt({ ...base, decided: [{ summary: "Add punch", status: "applied" }, { summary: "Move date", status: "rejected" }] }).includes("- Add punch: approved and saved\n- Move date: rejected"), "decided cards not in the prompt");
 
+const crew = systemPrompt(base);
+ok(/Mexican and Latin American construction crews/.test(crew) && /Spanglish/.test(crew) && /not word by word/.test(crew), "crew-Spanish note missing from the assistant prompt");
+ok(/ask one short question back in the language the person wrote in before/.test(crew), "assistant does not ask back when unclear");
+
 console.log(fails ? `${fails} FAILED` : "ALL ASSISTANT LOOP CHECKS PASSED");
 process.exit(fails ? 1 : 0);

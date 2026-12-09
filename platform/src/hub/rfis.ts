@@ -97,6 +97,7 @@ function open(r){
   var isNew = !r, pidNow = cur;
   var next = list.length ? Math.max.apply(null, list.map(function(x){ return x.number || 0; })) + 1 : 1;
   var d = r ? Object.assign({}, r, (r.number || 0) > 0 ? {} : {number:next}) : {id:newId(), number:next, status:"draft", subject:"", question:"", suggestion:"", reference:"", sentTo:"", sentOn:"", needBy:"", answer:"", answeredBy:"", answeredOn:"", costImpact:"unknown", timeImpact:"unknown", changeOrder:"", source:""};
+  try { window.__ubRfiOpen = isNew ? null : d.id; } catch(e){}   // for translation (src/hub/translate.ts)
   var act = (d.activity || []).slice(-8).reverse();
   h.openModal('<div class="m-head"><h2>' + (isNew ? esc(L("rfi.newTitle")) : no(d.number) + " · " + esc(d.subject)) + '</h2><button class="btn btn-ghost" type="button" id="m-x" aria-label="' + esc(L("close")) + '">✕</button></div>'
     + '<div class="m-body"><div class="fgrid">'

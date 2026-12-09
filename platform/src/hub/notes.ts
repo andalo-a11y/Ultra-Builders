@@ -34,6 +34,8 @@ const HOOKS: Hook[] = [
   REC("notes-rec-draw", 'const d = dr ? {...dr} : {id:uid("draw")'),
   REC("notes-rec-co", 'const d = co ? {...co} : {id:uid("co")'),
   REC("notes-rec-closeout", 'const d = it ? {...it} : {id:uid("cl")'),
+  // the punch item open in the drawer, so translation (src/hub/translate.ts) knows which record its fields are
+  { name: "notes-punch-open", find: "  pOpen = id;\n", replace: "  pOpen = id; try { window.__ubPOpen = id; } catch(e){}\n" },
   // a photo's own Dropbox link on its thumbnail, for the "Open in Dropbox" fallback (dbxOk: https://www.dropbox.com/ only)
   {
     name: "notes-photo-dbx",
