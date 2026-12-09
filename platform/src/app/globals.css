@@ -581,8 +581,15 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .t-detail { padding-left: 18px; }
 .t-hist summary { cursor: pointer; margin-top: 6px; }
 .t-hist ul { margin: 4px 0 0 16px; }
-.t-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin: 10px 0; }
-.t-form label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); }
+/* Add time / Fix time: its own dark card, so it reads on any background photo (owner 2026-12-09: "I can't read
+   the text at all") — same panel as the page's other boxes, with solid dark fields */
+.t-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin: 10px 0; padding: 16px 18px 18px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.t-form label { display: grid; gap: 5px; font-size: 13px; font-weight: 500; color: var(--ink); }
+.t-form label .faint { font-weight: 400; }
+[data-skin="glass"] .t-form { background: rgba(18, 17, 20, .88); border-color: rgba(255, 255, 255, .1); -webkit-backdrop-filter: blur(24px) saturate(1.2); backdrop-filter: blur(24px) saturate(1.2); }
+[data-skin="glass"] .t-form .input { background: rgba(0, 0, 0, .35); border-color: rgba(255, 255, 255, .18); color: #fff; color-scheme: dark; }
+[data-skin="glass"] .t-form .input::placeholder, [data-skin="glass"] .t-form .ubs-ph { color: rgba(255, 255, 255, .55); }
 .t-form .t-wide { grid-column: 1 / -1; }
 .t-check { display: flex !important; grid-auto-flow: column; align-items: center; gap: 8px !important; align-self: end; }
 .t-coord { width: 210px; }
