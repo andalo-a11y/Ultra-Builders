@@ -553,26 +553,40 @@ in-app for everyone, email digest opt-in (**not built yet**).
   typed when inviting, company chats outside a job and the unsent-upload clean-up need a migration and are
   **proposed, awaiting owner OK** in `docs/plans/messaging-people.md` (with their DATA-MAP rows).
 
-### 8v. Estimator: cost book, invoice prices, estimates, 3D walkthrough — `0030_estimator_costbook.sql`
+### 8v. Estimator: cost book, invoice prices, estimates, 3D walkthrough — `0030_estimator_costbook.sql`, `0036_costbook_all_staff.sql`
 
-**Built (phases 1–2), migration not applied yet** (plan `docs/plans/estimator.md`; owner decisions 2026-12-09; runbook
-`docs/runbooks/estimator.md`). Every row below is money data except the walkthrough. Readable only by people with the
-money switch (`can_money`: owner, admin, office, or field with "Can handle money"). Clients and subs never read these
-tables. No C3: card, bank, routing and tax-ID numbers are refused by the database (`private.no_c3` on every text column).
+**Built (phases 1–2); 0030 is applied on the live site and the Master Cost Book is imported** (plan
+`docs/plans/estimator.md`; owner decisions 2026-12-09; runbook `docs/runbooks/estimator.md`). Every row below is money
+data except the walkthrough. Estimates and the estimate defaults are readable only by people with the money switch
+(`can_money`: owner, admin, office, or field with "Can handle money").
+
+**Cost book: all staff (owner decision 2026-12-09: "everyone should be able to see the cost book") — `0036`, awaiting
+the owner's OK on these rows to run the SQL.** Once 0036 runs, every staff member of the company (`is_staff`: owner,
+admin, office, field, with or without the money switch) reads the cost book: items, price history (vendor, project,
+date, qty, unit cost) and unit aliases. Until then they stay money-switch only and field staff without the switch see
+no Cost Book (the page says "no access" and the menu has no button). Changing prices, accepting or rejecting them and
+adding items stay office/admin. Clients, subs, architects (guests and Portals), other companies and signed-out people
+never read these tables. No C3: card, bank, routing and tax-ID numbers are refused by the database (`private.no_c3` on every text column).
 Worker names and per-person hours are never stored; labor is kept by role and rate. **EAS Framing** is our payroll crew
 (`own_crew`), never a sub.
 
 | Data | Example | Where | Class | Who can read | Who writes | Retention |
 |---|---|---|---|---|---|---|
 | Estimate defaults and company facts for exports: fee %, contingency %, escalation %/yr, comparable-home naming (anonymous / address), company facts (name, office, phone, email, mailing address for checks, payment terms, team names and phones, website and project-page links), observed tax rates, labor rates by role, source-document list | 15 % · 12 % · 4 % · anonymous · "P.O. Box 1084" | `estimator_settings` | **C1-financial**; C2 only as business contact details | Money people | Office/admin (`estimator_settings_save`); the cost-book import (sync key) for the reference tables and the first company facts | With the company |
-| Cost items (catalog): CSI division/section, category, name, unit, notes, retired | 2x6x16 SPF #2 · EA · 06 11 00 | `cost_items` | **C1-financial** | Money people | Office/admin (`cost_item_save`); the cost-book import | Until removed; with the company |
-| Price history: vendor, own-crew flag, project, date, line text, qty, unit, unit cost, line total, tax rate, confidence, review status, who decided and when | vendor · month · item text · qty @ unit cost | `cost_observations` | **C1-financial** (vendor pricing); C2 only as business names | Money people | Cost-book import (accepted, sync key); invoice worker (pending, later phase); office/admin add prices (`cost_price_add`) and accept/reject (`cost_observation_decide`) | Accepted: with the company. Rejected: 400 days |
-| Unit aliases | "bx/50" → EA ×50 | `cost_unit_aliases` | C1 | Money people | Office/admin (`cost_unit_alias_save`) | With the company |
+| Cost items (catalog): CSI division/section, category, name, unit, notes, retired | 2x6x16 SPF #2 · EA · 06 11 00 | `cost_items` | **C1-financial** | **All staff (0036, owner 2026-12-09)**; money people until 0036 runs | Office/admin (`cost_item_save`); the cost-book import | Until removed; with the company |
+| Price history: vendor, own-crew flag, project, date, line text, qty, unit, unit cost, line total, tax rate, confidence, review status, who decided and when | vendor · month · item text · qty @ unit cost | `cost_observations` | **C1-financial** (vendor pricing); C2 only as business names | **All staff (0036, owner 2026-12-09)**, waiting prices included (read-only); money people until 0036 runs | Cost-book import (accepted, sync key); invoice worker (pending, later phase); office/admin add prices (`cost_price_add`) and accept/reject (`cost_observation_decide`) | Accepted: with the company. Rejected: 400 days |
+| Unit aliases | "bx/50" → EA ×50 | `cost_unit_aliases` | C1 | **All staff (0036)**; money people until it runs | Office/admin (`cost_unit_alias_save`) | With the company |
 | Estimates: project, plan set, status, tax %, contingency %, fee %, escalation %, livable and gross SF, pricing basis, project facts for the cover (owner, architect, plan set, notes, comparable-home figures) | Project A · PM review · 3.15 % · 10 % · 15 % | `takeoffs` | **C1-financial** | Money people | Money people (column grants; stamped); the estimate import (sync key, `source = import`) | Archived: 7 years |
 | Estimate lines: Line ID, CSI, category, description, qty, unit, unit cost, extended (computed), basis, cost source, confidence, plan ref, takeoff math, source as carried, note, prior-estimate section, cost trace (matched cost-book record), PM removal reason | P05-014 · Wall framing · qty SF | `takeoff_lines` | **C1-financial** | Money people | Money people; the estimate import; frozen when delivered | With the estimate |
 | Estimate notes: assumptions, RFIs, PM notes, exclusions, alternates, risks, plan index, prior-estimate sections | RFI: no structural sheets → framing allowance | `takeoff_notes` | **C1-financial** | Money people | Same as lines | With the estimate |
 | 3D walkthrough model (walls, rooms, fixtures JSON ≤ 4 MB) and warnings | levels, walls, rooms, fixtures | `walkthrough_models` | **C1** (the client's house layout) | Our staff (`is_staff`) | Worker only (later phase) | 3 years |
 
+- **The Cost Book page** (`/hub/costbook`, the Master Cost Book artifact's layout) reads the book with the person's own
+  session and builds the tables on the server (`src/lib/estimator/book.ts`). The computed book is **kept in the
+  server's memory for one minute**, per company and per money switch (never shared between the two, never written to
+  disk), so the page opens fast; nothing is cached in the browser (`no-store`). Staff without the money switch get Unit
+  Rates, Line Items, Vendors, item price histories and the review list read-only; the labor-rate, tax and
+  source-document tables and the Defaults tab come from `estimator_settings` and stay money-only.
 - **Exports** (workbook, Line Item Detail PDF, Client Summary PDF) are built on request from these rows with the
   person's own session and downloaded; they are never stored. Owner decision 2026-12-09: **clients see the full
   estimate, including fee and contingency %**. Comparable homes are named anonymously (type, size, year) unless the
@@ -581,8 +595,12 @@ Worker names and per-person hours are never stored; labor is kept by role and ra
 - **Sent to the AI provider**: nothing yet. Later phases (AI takeoff, invoice reading) will send plan page images, spec
   text, invoice pages and cost-book excerpts (see §7).
 - **Tested** in `supabase/tests/estimator.sql` (RLS, column grants, office/admin-only functions, no-C3, frozen
-  estimates, imports) and `scripts/rehearsal/estimator.cjs` (pages, API, exports and the database API as owner, office,
-  field with and without the money switch, a sub guest, another company and signed out).
+  estimates, imports), `supabase/tests/costbook_staff.sql` (0036: field without the money switch reads the cost book
+  but not estimates or settings and can't change a price; sub and client guests, another company, a stranger and
+  signed-out people read nothing; fails without 0036), `scripts/rehearsal/estimator.cjs` (pages, API, exports and the
+  database API as owner, office, field with and without the money switch, a sub guest, another company and signed out)
+  and `scripts/rehearsal/costbook.cjs` (the Cost Book page on a production-size made-up book, per role, before and after
+  0036, iPhone / iPad / computer, Spanish).
 
 ### 8x. Speed: browser copy of Hub lists, photo previews, cached page code (2026-12-09, owner complaint "way too slow") — `0031_hub_photo_previews.sql` (functions only; **owner OK 2026-12-09**)
 

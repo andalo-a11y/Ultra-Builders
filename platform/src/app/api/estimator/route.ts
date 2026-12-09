@@ -4,6 +4,7 @@ import { getLang } from "@/lib/i18n/server";
 import { t } from "@/lib/i18n";
 import type { Key } from "@/lib/i18n/en";
 import { loadSettings } from "@/lib/estimator/data";
+import { forgetBook, getBook } from "@/lib/estimator/book";
 import {
   BASES, CONFIDENCES, LINE_ID, NOTE_KINDS, SOURCES, STATUSES, classifySource, divOf, nextLineId, noFormula, packageOfDiv, sourceString, totals,
   type Line,
@@ -150,29 +151,31 @@ export async function POST(request: NextRequest) {
       return error ? dbError(error) : done();
     }
     case "costbook_search": {
+      // from the whole book (src/lib/estimator/book.ts), not the cost_item_rates view: over the full book that view runs
+      // past the database's time limit for signed-in people (2026-12-09)
       const q = str(b.q, 80);
       if (!q) return bad();
       const words = q.toLowerCase().replace(/[%_,()]/g, " ").split(/\s+/).filter(Boolean).slice(0, 5);
-      let query = sb.from("cost_item_rates").select("item_id, name, unit, div, n, median, latest, last_on").eq("company_id", cid).eq("retired", false);
-      for (const w of words) query = query.ilike("name", `%${w}%`);
-      const { data, error } = await query.order("n", { ascending: false }).limit(20);
-      if (error) return dbError(error);
-      const ids = (data ?? []).map((r) => r.item_id as string);
-      const { data: obs } = ids.length
-        ? await sb.from("cost_observations").select("item_id, vendor, project_label, observed_on, source_kind, unit_cost").eq("company_id", cid).eq("status", "accepted").in("item_id", ids).order("observed_on", { ascending: false }).limit(400)
-        : { data: [] as never[] };
-      const items = (data ?? []).map((r) => {
-        const o = (obs ?? []).find((x) => x.item_id === r.item_id);
-        const legacy = o?.source_kind === "legacy";
-        const source = o ? (legacy ? `LEGACY REV 2 | ${o.vendor ?? "—"} | ${r.name} | $${Number(r.median).toFixed(2)}/${r.unit}`
-          : sourceString({ vendor: o.vendor, project: o.project_label, item: r.name as string, unitCost: Number(r.median), unit: r.unit as string, on: String(o.observed_on) })) : "";
-        return { item_id: r.item_id, name: r.name, unit: r.unit, n: r.n, median: Number(r.median), source, cost_source: legacy ? "DB LEGACY" : "DB INVOICE" };
+      // the estimate screen's "pick from the cost book": money people only (estimates stay behind the switch after 0036)
+      if ((await sb.rpc("my_money", { p_company: cid })).data !== true) return NextResponse.json({ error: "Not allowed." }, { status: 403, headers: NO_STORE });
+      let book;
+      try { book = await getBook(sb, cid, await loadSettings(sb, cid, c.ctx.active!.name), new Date().toISOString().slice(0, 10), true); }
+      catch { return NextResponse.json({ error: "The cost book didn't load. Try again in a minute." }, { status: 503, headers: NO_STORE }); }
+      const hits = book.rates.filter((r) => !r.rv && words.every((w) => r.i.toLowerCase().includes(w))).sort((a, b) => b.n - a.n).slice(0, 20);
+      const latestLine = new Map<string, (typeof book.lines)[number]>();
+      for (const l of book.lines) if (hits.some((h) => h.id === l[13]) && !latestLine.has(l[13])) latestLine.set(l[13], l);   // lines are newest first
+      const items = hits.map((r) => {
+        const l = latestLine.get(r.id), legacy = l?.[3] === "legacy", vendor = l ? book.V[l[2]] || null : null;
+        const source = l ? (legacy ? `LEGACY REV 2 | ${vendor ?? "—"} | ${r.i} | $${r.md.toFixed(2)}/${r.u}`
+          : sourceString({ vendor, project: book.P[l[11]] || null, item: r.i, unitCost: r.md, unit: r.u, on: l[0] || "2000-01-01" })) : "";
+        return { item_id: r.id, name: r.i, unit: r.u, n: r.n, median: r.md, source, cost_source: legacy ? "DB LEGACY" : "DB INVOICE" };
       });
       return done({ items });
     }
     case "obs_decide": {
       if (!id) return bad();
       const item = typeof b.item === "string" && UUID.test(b.item) ? b.item : null;
+      forgetBook(cid);
       const { error } = await sb.rpc("cost_observation_decide", { p_id: id, p_accept: b.accept === true, p_item: item, p_unit: str(b.unit, 12), p_note: str(b.note, 500) });
       return error ? dbError(error) : done();
     }
@@ -180,6 +183,7 @@ export async function POST(request: NextRequest) {
       const item = typeof b.item === "string" && UUID.test(b.item) ? b.item : null, cost = num(b.unit_cost), qty = num(b.qty);
       const on = typeof b.on === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.on) ? b.on : null;
       if (!item || cost == null || Number.isNaN(cost) || cost < 0 || Number.isNaN(qty) || !on) return bad();
+      forgetBook(cid);
       const { error } = await sb.rpc("cost_price_add", { p_company: cid, p_item: item, p_on: on, p_vendor: str(b.vendor, 200), p_unit_cost: cost, p_qty: qty, p_note: str(b.note, 500), p_own_crew: /^(eas\b|ultra builders)/i.test(String(b.vendor ?? "").trim()) });
       return error ? dbError(error) : done();
     }
@@ -187,6 +191,7 @@ export async function POST(request: NextRequest) {
       const name = str(b.name, 300), unit = str(b.unit, 12)?.toUpperCase();
       const div = typeof b.div === "string" && /^[0-9]{2}$/.test(b.div) ? b.div : null;
       if (!name || !unit) return bad();
+      forgetBook(cid);
       const { data, error } = await sb.rpc("cost_item_save", { p_company: cid, p_id: id, p_name: name, p_unit: unit, p_div: div, p_csi: null, p_category: str(b.category, 80), p_notes: str(b.notes, 1000), p_retired: b.retired === true });
       return error ? dbError(error) : done({ id: data });
     }

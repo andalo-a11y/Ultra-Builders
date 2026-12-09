@@ -40,8 +40,9 @@ exception when others then return -1; end $$;
 grant execute on all functions in schema pg_temp to anon, authenticated, service_role;
 create temp table tabs (t text primary key, grp text);   -- grp: money | staff
 grant select on tabs to anon, authenticated, service_role;
-insert into tabs values ('estimator_settings','money'), ('cost_items','money'), ('cost_observations','money'), ('cost_unit_aliases','money'),
-  ('takeoffs','money'), ('takeoff_lines','money'), ('takeoff_notes','money'), ('walkthrough_models','staff'), ('cost_item_rates','money');
+-- the cost book (items, prices, unit aliases, the rates view) is for all staff since 0036 (owner 2026-12-09)
+insert into tabs values ('estimator_settings','money'), ('cost_items','staff'), ('cost_observations','staff'), ('cost_unit_aliases','staff'),
+  ('takeoffs','money'), ('takeoff_lines','money'), ('takeoff_notes','money'), ('walkthrough_models','staff'), ('cost_item_rates','staff');
 \o /dev/null
 
 select pg_temp.check((select count(*) from pg_tables where schemaname = 'public' and tablename in (select t from tabs) and rowsecurity) = 8,
@@ -125,11 +126,12 @@ select pg_temp.login('f3a00000-0000-0000-0000-0000000000a3') \g /dev/null
 set role authenticated;
 select pg_temp.check(pg_temp.vis(t, 'f3c00000-0000-0000-0000-00000000000a') > 0, 'office cannot read ' || t) from tabs;
 reset role;
--- field staff without the switch: no prices, but the walkthrough is visible
+-- field staff without the switch: no estimates or settings, but the cost book and the walkthrough are visible
 select pg_temp.login('f3a00000-0000-0000-0000-0000000000a4') \g /dev/null
 set role authenticated;
 select pg_temp.check(pg_temp.vis(t, 'f3c00000-0000-0000-0000-00000000000a') <= 0, 'field without money switch reads ' || t) from tabs where grp = 'money';
 select pg_temp.check(pg_temp.vis('walkthrough_models', 'f3c00000-0000-0000-0000-00000000000a') = 1, 'field cannot see the walkthrough');
+select pg_temp.check(pg_temp.vis(t, 'f3c00000-0000-0000-0000-00000000000a') > 0, 'field without money switch cannot read the cost book: ' || t) from tabs where grp = 'staff';
 reset role;
 -- another company's owner
 select pg_temp.login('f3b00000-0000-0000-0000-0000000000b1') \g /dev/null
