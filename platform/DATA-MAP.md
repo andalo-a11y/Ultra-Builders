@@ -624,7 +624,7 @@ draw, and has no job-site pin.
   too-short place refused, stored with `no_pin`, Home and review show it with its tag, draw-labor lists it as not on a
   project and stays 403 for field; a foreman clocks a worker in at Other from the crew screen). Failing-then-passing: the suite fails on the migrations before 0032.
 
-### 8z. One Estimate / Takeoff page, proposals linked to a takeoff, All Projects lists (owner request 2026-12-09) — no schema change, **awaiting owner OK on this row**
+### 8z. One Estimate / Takeoff page, proposals linked to a takeoff, All Projects lists (owner request 2026-12-09) — no schema change, **approved by the owner 2026-12-09 on this row**
 
 Owner: "Estimates and proposals on the one page, and then I can link them to a project and a specific takeoff, or the both
 of them." A proposal (the Hub's `projects/<id>/estimates/<id>` record) always belongs to one project (its path, as today);
