@@ -100,6 +100,7 @@ do $$ declare bad text; begin
      and p.proname not in ('hub_sync_docs', 'hub_sync_files', 'hub_sync_whoami', 'hub_files_missing', 'hub_mark_stored',
                            'hub_sync_finish', 'hub_sync_changes', 'hub_sync_get', 'hub_sync_write', 'hub_sync_go_live',
                            'estimator_sync_costbook', 'estimator_sync_settings', 'estimator_sync_estimate',   -- sync key inside (estimator.sql 6)
+                           'walkthrough_sync_import',   -- sync key inside (walkthroughs.sql 8)
                            'hub_sync_thumb_todo', 'hub_sync_thumb_add');   -- 0031 photo previews (sync key only; tests/thumbs.sql)
   if bad is not null then insert into pg_temp.failures values ('1a signed-out visitors can call: ' || bad); end if;
 end $$;
@@ -114,6 +115,7 @@ select pg_temp.check(not exists (select 1 from public.hub_sync_thumb_todo(0)), '
 select pg_temp.blocked($q$select public.hub_sync_thumb_add(repeat('a',32), repeat('b',32), 1000)$q$, '1b preview add without the key');
 select pg_temp.blocked($q$select public.estimator_sync_costbook('[]')$q$, '1b cost-book import without the key');
 select pg_temp.blocked($q$select public.estimator_sync_estimate('hp1', '{"name":"x","lines":[]}')$q$, '1b estimate import without the key');
+select pg_temp.blocked($q$select public.walkthrough_sync_import('hp1', 'x', '{"levels":[{"name":"Main"}]}', null)$q$, '1b walkthrough import without the key');
 select pg_temp.check(not exists (select 1 from public.hub_sync_get(array['projects/hp1/invoices/i1']) g where g.data is not null), '1b sync read without the key');
 select pg_temp.check(pg_temp.n('select 1 from public.hub_docs') + pg_temp.n('select 1 from public.companies') + pg_temp.n('select 1 from public.profiles') + pg_temp.n('select 1 from public.invitations') = 0, '1b signed-out can read tables');
 reset role;
