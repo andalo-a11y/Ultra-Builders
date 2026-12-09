@@ -152,7 +152,7 @@ var ICON={
  documents:'<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',closeout:'<path d="M6 21V4"/><path d="M6 4.5h11l-2 3.5 2 3.5H6"/>',
  changes:'<path d="M7 7.5h11l-3-3M17 16.5H6l3 3"/>',cofield:'<path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4"/><path d="m9.5 14 2 2 3.5-4"/>',draws:'<path d="M4 9.5 12 5l8 4.5"/><path d="M5.5 10v7M9.5 10v7M14.5 10v7M18.5 10v7"/>',
  invoices:'<path d="M7 3.5h10v17l-2.5-1.6L12 20.5l-2.5-1.6L7 20.5z"/>',estimates:'<rect x="5.5" y="4.5" width="13" height="16" rx="2.5"/><path d="m9 12 2 2 4-4.5"/>',
- budget:'<path d="M5 19.5V11M10 19.5V6M15 19.5v-6M20 19.5V9"/>',plus:'<path d="M12 5v14M5 12h14"/>',note:'<path d="M5 4.5h14v15H5z"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4"/>'};
+ budget:'<path d="M5 19.5V11M10 19.5V6M15 19.5v-6M20 19.5V9"/>',selections:'<rect x="3.5" y="4" width="7" height="7" rx="1.5"/><rect x="13.5" y="4" width="7" height="7" rx="1.5"/><rect x="3.5" y="14" width="7" height="7" rx="1.5"/><path d="m14 17.5 2 2 4-4.5"/>',plus:'<path d="M12 5v14M5 12h14"/>',note:'<path d="M5 4.5h14v15H5z"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4"/>'};
 var ic=function(k){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[k]||"")+'</svg>';};
 var GUEST=!CFG.viewAs, SUB=CFG.me.kind==="sub", CO=CFG.company.name;
 var H=function(){return window.__hubAPI||{};};
@@ -168,6 +168,11 @@ function toast(m){try{H().toast(m);}catch(e){}}
 document.body.classList.add("ubg");
 // "Changes" (0041, src/hub/cofield.ts): subs only; the database decides which signed change orders they get
 if(SUB){window.__ubCoQ=CFG.viewAs?{as:CFG.viewAs.portal}:{c:CFG.company.id};if(window.__ubCoFieldKick)window.__ubCoFieldKick();}
+// "Selections" (0043, src/hub/selections.ts): the database decides what each portal gets (client: shared, with its prices;
+// installing sub / architect with the screen on: approved items, no prices). "Ask a question" only with the RFIs screen.
+window.__ubSelQ=CFG.viewAs?{as:CFG.viewAs.portal}:{c:CFG.company.id};
+if(GUEST)window.__ubSelAsk=function(subj){if(screens().indexOf("rfis")<0)return false;askRfi(subj);return true;};
+if(window.__ubSelKick)setTimeout(window.__ubSelKick,0);
 
 // ---------- "Open as them" bar ----------
 if(CFG.viewAs){document.body.classList.add("ubg-viewas");var bar=document.createElement("div");bar.className="ubg-as";
@@ -283,7 +288,7 @@ function dialog(title,body,onOk,okWord){
     onOk(f).then(function(msg){close();if(msg)toast(msg);},function(x){ok.disabled=false;err.textContent=(x&&x.message)||L("failed");err.hidden=false;});});
 }
 var ACT="/api/portal/act?c="+encodeURIComponent(CFG.company.id);
-function askRfi(){dialog(L("askTitle"),'<label>'+esc(L("askSubject"))+'<input name="s" maxlength="200" required></label><label>'+esc(L("askQuestion"))+'<textarea name="q" rows="5" maxlength="4000" required></textarea></label><label>'+esc(L("askRef"))+'<input name="r" maxlength="200"></label>',
+function askRfi(pre){dialog(L("askTitle"),'<label>'+esc(L("askSubject"))+'<input name="s" maxlength="200" required value="'+esc(typeof pre==="string"?pre:"")+'"></label><label>'+esc(L("askQuestion"))+'<textarea name="q" rows="5" maxlength="4000" required></textarea></label><label>'+esc(L("askRef"))+'<input name="r" maxlength="200"></label>',
   function(f){var s=f.s.value.trim(),q=f.q.value.trim();if(!s||!q)return Promise.reject(new Error(L("askNeed")));
     return post(ACT,{kind:"rfi",project:proj().id,subject:s,question:q,reference:f.r.value.trim()}).then(function(){setTimeout(function(){location.reload();},900);return L("askSent");});});}
 function leaveNote(){dialog(L("noteTitle"),'<label>'+esc(L("noteKind"))+'<select name="k"><option value="note">'+esc(L("noteNote"))+'</option><option value="visit">'+esc(L("noteVisit"))+'</option><option value="on_site">'+esc(L("noteOnSite"))+'</option></select></label><label>'+esc(L("noteWhat"))+'<input name="t" maxlength="120" required></label><div class="row"><label>'+esc(L("noteFrom"))+'<input type="date" name="a"></label><label>'+esc(L("noteTo"))+'<input type="date" name="b"></label></div><label>'+esc(L("noteDetails"))+'<textarea name="d" rows="3" maxlength="1000"></textarea></label>',

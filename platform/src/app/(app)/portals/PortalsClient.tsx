@@ -60,7 +60,7 @@ function I({ n }: { n: string }) {
 }
 const ICON: Record<Screen, string> = {
   overview: "home", calendar: "cal", schedule: "phases", punch: "punch", rfis: "rfi", photos: "camera", documents: "folder", closeout: "flag",
-  changes: "swap", draws: "bank", invoices: "receipt", estimates: "clip", budget: "chart",
+  changes: "swap", draws: "bank", invoices: "receipt", estimates: "clip", budget: "chart", selections: "clip",
 };
 const TAG_PAGE: Partial<Record<Screen, string>> = { punch: "hub-punch", rfis: "hub-rfis", closeout: "hub-closeout", changes: "hub-changeorders", invoices: "hub-invoices" };
 const avCls = (k: Kind) => (k === "architect" ? "arch" : k);
@@ -87,6 +87,7 @@ function modesOf(def: ScreenDef): Mode[] {
 }
 function avail(def: ScreenDef, c: ContactRow, cps: boolean): { ok: true } | { ok: false; why: string; long: string } {
   if (def.noSubs && c.kind === "sub") return { ok: false, why: "portals.neverSubs", long: "portals.neverSubsLong" };
+  if (def.kinds && !def.kinds.includes(c.kind)) return { ok: false, why: "portals.selAuto", long: "portals.selAutoLong" };
   if (def.costPlus && c.kind !== "sub" && !cps) return { ok: false, why: "portals.costPlusOnly", long: "portals.costPlusLong" };
   return { ok: true };
 }

@@ -400,6 +400,9 @@ reset role;
 set role authenticated; select pg_temp.login('b5e10000-0000-0000-0000-0000000000a2');   -- office switches it on (answer 6)
 select public.portal_save_screens(pg_temp.sel('par'), '[{"screen":"overview","fields":["address"]},{"screen":"selections","fields":[]}]');
 select pg_temp.blocked(format($q$select public.portal_save_screens(%L, '[{"screen":"selections","mode":"pick","pick":["x"]}]')$q$, pg_temp.sel('par')), '7 selections screen in pick mode');
+-- the Portals page preview still works with the screen on, and shows no selection rows through the old screen reader
+select pg_temp.check((public.portal_preview(pg_temp.sel('par'), 'b5e30000-0000-0000-0000-000000000001')->'rows'->'selections') = '[]'::jsonb
+                     and (public.portal_preview(pg_temp.sel('par'), 'b5e30000-0000-0000-0000-000000000001')->'menu')::text like '%"selections"%', '7 Portals preview with the selections screen on');
 reset role;
 set role authenticated; select pg_temp.login('b5e10000-0000-0000-0000-0000000000b2');
 select pg_temp.check(pg_temp.sel_ids(public.selection_portal_list(pg_temp.co(), 'j1')) = (select string_agg(id::text, ',' order by id::text) from pg_temp.ids where k in ('s1', 's3'))

@@ -14,7 +14,7 @@ import { CHAT_ICON, CLOCK_ICON } from "@/hub/crew";
 // "guests" (From clients & subs, src/hub/guests.ts) is per project: it sits with the project items, not on top of the
 // menu (owner 2026-12-09). Tabs not listed here stay where the page put them, i.e. above every group.
 const ORDER: [string, string[]][] = [
-  ["project", ["overview", "calendar", "schedule", "guests"]],
+  ["project", ["overview", "calendar", "schedule", "guests", "selections"]],   // Selections (0043) sit here until the nav redesign's Clients group
   ["field", ["documents", "rfis", "photos", "punch", "cofield", "closeout"]],
   ["money", ["invoices", "estimates", "costbook", "budget", "jobcost", "estimator", "changes", "draws"]],   // owner 2026-12-08 order; Cost Book (a link, src/hub/estimator.ts) after Estimate / Takeoff, owner 2026-12-09
 ];
@@ -28,7 +28,7 @@ const PHONE_MAIN = ["overview", "calendar", "photos", "punch"];
 // route.ts sets window.__ubCrew = { clock, unread } for the crew only; office, owner and guests keep ORDER above.
 const CREW_ORDER: [string, string[]][] = [
   ["", ["schedule", "punch", "@messages", "@clock", "photos"]],
-  ["project", ["overview", "calendar", "guests"]],
+  ["project", ["overview", "calendar", "guests", "selections"]],
   ["field", ["documents", "rfis", "cofield", "closeout"]],
   ["money", ORDER[2][1]],
 ];
