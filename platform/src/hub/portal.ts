@@ -150,7 +150,7 @@ var ICON={
  schedule:'<path d="M4 6.5h9M7 12h11M5 17.5h7"/>',punch:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8 12 2.5 2.5L16 9"/>',
  rfis:'<circle cx="12" cy="12" r="8"/><path d="M9.6 9.5a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2-2.4 3.5M12 17h0"/>',photos:'<path d="M4 8.5a2 2 0 0 1 2-2h2l1.5-2h5L16 6.5h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/>',
  documents:'<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',closeout:'<path d="M6 21V4"/><path d="M6 4.5h11l-2 3.5 2 3.5H6"/>',
- changes:'<path d="M7 7.5h11l-3-3M17 16.5H6l3 3"/>',draws:'<path d="M4 9.5 12 5l8 4.5"/><path d="M5.5 10v7M9.5 10v7M14.5 10v7M18.5 10v7"/>',
+ changes:'<path d="M7 7.5h11l-3-3M17 16.5H6l3 3"/>',cofield:'<path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4"/><path d="m9.5 14 2 2 3.5-4"/>',draws:'<path d="M4 9.5 12 5l8 4.5"/><path d="M5.5 10v7M9.5 10v7M14.5 10v7M18.5 10v7"/>',
  invoices:'<path d="M7 3.5h10v17l-2.5-1.6L12 20.5l-2.5-1.6L7 20.5z"/>',estimates:'<rect x="5.5" y="4.5" width="13" height="16" rx="2.5"/><path d="m9 12 2 2 4-4.5"/>',
  budget:'<path d="M5 19.5V11M10 19.5V6M15 19.5v-6M20 19.5V9"/>',plus:'<path d="M12 5v14M5 12h14"/>',note:'<path d="M5 4.5h14v15H5z"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4"/>'};
 var ic=function(k){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[k]||"")+'</svg>';};
@@ -166,6 +166,8 @@ function post(url,body){return fetch(url,{method:"POST",credentials:"same-origin
   .then(function(r){return r.json().catch(function(){return {};}).then(function(j){if(!r.ok)throw new Error(j.error||L("failed"));return j;});});}
 function toast(m){try{H().toast(m);}catch(e){}}
 document.body.classList.add("ubg");
+// "Changes" (0041, src/hub/cofield.ts): subs only; the database decides which signed change orders they get
+if(SUB){window.__ubCoQ=CFG.viewAs?{as:CFG.viewAs.portal}:{c:CFG.company.id};if(window.__ubCoFieldKick)window.__ubCoFieldKick();}
 
 // ---------- "Open as them" bar ----------
 if(CFG.viewAs){document.body.classList.add("ubg-viewas");var bar=document.createElement("div");bar.className="ubg-as";

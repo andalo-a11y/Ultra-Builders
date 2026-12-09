@@ -7,6 +7,7 @@ import { SORTABLE_JS } from "@/hub/sortable";
 import { BOARD_SCRIPT } from "@/hub/board";
 import { ADD_PROJECT_SCRIPT } from "@/hub/addproject";
 import { withRfis } from "@/hub/rfis";
+import { withCoField } from "@/hub/cofield";
 import { ATTACH_SCRIPT, withAttachments } from "@/hub/attach";
 import { withGuests } from "@/hub/guests";
 import { SHARE_BUTTON_SCRIPT } from "@/hub/share";
@@ -34,7 +35,8 @@ export const HUB_WITH_RFIS = withRfis(HUB_PAGE);
 export const HUB_WITH_GUESTS = withGuests(HUB_WITH_RFIS);
 // Readable notes, link chips, photo fallback and "Open ↗" on files (src/hub/notes.ts); its hooks are skipped if their text changed.
 // The Unpaid Bills / Overdue tiles open the in-app Unpaid Bills page (/hub/bills, src/hub/bills.ts), not the sheet in Claude.
-const HUB_BASE = withBillsLink(withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE)));
+// "Changes" (signed change orders without prices, field + subs; src/hub/cofield.ts, 0041): unchanged page if its text moved.
+const HUB_BASE = withCoField(withBillsLink(withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE))));
 const HUB_WITH_JOBCOST = withJobCost(HUB_BASE);
 // The Estimate tab (src/hub/estimator.ts; money people only), on top of the Job Cost tab; null = the Hub loads without it.
 const HUB_WITH_ESTIMATOR = withEstimator(HUB_WITH_JOBCOST);
@@ -43,7 +45,7 @@ const HUB_DD_BASE = withDrawDraft(HUB_BASE);
 const HUB_DD_JOBCOST = withDrawDraft(HUB_WITH_JOBCOST);
 const HUB_DD_ESTIMATOR = withDrawDraft(HUB_WITH_ESTIMATOR);
 // Portals (0024): clients, subs and architects open the same page without staff tools.
-const HUB_GUEST = withNotes(withAttachments(HUB_WITH_RFIS ?? HUB_PAGE));
+const HUB_GUEST = withCoField(withNotes(withAttachments(HUB_WITH_RFIS ?? HUB_PAGE)));
 
 // A page variant: `shell` holds MAIN_MARK where its code was and `main` is that code as a file; if the page couldn't be
 // split (the artifact changed shape), `shell` is the whole page and `main` is null (the page then loads as before).
