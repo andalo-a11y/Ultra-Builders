@@ -18,7 +18,7 @@ export default async function Portals({ searchParams }: { searchParams: Promise<
   if (!ctx.active || !isManager(ctx.active.role)) notFound();
   const cid = ctx.active.id;
   const sb = await supabaseServer();
-  const [{ data: contacts }, { data: portals }, { data: pp }, { data: screens }, { data: users }, { data: projects }, { data: co }] = await Promise.all([
+  const [{ data: contacts }, { data: portals }, { data: pp }, { data: screens }, { data: users }, { data: projects }, { data: co }, ready] = await Promise.all([
     sb.from("contacts").select("id, name, org, kind, trade, email, phone").eq("company_id", cid).order("name"),
     sb.from("portals").select("id, contact_id, invite_at, created_at").eq("company_id", cid).order("created_at"),
     sb.from("portal_projects").select("portal_id, project_id").eq("company_id", cid),
@@ -26,6 +26,8 @@ export default async function Portals({ searchParams }: { searchParams: Promise<
     sb.from("portal_users").select("portal_id, accepted_at").eq("company_id", cid),
     sb.from("projects").select("id, name, address, hub_ref, cost_plus, status").eq("company_id", cid).not("hub_ref", "is", null).order("name"),
     sb.from("companies").select("contact_phone").eq("id", cid).maybeSingle(),
+    // 0042 (client updates) run yet? Until then the Updates screen isn't offered (the database would refuse it).
+    sb.rpc("daily_logs_ready"),
   ]);
   const rows: PortalRow[] = ((portals ?? []) as { id: string; contact_id: string; invite_at: string | null }[]).map((p) => ({
     id: p.id, contact: p.contact_id, inviteAt: p.invite_at,
@@ -47,6 +49,7 @@ export default async function Portals({ searchParams }: { searchParams: Promise<
       projects={projectRows}
       onlyProject={onlyProject}
       openPortal={sp.portal && rows.some((r) => r.id === sp.portal) ? sp.portal : null}
+      updatesOn={ready.data === true}
     />
   );
 }

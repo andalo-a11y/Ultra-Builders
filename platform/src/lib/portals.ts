@@ -2,7 +2,7 @@
 // The database has the same lists (private.portal_field_ok → 0022 hub_guest_field_ok / hub_locked_key,
 // portal_kind_ok, hub_page_role_ok) and refuses anything else; these only draw the Portals page.
 export type Screen =
-  | "overview" | "calendar" | "schedule" | "punch" | "rfis" | "photos" | "documents" | "closeout"
+  | "overview" | "calendar" | "schedule" | "punch" | "rfis" | "photos" | "updates" | "documents" | "closeout"
   | "changes" | "draws" | "invoices" | "estimates" | "budget";
 export type Kind = "client" | "sub" | "architect" | "other";
 export type Mode = "all" | "open" | "mine" | "pick";
@@ -31,6 +31,9 @@ export const SCREENS: ScreenDef[] = [
   { id: "punch", group: "job", fields: ["status", "location", "due", "priority", "description", "checklist", "photos"], tagged: true, open: true, coll: "punch", title: "title", locked: ["crew", "comments"] },
   { id: "rfis", group: "job", fields: ["status", "question", "reference", "dates", "answer", "impact", "photos"], tagged: true, open: true, coll: "rfis", title: "subject", locked: ["crew", "comments"] },
   { id: "photos", group: "job", fields: ["photos", "building"], pick: true, coll: "photos", title: "date", locked: ["dropbox"] },
+  // client updates the office published (0042; src/hub/dailylog.ts): clients, architects, "other"; never subs.
+  // Shown on the Portals page only once the database has 0042 (page.tsx asks daily_logs_ready).
+  { id: "updates", group: "job", fields: [], whole: true, noSubs: true, locked: ["crew"] },
   { id: "documents", group: "job", fields: ["files", "date", "discipline", "rev", "status", "from", "notes"], pick: true, coll: "documents", title: "title", locked: ["dropbox", "comments"] },
   { id: "closeout", group: "job", fields: ["type", "status", "due", "notes", "files"], tagged: true, open: true, coll: "closeout", title: "item", locked: ["crew"] },
   { id: "changes", group: "money", fields: ["description", "amount", "status", "signed"], tagged: true, open: true, coll: "changeOrders", title: "number", locked: ["markup", "ourCost", "moneyNotes"] },

@@ -23,6 +23,7 @@ export interface ProjectRow { id: string; name: string; address: string | null; 
 interface Props {
   company: string; officePhone: string; contacts: ContactRow[]; portals: PortalRow[]; projects: ProjectRow[];
   onlyProject: string | null; openPortal: string | null;
+  updatesOn?: boolean;   // the database has 0042 (client updates): offer the Updates screen
 }
 type Cfg = Partial<Record<Screen, { mode: Mode; fields: string[]; pick: string[] }>>;
 type T = ReturnType<typeof useT>;
@@ -46,6 +47,7 @@ const P: Record<string, string> = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
   bell: '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+  news: '<path d="M4 5.5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>',
   down: '<path d="M6 9l6 6 6-6"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
@@ -59,7 +61,7 @@ function I({ n }: { n: string }) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: P[n] ?? "" }} />;
 }
 const ICON: Record<Screen, string> = {
-  overview: "home", calendar: "cal", schedule: "phases", punch: "punch", rfis: "rfi", photos: "camera", documents: "folder", closeout: "flag",
+  overview: "home", calendar: "cal", schedule: "phases", punch: "punch", rfis: "rfi", photos: "camera", updates: "news", documents: "folder", closeout: "flag",
   changes: "swap", draws: "bank", invoices: "receipt", estimates: "clip", budget: "chart",
 };
 const TAG_PAGE: Partial<Record<Screen, string>> = { punch: "hub-punch", rfis: "hub-rfis", closeout: "hub-closeout", changes: "hub-changeorders", invoices: "hub-invoices" };
@@ -105,6 +107,7 @@ export default function PortalsClient(props: Props) {
   const toast = useToast();
   const router = useRouter();
   const { company, contacts, projects } = props;
+  const LIST = props.updatesOn ? SCREENS : SCREENS.filter((s) => s.id !== "updates");
   const portals = useMemo(() => (props.onlyProject ? props.portals.filter((p) => p.projects.includes(props.onlyProject!)) : props.portals), [props.portals, props.onlyProject]);
   const [curId, setCurId] = useState<string | null>(props.openPortal ?? portals[0]?.id ?? null);
   const [dialog, setDialog] = useState<null | { mode: "create" } | { mode: "edit"; contact: ContactRow }>(null);
@@ -272,10 +275,10 @@ export default function PortalsClient(props: Props) {
 
           <div className="egrid">
             <div>
-              <div className="colhead"><h3>{t("portals.theirMenu")}</h3><span>{t("portals.screensOn", { n: SCREENS.filter((s) => cfg[s.id] && avail(s, contact, anyCostPlus).ok).length, m: SCREENS.length })}</span></div>
+              <div className="colhead"><h3>{t("portals.theirMenu")}</h3><span>{t("portals.screensOn", { n: LIST.filter((s) => cfg[s.id] && avail(s, contact, anyCostPlus).ok).length, m: LIST.length })}</span></div>
               <div className="card pmenu">
-                {SCREENS.map((def, i) => {
-                  const grp = SCREENS[i - 1]?.group !== def.group;
+                {LIST.map((def, i) => {
+                  const grp = LIST[i - 1]?.group !== def.group;
                   const av = avail(def, contact, anyCostPlus);
                   const c = cfg[def.id];
                   const on = !!c && av.ok;
