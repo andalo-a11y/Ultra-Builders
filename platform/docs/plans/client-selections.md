@@ -1,7 +1,14 @@
 # Plan: client selections (finishes the client picks, against allowances)
 
-Status: **PLAN ONLY, for owner review (2026-12-09).** No code, no migration. Working agreement: plan → owner OK → code;
-the DATA-MAP rows below need the owner's OK before any schema is written. Related: `docs/plans/daily-logs.md`,
+**Status: approved by the owner 2026-12-09** ("yes, build all of it"): the plan and its data rows, with every question
+in section 7 answered by its **Suggested** answer (1 contract/accepted estimate with document + page, else Needs input
+and hidden from the client; 2 per contract, markup Needs input until set; 3 office and owner build, only
+owner/admin/office share; 4 one draft per approval, the office merges; 5 the office presses "Send reminder", nothing
+automatic; 6 architects only if switched on per portal; 7 field with the money switch see client prices, our cost and
+markup office only; 8 the office reopens with a reason if nothing is ordered; 9 office may approve on the client's
+behalf with a required note). DATA-MAP section **§8ah** (owner OK 2026-12-09). Built in
+`supabase/migrations/0043_client_selections.sql` (see "As built" at the end). Working agreement followed: plan → owner
+OK → code. Related: `docs/plans/daily-logs.md`,
 `docs/plans/client-section.md`, `docs/plans/change-orders-field.md`, DATA-MAP §8r (portals), §8v (estimator),
 §8ab (supplier materials).
 
@@ -156,7 +163,7 @@ overwritten. The office can download the record as a PDF for the project file.
 | Sub, architect | **Never** | **Never** |
 | Other companies, signed out | Nothing | Nothing |
 
-## 4. Data (DATA-MAP rows to add as a new §8af "Client selections" on approval)
+## 4. Data (DATA-MAP rows, added as §8ah "Client selections", owner OK 2026-12-09)
 
 | Field | Example | Class | Why | Read | Write | Stored in | Retention | Deleted on user delete | Deleted on company delete | Third parties |
 |---|---|---|---|---|---|---|---|---|---|---|
