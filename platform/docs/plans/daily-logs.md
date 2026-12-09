@@ -1,7 +1,9 @@
 # Plan: daily logs (what happened on each job each day), plus a client update the office approves
 
-Status: **PLAN ONLY, for owner review (2026-12-09).** No code, no migration. Working agreement: plan → owner OK → code;
-the DATA-MAP rows below need the owner's OK before any schema is written. Related: DATA-MAP §8d/§8f/§8y (time clock),
+Status: **APPROVED by the owner 2026-12-09** ("yes, build all of it"): every question in §6 is answered with its
+**Suggested** answer, and the DATA-MAP rows in §3 and the NWS row are OK'd (recorded in DATA-MAP as **§8ag**, since
+§8ae/§8af were taken by then). Build: migration `0042_daily_logs.sql`; build notes and what is left are in §8 below.
+(Was: plan only, for owner review 2026-12-09.) Related: DATA-MAP §8d/§8f/§8y (time clock),
 §8n (site photos), §8r (portals), §8i/§8aa (assistant, translation), `docs/plans/client-section.md`.
 
 ## The owner's question
@@ -133,7 +135,7 @@ installable app (PWA) with a proper queue for photos too, as the competitor repo
 software competitive analysis.md`, priority 2). That choice is still open (the report found no source comparing the
 options).
 
-## 3. Data (DATA-MAP rows to add as a new §8ae "Daily logs" on approval)
+## 3. Data (DATA-MAP rows, added as §8ag "Daily logs" — owner OK 2026-12-09)
 
 Two new tables and one Hub screen. Kept **out of the Hub record store** on purpose: logs need a lock after sign-off,
 an append-only history and a 7-year life, and the Hub's change history keeps only 1 year (§8b).
@@ -233,3 +235,13 @@ Rough size: steps 2–3 about three days, step 4 half a day, step 5 a day and a 
 - The weather station can be far from a mountain site; the log names the station and the foreman can correct it.
 - Phone dictation sends speech to Apple or Google under the phone's own settings; the app adds nothing to that.
 - Competitor details above come from vendor help pages and press releases, not from using those products.
+
+## 8. Owner answers (2026-12-09) and build notes
+
+**Answers:** all nine questions in §6 = the **Suggested** answer: (1) foreman (or any crew member on the job) drafts;
+office or owner signs off and is the only one who publishes; (2) one log per job per day; (3) NWS weather, job pin
+rounded to ~1 km, a **general company contact** in the User-Agent (a setting the owner fills, never a person's email);
+(4) crew names and hours kept 7 years with the log; (5) weekly updates picked by the office, no automatic schedule;
+(6) architects only if the office switches Updates on for their portal, subs nothing; (7) inspection results on the log
+also update the calendar event; (8) "Draft it for me" offered, always marked "AI draft" until approved, under the
+assistant's monthly cap; (9) 4:30 pm reminder to the foreman, weekdays (a later step).
