@@ -31,7 +31,7 @@ const choose = async (pg, loc, label) => {
   await pg.locator(".ubs-pop.on [role=option]").filter({ hasText: new RegExp("^\\s*" + esc + "\\s*$") }).first().click(); await sleep(200);
 };
 (async () => {
-  const P = sql(`select id from projects where name = 'Rehearsal website project'`), C = sql(`select company_id from projects where id = '${P}'`);
+  const P = "33333333-3333-3333-3333-333333333333" /* setup.sh's website project, by id: matching it to a Hub project renames it */, C = sql(`select company_id from projects where id = '${P}'`);
   const owner = sql(`select id from auth.users where email='owner@rehearsal.test'`);
   sql(`delete from items where project_id = '${P}' and title like 'VW %'`);
   sql(`update user_preferences set prefs = prefs - 'views' - 'defaultView'`);

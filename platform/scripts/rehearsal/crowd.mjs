@@ -3,6 +3,10 @@
 // touches the live site or real data. Owner request 2026-12-06.
 //
 //   . $REHEARSAL_DIR/env.sh && node scripts/rehearsal/crowd.mjs [rounds=6] [report.json]
+//   CROWD_SCALE=2 (or 3, …) multiplies every company's staff: 100, 150, … people at once (heavier load runs).
+//
+// Every database call is timed (p50 / p95 / p99 / max per function in the report), and any 5xx answer fails the run:
+// a refused write must be refused with a 4xx, never by the server falling over (2026-12-09 stress test).
 //
 // Checks every action against what should happen:
 //   allowed  → must succeed (a "someone else just changed it" conflict is fine under load)
@@ -22,12 +26,15 @@ const rnd = (n) => Math.floor(Math.random() * n), pick = (a) => a[rnd(a.length)]
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- fake companies, people and Hub data ----------
+const SCALE = Math.max(1, Number(process.env.CROWD_SCALE || 1));
 const COS = [
   { key: "alpha", name: "Alpha Builders (crowd)", owner: 1, admin: 2, office: 4, field: 18, money: 3, foremen: 3 },
   { key: "beta", name: "Beta Remodel (crowd)", owner: 1, admin: 1, office: 2, field: 11, money: 2, foremen: 2 },
   { key: "gamma", name: "Gamma Homes (crowd)", owner: 1, admin: 0, office: 2, field: 7, money: 1, foremen: 1 },
 ];
+if (SCALE > 1) for (const c of COS) for (const k of ["admin", "office", "field", "money", "foremen"]) c[k] *= SCALE;
 const RUN = Date.now().toString(36);
+const lat = {}; let serverErrors = 0; const serverErrorSamples = [];   // per-function call times (ms), 5xx answers
 async function admin(path, body) {
   const r = await fetch(`${API}/auth/v1/admin/${path}`, { method: "POST", headers: { apikey: SECRET, authorization: `Bearer ${SECRET}`, "content-type": "application/json" }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error(`admin ${path}: ${r.status} ${await r.text()}`);
@@ -39,8 +46,11 @@ async function login(email) {
   return (await r.json()).access_token;
 }
 async function call(token, fn, args) {
+  const t0 = performance.now();
   const r = await fetch(`${API}/rest/v1/rpc/${fn}`, { method: "POST", headers: { apikey: PUB, authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(args) });
   const t = await r.text(); let j = null; try { j = t ? JSON.parse(t) : null; } catch {}
+  (lat[fn] ??= []).push(performance.now() - t0);
+  if (r.status >= 500) { serverErrors++; if (serverErrorSamples.length < 10) serverErrorSamples.push({ fn, status: r.status, msg: (j?.message || t).slice(0, 160) }); }
   return { ok: r.ok, status: r.status, data: j, code: j?.code, msg: j?.message || t.slice(0, 160) };
 }
 
@@ -200,12 +210,16 @@ const failed = results.filter((r) => !r.pass);
 const byWhat = {};
 for (const r of results) { const k = `${r.what} [${r.should}]`; byWhat[k] ??= { checks: 0, failed: 0 }; byWhat[k].checks++; if (!r.pass) byWhat[k].failed++; }
 db.expectedRfisAdded = added.rfis; db.expectedInvoicesAdded = added.invoices;
-const ok = failed.length === 0 && db.wrongCompany === 0 && db.versionMismatch === 0 && db.twoOpenShifts === 0 && db.historyRows > 0
+const pct = (a, q) => { const s = [...a].sort((x, y) => x - y); return Math.round(s[Math.min(s.length - 1, Math.floor(q * s.length))] || 0); };
+const timing = {};
+for (const [fn, a] of Object.entries({ all: Object.values(lat).flat(), ...lat })) timing[fn] = { calls: a.length, p50: pct(a, 0.5), p95: pct(a, 0.95), p99: pct(a, 0.99), max: pct(a, 1) };
+const ok = failed.length === 0 && serverErrors === 0 && db.wrongCompany === 0 && db.versionMismatch === 0 && db.twoOpenShifts === 0 && db.historyRows > 0
   && db.refusedLeaked === 0 && db.moneyByNoMoney === 0 && db.crossCompanyHistory === 0 && db.badMoneyRows === 0
   && db.rfisAdded === added.rfis && db.invoicesAdded === added.invoices;
-const report = { ok, at: new Date().toISOString(), seconds: Math.round((Date.now() - t0) / 1000), people: people.length, companies: companies.length, checks: results.length, failed: failed.length, writes: written, db, byWhat, failures: failed.slice(0, 50) };
+const report = { ok, at: new Date().toISOString(), seconds: Math.round((Date.now() - t0) / 1000), people: people.length, companies: companies.length, checks: results.length, failed: failed.length, writes: written, serverErrors, serverErrorSamples, timing, db, byWhat, failures: failed.slice(0, 50) };
 if (OUT) writeFileSync(OUT, JSON.stringify(report, null, 1));
 console.log(JSON.stringify({ ...report, byWhat: undefined, failures: failed.slice(0, 10) }, null, 1));
+console.log("  call times (ms):"); for (const [fn, v] of Object.entries(timing)) console.log(`    ${fn}: ${v.calls} calls, p50 ${v.p50}, p95 ${v.p95}, p99 ${v.p99}, max ${v.max}`);
 for (const [k, v] of Object.entries(byWhat)) console.log(`  ${v.failed ? "FAIL" : "ok  "} ${k}: ${v.checks} checks${v.failed ? `, ${v.failed} failed` : ""}`);
 console.log(ok ? "CROWD TEST PASSED" : "CROWD TEST FAILED");
 process.exit(ok ? 0 : 1);

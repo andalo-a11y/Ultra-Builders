@@ -28,7 +28,7 @@ async function openBoard(p, P) {
 }
 
 (async () => {
-  const P = sql(`select id from projects where name = 'Rehearsal website project'`), C = sql(`select company_id from projects where id = '${P}'`);
+  const P = "33333333-3333-3333-3333-333333333333" /* setup.sh's website project, by id: matching it to a Hub project renames it */, C = sql(`select company_id from projects where id = '${P}'`);
   const owner = sql(`select id from auth.users where email='owner@rehearsal.test'`);
   sql(`delete from items where project_id = '${P}' and title like 'WB %'`);
   for (const [t, st, due] of [["WB Mouse card", "todo", "2026-12-08"], ["WB Key card", "todo", "2026-12-09"], ["WB Phone card", "todo", "2026-12-07"], ["WB Early doing", "doing", "2026-12-01"], ["WB Late doing", "doing", "2026-12-30"]])
@@ -39,10 +39,12 @@ async function openBoard(p, P) {
   check("Board shows the test cards", (await colOf(p, "WB Mouse card")) === "todo" && (await colOf(p, "WB Early doing")) === "doing");
 
   // a plain click still opens the item
-  await card(p, "WB Mouse card").click(); await sleep(900);
+  // the item opens through the address (?item=); on a busy machine that took over the old fixed 900 ms, and the late
+  // open then broke the drag steps below (stress test 2026-12-09): wait for it, and for it to close again
+  await card(p, "WB Mouse card").click(); await p.waitForURL(/item=/, { timeout: 15000 }).catch(() => {});
   check("A plain click still opens the item", /item=/.test(p.url()), p.url());
-  await p.keyboard.press("Escape"); await sleep(500);
-  if (/item=/.test(p.url())) { await openBoard(p, P); }
+  await p.keyboard.press("Escape"); await p.waitForURL((u) => !/item=/.test(u.search), { timeout: 5000 }).catch(() => {});
+  if (/item=/.test(p.url())) await openBoard(p, P); else await sleep(300);
 
   // ---- mouse drag To Do → In Progress (sorted by due: lands between Early and Late) ----
   const a = await card(p, "WB Mouse card").boundingBox(), tgt = await p.locator('.board [data-col="doing"]').boundingBox();
@@ -80,7 +82,7 @@ async function openBoard(p, P) {
   await sleep(500);
   await card(p, "WB Key card").focus(); await p.keyboard.press("Space"); await sleep(200); await p.keyboard.press("ArrowLeft"); await sleep(300); await p.keyboard.press("Escape"); await sleep(500);
   check("Keyboard: Escape cancels", (await colOf(p, "WB Key card")) === "done" && statusOf("WB Key card") === "done" && !(await p.locator(".kb-picked").count()));
-  await card(p, "WB Key card").focus(); await p.keyboard.press("Enter"); await sleep(900);
+  await card(p, "WB Key card").focus(); await p.keyboard.press("Enter"); await p.waitForURL(/item=/, { timeout: 15000 }).catch(() => {});
   check("Keyboard: Enter still opens the item", /item=/.test(p.url()));
   check("No page errors (desktop)", !p.errs.length, p.errs.join(" | ").slice(0, 300));
 

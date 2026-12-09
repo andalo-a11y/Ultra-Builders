@@ -46,6 +46,9 @@ const NOTE = "Rehearsal DD crew hours";
 // a closed shift on this project: start `ago` days back, `h` hours long
 const shift = (ago, h, approved, proj) => sql(`insert into public.time_entries(company_id, user_id, project_ref, project_name, clock_in, clock_out, notes, approved_at)
   values ('${CO_ID}', '${FIELD()}', ${lit(proj || PROJ)}, '103 Granite Ridge', now() - interval '${ago} days', now() - interval '${ago} days' + interval '${h} hours', ${lit(NOTE)}, ${approved ? "now()" : "null"})`);
+const PARK = "rehearsal_dd_parked:";
+const park = () => sql(`update public.time_entries set project_ref = ${lit(PARK)} || project_ref where company_id = '${CO_ID}' and project_ref = ${lit(PROJ)} and notes is distinct from ${lit(NOTE)}`);
+const unpark = () => sql(`update public.time_entries set project_ref = substr(project_ref, ${PARK.length + 1}) where company_id = '${CO_ID}' and project_ref like ${lit(PARK + "%")}`);
 async function dl(p, sel) { const [d] = await Promise.all([p.waitForEvent("download", { timeout: 30000 }), p.locator(sel).click()]); const f = await d.path(); return { name: d.suggestedFilename(), buf: fs.readFileSync(f), file: f }; }
 function pdfText(f) { try { return execFileSync("pdftotext", ["-layout", f, "-"]).toString(); } catch (e) { return null; } }
 async function setField(p, sel, v) { await p.fill(sel, v); await p.press(sel, "Tab"); await sleep(800); }
@@ -57,6 +60,10 @@ const apiLabor = (p, from, to) => p.evaluate(async ([pr, f, t]) => { const r = a
   H.wipe("draws"); H.wipe("invoices");
   sql(`update hub_docs set data = data - 'drawSettings' where company_id = '${CO_ID}' and path = ${lit(P)}`);
   sql(`delete from public.time_entries where notes = ${lit(NOTE)}`);
+  // shifts other suites left on this project (time.cjs approves a week of 103 Granite Ridge, field-home / hub-today
+  // clock in there) would be counted as crew hours: park them under another project ref while this suite runs and put
+  // them back afterwards (an earlier run that stopped midway is put back first). Stress test 2026-12-09.
+  unpark(); park();
   for (const [id, d] of DRAWS) H.seed("draws", id, { ...d, createdAt: new Date().toISOString() });
   for (const [id, d] of INV) H.seed("invoices", id, { attachments: [], ...d, createdAt: new Date().toISOString() });
   shift(25, 9, true);   // before the cutoff: on Draw 2's period, not this one
@@ -263,6 +270,7 @@ const apiLabor = (p, from, to) => p.evaluate(async ([pr, f, t]) => { const r = a
     for (const r of keepInv) H.seed("invoices", r.id, r.data);
     if (keepProj) sql(`update hub_docs set data = ${lit(keepProj)}::jsonb where company_id = '${CO_ID}' and path = ${lit(P)}`);
     sql(`delete from public.time_entries where notes = ${lit(NOTE)}`);
+    unpark();
     await b.close();
   }
   done();

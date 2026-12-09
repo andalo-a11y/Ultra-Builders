@@ -48,7 +48,20 @@ async function openTab(p, tab) {
 // The Invoices tab shows the Unpaid Bills-style list on top (src/hub/invoicelist.ts, 2026-12-09); the old table, its
 // filters and CSV are folded under "Full ledger". Suites that drive the old table open it first.
 const ledger = (p) => p.evaluate(() => { if (window.__ubInvLedger) window.__ubInvLedger(true); }).then(() => sleep(150));
-async function tab(p, t) { await p.locator(`.side-btn[data-tab="${t}"]`).first().click().catch(async () => p.evaluate((x) => { location.hash = x; }, t)); await sleep(700); }
+// The menu's Estimate / Takeoff and Cost Book entries open their own pages (/hub/estimate, /hub/costbook; owner
+// 2026-12-09, src/hub/estimator.ts); a project's own Estimates & Proposals tab is reached by its #estimates link.
+const OWN_PAGE = ["estimates", "estimator", "costbook"];
+async function tab(p, t) {
+  // The Hub reads the hash only when it loads, so open it the way such a link does: the page with #estimates.
+  if (OWN_PAGE.includes(t)) {
+    await p.evaluate((x) => { history.replaceState(null, "", location.pathname + location.search + "#" + x); }, t);
+    await p.reload();
+    await p.waitForFunction(() => window.claude && window.__hubAPI && window.__hubAPI.pid, null, { timeout: 15000 }).catch(() => {});
+    await p.waitForSelector(`#v-${t}:not([hidden])`, { timeout: 8000 }).catch(() => {});
+    await sleep(800);
+  } else await p.locator(`.side-btn[data-tab="${t}"]`).first().click().catch(async () => p.evaluate((x) => { location.hash = x; }, t));
+  await sleep(700);
+}
 
 // the Hub page's own data API (the same calls its buttons make)
 const hubCall = (p, fn, arg) => p.evaluate(async ([src, a]) => { const db = await window.claude.use("db"); try { return { ok: true, v: await (eval(src))(db, a) }; } catch (e) { return { ok: false, err: e.message }; } }, [fn.toString(), arg]);

@@ -36,7 +36,7 @@ const rest = async (tok, path, body) => {
 };
 
 (async () => {
-  const P = sql(`select id from projects where name = 'Rehearsal website project'`), C = sql(`select company_id from projects where id = '${P}'`);
+  const P = "33333333-3333-3333-3333-333333333333" /* setup.sh's website project, by id: matching it to a Hub project renames it */, C = sql(`select company_id from projects where id = '${P}'`);
   const owner = sql(`select id from auth.users where email='owner@rehearsal.test'`), fieldId = sql(`select id from auth.users where email='field@rehearsal.test'`);
   let client = sql(`select coalesce((select id::text from auth.users where email='client@rehearsal.test'), '')`);
   if (!client) {
@@ -138,7 +138,7 @@ const rest = async (tok, path, body) => {
 
   // ===== projects list and phone =====
   await cl.goto(`${BASE}/projects`); await sleep(800);
-  check("Client's project list still loads", (await cl.locator(".page").innerText()).includes("Rehearsal website project"));
+  check("Client's project list still loads", (await cl.locator(".page").innerText()).includes(sql(`select name from projects where id = '${P}'`)));
   const phone = await login(b, "client", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await phone.goto(URL); await sleep(900);
   const wide = await phone.evaluate(() => document.documentElement.scrollWidth);

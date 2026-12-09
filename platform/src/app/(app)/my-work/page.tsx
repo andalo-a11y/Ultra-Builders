@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { getCtx } from "@/lib/context";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -34,14 +35,17 @@ export default async function MyWork() {
   const hour = new Date().getHours();
   const hello = t(hour < 12 ? "hello.morning" : hour < 17 ? "hello.afternoon" : "hello.evening");
 
-  const Section = ({ title, list, emptyText, tone }: { title: string; list: Item[]; emptyText: string; tone?: string }) => (
-    <>
+  // each section is one dark box (.sbox), heading and count included: no white text straight on the wallpaper
+  // (owner 2026-12-09; scripts/rehearsal/boxes.cjs checks /my-work)
+  const Section = ({ title, list, emptyText, tone, children }: { title: string; list: Item[]; emptyText: string; tone?: string; children?: ReactNode }) => (
+    <section className="sbox" style={{ marginTop: 16 }}>
       <div className="section-title"><h2>{title}</h2><span className="chip" style={tone ? { color: tone } : undefined}>{list.length}</span></div>
       <div className="card list-card">
         {list.length ? list.slice(0, 25).map((i) => <ItemRow key={i.id} item={i} projectName={pname.get(i.project_id)} lang={t.lang} />)
           : <div className="empty" style={{ padding: 20 }}>{emptyText}</div>}
       </div>
-    </>
+      {children}
+    </section>
   );
 
   const nothingYet = !all.length;
@@ -63,8 +67,9 @@ export default async function MyWork() {
         ) : (
           <>
             {show.overdue && overdue.length > 0 && <Section title={t("work.overdue")} list={overdue} tone="var(--bad)" emptyText="" />}
-            {show.mine && <Section title={t("work.mine")} list={mine} emptyText={t("work.mineEmpty")} />}
-            {show.mine && dueSoon.length > 0 && <p className="faint" style={{ marginTop: 8 }}>{t("work.nextDue")} {dueSoon.map((i) => i.title).join(", ")}</p>}
+            {show.mine && <Section title={t("work.mine")} list={mine} emptyText={t("work.mineEmpty")}>
+              {dueSoon.length > 0 && <p className="faint" style={{ marginTop: 8 }}>{t("work.nextDue")} {dueSoon.map((i) => i.title).join(", ")}</p>}
+            </Section>}
             {show.waiting && waiting.length > 0 && <Section title={t("work.waiting")} list={waiting} emptyText="" />}
             {show.recent && <Section title={t("work.recent")} list={recent} emptyText={t("work.recentEmpty")} />}
           </>
