@@ -19,7 +19,7 @@ suite() { local name=$1; shift; local t=$SECONDS; "$@" >"$LOG/$name.log" 2>&1; l
 suite database bash scripts/test-db.sh
 suite units bash -c 'node --no-warnings --experimental-strip-types src/lib/views.test.mjs && node --no-warnings --experimental-strip-types src/lib/translate-detect.test.mjs && (cd supabase/functions/assistant && node --no-warnings --experimental-strip-types agent.test.mjs) && (cd supabase/functions/translate && node --no-warnings --experimental-strip-types translate.test.mjs) && (cd supabase/functions/clock-out-reminders && node --no-warnings --experimental-strip-types reminders.test.mjs) && (cd supabase/functions/message-push && node --no-warnings --experimental-strip-types push.test.mjs)'
 # the Claude scripts' own rules (owner 2026-12-08): sync decisions + file references, note-rewrite guards
-suite script-units bash -c 'node scripts/hub-twoway.test.mjs && node scripts/hub-notes.test.mjs && node --no-warnings scripts/notefmt.test.mjs && node --no-warnings scripts/review-tidy.test.mjs && node scripts/ap-import.test.mjs && node --no-warnings scripts/drawdraft.test.mjs && node --no-warnings scripts/subs-import.test.mjs && node --no-warnings scripts/supplier-import.test.mjs'
+suite script-units bash -c 'node scripts/hub-twoway.test.mjs && node scripts/hub-notes.test.mjs && node --no-warnings scripts/notefmt.test.mjs && node --no-warnings scripts/review-tidy.test.mjs && node scripts/ap-import.test.mjs && node --no-warnings scripts/drawdraft.test.mjs && node --no-warnings scripts/subs-import.test.mjs && node --no-warnings scripts/supplier-import.test.mjs && node --no-warnings scripts/costbook-import.test.mjs && node --no-warnings --experimental-strip-types src/lib/estimator/book.test.mjs'
 suite playbooks bash -c 'node --no-warnings --experimental-strip-types --test supabase/functions/_shared/playbooks/*.test.ts supabase/functions/_shared/connectors/*/*.test.ts'
 # made-up data + one event dated today (the calendar test looks for something this month)
 rm -rf "$WORK/export" && mkdir -p "$WORK" && cp -r "$REPO/scripts/rehearsal/fake-export" "$WORK/export"
@@ -113,6 +113,10 @@ suite matrix-gaps node scripts/rehearsal/matrix-gaps.cjs
 suite review-cards node scripts/rehearsal/review-cards.cjs
 # Unpaid Bills in the app (owner 2026-12-09): import, tiles open it in-app, the sheet's rules, money-gating
 suite unpaid-bills node scripts/rehearsal/unpaid-bills.cjs
+# the estimator, then the Cost Book page like the Master Cost Book artifact on a production-size made-up book; all staff
+# read it once 0036 runs, field without the money switch sees nothing before (owner 2026-12-09)
+suite estimator node scripts/rehearsal/estimator.cjs
+suite costbook node scripts/rehearsal/costbook.cjs
 # Subcontractors page (owner 2026-12-09): import, staff only, EAS under Our crew, search/filters, version-checked edits
 suite subs node scripts/rehearsal/subs.cjs
 # Messages and plan markup (0029, owner 2026-12-09): chats, walls between subs, deleted/removed text, oversight, push text;
