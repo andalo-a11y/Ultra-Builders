@@ -237,7 +237,8 @@ var DD = (function(){
   // The next draw's number: one after the last one sent, written the way the series is written.
   function nextNumber(draws){
     var nums = (draws || []).map(function(d){ return String(d.number == null ? "" : d.number).trim(); });
-    var plain = nums.filter(function(n){ return /^\d+(\s*r\d+)?$/i.test(n); }).map(function(n){ return parseInt(n, 10); });
+    // Every draw whose name starts with a number counts ("3", "3 R1", "3A" → 3); a named one ("Retainer") does not.
+    var plain = nums.filter(function(n){ return /^\d+/.test(n); }).map(function(n){ return parseInt(n, 10); });
     var last = lastSent(draws);
     var lastNo = last ? String(last.number == null ? "" : last.number).trim() : "";
     if (!last || /^\d+(\s*r\d+)?$/i.test(lastNo)) return (plain.length ? Math.max.apply(null, plain) : 0) + 1;

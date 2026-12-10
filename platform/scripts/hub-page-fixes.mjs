@@ -405,6 +405,53 @@ $("#f-payon").onclick = () => { const s = $("#f-status"); s.value = s.value === 
   },
   // Design clean-up part 1 (2026-12-09): phone table cards, loading skeleton, broken words, empty Budget (scripts/hub-page-cleanup.mjs).
   ...CLEANUP_FIXES,
+  {
+    // Owner 2026-12-10: "For the draw tab I need to be able to save draws with words too, not just numbers. For example
+    // Peaks 546 has a retainer invoice but it won't let me save without there being a number in the front." The draw
+    // editor read its box with parseInt() and refused anything that didn't start with a number (and "3A" was saved as 3).
+    // Now a draw's number is free text up to 80 characters ("Retainer", "Retainer invoice", "Final", "3A"); a plain
+    // number is still stored as a number, exactly as before. 0 / negative / decimal numbers and an empty box are still
+    // refused, and two draws can't share a name (case and extra spaces ignored). Numbered draws keep their order; a
+    // named draw sits by its date among them (a Retainer sent before Draw 1 comes first; one with no date goes last).
+    // The next draw's number is one past the highest number ("3A" counts as 3). Only the field's checks change: who may
+    // create, change or send a draw is unchanged. Tested by scripts/rehearsal/draws.cjs ("Retainer").
+    name: "draw-number-words",
+    apply: (html) => {
+      const R = [
+        ['const sortedDraws = () => draws.slice().sort((a,b) => (+a.number||0) - (+b.number||0));',
+          'const drawLead = v => { const m = /^\\d+/.exec(String(v ?? "").trim()); return m ? +m[0] : null; };   /* "3", "3A", "3 R1" → 3; "Retainer" → null */\n' +
+          'const drawWhen = d => d.requestedDate || d.fundedDate || "";\n' +
+          'const sortedDraws = () => {\n' +
+          '  const dated = draws.filter(x => drawLead(x.number) != null && drawWhen(x));\n' +
+          '  const key = d => { const n = drawLead(d.number); if (n != null) return n; const w = drawWhen(d); if (!w) return Infinity;\n' +
+          '    return dated.filter(x => drawWhen(x) <= w).reduce((m, x) => Math.max(m, drawLead(x.number)), 0) + 0.5; };\n' +
+          '  const txt = d => String(d.number ?? "");\n' +
+          '  return draws.map(d => [key(d), d]).sort((a, b) => (a[0] === b[0] ? 0 : a[0] - b[0]) || (drawLead(a[1].number) == null ? (drawWhen(a[1]) || "~").localeCompare(drawWhen(b[1]) || "~") : 0)\n' +
+          '    || txt(a[1]).localeCompare(txt(b[1]), undefined, {numeric:true, sensitivity:"base"})).map(x => x[1]);\n' +
+          '};'],
+        ['const next = draws.length ? Math.max(...draws.map(x => +x.number || 0)) + 1 : 1;',
+          'const next = Math.max(0, ...draws.map(x => drawLead(x.number) || 0)) + 1;'],
+        ['<input class="input num" id="d-no" inputmode="numeric" value="${esc(d.number)}">',
+          '<input class="input" id="d-no" maxlength="80" autocomplete="off" placeholder="${esc(LB("hub.m.dr.noHint"))}" value="${esc(d.number)}">'],
+        ['const n = parseInt($("#d-no").value, 10);\n    if (!(n > 0)) {',
+          'const raw = $("#d-no").value.replace(/\\s+/g, " ").trim().slice(0, 80), n = /^\\d+$/.test(raw) ? parseInt(raw, 10) : raw;\n' +
+          '    if (!raw || n === 0 || /^[-+]?[\\d.,]+$/.test(raw) && typeof n !== "number") {'],
+        ['if (draws.some(x => x.id !== d.id && +x.number === n)) {',
+          'const sameNo = v => { const s = String(v ?? "").replace(/\\s+/g, " ").trim(); return typeof n === "number" ? /^\\d+$/.test(s) && +s === n : s.toLowerCase() === raw.toLowerCase(); };\n' +
+          '    if (draws.some(x => x.id !== d.id && sameNo(x.number))) {'],
+        ['<div class="draw-no"><small>${LB("hub.m.dr.small")}</small>${esc(d.number)}</div>',
+          '<div class="draw-no${drawLead(d.number) == null || String(d.number).trim().length > 4 ? " word" : ""}"><small>${LB("hub.m.dr.small")}</small>${esc(d.number)}</div>'],
+        ['.draw-no small{display:block;font-size:10px;letter-spacing:.1em;color:var(--ink-3);font-family:var(--sans);font-weight:600}',
+          '.draw-no small{display:block;font-size:10px;letter-spacing:.1em;color:var(--ink-3);font-family:var(--sans);font-weight:600}\n.draw-no.word{font-size:18px;line-height:1.15;max-width:9em;overflow-wrap:anywhere}'],
+      ];
+      for (const [x, y] of R) {
+        const n = html.split(x).length - 1;
+        if (n !== 1) throw new Error(`page fix "draw-number-words": expected ${JSON.stringify(x)} once, found ${n}`);
+        html = html.replace(x, () => y);
+      }
+      return html;
+    },
+  },
 ];
 export function applyPageFixes(html) {
   for (const f of PAGE_FIXES) {
