@@ -162,6 +162,15 @@ async function hub(p, tab) {
       await scan(o, `Hub schedule (owner, ${dev})`); await shot(o, `hub-schedule-${dev}`);
       await hub(o, "photos");
       await scan(o, `Hub photos (owner, ${dev})`); await shot(o, `hub-photos-${dev}`);
+      // Inspections (0046): the tab, and a new inspection's sheet (stage buttons, fields, file boxes)
+      await hub(o, "inspections");
+      check(`Hub Inspections tab is "Inspecciones" (${dev})`, tabs.includes("Inspecciones"), tabs.join(", "));
+      await scan(o, `Hub inspections (owner, ${dev})`); await shot(o, `hub-inspections-${dev}`);
+      await o.evaluate(() => { const b = [...document.querySelectorAll("#v-inspections .ub-in-add-top, #v-inspections .ub-in-add-sticky .btn")].find((x) => x.getClientRects().length); if (b) b.click(); }); await sleep(700);
+      const inSheet = await o.locator("#ub-in-sheet").innerText().catch(() => "");
+      check(`New inspection sheet is Spanish (${dev})`, /Solicitada/.test(inSheet) && inSheet.includes("N.º de permiso"), inSheet.slice(0, 160));
+      await scan(o, `Hub new inspection (owner, ${dev})`); await shot(o, `hub-inspection-new-${dev}`);
+      await o.keyboard.press("Escape"); await sleep(400);
       await hub(o, "rfis");
       if (!phone) {
         await o.locator("[data-rfi-add]").first().click(); await sleep(400);
@@ -188,6 +197,7 @@ async function hub(p, tab) {
       await go(f, "/home"); await sleep(1500); await scan(f, `Home (field, ${dev})`);
       await hub(f, "punch"); await scan(f, `Hub punch list (field, ${dev})`); await shot(f, `hub-punch-field-${dev}`);
       await hub(f, "rfis"); await scan(f, `Hub RFIs (field, ${dev})`, [RFI_SUBJ]);
+      await hub(f, "inspections"); await scan(f, `Hub inspections (field, ${dev})`);
       await f.context().close();
     }
 

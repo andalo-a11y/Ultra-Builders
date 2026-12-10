@@ -143,6 +143,28 @@ Counts at the bottom.
 | No money items on the calendar | n/a | n/a | calendar | n/a | n/a |
 | Read | calendar | office-calendar | calendar | ✗ calendar | ✗ calendar |
 | Delete | calendar | office-calendar | matrix-gaps | ✗ matrix-gaps | ✗ matrix-gaps |
+| Inspection details (0046) kept by the calendar's form; stage follows the calendar status | calendar | office-calendar | — | n/a | n/a |
+
+## Inspections (0046, owner OK 2026-12-10)
+
+The sub and client columns are portal users (calendar screen on, every calendar field ticked).
+
+| Action | owner | office | field | sub | outsider |
+|---|---|---|---|---|---|
+| Open the tab (Field group, after Daily Log); old records show their stage from the status | inspections | inspections | inspections (phone: one column, sticky "+ Inspection") | ✗ inspections (no tab, no code) | ✗ inspections (reads nothing) |
+| Add (Requested → tentative); permit #, agency, inspector | inspections | — | inspections (phone) | ✗ inspections | ✗ inspections |
+| Date → Scheduled; window | inspections | — | — | ✗ inspections | n/a |
+| Files per step (request confirmation, correction notice, photo with Take photo) | inspections | — | inspections (phone camera) | ✗ inspections (can't open the files) | n/a |
+| Failed + corrections; Make punch items (linked both ways) | inspections | — | — | n/a | n/a |
+| Request re-inspection (linked chain, history) | inspections | — | — | n/a | n/a |
+| Passed refused while punch items open, allowed with a reason | inspections | — | — | n/a | n/a |
+| Result date | inspections | inspections | — | n/a | n/a |
+| Bad values refused by the database (stage, javascript: link, step kind, long result, extra inspector keys) | inspections | — | — | n/a | n/a |
+| Portal calendar never carries the details | n/a | n/a | n/a | inspections (client and sub) | n/a |
+| Daily log result reaches the inspection; details kept | n/a | n/a | daily-logs | n/a | n/a |
+| All Projects list + filters (Waiting for a date, This week, Failed with open corrections, No result yet); a row opens it | inspections, allprojects | — | — | n/a | n/a |
+| Hostile text in every detail rendered as text (owner, office, field) | attacks14 | attacks14 | attacks14 | n/a | n/a |
+| Spanish (tab, new inspection sheet) | spanish | — | spanish | n/a | n/a |
 
 ## Overview, Needs Your Call, Update Log
 

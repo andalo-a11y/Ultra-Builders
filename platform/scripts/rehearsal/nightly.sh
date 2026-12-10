@@ -93,6 +93,8 @@ suite uploads node scripts/rehearsal/uploads.cjs
 suite invoices node scripts/rehearsal/invoices.cjs
 suite change-orders node scripts/rehearsal/change-orders.cjs
 suite daily-logs node scripts/rehearsal/daily-logs.cjs
+# Inspections tab (0046, owner OK 2026-12-10): full chain, files per step, punch items, All Projects filters, portals see nothing new
+suite inspections node scripts/rehearsal/inspections.cjs
 # client selections (0043): every role, phone and desktop, portal client / sub / architect (made-up data)
 suite selections node scripts/rehearsal/selections.cjs
 suite draws node scripts/rehearsal/draws.cjs

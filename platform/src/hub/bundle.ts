@@ -11,6 +11,7 @@ import { withCoField } from "@/hub/cofield";
 import { withDailyLog, withUpdates } from "@/hub/dailylog";
 import { withSelections } from "@/hub/selections";
 import { withPlans } from "@/hub/plans";
+import { withInspections } from "@/hub/inspections";
 import { ATTACH_SCRIPT, withAttachments } from "@/hub/attach";
 import { withGuests } from "@/hub/guests";
 import { SHARE_BUTTON_SCRIPT } from "@/hub/share";
@@ -42,7 +43,8 @@ export const HUB_WITH_GUESTS = withGuests(HUB_WITH_RFIS);
 // "Daily Log" (0042, src/hub/dailylog.ts): per project, Field group; unchanged page if its text moved.
 // "Selections" (client selections, src/hub/selections.ts, 0043): unchanged page if its text moved; hidden until 0043 runs.
 // "Plans" (sheet pictures by plan set, staff + shared sets for guests; src/hub/plans.ts, 0044): unchanged page if its text moved.
-const HUB_BASE = withPlans(withSelections(withDailyLog(withCoField(withBillsLink(withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE)))))));
+// "Inspections" (0046, src/hub/inspections.ts): staff only, Field group after Daily Log; unchanged page if its text moved.
+const HUB_BASE = withPlans(withSelections(withInspections(withDailyLog(withCoField(withBillsLink(withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE))))))));
 const HUB_WITH_JOBCOST = withJobCost(HUB_BASE);
 // The Estimate tab (src/hub/estimator.ts; money people only), on top of the Job Cost tab; null = the Hub loads without it.
 const HUB_WITH_ESTIMATOR = withEstimator(HUB_WITH_JOBCOST);

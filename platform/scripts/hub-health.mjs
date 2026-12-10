@@ -48,7 +48,7 @@ const paths = [...new Set(Object.keys(state.data.h || {}).concat([...since]))];
 const recs = new Map();
 for (let i = 0; i < paths.length; i += 400) for (const r of await rpc("hub_sync_get", { p_paths: paths.slice(i, i + 400) })) if (r.version !== -1) recs.set(r.path, r.data);
 
-const out = { at: new Date().toISOString(), records: recs.size, files: [], attach: [], notes: [], links: [], shape: [], dupes: [], mailOnly: [], newAttach: [], newNotes: [] };
+const out = { at: new Date().toISOString(), records: recs.size, files: [], attach: [], notes: [], links: [], shape: [], dupes: [], mailOnly: [], newAttach: [], newNotes: [], inspProof: [], newInspProof: [] };
 // "new" = written by a person or a run in the last 36 h: these break the standing rules and must be fixed now
 const SINCE = new Date(Date.now() - 36 * 3600e3).toISOString();
 const isNew = (d) => [d.autoAt, d.createdAt, d.updatedAt].some((t) => typeof t === "string" && t > SINCE);
@@ -77,6 +77,15 @@ for (const [p, d] of recs) {
   if (["documents", "changeOrders", "estimates", "draws"].includes(col) && !realFiles(d).length && !fileNoted && GMAIL.test(JSON.stringify(d))) {
     out.attach.push({ path: p, label: d.title || d.vendor || d.number || d.description || "" });
     if (isNew(d)) out.newAttach.push({ path: p, label: d.title || d.vendor || d.number || "" });
+  }
+  // inspections (0046, docs/plans/inspections.md): a result step needs its proof: a file on the step (also in the
+  // record's attachments) or a "File: …" line saying where it lives; a step's file id must be one of the attachments
+  if (col === "events" && d.type === "inspection" && Array.isArray(d.steps)) {
+    const att = new Set(realFiles(d).map((a) => a.id || String(a.url || "").slice(7)));
+    const why = [];
+    if (d.steps.some((st) => st && st.kind === "result" && !(Array.isArray(st.fileIds) && st.fileIds.length)) && !d.steps.some((st) => st && st.kind === "result" && Array.isArray(st.fileIds) && st.fileIds.length) && !fileNoted) why.push("result with no file and no File: line");
+    if (d.steps.some((st) => st && Array.isArray(st.fileIds) && st.fileIds.some((id) => !att.has(id)))) why.push("a step names a file that isn't in attachments");
+    if (why.length) { out.inspProof.push({ path: p, label: d.title || "", why: why.join("; ") }); if (isNew(d)) out.newInspProof.push({ path: p, label: d.title || "", why: why.join("; ") }); }
   }
   // notes / review detail readability
   const field = col === "review" ? "detail" : "notes", t = d[field];
@@ -116,7 +125,7 @@ for (const [p, d] of recs) {
 }
 
 writeFileSync(join(W, "health.json"), JSON.stringify(out, null, 1));
-const counts = Object.fromEntries(["files", "attach", "notes", "links", "shape", "dupes", "mailOnly", "newAttach", "newNotes"].map((k) => [k, out[k].length]));
-console.log(`health: ${recs.size} records, ${refs.size} files · PROBLEMS: missing files ${counts.files}, bad links ${counts.links}, duplicate files ${counts.dupes}, new Gmail-only documents ${counts.newAttach}, new long notes ${counts.newNotes} · BACKLOG: Gmail-only documents ${counts.attach}, long/unlabeled notes ${counts.notes}, incomplete records ${counts.shape}, field items linking only to the mailbox ${counts.mailOnly}`);
+const counts = Object.fromEntries(["files", "attach", "notes", "links", "shape", "dupes", "mailOnly", "newAttach", "newNotes", "inspProof", "newInspProof"].map((k) => [k, out[k].length]));
+console.log(`health: ${recs.size} records, ${refs.size} files · PROBLEMS: missing files ${counts.files}, bad links ${counts.links}, duplicate files ${counts.dupes}, new Gmail-only documents ${counts.newAttach}, new long notes ${counts.newNotes}, new inspection results without proof ${counts.newInspProof} · BACKLOG: Gmail-only documents ${counts.attach}, long/unlabeled notes ${counts.notes}, incomplete records ${counts.shape}, field items linking only to the mailbox ${counts.mailOnly}, inspection results without proof ${counts.inspProof}`);
 // exit 3 = something broke or a standing rule was broken in the last 36 h → the scheduled check notifies
-if (counts.files || counts.links || counts.dupes || counts.newAttach || counts.newNotes) process.exitCode = 3;
+if (counts.files || counts.links || counts.dupes || counts.newAttach || counts.newNotes || counts.newInspProof) process.exitCode = 3;
