@@ -4,7 +4,12 @@ App: https://claude.ai/artifact/CbGCrJyg6LQGHgRQB3JH6a. It is the only one; neve
 
 There are two kinds of run. Both follow this file; read **RULES.md** and **AGENTS.md** first, and their hard stops apply at every step.
 
-- **DAILY**: every evening (6:17 PM Mountain), Monday to Saturday. It's lean and incremental, and the whole run is done by one session.
+The scheduled task "Projects app — evening update" fires **every evening at 6:17 PM Mountain, seven days a week**:
+Monday to Saturday it does the DAILY run, Sunday the WEEKLY FULL run (there is no separate Sunday daily run). During
+the work day (weekdays 7:25 am–5:25 pm, hourly) the **Inspection watch** (`platform/docs/runbooks/inspection-watch.md`)
+writes inspection dates and results; the evening run repeats that sweep as the safety net.
+
+- **DAILY** (Monday to Saturday evenings): lean and incremental, and the whole run is done by one session.
   - **Window:** from `ops/state.lastUpdateAt` − 1 hour to now. Only new email (Trash included) and new QuickBooks bills and payments in that window.
   - **Steps, in order:**
     - §2 Nick's answers;
@@ -32,6 +37,12 @@ Nick, 12/02: everything updated every day, without burning through the plan. If 
    - `decisions`: Nick's standing answers, e.g. "Prospect 11244 → wait for Prospect".
    - `openQuestions`, `notes`.
    - If the doc is missing, create it with empty values and use a 14-day window.
+   - Run markers (owner, 2026-12-10): `eveningRunStartedAt` (this run), `lastInspectionWatchAt` and
+     `inspectionWatchLock` (the hourly Inspection watch's own keys — never change them). **At the start of every
+     evening/weekly run** `merge` `{eveningRunStartedAt: <now>}` into `ops/state` with `if_version`; the watch skips
+     itself while it is set. If `inspectionWatchLock` is under 50 minutes old, a watch run is still writing: do the
+     other steps first and do the calendar step (AGENTS D / §3.1 f2) and §5 after re-reading `ops/state` and the
+     events it wrote (dedupe against them; never write a second copy).
 3. ArtifactData `list` the `projects` collection, and for each project its `invoices`, `draws`, `estimates`, `documents`, `changeOrders`, `closeout`, `review`. Use `out_dir` and read the JSON files. Note each doc's `version`.
 4. Unpaid Bills sheet: `Artifact read` its URL, then pull the JSON in `<script type="application/json" id="ap-data">`. Bills with `project` "122 Adams Way" or "40 Mt Wilson Way" (and any future app project) are A/P facts to mirror (§3.4).
 5. QuickBooks: `mcp__Intuit_QuickBooks__company_info` first. If a connector needs sign-in, say so in the run log and the notification, do everything else, and invent nothing.
@@ -66,11 +77,12 @@ c. `to:ultra_builders_llc+expenses@assist.intuit.com has:attachment`. Open every
 d. `("change order" OR "CO #" OR docusign OR "completed:" OR signed)`
 e. `(draw OR funded OR wire OR "has been funded" OR deposit OR "payment received")`
 f. `(permit OR "plan set" OR revision OR "revised plans" OR drawings OR "notice" OR "deficiency" OR "inspection" OR "certificate of occupancy" OR HOA OR DRB)`
-f2. **Calendar sweep — run with `includeTrash: true`:** `(inspection OR inspect OR "inspection request" OR "inspection result" OR passed OR failed OR "correction" OR "re-inspect" OR invitation OR "updated invitation" OR canceled OR meeting OR walkthrough OR "site visit" OR delivery OR "ship date" OR ETA OR "lead time" OR "on site" OR "start date" OR hearing OR agenda OR "due by" OR deadline OR "within" days) after:<window start>`, plus `from:(townofmountainvillage.com OR mtnvillage.org OR telluride.gov OR sanmiguelcountyco.gov OR smpa.com)` with `includeTrash: true`. Every dated item for an app project → an event per RULES §4 "Events"; update, don't duplicate.
+f2. **Calendar sweep — run with `includeTrash: true`:** `(inspection OR inspect OR "inspection request" OR "inspection result" OR passed OR failed OR "correction" OR "re-inspect" OR invitation OR "updated invitation" OR canceled OR meeting OR walkthrough OR "site visit" OR delivery OR "ship date" OR ETA OR "lead time" OR "on site" OR "start date" OR hearing OR agenda OR "due by" OR deadline OR "within" days) after:<window start>`, plus `from:(smartgovcommunity.com OR opengov.com OR townofmountainvillage.com OR mtnvillage.org OR telluride.gov OR sanmiguelcountyco.gov OR smpa.com)` with `includeTrash: true`. Every dated item for an app project → an event per RULES §4 "Events"; update, don't duplicate. Inspection results follow RULES §4 "Results" (move to the actual date, close the stale items they answer, OpenGov "completed" without a result → one check item). Many of these were already written during the day by the Inspection watch: match them, don't copy them.
 g. Each project's own terms:
    - **AR-54:** "AR-54" OR "AR54" OR "Lot 54" OR BLD-26-218 OR PLN-26-103 OR Wesson
    - **122 Adams Way:** "122 Adams" OR "AR-56R" OR Hendricks OR BLD-26-132
    - **40 Mt Wilson:** "Mt Wilson" OR "Mount Wilson" OR "Mt. Wilson" OR Oliver-Li OR DEV-2025-10022
+   - **811 Butcher Creek** (added 2026-12-10): "Butcher Creek" OR "811 Butcher" OR "BLDG-ALTERSFR-2026-006" OR "PW-26-156" OR "PW-26-137" OR coloradoquick.com OR "Quick Residence". Jack Wesson is also AR-54's architect: an email naming only Wesson is not enough for either job. **First load (§6) still to do** — do it on the next evening run (bills, draws One–Five, estimates, documents, photos), then remove this note.
    - Add terms for any new project from its record.
 
 Skip Builders First Source and Ace Hardware senders (count them in one line), and EAS Framing. For every other message that may concern an app project:
@@ -143,7 +155,7 @@ For every unpaid app invoice without `payLink`, check that vendor's newest email
 
 ### 3.5 Deadlines and flags
 
-Also: every inspection event dated before today still `scheduled` → search for its result; none found → `issue` "Inspection on <date> has no result on record". Every phase starting within 21 days with open constraints → `issue` (rank 1) naming the constraints. Every `deadline` event within 7 days → push notification line.
+Also: every inspection event dated before today still `scheduled` → search for its result; found → apply it (RULES §4 "Results": done/failed, actual date, close the stale items it answers); none found → ONE company-level item `review/issue-insp-past-<YYYYMMDD>` listing them, one line each, plus one line in the notification (owner, 2026-12-10; replaces one `issue` per inspection; skip it if the morning Inspection watch already raised today's list and nothing changed). Every phase starting within 21 days with open constraints → `issue` (rank 1) naming the constraints. Every `deadline` event within 7 days → push notification line.
 
 For every project, recompute and raise (once, keyed) any of the following:
 - a CO notice due within 7 days or late;
@@ -208,6 +220,7 @@ Daily and thorough (RULES §9): every mapped job folder, every month, every curs
    - Keep the latest 60 run docs; delete older ones.
 4. Update `ops/state`:
    - `lastUpdateAt` / `lastAuditAt` = the run start time (only if the run reached this step);
+   - remove `eveningRunStartedAt` (`{"__delete__": true}`), also when the run stops early;
    - add the `checked` keys;
    - update `openQuestions`.
 

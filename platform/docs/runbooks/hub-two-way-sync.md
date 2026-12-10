@@ -67,6 +67,14 @@ node scripts/hub-twoway.mjs feed $W
 
 If `plan` or `commit` says the state moved, another run is going: stop and let the next one run.
 
+**Targeted variant (Inspection watch, 2026-12-10).** A run that has just written a few records in the Projects app
+(the hourly Inspection watch, `inspection-watch.md` §9) syncs them at once instead of waiting for the next full run:
+export the `hourly` collections plus `projects` plus every collection it wrote (each one complete), then
+`plan $W --full`. With `--full`, `plan` only looks at the collections exported, so the result for those is the same
+as a full run's; nothing outside them is touched. Steps 4, 4b, 5 and 6 as above (no 4c). Checked read-only on
+2026-12-10 against the live state: 563 records the same, the 8 new 811 Butcher Creek records copied to the website,
+plus the one website change the hourly run would have copied or asked anyway.
+
 ## Scripts that write through the sync door (rule, 2026-12-08)
 Every script that writes to the website with the sync key (`hub_sync_write`, change-log source "sync") — today
 `hub-attach`, `hub-add-files`, `hub-notes`, `dropbox-photo-audit`, inspection proof, records fixes, `ap-import`,
