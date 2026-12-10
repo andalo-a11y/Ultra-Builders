@@ -14,7 +14,8 @@ stop_site() { pkill -f "next start -p $SP -H 127\.0\.0\.1$" 2>/dev/null; fuser -
 stop_site
 cd "$REPO"; [ -d node_modules ] || npm ci --no-audit --no-fund >/dev/null
 declare -A RES; LOG="$WORK/logs"; mkdir -p "$LOG"
-suite() { local name=$1; shift; local t=$SECONDS; "$@" >"$LOG/$name.log" 2>&1; local rc=$?
+# NIGHTLY_ONLY="a b c" runs only those suites (the setup steps between suites still run), e.g. to finish an interrupted run.
+suite() { local name=$1; shift; if [ -n "${NIGHTLY_ONLY:-}" ] && [[ " $NIGHTLY_ONLY " != *" $name "* ]]; then return 0; fi; local t=$SECONDS; "$@" >"$LOG/$name.log" 2>&1; local rc=$?
   RES[$name]="$rc"; echo "$([ $rc = 0 ] && echo PASS || echo FAIL) $name ($((SECONDS-t))s) — $(grep -E 'PASSED|FAILED|checks passed|passed|failed' "$LOG/$name.log" | tail -1 | cut -c1-160)"; }
 suite database bash scripts/test-db.sh
 suite units bash -c 'node src/lib/file-sniff.test.mjs && node --no-warnings --experimental-strip-types src/lib/views.test.mjs && node --no-warnings --experimental-strip-types src/lib/translate-detect.test.mjs && (cd supabase/functions/assistant && node --no-warnings --experimental-strip-types agent.test.mjs) && (cd supabase/functions/translate && node --no-warnings --experimental-strip-types translate.test.mjs) && (cd supabase/functions/walkthrough && node --no-warnings --experimental-strip-types walkthrough.test.mjs) && (cd supabase/functions/clock-out-reminders && node --no-warnings --experimental-strip-types reminders.test.mjs) && (cd supabase/functions/message-push && node --no-warnings --experimental-strip-types push.test.mjs)'
