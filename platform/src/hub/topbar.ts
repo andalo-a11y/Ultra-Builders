@@ -31,6 +31,8 @@ export const TOPBAR_STYLE = `<style>
 html body header.topbar .ub-moved{position:absolute!important;top:0!important;left:0!important;width:1px!important;height:1px!important;min-width:0!important;padding:0!important;margin:0!important;
   overflow:hidden!important;clip-path:inset(50%)!important;opacity:0!important;pointer-events:none!important;border:0!important}
 html body header.topbar .ub-moved>*{display:none!important}
+html body header.topbar .tb-r .ibtn[data-tip]::after{left:auto;right:0;transform:translate(0,-4px)}
+html body header.topbar .tb-r .ibtn:hover::after,html body header.topbar .tb-r .ibtn:focus-visible::after{transform:translate(0,0)}
 html body header.topbar .tb-l{min-width:0}
 /* "Tools" in the side menu */
 .ub-nav .ub-tool{position:relative;display:grid;place-items:center;width:46px;height:40px;flex:none;padding:0;border:0;border-radius:999px;background:transparent;
