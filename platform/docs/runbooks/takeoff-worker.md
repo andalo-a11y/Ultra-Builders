@@ -5,7 +5,11 @@ Database: `supabase/migrations/0044_plans_tab_takeoff.sql`. Data: `DATA-MAP.md` 
 Estimating rules: `docs/plans/estimator-sources/estimating-rules.md` (and the owner's playbook where present).
 
 Someone on staff (owner / admin / office) presses **Start takeoff** on Estimate / Takeoff (or in a project's Plans tab).
-That only queues a job. This session picks up one job per run, does the takeoff, writes a new estimate (status
+Since 2026-12-10 (owner OK) they can also drop a plan set PDF (and an optional spec book PDF) on the **Upload plans**
+drop zone at the top of Estimate / Takeoff → Takeoff: the page counts the pages first (over 120 is refused before
+upload), asks "Which job is this for?" (a new bid, created as a normal active project, or an existing project), saves the
+PDF as a normal Plans & Documents record on that project (never a money file) and queues the job the same way. Jobs from
+the drop zone look exactly like any other job here: `plan` (and `spec`) point at those documents. That only queues a job. This session picks up one job per run, does the takeoff, writes a new estimate (status
 "PM review") with its lines and notes, leaves "Ask subs" e-mails as **Gmail drafts**, and marks the job done. The person
 who started it gets a phone notification (the message-push function, every minute).
 
