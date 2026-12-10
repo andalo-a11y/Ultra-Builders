@@ -286,6 +286,10 @@ function clean() {
     const cT = await text(c);
     check("Client sees 'Shared with you by' and the office contact", cT.includes("Shared with you by") && cT.includes("(555) 010-0142"));
     check("Client sees no lender, loan number or markup", NONE(cT) && !cT.includes("Example Bank"), leaks(cT).join(","));
+    // Project facts (0047): guests get the street only, never Project facts, money facts or Older notes
+    const FACTS = /Pat Example|EX-26-001|Robin Example|EX-26-150|Lot 7, Example|Carpenters \$70|robin\.example|Older notes|Project facts/;
+    const cAddr = (await c.locator("#tb-addr").count()) ? await c.locator("#tb-addr").innerText() : "";
+    check("Client: header shows the street only; no Project facts anywhere on the page", !/Pat Example|·/.test(cAddr) && !FACTS.test(cT) && !(await c.locator("#ub-facts").count()), cAddr + " | " + (cT.match(FACTS) || [""])[0]);
     await c.evaluate(() => { location.hash = "changes"; }); await sleep(1500);
     const cCo = await text(c);
     check("Client change orders: CO 21 only", cCo.includes("Add skylight") && !cCo.includes("Panel upgrade") && !cCo.includes("Second water heater") && NONE(cCo));
@@ -348,6 +352,12 @@ function clean() {
     const sInv = rowsOf(sRead, `projects/${REF}/invoices`);
     check("Sam by API: no draws, budget, photos or change orders (screens off)", !rowsOf(sRead, `projects/${REF}/draws`).length && !rowsOf(sRead, `projects/${REF}/summary-budget`).length && !rowsOf(sRead, `projects/${REF}/photos`).length && !rowsOf(sRead, `projects/${REF}/changeOrders`).length);
     check("Sam by API: only his own bill, amount and paid only", sInv.length === 1 && sInv[0].id === "pt_i1" && !JSON.stringify(sInv).includes("CHK-99117") && !JSON.stringify(sInv).includes("MARKUP"), JSON.stringify(sInv).slice(0, 200));
+    const sProj = await apiGet(s, `/api/portal/read?c=${CO}&parents=projects`);
+    const sProjTxt = JSON.stringify(sProj.json || sProj.body);
+    check("Sam by API: project records carry no facts, factsMoney or notesArchive", !/"facts"|"factsMoney"|"notesArchive"|Robin Example|EX-26-150|robin\.example/.test(sProjTxt), sProjTxt.slice(0, 200));
+    await s.evaluate((k) => { const x = document.querySelector("#proj-sel"); if (x) { x.value = k; x.dispatchEvent(new Event("change")); } }, KREF); await sleep(1500);
+    const sKT = await text(s);
+    check("Sam on the project with facts: none of them on his page", !/Robin Example|EX-26-150|Lot 7, Example|Carpenters|robin\.example|Older notes/.test(sKT) && !(await s.locator("#ub-facts").count()), (sKT.match(/Robin Example|EX-26-150|Older notes/) || [""])[0]);
     const sp = await login(b, "sub", true); all.push(sp);
     await sp.goto(BASE + "/hub#punch"); await hubReady(sp);
     const spW = await sp.evaluate(() => document.documentElement.scrollWidth);

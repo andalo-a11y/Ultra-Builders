@@ -207,6 +207,42 @@ select pg_temp.check(not exists (select 1 from storage.objects where bucket_id =
 delete from storage.objects where bucket_id = 'hub-files' and name like :H || '/%dead';
 delete from storage.objects where bucket_id = 'hub-files' and name = :H || '/' || (select id from hf);
 delete from public.hub_files where id = (select id from hf);
+
+-- ---------- project records: street address and Project facts (0047) ----------
+-- an old long address (written before 0047) stays readable and never blocks a save that keeps it
+set session_replication_role = replica;
+insert into public.hub_docs (company_id, path, parent, doc_id, data, money, version)
+values (:H, 'projects/hhp', 'projects', 'hhp', jsonb_build_object('name', 'HH Long', 'address', '1 Long Rd, Telluride · owner Somebody · ' || repeat('contract terms and permit history ', 20)), false, 1);
+set session_replication_role = origin;
+select pg_temp.login(:'OWNER');
+set role authenticated;
+select pg_temp.check((select char_length(data->>'address') from public.hub_read(:H, 'projects') where doc_id = 'hhp') > 120, 'old long address not readable');
+select pg_temp.allowed($q$select public.hub_write('c1000000-0000-0000-0000-000000000000', 'projects/hhp', 'merge', '{"lender":"None"}')$q$, 'save that keeps an old long address');
+select pg_temp.allowed($q$select public.hub_write('c1000000-0000-0000-0000-000000000000', 'projects/hhp', 'set', (select data from public.hub_read('c1000000-0000-0000-0000-000000000000', 'projects') where doc_id = 'hhp') || '{"type":"Remodel"}')$q$, 'whole-record save that keeps an old long address');
+-- a NEW long address, a paragraph, is refused (400 with the message); a street address is fine
+select pg_temp.code($q$select public.hub_write('c1000000-0000-0000-0000-000000000000', 'projects/hhp', 'merge', jsonb_build_object('address', repeat('x', 121)))$q$, '22023', 'address over 120 characters');
+select pg_temp.code($q$select public.hub_write('c1000000-0000-0000-0000-000000000000', 'projects/hhp', 'merge', '{"address":{"street":"1 Long Rd"}}')$q$, '22023', 'address that is not text');
+select pg_temp.allowed($q$select public.hub_write('c1000000-0000-0000-0000-000000000000', 'projects/hhp', 'merge', '{"address":"1 Long Rd, Telluride, CO 81435"}')$q$, 'short street address');
+-- facts: object, real dates, at most 5 key dates and 20 permits, size caps; fee % a number 0-100
+select pg_temp.code($q$select public.hub_write('c1000000-0000-0000-0000-000000000000', 'projects/hhp', 'merge', '{"facts":"Owner: x"}')$q$, '22023', 'facts as text');
+select pg_temp.code($q$select public.hub_write('c1000000-0000-0000-0000-000000000000', 'projects/hhp', 'merge', '{"facts":{"contract":{"signed":"2026-02-30"}}}')$q$, '22023', 'facts contract date not real');
+select pg_temp.code($q$select public.hub_write('c1000000-0000-0000-0000-000000000000', 'projects/hhp', 'merge', '{"facts":{"permits":[{"no":"B-1","date":"soon"}]}}')$q$, '22023', 'facts permit date not real');
+select pg_temp.code($q$select public.hub_write('c1000000-0000-0000-0000-000000000000', 'projects/hhp', 'merge', '{"facts":{"dates":[{"label":"a"},{"label":"b"},{"label":"c"},{"label":"d"},{"label":"e"},{"label":"f"}]}}')$q$, '22023', 'six key dates');
+select pg_temp.code($q$select public.hub_write('c1000000-0000-0000-0000-000000000000', 'projects/hhp', 'merge', jsonb_build_object('facts', jsonb_build_object('needs', jsonb_build_array(repeat('x', 8100)))))$q$, '22023', 'facts over 8,000 characters');
+select pg_temp.code($q$select public.hub_write('c1000000-0000-0000-0000-000000000000', 'projects/hhp', 'merge', '{"factsMoney":{"feePct":"25%"}}')$q$, '22023', 'fee % as text');
+select pg_temp.code($q$select public.hub_write('c1000000-0000-0000-0000-000000000000', 'projects/hhp', 'merge', '{"factsMoney":{"feePct":250}}')$q$, '22023', 'fee % over 100');
+select pg_temp.code($q$select public.hub_write('c1000000-0000-0000-0000-000000000000', 'projects/hhp', 'merge', jsonb_build_object('notesArchive', jsonb_build_object('text', repeat('x', 40100))))$q$, '22023', 'older notes over 40,000 characters');
+select pg_temp.allowed($q$select public.hub_write('c1000000-0000-0000-0000-000000000000', 'projects/hhp', 'merge', '{"facts":{"owner":{"name":"Pat"},"contract":{"type":"T&M","signed":"2026-01-02"},"permits":[{"no":"B-1","date":"2026-02-03"}],"dates":[{"label":"Final","date":""}]},"factsMoney":{"feePct":12.5},"notesArchive":{"text":"old"}}')$q$, 'normal project facts');
+reset role;
+-- the same checks on the sync path (the two-way sync with the Projects app)
+insert into pg_temp.v select 'hhp', version from public.hub_docs where company_id = :H and path = 'projects/hhp';
+select set_config('request.jwt.claims', '', false);
+set role anon;
+select pg_temp.key((select tok from pg_temp.keys where company = 'H'));
+select pg_temp.code($q$select public.hub_sync_write('projects/hhp', 'merge', jsonb_build_object('address', repeat('y', 200)), (select n from pg_temp.v where k = 'hhp'))$q$, '22023', 'sync writes a paragraph into address');
+select pg_temp.code($q$select public.hub_sync_write('projects/hhp', 'merge', '{"facts":{"dates":[{"date":"2026-13-01"}]}}', (select n from pg_temp.v where k = 'hhp'))$q$, '22023', 'sync writes a bad fact date');
+select set_config('request.headers', '', false);
+reset role;
 delete from public.hub_docs where company_id = :H and doc_id like 'hh%';
 
 \o

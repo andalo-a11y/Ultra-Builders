@@ -99,6 +99,15 @@ select pg_temp.allowed($q$select public.unlink_hub_project('bb000000-0000-0000-0
 reset role;
 select pg_temp.check(exists (select 1 from public.projects where id = 'bb000000-0000-0000-0000-000000000001' and hub_ref is null), 'unmatch deleted or kept the link');
 
+-- Project facts (0047): the website project copies the short street address only, never the facts
+update public.hub_docs set data = data || '{"address":"20 Oak St, Telluride, CO 81435","facts":{"owner":{"name":"Olive Owner"},"contract":{"type":"T&M"}},"factsMoney":{"feePct":18},"notesArchive":{"text":"20 Oak St · owner Olive Owner · T&M 18% · old paragraph"}}'::jsonb
+ where company_id = 'ba000000-0000-0000-0000-000000000001' and path = 'projects/20-oak';
+set role authenticated; select pg_temp.login('b9000000-0000-0000-0000-0000000000e1');
+select pg_temp.allowed($q$select public.project_for_hub('ba000000-0000-0000-0000-000000000001','20-oak')$q$, 'owner could not open 20 Oak after the cleanup');
+reset role;
+select pg_temp.check((select address from public.projects where hub_ref = '20-oak') = '20 Oak St, Telluride, CO 81435', 'website project did not take the short street address');
+select pg_temp.check(not exists (select 1 from public.projects where hub_ref = '20-oak' and (address ~* 'owner|olive|18%|T&M')), 'website project address holds facts');
+
 \o
 select case when count(*) = 0 then 'ALL HUB LINK TESTS PASSED' else 'FAILED: ' || string_agg(why, '; ') end from pg_temp.failures;
 do $$ begin if exists (select 1 from pg_temp.failures) then raise exception 'hub link tests failed'; end if; end $$;

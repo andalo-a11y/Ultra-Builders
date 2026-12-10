@@ -77,4 +77,20 @@ put("closeout/cl1", {"item": "Roof warranty (made up)", "type": "doc", "due": "2
                      "attachments": [f("cl1", "warranty-roof.pdf", pdf("Roof warranty (made up)"))]})
 put("rfis/rfi1", {"number": 1, "subject": "Header size at mudroom window (made up)", "question": "Confirm header size.", "status": "sent", "sentTo": "Example Architects",
                   "needBy": "2026-12-20", "attachments": [f("rfi1", "rfi-1-sketch.jpg", jpg("RFI 1 sketch", (180, 180, 180)))]})
+# Project text (0047, owner OK 2026-12-10): 103 keeps an old-style address paragraph (street · owner · contract · permit,
+# under the 120-character limit so the loader takes it; suites make it longer straight in the database) and no facts, so
+# lists show only the street; 150 has the new short address with Project facts / money facts / Older notes. Made up.
+PX = R + "/fake-export/projects"
+def proj(rel, **kw):
+    q = f"{PX}/{rel}.json"; d = json.load(open(q)); d.update(kw); json.dump(d, open(q, "w"))
+proj("103-granite-ridge", address="1 Example Rd, Telluride, CO 81435 \u00b7 Owner: Pat Example (made up) \u00b7 T&M 20% fee \u00b7 Permit EX-26-001")
+proj("150-fox-farm", address="2 Example Ln, Telluride, CO 81435",
+     facts={"owner": {"name": "Robin Example", "role": "made-up owner", "src": "Fake contract 1/2/2026"},
+            "lot": "Lot 7, Example Subdivision", "contract": {"type": "T&M", "signed": "2026-01-02", "src": "Fake contract 1/2/2026"},
+            "status": "Framing", "permits": [{"no": "EX-26-150", "agency": "Town of Example", "status": "Issued", "date": "2026-02-03", "src": "Fake permit"}],
+            "dates": [{"label": "Framing inspection", "date": "2026-12-20", "src": "Fake calendar"}], "needs": ["Final budget (made up)"], "updated": "2026-12-10"},
+     factsMoney={"feePct": 18, "feeSrc": "Fake contract \u00a71", "rates": {"text": "Carpenters $70/hr (made up)", "src": "Fake contract \u00a78"},
+                 "draws": {"text": "Due in 7 days (made up)", "src": "Fake contract \u00a75"}, "clauses": [{"text": "Pay-when-paid (made up)", "src": "Fake contract \u00a79"}]},
+     notesArchive={"text": "2 Example Ln \u00b7 Owner: Robin Example (robin.example@example.com) \u00b7 old made-up paragraph", "from": "address", "savedAt": "2026-12-10",
+                   "moved": ["Moved 2026-12-10: old retainer line (made up)"]})
 print("\n".join(sorted(os.listdir(FF))))

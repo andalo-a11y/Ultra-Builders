@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { shortAddress } from "@/lib/short-address";
 import { useToast } from "@/components/Toast";
 import { FLAG_LABEL, NOTICE, NOTICE_ES, WORK, WORK_LABEL, addDays, dayOf, dur, fmtDay as fmtDayIn, fmtTime as fmtTimeIn, fromLocal, mondayOf, today, toLocal, workedMin, type TimeEntry } from "@/lib/time";
 import { addStop, agree, clockIn, dispute, finish, lunch, reportOut, setWork, switchTo } from "./actions";
@@ -93,7 +94,7 @@ export function LangPill({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => vo
 export function JobPick({ t, projects, value, onChange, place, onPlace, exclude, label }: {
   t: T; projects: Proj[]; value: string; onChange: (v: string) => void; place: string; onPlace: (v: string) => void; exclude?: string; label: string;
 }) {
-  const opts: Opt[] = [...projects.filter((p) => p.id !== exclude).map((p) => ({ value: p.id, label: p.name, hint: p.address || undefined })),
+  const opts: Opt[] = [...projects.filter((p) => p.id !== exclude).map((p) => ({ value: p.id, label: p.name, hint: shortAddress(p.address) || undefined })),
     { value: OTHER, label: t["other.opt"], hint: t["other.hint"] }];
   const bad = value === OTHER && place.trim() !== "" && !placeOk(place);
   return (

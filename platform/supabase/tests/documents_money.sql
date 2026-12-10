@@ -192,6 +192,18 @@ reset role;
 select pg_temp.check((select count(*) from public.hub_docs where company_id = 'e8000000-0000-0000-0000-000000000001' and path in ('projects/p1/closeout/s1','projects/p1/closeout/s2','projects/p1/closeout/x1','projects/p1/closeout/a1')) = 0, 'a refused closeout item was stored');
 select pg_temp.check((select (data->>'done')::boolean from public.hub_docs where company_id = 'e8000000-0000-0000-0000-000000000001' and path = 'projects/p1/closeout/w1'), 'a refused closeout change was stored');
 
+-- Project facts (0047): the money keys of a project record (factsMoney, notesArchive) never reach field staff on the
+-- read paths here (this suite runs on the migrations before 0024, so it guards the default: an unknown key on a
+-- project record is money-only; supabase/tests/money.sql checks `facts` itself reaching field after 0047)
+set role authenticated; select pg_temp.login('e7000000-0000-0000-0000-0000000000f1');
+select pg_temp.allowed($q$select public.hub_write('e8000000-0000-0000-0000-000000000001', 'projects/p1', 'merge', '{"name":"P1","factsMoney":{"feePct":25},"notesArchive":{"text":"old paragraph with $40,570.00"}}')$q$, 'owner saves money facts');
+reset role;
+set role authenticated; select pg_temp.login('e7000000-0000-0000-0000-0000000000f3');
+select pg_temp.check(not exists (select 1 from public.hub_read('e8000000-0000-0000-0000-000000000001', 'projects') where data ? 'factsMoney' or data ? 'notesArchive'), 'field: hub_read returns money facts / older notes');
+select pg_temp.check(not exists (select 1 from public.assistant_get('e8000000-0000-0000-0000-000000000001', array['projects/p1']) where data ? 'factsMoney' or data ? 'notesArchive'), 'field: assistant_get returns money facts / older notes');
+select pg_temp.check(not exists (select 1 from public.assistant_history('e8000000-0000-0000-0000-000000000001', 'projects/p1') where before ? 'notesArchive' or after ? 'notesArchive' or after ? 'factsMoney'), 'field: history returns money facts / older notes');
+reset role;
+
 \o
 select case when count(*) = 0 then 'ALL DOCUMENT MONEY + CLOSEOUT TESTS PASSED' else 'FAILED: ' || string_agg(why, '; ') end from pg_temp.failures;
 do $$ begin if exists (select 1 from pg_temp.failures) then raise exception 'document money tests failed'; end if; end $$;

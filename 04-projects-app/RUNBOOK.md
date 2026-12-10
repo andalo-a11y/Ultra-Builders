@@ -237,7 +237,7 @@ Do the full scrape that was done by hand for 122 Adams Way and 40 Mt Wilson Deck
 - every email and attachment about the job (plans, permits, deadlines, estimates, contracts, COs, draws, owner payments, vendor invoices);
 - QuickBooks bills and payments matched by memo or document.
 
-Load it with the rules above. Put the owner contract terms and lender in the project record, and a "Key Dates & Deadlines" document. Raise every gap as a review item.
+Load it with the rules above. Fill `facts`, `factsMoney` and `lender` per RULES §2 "Project record" (the `address` stays the street only), and a "Key Dates & Deadlines" document. On later runs touch these only when a source changes one (a permit status notice, a new signed contract/CO, a revised budget). Raise every gap as a review item.
 
 ## 7. Notify and finish
 

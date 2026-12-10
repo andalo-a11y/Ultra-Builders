@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { shortAddress } from "@/lib/short-address";
 import { useT } from "@/components/I18n";
 import { useToast } from "@/components/Toast";
 import { fmtDate, money, type Key } from "@/lib/i18n";
@@ -256,7 +257,7 @@ export default function PortalsClient(props: Props) {
                 {addOpen && (
                   <div className="addmenu" role="menu">
                     {projects.filter((p) => !cur.projects.includes(p.id)).map((p) => (
-                      <button key={p.id} type="button" role="menuitem" onClick={() => setProjects([...cur.projects, p.id])}>{p.name}<span>{p.address ?? ""}{p.costPlus ? ` · ${t("portals.costPlus")}` : ""}</span></button>
+                      <button key={p.id} type="button" role="menuitem" onClick={() => setProjects([...cur.projects, p.id])}>{p.name}<span>{shortAddress(p.address)}{p.costPlus ? ` · ${t("portals.costPlus")}` : ""}</span></button>
                     ))}
                     {projects.every((p) => cur.projects.includes(p.id)) && <div className="none">{t("portals.noMoreProjects")}</div>}
                   </div>
@@ -546,7 +547,7 @@ function MiniHub({ t, mode, company, contact, project, projects, phone, data, pa
     <div className="hcard hproj">
       <div>
         <h2>{project?.name}</h2>
-        {ov?.fields.includes("address") && project?.address && <div className="addr">{project.address}</div>}
+        {ov?.fields.includes("address") && project?.address && <div className="addr">{shortAddress(project.address)}</div>}
         <span className="shared"><span className="gmk">{initials(company)}</span>{t("portals.pv.sharedBy", { company })}</span>
       </div>
       {showContact && (

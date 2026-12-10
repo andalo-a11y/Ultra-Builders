@@ -111,6 +111,26 @@ const cleanup = () => { for (const [c, id] of Object.entries(MINE)) H.wipe(c, `d
 
   check("No page errors", !o.errs.length && !f.errs.length, [...o.errs, ...f.errs].join(" | ").slice(0, 300));
   await o.screenshot({ path: H.SH + "readable-notes.png" }).catch(() => {});
+  // Project facts (0047): the card reads as a short list on a phone; Older notes keep the old text as plain text (an
+  // <img onerror> string in it stays text) and wrap instead of running off the screen
+  const FOX = "projects/150-fox-farm", fox0 = H.row(FOX);
+  const HOSTILE = '<img src=x onerror="window.__rnFacts=1"> ' + "made-up old paragraph ".repeat(40);
+  H.sql(`update hub_docs set data = data || ${H.lit(JSON.stringify({ notesArchive: { text: HOSTILE, from: "address", savedAt: today, moved: ["Moved: <b>bold?</b> made up"] } }))}::jsonb where company_id = '${H.CO_ID}' and path = '${FOX}'`);
+  try {
+    const ph = await login(b, "owner", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await ph.evaluate(() => localStorage.setItem("ubp-project", "150-fox-farm")); await ph.reload(); await sleep(2500);
+    await openTab(ph, "overview");
+    await ph.locator("#ub-facts > summary").click(); await sleep(300);
+    await ph.locator("#ub-facts .ub-folder summary").click(); await sleep(300);
+    const st = await ph.evaluate(() => { const c = document.getElementById("ub-facts"), pre = c && c.querySelector(".ub-folder pre");
+      return { rows: c ? c.querySelectorAll(".ub-fr").length : 0, labels: c ? [...c.querySelectorAll("dt")].map((x) => x.textContent) : [], wide: document.documentElement.scrollWidth - innerWidth,
+        pre: pre ? pre.scrollWidth - pre.clientWidth : -1, img: !!(c && c.querySelector(".ub-folder img")), b: !!(c && c.querySelector(".ub-folder li b")), fired: !!window.__rnFacts }; });
+    check("Project facts on a phone: labelled rows (Owner / contact, Contract, Permits …)", st.rows >= 4 && st.labels.some((x) => /Owner/.test(x)) && st.labels.some((x) => /Permits/.test(x)), JSON.stringify(st.labels));
+    check("Older notes wrap on a phone (no sideways scrolling)", st.wide <= 1 && st.pre <= 1, JSON.stringify(st));
+    check("Older notes: record text never adds HTML (img / bold stay text)", !st.img && !st.b && !st.fired, JSON.stringify(st));
+    await ph.close();
+  } finally { H.sql(`update hub_docs set data = ${H.lit(JSON.stringify(fox0))}::jsonb where company_id = '${H.CO_ID}' and path = '${FOX}'`); }
+
   cleanup();
   await b.close();
   done();
