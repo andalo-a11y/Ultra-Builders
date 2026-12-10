@@ -101,9 +101,23 @@ async function upload(p, rev, replace) {
   return { toViewer, back };
 }
 
-let saved = null; const madeDocs = [];
+let saved = null; const madeDocs = [], madeBids = [];
 function cleanup() {
   const run = (q) => { try { sql(q); } catch (e) { console.log("cleanup:", e.message.split("\n")[0].slice(0, 200)); } };
+  // the drop zone's new-bid projects (and anything left by an earlier interrupted run): Hub project, documents, website
+  // project, jobs, uploaded PDFs
+  try { madeBids.push(...sql(`select coalesce(string_agg(doc_id, ','), '') from hub_docs where company_id = '${CO}' and parent = 'projects' and data->>'name' = 'Rehearsal Drop Bid (made up)'`).split(",").filter(Boolean)); } catch (e) {}
+  for (const ref of [...new Set(madeBids)]) {
+    if (!/^[A-Za-z0-9_.~:@+-]{1,200}$/.test(ref)) continue;
+    run(`delete from takeoff_jobs where company_id = '${CO}' and project_ref = ${lit(ref)}`);
+    run(`delete from takeoffs where company_id = '${CO}' and project_ref = ${lit(ref)}`);
+    run(`delete from projects where company_id = '${CO}' and hub_ref = ${lit(ref)}`);
+    run(`delete from hub_changes where company_id = '${CO}' and (path = ${lit("projects/" + ref)} or path like ${lit("projects/" + ref + "/%")})`);
+    run(`delete from hub_docs where company_id = '${CO}' and (path = ${lit("projects/" + ref)} or path like ${lit("projects/" + ref + "/%")})`);
+  }
+  madeBids.length = 0;
+  run(`delete from storage.objects where bucket_id = 'hub-files' and name in (select '${CO}/' || id from hub_files where company_id = '${CO}' and name = 'Rehearsal_Drop-Bid plans (made up).pdf')`);
+  run(`delete from hub_files where company_id = '${CO}' and name = 'Rehearsal_Drop-Bid plans (made up).pdf'`);
   let files = [];
   try {
     files = JSON.parse(sql(`select coalesce(json_agg(distinct f), '[]') from (
@@ -295,6 +309,61 @@ function cleanup() {
     check("Estimate: the AI draft banner and the Ask subs list", await owner.locator("#ai-banner").count() === 1 && /Electrical/.test(await owner.locator("#ask-subs").innerText().catch(() => "")));
     await shot(owner, "takeoff-estimate");
     check("Push: one notice claimed for the starter's job (service role)", sql(`select count(*) from takeoff_jobs where id = '${job.id}' and notified_at is null`) === "1");
+
+    // ---------- "Upload plans (PDF)" drop zone on Estimate / Takeoff (owner OK 2026-12-10): a New bid from a dropped PDF ----------
+    await owner.goto(BASE + "/hub/estimate?view=takeoff"); await owner.waitForLoadState("networkidle").catch(() => {});
+    check("Drop zone: on Estimate / Takeoff for the owner", await owner.locator("#ai-dz-plan").isVisible().catch(() => false));
+    // a real drop (DataTransfer with the file) on the big zone
+    const dropped = planPdf("D").toString("base64");
+    await owner.evaluate((b64) => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      const dt = new DataTransfer(); dt.items.add(new File([u], "Rehearsal_Drop-Bid plans (made up).pdf", { type: "application/pdf" }));
+      const z = document.getElementById("ai-dz-plan"); z.dispatchEvent(new DragEvent("dragenter", { bubbles: true, cancelable: true, dataTransfer: dt }));
+      z.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt })); }, dropped);
+    const cardUp = await waitFor(async () => (await owner.locator("#ai-card").count()) === 1, 20000);
+    check("Drop zone: the dropped PDF shows 2 pages and \"Which job is this for?\" → New bid", cardUp && /2 pages/.test(await owner.locator("#ai-dz-plan").innerText())
+      && /New bid: Rehearsal Drop - Bid plans \(made up\)/.test(await owner.locator("#ai-chosen").innerText()), await owner.locator("#ai-drop").innerText().catch(() => ""));
+    await owner.locator('#ai-card input[name="bidName"]').fill("Rehearsal Drop Bid (made up)");
+    await owner.locator('#ai-card input[name="bidAddress"]').fill("1 Made Up Way");
+    await shot(owner, "dropzone-new-bid-card");
+    // the job start fails once (as if the network dropped): the step is named, Try again carries on, nothing is made twice
+    let failOnce = true;
+    await owner.route("**/api/estimator/takeoff", async (route) => {
+      const body = route.request().postData() || "";
+      if (failOnce && route.request().method() === "POST" && /"action":"start"/.test(body)) { failOnce = false; return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "Couldn’t save that. Please try again." }) }); }
+      return route.continue();
+    });
+    await owner.locator("#ai-go").click();
+    const failedShown = await waitFor(async () => /Starting the takeoff didn't work/.test(await owner.locator("#ai-card .ai-err").innerText().catch(() => "")), 60000);
+    check("Drop zone: a failed step says which step failed and offers Try again", failedShown && (await owner.locator("#ai-go").innerText()) === "Try again", await owner.locator("#ai-card").innerText().catch(() => ""));
+    await shot(owner, "dropzone-step-failed");
+    await owner.unroute("**/api/estimator/takeoff");
+    await owner.locator("#ai-go").click();
+    const queuedMsg = await waitFor(async () => /Takeoff queued\. You'll get a notification when it's done\./.test(await owner.locator("#ai-msg").innerText().catch(() => "")), 30000);
+    check("Drop zone: Try again → \"Takeoff queued. You'll get a notification when it's done.\"", queuedMsg, await owner.locator("#ai-card").innerText().catch(() => ""));
+    const bidRef = sql(`select coalesce(string_agg(doc_id, ','), '') from hub_docs where company_id = '${CO}' and parent = 'projects' and data->>'name' = 'Rehearsal Drop Bid (made up)'`);
+    madeBids.push(...bidRef.split(",").filter(Boolean));
+    check("Drop zone: one Hub project made for the new bid (the page's New project record)", /^[a-z0-9-]+$/.test(bidRef)
+      && sql(`select data->>'address' || '|' || jsonb_typeof(data->'categories') from hub_docs where company_id = '${CO}' and path = 'projects/${bidRef}'`) === "1 Made Up Way|array", bidRef);
+    check("Drop zone: its website project exists (project_for_hub), active", sql(`select count(*) || ' ' || min(status) from projects where company_id = '${CO}' and hub_ref = ${lit(bidRef)}`) === "1 active");
+    const bidDoc = JSON.parse(sql(`select coalesce(json_agg(json_build_object('doc', doc_id, 'money', money, 'type', data->>'type', 'status', data->>'status', 'file', data->'attachments'->0->>'id')), '[]') from hub_docs where company_id = '${CO}' and path like ${lit("projects/" + bidRef + "/documents/%")}`));
+    check("Drop zone: ONE Plans & Documents record (type plans, current, not money) after the retry", bidDoc.length === 1 && bidDoc[0].type === "plans" && bidDoc[0].status === "current" && bidDoc[0].money === false, JSON.stringify(bidDoc));
+    const bidFile = bidDoc[0] && bidDoc[0].file;
+    check("Drop zone: the PDF is stored, not a money file, and uploaded once", bidFile && sql(`select money || ' ' || stored || ' ' || content_type from hub_files where company_id = '${CO}' and id = ${lit(bidFile)}`) === "false true application/pdf"
+      && sql(`select count(*) from hub_files where company_id = '${CO}' and name = 'Rehearsal_Drop-Bid plans (made up).pdf'`) === "1");
+    const bidJob = sql(`select coalesce(string_agg(id::text || ' ' || status || ' ' || plan_doc, ','), '') from takeoff_jobs where company_id = '${CO}' and project_ref = ${lit(bidRef)}`);
+    check("Drop zone: one job Waiting on that document", bidDoc[0] && bidJob.split(",").length === 1 && bidJob.endsWith(" queued " + bidDoc[0].doc), bidJob);
+    const listed = await waitFor(async () => /Rehearsal Drop Bid \(made up\) AI takeoff/.test(await owner.locator("#ai-jobs").innerText().catch(() => "")) && (await owner.locator('#ai-jobs .ai-job[data-status="queued"]').count()) >= 1, 15000);
+    check("Drop zone: the job shows Waiting in the AI takeoffs list", listed, (await owner.locator("#ai-jobs").innerText().catch(() => "")).slice(0, 300));
+    check("Drop zone: the new bid joins the page's project dropdown", await owner.locator(`#pf option[value="${bidRef}"]`).count() === 1);
+    await shot(owner, "dropzone-queued");
+    const W2 = fs.mkdtempSync(path.join(os.tmpdir(), "takeoff-"));
+    const nx2 = worker("next", "--out", W2);
+    const job2 = fs.existsSync(path.join(W2, "job.json")) ? JSON.parse(fs.readFileSync(path.join(W2, "job.json"), "utf8")) : null;
+    check("Worker: claims the drop-zone job and downloads its plan set (2 pages rendered)", nx2.ok && job2 && job2.project_ref === bidRef && fs.readdirSync(path.join(W2, "plan", "pages")).length === 2, nx2.out.slice(0, 300));
+    // the Plans tab of the new bid lists the dropped set
+    await owner.evaluate((ref) => { try { localStorage.setItem("ubp-project", ref); } catch (e) {} }, bidRef);
+    const bidHub = await rpc(tOwner, "plan_hub", { p_company: CO, p_ref: bidRef });
+    check("Drop zone: the new bid's Plans tab has the set (a won bid already has its plans)", bidHub.ok && (bidHub.json.sets || []).some((s) => s.doc === bidDoc[0].doc), bidHub.body);
 
     // Spanish: the Plans tab words
     sql(`update profiles set lang = 'es' where id = '${uid("field")}'`);

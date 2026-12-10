@@ -223,6 +223,51 @@ const EST_PROJ = "rehearsal-estimate-house-made-up";
     await f.goto(BASE + "/hub"); await sleep(1500);
     check("Hub: field without the switch has no Estimate tab", !(await f.locator('.side-btn[data-tab="estimator"]').isVisible().catch(() => false)));
 
+    // ---- 4b. "Upload plans (PDF)" drop zone (owner OK 2026-12-10): owner / admin / office only, phone / iPad / desktop
+    const SHOTS = (process.env.EST_SHOTS || require("./hub-helpers.cjs").SH || "/tmp/").replace(/\/?$/, "/");
+    require("fs").mkdirSync(SHOTS, { recursive: true });
+    const dz = async (p) => { await p.goto(BASE + "/hub/estimate?view=takeoff"); await p.waitForLoadState("networkidle").catch(() => {}); await sleep(600);
+      return { zone: await p.locator("#ai-drop #ai-dz-plan").isVisible().catch(() => false), text: (await p.locator("#ai-drop").innerText().catch(() => "")).replace(/\s+/g, " ") }; };
+    let z = await dz(o);
+    check("drop zone: owner sees \"Drop the plan set PDF here, or tap to choose\" with the spec book slot", z.zone && /Drop the plan set PDF here, or tap to choose/.test(z.text) && /Spec book PDF \(optional\)/.test(z.text), z.text.slice(0, 200));
+    z = await dz(off);
+    check("drop zone: office sees it", z.zone, z.text.slice(0, 120));
+    z = await dz(f2);
+    check("drop zone: field with the money switch does not (jobs list only)", !z.zone && await f2.locator("#ai-drop").count() === 1 && await f2.locator("#ai-jobs").count() === 1);
+    const fz = await f.goto(BASE + "/hub/estimate?view=takeoff");
+    check("drop zone: field without the money switch gets no page at all", fz.status() === 403 && !(await f.content()).includes("ai-drop"), fz.status());
+    const tiny = await PDFDocument.create(); tiny.addPage([612, 792]); tiny.addPage([612, 792]);
+    const tinyPdf = Buffer.from(await tiny.save());
+    for (const [label, vp] of [["phone", { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }],
+                               ["ipad", { viewport: { width: 810, height: 1080 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }],
+                               ["desktop", { viewport: { width: 1300, height: 900 } }]]) {
+      const pg = await login(b, "owner", vp);
+      await pg.goto(BASE + "/hub/estimate?view=takeoff"); await pg.waitForLoadState("networkidle").catch(() => {}); await sleep(600);
+      await pg.locator("#ai-drop").screenshot({ path: SHOTS + `takeoff-dropzone-${label}.png` }).catch(() => {});
+      await pg.locator("#ai-dz-plan input[type=file]").setInputFiles({ name: "Granite_Ridge-Permit_Set (made up).pdf", mimeType: "application/pdf", buffer: tinyPdf });
+      const card = await pg.waitForSelector("#ai-card", { timeout: 20000 }).then(() => true).catch(() => false);
+      const chosen = await pg.locator("#ai-chosen").innerText().catch(() => "");
+      check(`drop zone (${label}): a PDF shows its page count and "Which job is this for?" with New bid named from the file`, card && /2 pages/.test(await pg.locator("#ai-dz-plan").innerText())
+        && /New bid: Granite Ridge - Permit Set \(made up\)/.test(chosen) && await pg.locator('#ai-card input[name="bidAddress"]').inputValue() === "Granite Ridge - Permit Set (made up)", chosen);
+      const wide = await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      check(`drop zone (${label}): no sideways scrolling`, wide <= 1, wide);
+      if (label !== "desktop") { const h = await pg.locator("#ai-go").boundingBox(); check(`drop zone (${label}): Start takeoff is at least 44 px tall on touch`, h && h.height >= 44, h && h.height); }
+      await pg.screenshot({ path: SHOTS + `takeoff-dropzone-card-${label}.png`, fullPage: false }).catch(() => {});
+      await pg.locator("#ai-card").screenshot({ path: SHOTS + `takeoff-dropzone-card-${label}-box.png` }).catch(() => {});
+      check(`drop zone (${label}): no page errors`, !pg.errs.length, pg.errs.join(" | "));
+      await pg.context().close();
+    }
+    // a project picked in the page's dropdown is the default job; "Make it a new bid instead" switches back
+    await o.goto(BASE + `/hub/estimate?view=takeoff&project=${EST_PROJ}`); await o.waitForLoadState("networkidle").catch(() => {}); await sleep(500);
+    await o.locator("#ai-dz-plan input[type=file]").setInputFiles({ name: "plans.pdf", mimeType: "application/pdf", buffer: tinyPdf });
+    await o.waitForSelector("#ai-card", { timeout: 20000 }).catch(() => {});
+    check("drop zone: with a project picked, that project is the default job", (await o.locator("#ai-chosen").innerText().catch(() => "")).includes("Rehearsal Estimate House (made up)")
+      && await o.locator('#ai-card select[name="project"]').inputValue() === EST_PROJ);
+    await o.locator("#ai-use-new").click(); await sleep(200);
+    check("drop zone: \"Make it a new bid instead\" → New bid", /New bid: plans/.test(await o.locator("#ai-chosen").innerText()));
+    await o.locator("#ai-pick-existing").click(); await sleep(200);
+    check("drop zone: \"Pick an existing project\" → the project list", await o.locator('#ai-card select[name="project"]').count() === 1);
+
     // ---- 5. exports
     const dl = async (kind) => { const y = await o.request.get(BASE + `/api/estimator/export?id=${EID}&kind=${kind}`); return { y, buf: await y.body() }; };
     let e = await dl("xlsx");

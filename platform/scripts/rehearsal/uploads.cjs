@@ -220,6 +220,44 @@ const guestDocs = () => JSON.parse(sql(`select coalesce(json_agg(data || jsonb_b
   check("…and the three under “All”", await f.locator("#v-guests article.gst").count() === 3);
   check("…and can open the client's photo", okStatus((await f.request.get(`${BASE}/_blob/${siteFile}`, { maxRedirects: 0 })).status()));
 
+  // ---- "Upload plans (PDF)" drop zone on Estimate / Takeoff (owner OK 2026-12-10): bad files refused before any upload ----
+  {
+    const { PDFDocument } = require(require("path").join(__dirname, "..", "..", "node_modules", "pdf-lib"));
+    const nFiles = () => sql(`select count(*) from hub_files where company_id = '${CO}'`), nProj = () => sql(`select count(*) from hub_docs where company_id = '${CO}' and parent = 'projects'`);
+    const before = [nFiles(), nProj()];
+    await o.goto(BASE + "/hub/estimate?view=takeoff"); await o.waitForLoadState("networkidle").catch(() => {}); await sleep(600);
+    const tryFile = async (f) => {
+      await o.locator("#ai-dz-plan input[type=file]").setInputFiles(f);
+      let m = ""; for (let i = 0; i < 40 && !m; i++) { await sleep(250); m = await o.locator("#ai-drop .ai-err:not([hidden])").innerText().catch(() => ""); }
+      return { m, card: await o.locator("#ai-card").count() };
+    };
+    let r = await tryFile({ name: "plans.pdf", mimeType: "application/pdf", buffer: Buffer.from("this is a text file renamed .pdf\n") });
+    check("Drop zone: a text file renamed .pdf is refused (not a PDF), no job card", /isn't a PDF/.test(r.m) && r.card === 0, r.m);
+    r = await tryFile({ name: "corrupt.pdf", mimeType: "application/pdf", buffer: Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(4000, 0x41)]) });
+    check("Drop zone: a corrupt PDF is refused with a plain message", /couldn't be opened/.test(r.m) && r.card === 0, r.m);
+    r = await tryFile({ name: "notes.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", buffer: Buffer.from("PK\u0003\u0004x") });
+    check("Drop zone: a Word file is refused", /isn't a PDF/.test(r.m) && r.card === 0, r.m);
+    const big = await PDFDocument.create(); for (let i = 0; i < 121; i++) big.addPage([612, 792]);
+    r = await tryFile({ name: "whole-set.pdf", mimeType: "application/pdf", buffer: Buffer.from(await big.save()) });
+    check("Drop zone: a 121-page plan set is refused (\"up to 120 pages\")", /121 pages/.test(r.m) && /120/.test(r.m) && r.card === 0, r.m);
+    // over 500 MB: checked from the file's size before anything is read (a dropped file that says it is 600 MB)
+    await o.evaluate(() => { const f = new File(["%PDF-1.4"], "huge-set.pdf", { type: "application/pdf" }); Object.defineProperty(f, "size", { value: 600 * 1024 * 1024 });
+      const e = new Event("drop", { bubbles: true, cancelable: true }); Object.defineProperty(e, "dataTransfer", { value: { files: [f] } });
+      document.getElementById("ai-dz-plan").dispatchEvent(e); });
+    await sleep(500);
+    const bigMsg = await o.locator("#ai-drop .ai-err:not([hidden])").innerText().catch(() => "");
+    check("Drop zone: an oversize (600 MB) file is refused before upload", /larger than 500 MB/.test(bigMsg) && await o.locator("#ai-card").count() === 0, bigMsg);
+    await o.locator("#ai-drop").screenshot({ path: SH + "up-dropzone-refused.png" }).catch(() => {});
+    check("Drop zone: nothing was uploaded or created for refused files", nFiles() === before[0] && nProj() === before[1], JSON.stringify([before, nFiles(), nProj()]));
+    // the server's own check still stands behind the page: a renamed file registered through the API directly is removed
+    const reg = await o.evaluate(async () => { const r = await fetch("/api/hub/upload", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "renamed.pdf", type: "application/pdf", size: 20, money: false }) }); return r.json(); });
+    const put = await fetch(reg.url, { method: "PUT", headers: { "content-type": "application/pdf", "x-upsert": "false" }, body: "<html>not a pdf</html>" }).then((x) => x.status).catch(() => 0);
+    const doneR = await o.evaluate(async (id) => { const r = await fetch("/api/hub/upload", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ done: id }) }); return { s: r.status, j: await r.json() }; }, reg.id);
+    check("Drop zone path: a renamed file that skips the page is refused by the server's content check and forgotten", put < 300 && doneR.s === 400 && doneR.j.code === "content_mismatch"
+      && sql(`select count(*) from hub_files where id = ${lit(reg.id)}`) === "0", JSON.stringify(doneR));
+    check("No page errors (owner, drop zone)", o.errs.length === 0, o.errs.join(" | "));
+  }
+
   // ---- phone ----
   const ph = await login(b, "client", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await ph.goto(BASE + `/projects/${P}/send`); await sleep(1200);
