@@ -62,6 +62,11 @@ function clean() {
     sql(`delete from hub_changes where company_id = '${CO_ID}' and (path = ${lit("projects/" + r)} or path like ${lit("projects/" + r + "/%")})`);
     sql(`delete from hub_docs where company_id = '${CO_ID}' and (path = ${lit("projects/" + r)} or path like ${lit("projects/" + r + "/%")})`);
   }
+  // "Upload a completed takeoff" (section 11c): the imported estimates, their records, remembered columns, pending prices
+  sql(`delete from takeoffs where company_id = '${CO_ID}' and source = 'upload' and (name like 'a14%' or facts->'import'->>'file_name' like 'a14-%')`);
+  sql(`delete from hub_docs where company_id = '${CO_ID}' and path like 'projects/%' and (data->>'description' like 'a14%' or data->>'title' like 'a14%') and data->>'notes' ilike '%uploaded on Estimate / Takeoff'`);
+  sql(`delete from takeoff_import_maps where company_id = '${CO_ID}' and label like 'A14%'`);
+  sql(`delete from cost_observations where company_id = '${CO_ID}' and source_ref like 'upload:%' and (vendor like 'A14%' or description like 'A14%' or description like '%javascript%')`);
   sql(`delete from storage.objects where bucket_id = 'hub-files' and name in (select '${CO_ID}/' || id from hub_files where company_id = '${CO_ID}' and name like 'a14-%')`);
   sql(`delete from hub_docs where company_id = '${CO_ID}' and doc_id like 'a14x_%'`);
   sql(`delete from view_shares where project_id = '${WEB_PROJ}' and name like 'a14 %'`);
@@ -353,6 +358,11 @@ const apiFrom = (p, url, init) => p.evaluate(async ([url, init]) => { const r = 
     await o.evaluate(([b, n]) => { const bin = atob(b), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
       const dt = new DataTransfer(); dt.items.add(new File([u], n, { type: "application/pdf" }));
       document.getElementById("ai-dz-plan").dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt })); }, [b64, FNAME]);
+    // "Upload a completed takeoff" (0051): a dropped PDF first asks plans or a finished takeoff (hostile name shown as text)
+    if (await o.waitForSelector("#imp-as-plans, #ai-card", { timeout: 20000 }).then(() => true).catch(() => false) && await o.locator("#imp-as-plans").count()) {
+      note("owner", "drop zone choice (hostile file name)", await scan(o));
+      await o.locator("#imp-as-plans").click().catch(() => {});
+    }
     await o.waitForSelector("#ai-card", { timeout: 20000 }).catch(() => {});
     note("owner", "drop zone card (hostile file name)", await scan(o));
     await o.locator('#ai-card input[name="bidName"]').fill(BN).catch(() => {});
@@ -380,6 +390,67 @@ const apiFrom = (p, url, init) => p.evaluate(async ([url, init]) => { const r = 
       }
     }
     check("11 drop zone: nothing hostile rendered or ran (owner, office)", total.bad === 0 && total.links === 0 && total.ran === 0, where.slice(-6).join(" | "));
+  }
+
+  // ======================================================== 11c. "Upload a completed takeoff" (0051, owner OK 2026-12-10)
+  // A supplier CSV whose file name, vendor, quote number and every description are hostile, imported through the real
+  // page by the owner: the column check, the result, the new estimate (lines + flagged-lines banner) and the proposal
+  // list must show it all as text. Then forged imports straight through the API: another company's file, a mapping
+  // pointing at columns that aren't there, lines sent from the browser (ignored: the server reads the stored file).
+  {
+    const o = people.owner;
+    const q = (v) => '"' + String(v).replace(/"/g, '""') + '"';
+    const csv = Buffer.from([q(X) + "," + q(JS), "Quote #," + q(X), "", "Description,Qty,UOM,Price,Total",
+      [q(X), 2, "EA", 10, 20].join(","), [q(X + " <script>window.__xss=4</script>"), 3, q(X), 5, 99].join(","), [q(JS2), "", "EA", "", ""].join(",")].join("\r\n"));
+    const NAME = "a14-" + X.replace(/"/g, "'") + ".csv";
+    await o.goto(BASE + `/hub/estimate?view=takeoff&project=${encodeURIComponent(PROJ)}`); await o.waitForLoadState("networkidle").catch(() => {}); await sleep(600);
+    const btn = await o.locator("#imp-upload input[type=file]").count();
+    check("11c import: the owner has the \"Upload a completed takeoff\" button", btn === 1, btn);
+    let tid = "";
+    if (btn) {
+      await o.locator("#imp-upload input[type=file]").setInputFiles({ name: NAME, mimeType: "text/csv", buffer: csv });
+      await o.locator("#imp-go").click().catch(() => {});
+      await o.waitForSelector("#imp-map", { timeout: 40000 }).catch(() => {});
+      note("owner", "import column check (hostile file)", await scan(o));
+      await o.locator('#imp-map input[name="vendor"]').fill(X).catch(() => {});
+      await o.locator('#imp-map input[name="label"]').fill(X).catch(() => {});
+      await o.locator("#imp-go").click().catch(() => {});
+      await o.waitForSelector("#imp-open", { timeout: 40000 }).catch(() => {});
+      note("owner", "import result", await scan(o));
+      tid = ((await o.locator("#imp-open").getAttribute("href").catch(() => "")) || "").split("id=")[1] || "";
+      check("11c import: a hostile CSV imports (or is refused with a plain message)", /^[0-9a-f-]{36}$/.test(tid), await o.locator("#ai-drop").innerText().catch(() => ""));
+      if (tid) {
+        const n = sql(`select count(*) || ':' || count(*) filter (where confidence = 'low') from takeoff_lines where takeoff_id = '${tid}'`);
+        check("11c import: every hostile line kept as text, the bad total and the empty row flagged low", n === "3:2" || n === "3:3", n);
+        for (const who of ["owner", "office"]) {
+          await pageSweep(people[who], who, [`/hub/estimate?id=${tid}`, `/hub/estimate?view=proposals&project=${encodeURIComponent(PROJ)}`]);
+          if (who === "owner") check("11c import: the banner shows the hostile file name as text", (await o.locator("#imp-banner").innerText().catch(() => "")).includes("A14'><img"));
+        }
+      }
+      // a second upload of the same file: the remembered (hostile) label shows as text
+      await o.goto(BASE + `/hub/estimate?view=takeoff&project=${encodeURIComponent(PROJ)}`); await o.waitForLoadState("networkidle").catch(() => {}); await sleep(600);
+      await o.locator("#imp-upload input[type=file]").setInputFiles({ name: NAME, mimeType: "text/csv", buffer: csv }).catch(() => {});
+      await o.locator("#imp-go").click().catch(() => {});
+      await o.waitForSelector("#imp-map", { timeout: 40000 }).catch(() => {});
+      note("owner", "import remembered hostile label", await scan(o));
+    }
+    // forged calls straight to the API
+    const imp = (p, body) => apiFrom(p, "/api/estimator/import", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const ourFile = tid ? sql(`select facts->'import'->>'file' from takeoffs where id = '${tid}'`) : moneyFile;
+    const r1 = await imp(people.outsider, { action: "import", project: PROJ, file: ourFile, name: "x", mapping: { header_row: 4, cols: { description: 1, qty: 2 } } });
+    check("11c import: another company's owner can't import our stored file", r1.status >= 400 && !/A14/.test(r1.body), r1.status + " " + r1.body);
+    const r2 = await imp(people.owner, { action: "import", project: PROJ, file: ourFile, name: "a14 forged", mapping: { header_row: 4, cols: { description: 999, qty: -1, price: "1;drop table" } },
+      lines: [{ description: "made-up forged line", qty: 1, rate_cents: 999999 }] });
+    const forged = sql(`select count(*) from takeoff_lines l join takeoffs t on t.id = l.takeoff_id where t.company_id = '${CO_ID}' and l.description like 'made-up forged%'`);
+    check("11c import: a doctored mapping is refused or clamped, and lines sent from the browser are never used", forged === "0" && r2.status !== 500, r2.status + " " + r2.body);
+    for (const who of ["field", "sub", "client"]) if (people[who]) {
+      const r = await imp(people[who], { action: "read", file: ourFile });
+      check(`11c import: ${who} can't read the uploaded takeoff through the API`, r.status >= 400 && !/A14/.test(r.body), r.status + " " + r.body);
+    }
+    const r3 = await rest("field", "POST", "/rest/v1/rpc/takeoff_import", { p_company: CO_ID, p_ref: PROJ, p_record: "estimates/a14x_es", p_file: ourFile, p_name: "x", p: { lines: [] } });
+    const r4 = await rest("owner", "POST", "/rest/v1/takeoff_import_maps", { company_id: CO_ID, signature: "0".repeat(16), mapping: {} });
+    check("11c import: field can't call the database import; nobody writes mappings directly", r3.status >= 400 && r4.status >= 400, r3.status + " " + r4.status);
+    check("11c import: nothing hostile rendered or ran (owner, office)", total.bad === 0 && total.links === 0 && total.ran === 0, where.slice(-6).join(" | "));
   }
 
   // ======================================================== 10. assistant prompt injection

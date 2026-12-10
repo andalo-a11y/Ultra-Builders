@@ -113,7 +113,7 @@ export async function buildWorkbook(b: Bundle, opts: { withDb: boolean; today?: 
         rowOf.set(l.line_id, r);
         E.set(r, 1, l.line_id, st({ font: { b: true, color: B.walnut } })).set(r, 2, l.csi, st()).set(r, 3, l.category ?? "", st({ wrap: true }))
           .set(r, 4, l.description, st({ wrap: true })).set(r, 5, l.qty, st({ numFmt: QTY })).set(r, 6, l.unit ?? "", st({ h: "center" }))
-          .set(r, 7, D(l.rate_cents), st({ numFmt: CUR2 })).formula(r, 8, `E${r}*G${r}`, ext(l), st({ numFmt: CUR, font: { b: true } }))
+          .set(r, 7, l.rate_cents == null ? null : D(l.rate_cents), st({ numFmt: CUR2 })).formula(r, 8, `E${r}*G${r}`, ext(l), st({ numFmt: CUR, font: { b: true } }))
           .set(r, 9, l.basis, st({ h: "center" }))
           .set(r, 10, l.cost_source, { ...st({ h: "center", font: { b: true, sz: 8.5 } }), fill: SOURCE_FILL[l.cost_source] })
           .set(r, 11, l.confidence, { ...st({ h: "center" }), fill: CONF_FILL[l.confidence] })

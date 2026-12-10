@@ -245,6 +245,8 @@ const EST_PROJ = "rehearsal-estimate-house-made-up";
       await pg.goto(BASE + "/hub/estimate?view=takeoff"); await pg.waitForLoadState("networkidle").catch(() => {}); await sleep(600);
       await pg.locator("#ai-drop").screenshot({ path: SHOTS + `takeoff-dropzone-${label}.png` }).catch(() => {});
       await pg.locator("#ai-dz-plan input[type=file]").setInputFiles({ name: "Granite_Ridge-Permit_Set (made up).pdf", mimeType: "application/pdf", buffer: tinyPdf });
+      // "Upload a completed takeoff" (0051): a PDF first asks plans or a finished takeoff; plans
+      if (await pg.waitForSelector("#imp-as-plans, #ai-card", { timeout: 20000 }).then(() => true).catch(() => false) && await pg.locator("#imp-as-plans").count()) await pg.locator("#imp-as-plans").click();
       const card = await pg.waitForSelector("#ai-card", { timeout: 20000 }).then(() => true).catch(() => false);
       const chosen = await pg.locator("#ai-chosen").innerText().catch(() => "");
       check(`drop zone (${label}): a PDF shows its page count and "Which job is this for?" with New bid named from the file`, card && /2 pages/.test(await pg.locator("#ai-dz-plan").innerText())
@@ -260,6 +262,7 @@ const EST_PROJ = "rehearsal-estimate-house-made-up";
     // a project picked in the page's dropdown is the default job; "Make it a new bid instead" switches back
     await o.goto(BASE + `/hub/estimate?view=takeoff&project=${EST_PROJ}`); await o.waitForLoadState("networkidle").catch(() => {}); await sleep(500);
     await o.locator("#ai-dz-plan input[type=file]").setInputFiles({ name: "plans.pdf", mimeType: "application/pdf", buffer: tinyPdf });
+    if (await o.waitForSelector("#imp-as-plans, #ai-card", { timeout: 20000 }).then(() => true).catch(() => false) && await o.locator("#imp-as-plans").count()) await o.locator("#imp-as-plans").click();
     await o.waitForSelector("#ai-card", { timeout: 20000 }).catch(() => {});
     check("drop zone: with a project picked, that project is the default job", (await o.locator("#ai-chosen").innerText().catch(() => "")).includes("Rehearsal Estimate House (made up)")
       && await o.locator('#ai-card select[name="project"]').inputValue() === EST_PROJ);

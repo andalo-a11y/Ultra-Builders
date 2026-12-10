@@ -319,6 +319,11 @@ function cleanup() {
       const dt = new DataTransfer(); dt.items.add(new File([u], "Rehearsal_Drop-Bid plans (made up).pdf", { type: "application/pdf" }));
       const z = document.getElementById("ai-dz-plan"); z.dispatchEvent(new DragEvent("dragenter", { bubbles: true, cancelable: true, dataTransfer: dt }));
       z.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt })); }, dropped);
+    // with "Upload a completed takeoff" on (0051), a dropped PDF first asks plans or a finished takeoff: plans
+    if (await waitFor(async () => (await owner.locator("#imp-as-plans, #ai-card").count()) >= 1, 20000) && await owner.locator("#imp-as-plans").count()) {
+      check("Drop zone: a PDF asks \"Plans — do an AI takeoff\" or \"import it\"", (await owner.locator("#imp-as-import").count()) === 1);
+      await owner.locator("#imp-as-plans").click();
+    }
     const cardUp = await waitFor(async () => (await owner.locator("#ai-card").count()) === 1, 20000);
     check("Drop zone: the dropped PDF shows 2 pages and \"Which job is this for?\" → New bid", cardUp && /2 pages/.test(await owner.locator("#ai-dz-plan").innerText())
       && /New bid: Rehearsal Drop - Bid plans \(made up\)/.test(await owner.locator("#ai-chosen").innerText()), await owner.locator("#ai-drop").innerText().catch(() => ""));

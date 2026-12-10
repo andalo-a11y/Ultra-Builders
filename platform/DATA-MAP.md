@@ -950,6 +950,38 @@ stored data: it shows the 0029 plan sheets through one read function.
   `{off: true}`; the Plans tab stays hidden and "Start takeoff" says it isn't switched on. Then the owner runs 0044, then
   creates the scheduled task (runbook). The message-push function tolerates a database without 0044.
 
+### 8aj. "Upload a completed takeoff" on Estimate / Takeoff (owner OK 2026-12-10, "yes to all and build") — `0051_takeoff_import.sql` — **owner OK 2026-12-10 (design and rows); SQL not run yet**
+
+Plan: `docs/plans/estimator.md` "Upload a completed takeoff". **One new table (`takeoff_import_maps`); no new bucket;
+no C3 data** (bank / card / tax-ID shaped text in a file is left out of every line and counted, never stored). An owner,
+admin or office person drops a sub's or supplier's takeoff or quote, our budget estimate, or one of our own estimate
+workbooks (.xlsx / .csv / PDF) on the page; it becomes a NEW estimate (status PM review, `source = 'upload'`).
+
+| Data / behaviour | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| The uploaded file (a quote, a takeoff sheet, a budget estimate, a PDF kept as a reference) | `Made-Up Lumber quote 64477.xlsx` | the existing `hub-files` bucket + `hub_files` row, uploaded as a **money** file and attached to a new Estimates & Proposals record (`projects/<ref>/estimates/est_…`, money). A **quantity-only** takeoff (no prices at all) is filed under Plans & Documents instead (`documents/imp_…`, not money; the 0045 rule makes the file ordinary only because a money person adds it there and no money record holds it) | C1 financial (prices); C2 only the supplier's business contact details printed on it | Priced / reference: money people (§8v rules). Quantity-only: staff on the project, like other Plans & Documents | Owner / admin / office (the route checks the role, `takeoff_import` checks `private.is_manager`) | Like every Hub file: until the record or the project is deleted |
+| What the server reads from it | sheets, rows (cached cell values only — never formulas; text starting with "=" is stripped; dates read as dates), the header row, the quote number / date / expiry | read by `/api/estimator/import` **as the signed-in person** from storage (rows the browser sends are never used); caps 25 MB file, 80 MB unzipped, 50 sheets, 20,000 rows, 200 columns; old `.xls` refused ("Save as .xlsx or .csv") | — | — | — | Not stored, apart from what becomes the estimate below |
+| The imported estimate | a `takeoffs` row (`source = 'upload'`, status `pm_review`, `facts.import` = file id and name, record, format, sheet, row / imported / skipped / flagged / needs-input counts, the skipped subtotal and tax rows (≤ 200, their text), quote no. / date / expiry, expired, supplier name, who and when) with `takeoff_lines` (every line: `trace.src` = file, sheet and row, or PDF page; `plan_ref` "Quote 64477 · Sheet1 row 48"; flags: uom, total_mismatch, list_price, expired, no_qty, needs_input, book_diff, no_unit; supplier price and price unit; the suggested cost-book item and median) and `takeoff_notes` (exclusions such as "Paid by Owner") | existing 0030 tables (§8v) | Internal (money) | As §8v: money people | Owner / admin / office through `takeoff_import` only (one transaction; ≤ 3,000 lines; the never-invent checks of 0044 plus "every line names the file and its row or page") | As §8v estimates |
+| Import column mappings (`takeoff_import_maps`) | signature `3f2a…` (hash of the header row's column names), label "Made-Up Lumber quotes", mapping `{header_row: 6, cols: {description: 2, qty: 3, …}, default_div: "06", basis: "material", vendor: "Made-Up Lumber", sheet: "Sheet1"}`, who saved it, when, last used | new table, RLS on | Internal | Money people of the company | Owner / admin / office through `takeoff_import_map_save` / `_delete` (no direct writes; ≤ 500 per company) | Until deleted on the page |
+| Supplier prices from an imported quote | one **pending** `cost_observations` row per priced line (`source_kind = 'quote'`, vendor, date, description, qty, unit, unit cost, line total, the file and row in `source_ref`) | existing table (§8v) | Internal | All staff (cost book rule, 0036) | `takeoff_import` only; never accepted there and no cost-book item is created or changed; office / admin accept or reject in the cost book's Review. EAS Framing (our payroll crew) is never stored as a supplier price | As §8v |
+| The link on the record | `takeoffId` on the Estimates & Proposals / Plans & Documents record | `hub_docs` | as the record | as the record | `takeoff_import` (through `hub_apply`, so the change history shows it) | as the record |
+
+- **Never invent (CLAUDE.md):** quantities and prices come only from the file; a row without one is a low-confidence
+  "Needs input" line; quantity × price ≠ the file's total keeps the file's total and flags it; a price per another unit
+  (EA bought, priced per MBF) keeps the quantity and takes unit cost = line total ÷ qty; a list price (no net shown) is
+  labelled; an expired quote is flagged on every priced line. The cost book is only a suggestion (flag when > 15% apart);
+  `DB INVOICE` only when the file's price IS a cost-book price of a named item.
+- **No new third party.** Nothing here calls an AI service.
+- **Tested:** `supabase/tests/takeoff_import.sql` (owner / admin / office allowed; field with and without the money
+  switch, client, sub, other company and signed out refused; file ownership (other record, unstored, other company,
+  path tricks, prices on a Plans & Documents record); every never-invent rule; the 3,000-line cap; the `source` can't be
+  faked; delivered estimates stay frozen; quote prices pending, foreign items dropped, EAS Framing skipped; who reads;
+  mapping save / delete per role, validation, C3), `src/lib/estimator/xlsx-read.test.mjs`,
+  `src/lib/estimator/takeoff-import.test.mjs` (header detection, made-up lumber / window / budget sheets, A/R refused,
+  units, totals, CSV edge cases, own workbook export → import round trip).
+- **Deploy order:** the website first is safe: before 0051 runs, `/api/estimator/import` answers `{off: true}` and the
+  page shows only "Upload plans (PDF)". Then the owner runs 0051.
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |

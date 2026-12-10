@@ -98,7 +98,7 @@ export type Note = {
 export type Takeoff = {
   id: string; project_ref: string; name: string; status: Status; plan_set_label: string | null; tax_rate: number;
   contingency_pct: number; fee_pct: number; escalation_pct: number; show_markup: boolean; livable_sf: number | null;
-  gross_sf: number | null; pricing_basis: string | null; facts: Record<string, unknown>; source: "app" | "import" | "takeoff";   // takeoff: made by the AI takeoff worker (0044)
+  gross_sf: number | null; pricing_basis: string | null; facts: Record<string, unknown>; source: "app" | "import" | "takeoff" | "upload";   // takeoff: made by the AI takeoff worker (0044); upload: "Upload a completed takeoff" (0051)
   notes: string | null; created_at: string; updated_at: string;
 };
 

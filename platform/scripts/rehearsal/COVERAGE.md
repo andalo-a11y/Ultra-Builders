@@ -129,6 +129,9 @@ Counts at the bottom.
 | "Upload plans (PDF)" drop zone on Estimate / Takeoff (2026-12-10): drop a PDF → New bid → Hub project + website project (active) + Plans & Documents record (plans, not money) + job Waiting; a failed step says which and Try again makes nothing twice; the worker claims and downloads it | plans; estimator (phone / iPad / desktop, project picked = default job, switch links) | estimator (sees the zone); plans_takeoff.sql (database steps) | ✗ estimator (money switch: no zone; no switch: no page); ✗ plans_takeoff.sql (project_for_hub, job start) | ✗ plans_takeoff.sql | ✗ plans_takeoff.sql (other company's file / project) |
 | Drop zone: a renamed, corrupt, Word, 121-page or 600 MB file refused before anything is uploaded; a renamed file sent straight to the API refused by the server's content check | uploads | — | n/a | n/a | n/a |
 | Drop zone: hostile file and bid names (HTML, `<script>`, javascript: look-alike, RTL, very long) shown as text in the AI takeoffs list, the estimate list, the project dropdown and the new bid's Plans tab | attacks14 | attacks14 | n/a | n/a | n/a |
+| "Upload a completed takeoff" (0051, 2026-12-10): a sub's or supplier's takeoff / quote (CSV, .xlsx) → column check (first rows, remembered per source) → a NEW estimate in PM review, every line traced to its file row, flagged lines in a banner, supplier prices pending in the cost book Review; our own workbook round trip; a PDF kept as a reference; a dropped PDF asks plans or import | takeoff-import (desktop / iPhone / iPad, Spanish) | takeoff-import; takeoff_import.sql | ✗ takeoff-import (field with and without money: no button, API 403); ✗ takeoff_import.sql | ✗ takeoff-import; ✗ takeoff_import.sql | ✗ takeoff-import (another company's owner can't read or import our file); ✗ takeoff_import.sql |
+| Upload a completed takeoff: lines can't be invented or faked (no file row/page, priced line without its source text, DB INVOICE without a company item, quantity-only file with prices, browser-sent lines, doctored mapping) | takeoff_import.sql; attacks14 | takeoff_import.sql | ✗ takeoff_import.sql | ✗ attacks14 | ✗ takeoff_import.sql |
+| Upload a completed takeoff: hostile file name, vendor, quote number, descriptions and remembered label shown as text on the column check, the result, the estimate (banner, lines) and the proposal list | attacks14 | attacks14 | n/a | n/a | n/a |
 | Shared with a client (no change orders, contracts hand-picked) | portals | — | n/a | portals (not switched on → can't open) | n/a |
 
 ## Calendar (events and inspections)
@@ -475,6 +478,7 @@ Pass B (2026-12-09), counted by script over the table rows:
   iPhone layout check in `unpaid-bills`. Bugs H–O, all fixed (see "Bugs found").
 
 2026-12-10: +3 rows for the takeoff drop zone (Plans & Documents), not yet in the counts above.
+2026-12-10: +3 rows for "Upload a completed takeoff" (takeoff-import, takeoff_import.sql, attacks14 11c), not yet in the counts above.
 
 Earlier counts (2026-12-08, 115 rows): covered 278, not covered 174, n/a 123. Bug D: fixed by 0026/0034 (its 6 checks in
 attach and 2 in notes pass).

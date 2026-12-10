@@ -409,6 +409,18 @@ function askSubs(lang: Lang, live: Line[], fromAi: boolean) {
   return `<details class="panel" id="ask-subs" open><summary><b>${L(lang, "est.ai.askSubs", { n: ask.length })}</b></summary>
 <p class="note">${L(lang, fromAi ? "est.ai.askSubsDrafts" : "est.ai.askSubsLead")}</p><ul>${groups}</ul></details>`;
 }
+// "Upload a completed takeoff" (0051): which file it came from, the flagged lines and why, an expired quote
+function uploadBanner(lang: Lang, tk: Takeoff, live: Line[]) {
+  const imp = (tk.facts && typeof tk.facts.import === "object" && tk.facts.import ? tk.facts.import : {}) as Record<string, unknown>;
+  const flagged = live.map((l) => ({ id: l.line_id, flags: Array.isArray((l.trace as { flags?: unknown }).flags) ? ((l.trace as { flags: unknown[] }).flags.filter((f): f is string => typeof f === "string")) : [] }))
+    .filter((x) => x.flags.length);
+  const why = (f: string) => (["uom", "total_mismatch", "list_price", "expired", "no_qty", "needs_input", "book_diff", "no_unit", "scan"].includes(f) ? t(lang, `est.imp.fl.${f}` as Key) : f);
+  const list = flagged.slice(0, 60).map((x) => `<li>${escHtml(t(lang, "est.imp.bannerLine", { id: x.id, why: x.flags.map(why).join("; ") }))}</li>`).join("");
+  return `<div class="warn" id="imp-banner"><p style="margin:0">${L(lang, "est.imp.banner", { file: String(imp.file_name ?? "—"), flagged: flagged.length, lines: live.length })}</p>
+${imp.expired === true && typeof imp.expires === "string" ? `<p style="margin:4px 0 0"><b>${L(lang, "est.imp.bannerExpired", { date: imp.expires })}</b></p>` : ""}
+${list ? `<details style="margin-top:4px"><summary>${flagged.length}</summary><ul style="margin:4px 0 0">${list}</ul></details>` : ""}</div>`;
+}
+
 export function estimatePage(o: { nonce: string; lang: Lang; wall: string; takeoff: Takeoff; lines: Line[]; notes: Note[]; project: { ref: string; name: string; address: string }; manager: boolean; proposals: Proposal[] }) {
   const { lang, takeoff: tk } = o;
   const frozen = FROZEN.includes(tk.status), tt = totals(tk, o.lines), live = o.lines.filter(isLive), removed = o.lines.filter((l) => !isLive(l));
@@ -443,7 +455,7 @@ export function estimatePage(o: { nonce: string; lang: Lang; wall: string; takeo
   const body = `<div class="wrap">
 <p class="faint" style="margin:0"><a href="/hub/estimate?project=${encodeURIComponent(o.project.ref)}">${escHtml(o.project.name)}</a>${o.project.address ? ` · ${escHtml(o.project.address)}` : ""}</p>
 <h1>${escHtml(tk.name)}</h1><p class="sub">${tk.plan_set_label ? escHtml(tk.plan_set_label) + " · " : ""}${L(lang, `est.st.${tk.status}` as Key)}${tk.source === "import" ? ` · ${L(lang, "est.imported")}` : ""}</p>
-${tk.source === "takeoff" ? `<p class="warn" id="ai-banner">${L(lang, "est.ai.banner")}</p>` : ""}
+${tk.source === "takeoff" ? `<p class="warn" id="ai-banner">${L(lang, "est.ai.banner")}</p>` : ""}${tk.source === "upload" ? uploadBanner(lang, tk, live) : ""}
 ${frozen ? `<p class="warn">${L(lang, "est.frozen")}</p>` : ""}${askSubs(lang, live, tk.source === "takeoff")}
 <div class="row noprint" style="margin:6px 0 2px">${frozen ? "" : `<button class="btn primary" type="button" id="pricecb">${L(lang, "est.tk.priceCb")}</button>`}<a class="btn" href="/hub/costbook">${L(lang, "est.page.costbook")}</a><a class="btn" href="${`/hub/estimate?view=proposals&amp;project=${encodeURIComponent(o.project.ref)}`}">${L(lang, "est.tk.prAll")}</a></div>
 <div class="kpis">${kpi(L(lang, "est.t.direct"), usd(tt.direct))}${kpi(L(lang, "est.t.tax", { rate: pct(tk.tax_rate * 100) }), usd(tt.tax))}${kpi(L(lang, "est.t.hard"), usd(tt.hard))}

@@ -309,6 +309,18 @@ needs a DATA-MAP §7 row and owner OK before it is chosen.
   item and per trade, biggest movers). Read the artifact only (never edit it). Use the app's own design: dark 95% boxes,
   MOTION.md tokens, the same dropdown style. Make it very detailed.
 
+### Upload a completed takeoff (owner OK 2026-12-10, "yes to all and build"; migration 0051; DATA-MAP §8aj)
+- One drop zone on Estimate / Takeoff (shared with "Upload plans (PDF)") plus an "Upload a completed takeoff" button,
+  owner / admin / office only. A PDF asks "Plans — do an AI takeoff" or "A finished takeoff or quote — import it";
+  .xlsx / .csv go straight to the import. Same "Which job is this for?" card (new bid or existing project).
+- Excel / CSV: uploaded as a money file; the server reads the STORED file (`src/lib/estimator/xlsx-read.ts`,
+  `csv-read.ts`), finds the header row and columns (`takeoff-import.ts`), shows the first 20 rows to check the columns
+  (remembered per source), then makes a NEW estimate (PM review, source `upload`) with every line traced to its sheet row.
+  Our own exported workbook comes back exactly (no column step).
+- Line rules: nothing invented (see DATA-MAP §8aj); supplier prices go to the cost book's Review as pending quotes.
+- PDF: Phase A keeps it as a reference on a new estimate; Phase B reads it with the scheduled takeoff session
+  (`takeoff_jobs.kind = 'extract'`, same caps), every line with its page and the text it came from.
+
 ## 11. Questions for the owner (plain)
 Answered 2026-12-09 (see §0). Still open: the background worker service for phases 3, 4 and 6 (see the infrastructure note),
 and the Anthropic data terms (DATA-MAP Needs input) before any AI phase.

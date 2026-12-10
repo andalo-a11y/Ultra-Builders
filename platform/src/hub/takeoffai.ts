@@ -25,6 +25,7 @@
 import { t, type Lang } from "@/lib/i18n";
 import type { Key } from "@/lib/i18n/en";
 import { MAX_UPLOAD_BYTES } from "@/lib/file-types";
+import { IMPORT_STYLE, importScriptPart, importWords } from "@/hub/takeoffimport";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const data = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
@@ -85,10 +86,10 @@ export function aiPanelHtml(lang: Lang, o: { manager: boolean; plan: string }) {
   const w: Record<string, string> = {};
   for (const k of KEYS) w[k] = t(lang, `est.ai.${k}` as Key);
   w.tooBig = w.tooBig.replace("{mb}", String(Math.round(MAX_UPLOAD_BYTES / 1048576)));
-  return `${STYLE}<section class="panel" id="ai-tk" aria-labelledby="ai-h"><h2 id="ai-h" style="margin:0 0 4px">${esc(t(lang, "est.ai.title"))}</h2>
+  return `${STYLE}${o.manager ? IMPORT_STYLE : ""}<section class="panel" id="ai-tk" aria-labelledby="ai-h"><h2 id="ai-h" style="margin:0 0 4px">${esc(t(lang, "est.ai.title"))}</h2>
 <p class="note" style="margin:0 0 10px">${esc(w.lead)}</p><div id="ai-drop"${o.manager ? "" : " hidden"}></div><div id="ai-form"></div><div id="ai-jobs"></div></section>
 <template id="ai-icon">${ICON}</template>
-<script type="application/json" id="ai-words">${data({ w, manager: o.manager, plan: o.plan, maxPages: TAKEOFF_MAX_PAGES, maxBytes: MAX_UPLOAD_BYTES })}</script>`;
+<script type="application/json" id="ai-words">${data({ w, manager: o.manager, plan: o.plan, maxPages: TAKEOFF_MAX_PAGES, maxBytes: MAX_UPLOAD_BYTES, impWords: o.manager ? importWords(lang) : {} })}</script>`;
 }
 
 export function aiPanelScript(nonce: string) {
@@ -133,7 +134,7 @@ function icon(){ var tp = document.getElementById("ai-icon"); return tp && tp.co
 // one drop target: a label wrapping a visually hidden file input (keyboard, tap and screen readers work as usual)
 function zone(cls, big, small, onFiles){
   var l = mk("label", "ai-dz" + (cls ? " " + cls : "")), inp = document.createElement("input");
-  inp.type = "file"; inp.accept = "application/pdf,.pdf"; inp.className = "ai-vh"; if (cls === "") inp.multiple = true;
+  inp.type = "file"; inp.accept = "application/pdf,.pdf" + (C.imp && cls === "" ? ",.xlsx,.xls,.csv,.jpg,.jpeg,.png" : ""); inp.className = "ai-vh"; if (cls === "") inp.multiple = true;
   if (cls === "") l.appendChild(icon());
   l.appendChild(mk("b", null, big)); if (small) l.appendChild(mk("span", "faint", small)); l.appendChild(inp);
   inp.addEventListener("change", function(){ var fs = inp.files ? Array.prototype.slice.call(inp.files) : []; inp.value = ""; if (fs.length && !S.busy) onFiles(fs); });
@@ -149,13 +150,14 @@ function setErr(m){ if (!errEl) return; errEl.textContent = m || ""; errEl.hidde
 function setMsg(m){ if (!msgEl) return; msgEl.textContent = m || ""; msgEl.hidden = !m; }
 function fresh(){ return {plan:null, planPages:0, spec:null, mode:"", existing:"", name:"", address:"", touched:false, touchedJob:false, created:null, site:"", up:{}, doc:{}, busy:false, done:false}; }
 function pickPlan(fs){
-  var f = fs[0]; if (S.done) S = fresh();
+  var f = fs[0]; if (S.done || S.what) S = fresh();
+  if (C.imp && !isPdf(f)){ startImport(f); return; }   // a spreadsheet or a picture: the takeoff import (0051)
   if (fs.length > 1 && isPdf(fs[1])) pickSpec([fs[1]], true);
   S.plan = null; S.planPages = 0; S.reading = f.name; drawDrop(); setErr("");
   checkPdf(f, true).then(function(n){
     if (S.reading !== f.name) return;
     S.reading = "";
-    if (n > C.maxPages){ drawDrop(); setErr(fill(W.tooMany, {n:n, max:C.maxPages})); return; }
+    if (n > C.maxPages && !C.imp){ drawDrop(); setErr(fill(W.tooMany, {n:n, max:C.maxPages})); return; }
     S.plan = f; S.planPages = n; delete S.up.plan; delete S.doc.plan;
     if (!S.touched && !S.created){ S.name = fromFile(f.name); S.address = S.name; }
     drawDrop();
@@ -181,16 +183,37 @@ function drawDrop(){
   if (S.spec && !S.busy){ var rm = mk("button", "btn small", W.specRemove); rm.type = "button"; rm.addEventListener("click", function(){ S.spec = null; delete S.up.spec; delete S.doc.spec; drawDrop(); }); sr.appendChild(rm); }
   box.appendChild(sr);
   drop.appendChild(box);
+  if (C.imp && S.what !== "import") drop.appendChild(impButton());
   var err = mk("p", "ai-err"); err.setAttribute("role", "alert"); err.hidden = true; errEl = err;
+  if (S.what === "import"){ var ic = mk("div", "ai-card"); ic.id = "ai-card"; ic.setAttribute("aria-labelledby", "ai-which"); drop.appendChild(ic); importCard(ic, err); return; }
   if (!S.plan){ drop.appendChild(err); return; }
-  // "Which job is this for?"
-  if (!S.mode){ S.mode = pf && pf.value ? "existing" : "new"; S.existing = pf && pf.value ? pf.value : ""; }
+  // a PDF and spreadsheet import is available: "what is this file?" first (0051)
+  if (C.imp && !S.what){ drop.appendChild(choiceCard()); drop.appendChild(err); return; }
   var card = mk("div", "ai-card"); card.id = "ai-card"; card.setAttribute("aria-labelledby", "ai-which");
+  var locked = S.busy || !!S.created || S.done;
+  jobCard(card, locked);
+  var bar = mk("div", "ai-bar"), fillEl = mk("i"); bar.appendChild(fillEl); bar.hidden = true; bar.id = "ai-bar"; card.appendChild(bar);
+  var msg = mk("p", "ai-msg"); msg.id = "ai-msg"; msg.setAttribute("role", "status"); msg.hidden = true; msgEl = msg; card.appendChild(msg);
+  card.appendChild(err);
+  var acts = mk("div", "ai-acts");
+  if (S.done){
+    var again = mk("button", "btn", W.another); again.type = "button"; again.id = "ai-another";
+    again.addEventListener("click", function(){ S = fresh(); drawDrop(); });
+    acts.appendChild(again); card.appendChild(acts); drop.appendChild(card); setMsg(W.started); return;
+  }
+  var go = mk("button", "btn primary", S.failed ? W.retry : W.start); go.type = "button"; go.id = "ai-go"; go.disabled = S.busy; acts.appendChild(go);
+  card.appendChild(acts);
+  if (S.failed){ card.appendChild(mk("p", "note", W.retryNote)); setErr(S.failed); }
+  drop.appendChild(card);
+  go.addEventListener("click", function(){ run(go, fillEl, bar); });
+}
+// "Which job is this for?" (shared by the AI takeoff and the takeoff import)
+function jobCard(card, locked){
+  if (!S.mode){ S.mode = pf && pf.value ? "existing" : "new"; S.existing = pf && pf.value ? pf.value : ""; }
   var h = mk("h3", null, W.which); h.id = "ai-which"; card.appendChild(h);
   var chosen = mk("p", "ai-chosen"); chosen.id = "ai-chosen";
   function showChosen(){ clear(chosen); chosen.appendChild(mk("b", null, W.jobIs + " ")); chosen.appendChild(document.createTextNode(jobLabel())); }
   showChosen(); card.appendChild(chosen);
-  var locked = S.busy || !!S.created || S.done;
   var fields = mk("div", "ai-fields");
   if (S.mode === "new"){
     var nl = mk("label", null, W.bidName), ni = document.createElement("input"); ni.name = "bidName"; ni.maxLength = 160; ni.autocomplete = "off"; ni.value = S.name; ni.disabled = locked; nl.appendChild(ni); fields.appendChild(nl);
@@ -211,33 +234,20 @@ function drawDrop(){
     if (S.mode === "existing"){ var nb = mk("button", "ai-link", W.useNew); nb.type = "button"; nb.id = "ai-use-new";
       nb.addEventListener("click", function(){ S.mode = "new"; S.touchedJob = true; S.site = ""; S.doc = {}; drawDrop(); }); card.appendChild(nb); }
   }
-  var bar = mk("div", "ai-bar"), fillEl = mk("i"); bar.appendChild(fillEl); bar.hidden = true; bar.id = "ai-bar"; card.appendChild(bar);
-  var msg = mk("p", "ai-msg"); msg.id = "ai-msg"; msg.setAttribute("role", "status"); msg.hidden = true; msgEl = msg; card.appendChild(msg);
-  card.appendChild(err);
-  var acts = mk("div", "ai-acts");
-  if (S.done){
-    var again = mk("button", "btn", W.another); again.type = "button"; again.id = "ai-another";
-    again.addEventListener("click", function(){ S = fresh(); drawDrop(); });
-    acts.appendChild(again); card.appendChild(acts); drop.appendChild(card); setMsg(W.started); return;
-  }
-  var go = mk("button", "btn primary", S.failed ? W.retry : W.start); go.type = "button"; go.id = "ai-go"; go.disabled = S.busy; acts.appendChild(go);
-  card.appendChild(acts);
-  if (S.failed){ card.appendChild(mk("p", "note", W.retryNote)); setErr(S.failed); }
-  drop.appendChild(card);
-  go.addEventListener("click", function(){ run(go, fillEl, bar); });
 }
 function step(word, p){ return p.catch(function(x){ var e = new Error(fill(word, {why:(x && x.message) || W.err})); e.raw = x; throw e; }); }
 // one PDF: register (not a money file), signed PUT with progress, then the server's content check
-function upload(f, onPct){
-  return postJson("/api/hub/upload", {name:f.name.slice(0, 255), type:"application/pdf", size:f.size, money:false}).then(function(j){
+function upload(f, onPct, type, money){
+  type = type || "application/pdf";
+  return postJson("/api/hub/upload", {name:f.name.slice(0, 255), type:type, size:f.size, money:!!money}).then(function(j){
     return new Promise(function(res, rej){
-      var x = new XMLHttpRequest(); x.open("PUT", j.url); x.setRequestHeader("content-type", "application/pdf"); x.setRequestHeader("x-upsert", "false");
+      var x = new XMLHttpRequest(); x.open("PUT", j.url); x.setRequestHeader("content-type", type); x.setRequestHeader("x-upsert", "false");
       x.upload.onprogress = function(e){ if (e.lengthComputable) onPct(e.loaded / e.total); };
       x.onload = function(){ x.status >= 200 && x.status < 300 ? res() : rej(new Error("HTTP " + x.status)); };
       x.onerror = function(){ rej(new Error(W.err)); };
       x.send(f);
     }).then(function(){ return postJson("/api/hub/upload", {done:j.id}); })
-      .then(function(){ return {id:j.id, url:"/_blob/" + j.id, name:f.name, contentType:"application/pdf", sizeBytes:f.size}; });
+      .then(function(){ return {id:j.id, url:"/_blob/" + j.id, name:f.name, contentType:type, sizeBytes:f.size}; });
   });
 }
 function run(go, fillEl, bar){
@@ -249,21 +259,7 @@ function run(go, fillEl, bar){
   document.querySelectorAll("#ai-card input, #ai-card select, #ai-card .ai-link, #ai-drop .ai-specrow .btn").forEach(function(e){ e.disabled = true; });
   var now = new Date().toISOString(), today = now.slice(0, 10);
   function pct(v){ bar.hidden = false; fillEl.style.transform = "scaleX(" + Math.max(0, Math.min(1, v)) + ")"; }
-  var p = Promise.resolve();
-  // 1. a new bid: the Hub project (the page's "New project" record)
-  if (S.mode === "new" && !S.created) p = p.then(function(){
-    setMsg(W.stepProject);
-    var id = S.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || ("p" + Date.now().toString(36));
-    if ((EP.projects || []).some(function(x){ return x.ref === id; })) id += "-" + Date.now().toString(36).slice(-4);
-    var rec = {name:S.name, address:S.address || S.name, type:"", lender:"", loanNumber:"", loanAmount:0, categories:EP.cats || [], createdAt:now, updatedAt:now};
-    function attempt(ref, last){ return hubSet("projects/" + ref, rec).then(function(){ return ref; }, function(x){
-      if (x.status === 409 && !last) return attempt(id.slice(0, 55) + "-" + newId().slice(0, 4), true); throw x; }); }
-    return step(W.failProject, attempt(id, false)).then(function(ref){ S.created = {ref:ref, name:S.name}; EP.projects = (EP.projects || []).concat([{ref:ref, name:S.name}]); });
-  });
-  // 2. its website project (project_for_hub: takeoff_job_start needs it)
-  p = p.then(function(){ var ref = targetRef(); if (S.site === ref) return;
-    setMsg(W.stepSite);
-    return step(W.failSite, api("POST", {action:"project", project:ref})).then(function(){ S.site = ref; }); });
+  var p = ensureJob(true);
   // 3. the PDF(s), with one progress bar over both
   p = p.then(function(){
     var list = [["plan", S.plan]].concat(S.spec ? [["spec", S.spec]] : []).filter(function(x){ return !S.up[x[0]]; });
@@ -301,6 +297,26 @@ function run(go, fillEl, bar){
   }).catch(function(x){
     S.busy = false; S.failed = (x && x.message) || W.err; drawDrop();
   });
+}
+// steps 1–2, shared by the AI takeoff and the takeoff import (0051): the job's Hub project (new bid) and, for a takeoff
+// job, its website project
+function ensureJob(withSite){
+  var now = new Date().toISOString(), p = Promise.resolve();
+  // 1. a new bid: the Hub project (the page's "New project" record)
+  if (S.mode === "new" && !S.created) p = p.then(function(){
+    setMsg(W.stepProject);
+    var id = S.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || ("p" + Date.now().toString(36));
+    if ((EP.projects || []).some(function(x){ return x.ref === id; })) id += "-" + Date.now().toString(36).slice(-4);
+    var rec = {name:S.name, address:S.address || S.name, type:"", lender:"", loanNumber:"", loanAmount:0, categories:EP.cats || [], createdAt:now, updatedAt:now};
+    function attempt(ref, last){ return hubSet("projects/" + ref, rec).then(function(){ return ref; }, function(x){
+      if (x.status === 409 && !last) return attempt(id.slice(0, 55) + "-" + newId().slice(0, 4), true); throw x; }); }
+    return step(W.failProject, attempt(id, false)).then(function(ref){ S.created = {ref:ref, name:S.name}; EP.projects = (EP.projects || []).concat([{ref:ref, name:S.name}]); });
+  });
+  // 2. its website project (project_for_hub: takeoff_job_start needs it)
+  if (withSite) p = p.then(function(){ var ref = targetRef(); if (S.site === ref) return;
+    setMsg(W.stepSite);
+    return step(W.failSite, api("POST", {action:"project", project:ref})).then(function(){ S.site = ref; }); });
+  return p;
 }
 if (pf) pf.addEventListener("change", function(){ if (S.plan && !S.busy && !S.created && !S.done && !S.touchedJob){ S.mode = pf.value ? "existing" : "new"; S.existing = pf.value || ""; S.site = ""; S.doc = {}; drawDrop(); } });
 
@@ -363,6 +379,7 @@ function load(){
   }).catch(function(){ if (me !== seq) return; clear(form); form.appendChild(mk("p", "bad", W.err)); });
 }
 if (pf) pf.addEventListener("change", function(){ want = ""; load(); });
+${importScriptPart()}
 drawDrop();
 load();
 })();</script>`;
