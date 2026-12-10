@@ -90,6 +90,7 @@ suite attachments node scripts/rehearsal/attachments.cjs
 suite uploads node scripts/rehearsal/uploads.cjs
 suite invoices node scripts/rehearsal/invoices.cjs
 suite change-orders node scripts/rehearsal/change-orders.cjs
+suite daily-logs node scripts/rehearsal/daily-logs.cjs
 suite draws node scripts/rehearsal/draws.cjs
 # owner 2026-12-09: Prepare next draw (a draft for Nicole; never sent)
 suite draw-draft node scripts/rehearsal/draw-draft.cjs

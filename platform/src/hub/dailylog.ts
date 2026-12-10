@@ -31,10 +31,10 @@ const STYLE = `<style>
 #v-dailylog .ub-dl-seg button{background:transparent;color:#fff;border:0;padding:8px 14px;min-height:40px;font:inherit;cursor:pointer;
   transition:background-color var(--dur-press,120ms) var(--ease-out,cubic-bezier(0.23,1,0.32,1))}
 #v-dailylog .ub-dl-seg button[aria-pressed="true"]{background:#2d6cdf}
-.ub-dl-chip{display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;background:#2a2930;color:#fff;white-space:nowrap}
+.ub-dl-chip{display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;background:#2a2930;color:#fff;white-space:nowrap;align-self:flex-start;width:max-content}
 .ub-dl-chip.draft{background:#3a3320;color:#ffd77a}.ub-dl-chip.submitted{background:#1d2c47;color:#9cc3ff}
 .ub-dl-chip.signed_off,.ub-dl-chip.published{background:#15301F;color:#9be3b8}.ub-dl-chip.missing{background:#4a1717;color:#ffb3b3}
-.ub-dl-chip.withdrawn{background:#2a2930;color:rgba(255,255,255,.7)}.ub-dl-chip.ai{background:#33244d;color:#d7b8ff}
+.ub-dl-chip.withdrawn{background:#2a2930;color:rgba(255,255,255,.7)}.ub-dl-chip.ai{background:#33244d;color:#d7b8ff;align-self:flex-start;width:max-content}
 #v-dailylog .ub-dl-banner,#v-updates .ub-dl-banner{background:#3a3320;color:#ffe6a6;border-radius:8px;padding:10px 12px;font-size:13.5px}
 #v-dailylog .ub-dl-banner.bad,#v-updates .ub-dl-banner.bad{background:#4a1717;color:#ffd0d0}
 #v-dailylog .ub-dl-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-top:1px solid rgba(255,255,255,.08)}
@@ -50,6 +50,8 @@ const STYLE = `<style>
 #v-dailylog label.ub-dl-check{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
 #v-dailylog label.ub-dl-check input{width:22px;height:22px;accent-color:#5ee69a}
 #v-dailylog .ub-dl-photos,#v-updates .ub-dl-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+#v-dailylog .ub-dl-photos>p,#v-updates .ub-dl-photos>p{grid-column:1/-1;margin:0}
+#v-dailylog .ub-dl-box>.btn{align-self:flex-start;width:auto}
 .ub-dl-ph{position:relative;border-radius:8px;overflow:hidden;border:2px solid transparent;background:#000;aspect-ratio:1/1;padding:0;cursor:pointer;
   transition:border-color var(--dur-press,120ms) var(--ease-out,cubic-bezier(0.23,1,0.32,1))}
 .ub-dl-ph img{width:100%;height:100%;object-fit:cover;display:block;opacity:.45}
@@ -71,7 +73,9 @@ const STYLE = `<style>
 #v-updates .ub-dl-photos a{display:block;border-radius:8px;overflow:hidden;aspect-ratio:1/1;background:#000}
 #v-updates .ub-dl-photos a img{width:100%;height:100%;object-fit:cover;display:block}
 .ub-dl-ni{color:#ffd77a;font-size:12.5px}
-@media (max-width:760px){#v-dailylog .ub-dl-box,#v-updates .ub-dl-box{padding:12px}#v-dailylog .ub-dl-li b{min-width:90px}}
+@media (max-width:760px){#v-dailylog .ub-dl-box,#v-updates .ub-dl-box{padding:12px}#v-dailylog .ub-dl-li b{min-width:90px}
+  /* stay above the phone's bottom menu (src/hub/nav.ts: 64 px bar, 10 px off the edge) */
+  #v-dailylog .ub-dl-send{bottom:calc(82px + env(safe-area-inset-bottom,0px))}}
 </style>`;
 
 const ICON_LOG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 2.5v3M15 2.5v3M8.5 10.5h7M8.5 14h7M8.5 17.5h4"/></svg>';
@@ -141,7 +145,7 @@ function load(force){
   getJ(API + "?project=" + encodeURIComponent(pid) + "&date=" + date).then(function(x){
     st.busy = false; if (st.pid !== pid || st.date !== date) return load();
     if (x.j.off){ setOff(); return; }
-    if (x.status === 403){ st.denied[pid] = 1; show(pid, false); return; }
+    if (x.status === 403){ st.denied[pid] = 1; show(pid, false); st.err = L("notOnJob"); draw(true); return; }
     show(pid, true);
     if (!x.ok || !x.j.data){ st.err = x.j.error || L("failed"); draw(); return; }
     st.err = ""; st.data = x.j.data; st.ver = st.data.log ? st.data.log.version : 0;
@@ -217,7 +221,7 @@ function drawDay(root){
   if (!d || !f){ root.appendChild(mk("p", "mut", st.err || L("loading"))); return; }
   var top = mk("div", "ub-dl-bar");
   top.appendChild(l ? chip(l.state) : chip("none"));
-  if (l && l.signedBy) top.appendChild(mk("span", "mut", L("signedBy", {name:l.signedBy, date:fdate(String(l.signedAt).slice(0, 10))})));
+  if (l && l.signedBy) top.appendChild(mk("span", "mut", L("signedBy", {name:l.signedBy, date:fdate(new Date(l.signedAt).toLocaleDateString("en-CA"))})));
   else if (l && l.submittedBy) top.appendChild(mk("span", "mut", L("sentBy", {name:l.submittedBy})));
   root.appendChild(top);
   if (st.local && !ro) root.appendChild(mk("div", "ub-dl-banner", L("notSent")));
@@ -367,10 +371,10 @@ function drawDay(root){
     root.appendChild(nb);
   }
   // the send bar (stays at the bottom of the phone screen)
-  if (!ro){ var bar = mk("div", "ub-dl-actions ub-dl-send"); bar.id = "ub-dl-sendbar"; root.appendChild(bar); paintSend(); }
+  if (!ro){ var bar = mk("div", "ub-dl-actions ub-dl-send"); bar.id = "ub-dl-sendbar"; root.appendChild(bar); paintSend(bar); }
 }
-function paintSend(){
-  var bar = document.getElementById("ub-dl-sendbar"), d = st.data; if (!bar || !d) return; clear(bar);
+function paintSend(el){
+  var bar = el || document.getElementById("ub-dl-sendbar"), d = st.data; if (!bar || !d) return; clear(bar);
   var l = d.log, b1 = button(L("saveDraft"), "", function(){ save(); }), b2 = button(l && l.state === "submitted" ? L("sendAgain") : L("send"), "btn-primary", send);
   b1.disabled = b2.disabled = st.saving; bar.appendChild(b2); bar.appendChild(b1);
   if (d.manager && (l || st.local)) { var b3 = button(L("signOff"), "", signOff); b3.disabled = st.saving; bar.appendChild(b3); }

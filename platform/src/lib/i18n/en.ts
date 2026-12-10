@@ -717,6 +717,7 @@ const en = {
   "hub.dl.noWeather": "Weather not available",
   "hub.dl.weatherLater": "The weather is added automatically this evening.",
   "hub.dl.noPin": "No job-site pin: set one on the Time page to get the weather.",
+  "hub.dl.notOnJob": "Only people on this job (assigned, or on the clock here in the last 30 days) can see its daily log.",
   "hub.dl.weatherNotePh": "Weather on site (optional, e.g. wind picked up at 2)",
   "hub.dl.weatherStopped": "Weather stopped work",
   "hub.dl.events": "Inspections and deliveries",

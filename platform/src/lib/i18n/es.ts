@@ -701,6 +701,7 @@ const es: Record<Key, string> = {
   "hub.dl.noWeather": "Clima no disponible",
   "hub.dl.weatherLater": "El clima se agrega solo esta noche.",
   "hub.dl.noPin": "La obra no tiene ubicación: ponla en la página de Horas para tener el clima.",
+  "hub.dl.notOnJob": "Solo la gente de este trabajo (asignada, o que marcó entrada aquí en los últimos 30 días) puede ver su reporte diario.",
   "hub.dl.weatherNotePh": "Clima en la obra (opcional, p. ej. subió el viento a las 2)",
   "hub.dl.weatherStopped": "El clima paró el trabajo",
   "hub.dl.events": "Inspecciones y entregas",
