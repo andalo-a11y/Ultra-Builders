@@ -45,8 +45,9 @@ function quotePdf() {
 function cleanup() {
   const tk = sql(`select coalesce(string_agg(id::text, ','), '') from takeoffs where company_id = '${CO}' and source = 'upload'`).split(",").filter(Boolean);
   if (tk.length) sql(`delete from takeoffs where id in (${tk.map((x) => `'${x}'`).join(",")})`);
-  sql(`delete from takeoff_jobs where company_id = '${CO}' and name like '%rehearsal import%'`);
+  sql(`delete from takeoff_jobs where company_id = '${CO}' and (name like '%rehearsal import%' or name like 'Made-up window quote%')`);
   sql(`delete from cost_observations where company_id = '${CO}' and source_ref like 'upload:%'`);
+  sql(`delete from hub_docs where company_id = '${CO}' and path like 'projects/${REF}/%' and data->>'notes' = 'Uploaded on Estimate / Takeoff (read with AI)'`);
   sql(`delete from takeoff_import_maps where company_id = '${CO}'`);
   sql(`delete from hub_docs where company_id = '${CO}' and path like 'projects/${REF}/%' and (data->>'notes' = 'Uploaded on Estimate / Takeoff' or data->>'notes' = 'Quantity takeoff uploaded on Estimate / Takeoff')`);
   // the uploaded files themselves (all made up; named only by this suite)
@@ -82,8 +83,11 @@ const fits = (p) => p.evaluate(() => document.documentElement.scrollWidth <= win
   let saved = null;
   try {
     cleanup();
-    saved = { ref: sql(`select coalesce(hub_ref, '') from projects where id = '${P}'`) };
-    sql(`update projects set hub_ref = '${REF}' where id = '${P}'`);
+    // the AI read needs a website project for the Hub project (another suite may already have opened one)
+    if (sql(`select count(*) from projects where company_id = '${CO}' and hub_ref = '${REF}'`) === "0") {
+      saved = { ref: sql(`select coalesce(hub_ref, '') from projects where id = '${P}'`) };
+      sql(`update projects set hub_ref = '${REF}' where id = '${P}'`);
+    }
     const owner = await login(b, "owner");
     // ---------- the button, the CSV, the column check, Import ----------
     check("Owner: \"Upload a completed takeoff\" is on Estimate / Takeoff", await openTakeoff(owner), (await text(owner)).slice(0, 200));
@@ -153,6 +157,44 @@ const fits = (p) => p.evaluate(() => document.documentElement.scrollWidth <= win
     const ref = await waitFor(async () => (await owner.locator("#imp-open").count()) === 1, 40000);
     const tid3 = ref ? (await owner.locator("#imp-open").getAttribute("href") || "").split("id=")[1] : "";
     check("PDF: kept as a reference (a new estimate, no lines, the PDF linked)", ref && sql(`select (select count(*) from takeoff_lines where takeoff_id = t.id) || ':' || cardinality(plan_file_ids) || ':' || (facts->'import'->>'reference') from takeoffs t where id = '${tid3}'`) === "0:1:true");
+
+    // ---------- Phase B: "Read it with AI" — the PDF goes to the scheduled takeoff session (a fake worker run here) ----------
+    const others = sql(`select count(*) from takeoff_jobs where company_id = '${CO}' and status in ('queued', 'running')`);
+    await openTakeoff(owner);
+    await pick(owner, "Made-up window quote 88120 (rehearsal import).pdf", quotePdf(), "application/pdf");
+    const aiOpt = await waitFor(async () => (await owner.locator('input[name="imp-how"][value="ai"]').count()) === 1, 10000);
+    check("PDF: \"Read it with AI\" is offered once 0051 section 4 is in", aiOpt, await owner.locator("#ai-drop").innerText().catch(() => ""));
+    await owner.locator('input[name="imp-how"][value="ai"]').check().catch(() => {});
+    await owner.locator("#imp-go").click();
+    const queued = await waitFor(async () => /queued|cola/i.test(await owner.locator("#ai-drop").innerText()), 40000);
+    const xj = JSON.parse(sql(`select coalesce(row_to_json(x)::text, '{}') from (select id, kind, status, plan_doc, plan_file from takeoff_jobs where company_id = '${CO}' and project_ref = '${REF}' and kind = 'extract' order by created_at desc limit 1) x`) || "{}");
+    check("PDF read with AI: queued as an AI job (kind extract) on a new Estimates & Proposals record", queued && xj.kind === "extract" && xj.status === "queued" && /^est_/.test(xj.plan_doc || ""), JSON.stringify(xj));
+    await shot(owner, "import-ai-queued");
+    if (xj.id && others === "0") {
+      const path = require("path"), W = fs.mkdtempSync(path.join(DIR, "extract-"));
+      const env = { ...process.env, SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, HUB_SYNC_TOKEN: process.env.REHEARSAL_SYNC_TOKEN };
+      const WORKER = path.join(__dirname, "..", "takeoff-worker.mjs");
+      const worker = (...a) => { try { return { ok: true, out: execFileSync("node", [WORKER, ...a], { env, encoding: "utf8" }) }; } catch (e) { return { ok: false, out: String(e.stdout || "") + String(e.stderr || "") }; } };
+      const nx = worker("next", "--out", W);
+      const job = fs.existsSync(path.join(W, "job.json")) ? JSON.parse(fs.readFileSync(path.join(W, "job.json"), "utf8")) : {};
+      check("Worker: claims the AI read, downloads the PDF and its page text", nx.ok && job.id === xj.id && job.kind === "extract" && job.extract && job.extract.text_pages.includes(1), nx.out.slice(0, 300));
+      const line = (o = {}) => ({ line_id: "P07-001", csi: "08 50 00", category: "Windows", description: "W1 Casement window 30x48 (made up)", qty: 6, unit: "EA", rate_cents: 84000,
+        basis: "material", cost_source: "MARKET", confidence: "med", source_note: "MARKET | Made-Up Window Co. | Quotation 88120 | p.1", plan_ref: "Quotation 88120 p.1",
+        trace: { src: { file: xj.plan_file, page: 1, text: "W1 Casement window 30x48  6 EA  840.00  5040.00", checked: "text" } }, ...o });
+      fs.writeFileSync(path.join(W, "bad.json"), JSON.stringify({ lines: [line({ qty: 8 })] }));
+      fs.writeFileSync(path.join(W, "good.json"), JSON.stringify({ lines: [line()], notes: [], observations: [{ source_ref: `upload:${xj.plan_file} p.1`, line_no: 1, line_hash: "a1".repeat(32),
+        vendor: "Made-Up Window Co.", observed_on: "2026-12-01", description: "W1 Casement window 30x48 (made up)", qty: 6, unit_raw: "EA", unit: "EA", unit_cost: 840, line_total: 5040, confidence: "medium" }] }));
+      const bad = worker("finish-extract", xj.id, path.join(W, "bad.json"), "--dir", W);
+      check("Worker: a quantity that isn't on the page is refused before anything is written", !bad.ok && /quantity 8 isn't on page 1/.test(bad.out), bad.out.slice(0, 300));
+      const fin = worker("finish-extract", xj.id, path.join(W, "good.json"), "--dir", W);
+      const tk = JSON.parse(sql(`select coalesce(row_to_json(x)::text, '{}') from (select t.id, t.source, t.status, (t.facts->'import'->>'ai') ai, l.trace->'src'->>'page' page, l.qty, l.rate_cents
+        from takeoff_jobs j join takeoffs t on t.id = j.takeoff_id join takeoff_lines l on l.takeoff_id = t.id where j.id = '${xj.id}' and j.status = 'done') x`) || "{}");
+      check("Worker: the read becomes a NEW estimate (upload, PM review), each line on its page", fin.ok && tk.source === "upload" && tk.status === "pm_review" && tk.ai === "true" && tk.page === "1" && Number(tk.qty) === 6 && Number(tk.rate_cents) === 84000, fin.out.slice(0, 300) + JSON.stringify(tk));
+      check("Worker: the supplier's price is pending in the cost book Review; the record links the estimate",
+        sql(`select count(*) from cost_observations where company_id = '${CO}' and line_hash = '${"a1".repeat(32)}' and status = 'pending'`) === "1"
+        && sql(`select data->>'takeoffId' from hub_docs where company_id = '${CO}' and path = 'projects/${REF}/estimates/${xj.plan_doc}'`) === tk.id);
+      fs.rmSync(W, { recursive: true, force: true });
+    } else if (xj.id) check("Worker: no other takeoff was waiting (the fake worker would claim it)", false, others);
 
     // ---------- roles ----------
     const office = await login(b, "office");

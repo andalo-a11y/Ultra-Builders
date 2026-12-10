@@ -14,6 +14,21 @@
 //   node scripts/takeoff-worker.mjs finish <job> <result.json> [--dry-run] [--book …]   write the estimate, mark the job done
 //   node scripts/takeoff-worker.mjs fail <job> <reason>              mark the job failed (the starter is told)
 //
+// "Read it with AI" jobs (kind "extract", migration 0051 section 4): a finished takeoff or quote uploaded as a PDF or a
+// picture. "next" saves it as source.pdf / source.jpg / source.png, the page text (text/page-NNN.txt) and pictures
+// (pages/), and job.json says kind "extract" and which pages have text. The session reads every line off the pages and
+// writes the result (lines + notes + observations), then:
+//   node scripts/takeoff-worker.mjs check-extract <result.json> --dir <dir>          the rules below, against the page text
+//   node scripts/takeoff-worker.mjs finish-extract <job> <result.json> --dir <dir> [--dry-run]   write the NEW estimate
+// Rules for a read file (the database checks the first ones again in takeoff_sync_finish_extract):
+//   * every line names the file (trace.src.file), its page (trace.src.page), the words it was read from (trace.src.text,
+//     3–500 characters) and how it was checked (trace.src.checked): "text" only on a PDF page with real text, where
+//     those words, the quantity and the unit price or the line total must all be found in that page's text; "scan" for
+//     a scanned page or a picture, always low confidence;
+//   * nothing invented: no quantity or price → null and low ("Needs input"); a priced line says where the price came
+//     from (source_note); no cost-book prices are put on a read file (cost_source MARKET / ALLOWANCE only);
+//   * our own crew (EAS Framing) is never a supplier price (observations).
+//
 // Rules this script enforces (the database checks them again in takeoff_sync_finish):
 //   * never invent prices or quantities: a priced line names its source (source_note); a cost-book price (DB INVOICE /
 //     DB LEGACY) names the cost-book item (trace.item_id) and, with --book, its rate must be one of that item's prices;
@@ -111,6 +126,86 @@ export function checkResult(res, book = null) {
     for (const k of ["body", "detail", "label"]) if (n && !noC3(n[k])) err(`${at}: ${k} has bank / card / tax-ID shaped text`);
   });
   return { errors, warnings };
+}
+
+// ---------------------------------------------------------------- "Read it with AI": checks against the page text
+const norm = (t) => String(t ?? "").toLowerCase().replace(/[‐-―]/g, "-").replace(/\s+/g, " ").trim();
+/** The ways a number can be printed on a quote: 840, 840.00, 840.0, 5,040.00, 0.75, .75 */
+export function numForms(n) {
+  if (n == null || !Number.isFinite(Number(n))) return [];
+  const v = Number(n), out = new Set([String(v), v.toFixed(2), v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })]);
+  if (Number.isInteger(v)) out.add(v.toLocaleString("en-US"));
+  if (Math.abs(v) < 1) { out.add(v.toFixed(2).replace(/^0/, "")); out.add(String(v).replace(/^0/, "")); }
+  return [...out];
+}
+/** a number printed on its own (not part of a longer number): 6 is not found inside 16 or 6.5 */
+export function hasNum(pageNorm, n) {
+  return numForms(n).some((f) => new RegExp(`(^|[^0-9.,])\\$?${f.replace(/[.,$]/g, (c) => "\\" + c)}(?![0-9]|[.,][0-9])`).test(pageNorm));
+}
+/** Errors and warnings for a result read from a file (pages: [{page, text}], text "" for a scan or a picture). */
+export function checkExtract(res, { file, pages, picture = false } = {}) {
+  const errors = [], warnings = [], err = (m) => errors.push(m), warn = (m) => warnings.push(m);
+  if (!res || typeof res !== "object" || !Array.isArray(res.lines)) return { errors: ["the result needs a lines array"], warnings };
+  if (!res.lines.length || res.lines.length > 3000) err("the result needs 1–3,000 lines");
+  const byPage = new Map((pages || []).map((p) => [p.page, norm(p.text)]));
+  const ids = new Set();
+  res.lines.forEach((l, i) => {
+    const at = `line ${i + 1} (${l && l.line_id || "?"})`;
+    if (!l || typeof l !== "object") { err(`${at}: not an object`); return; }
+    if (!LINE_ID.test(str(l.line_id))) err(`${at}: line_id must look like P08-001`);
+    if (ids.has(l.line_id)) err(`${at}: line_id used twice`); ids.add(l.line_id);
+    if (!CSI.test(str(l.csi))) err(`${at}: CSI must look like "08 50 00"`);
+    if (!str(l.description) || str(l.description, 10000).length > 600) err(`${at}: description 1–600 characters`);
+    if (l.qty != null && !(typeof l.qty === "number" && l.qty >= 0 && l.qty < 1e9)) err(`${at}: qty must be a number ≥ 0 (or null for Needs input)`);
+    if (l.rate_cents != null && !(Number.isInteger(l.rate_cents) && l.rate_cents >= 0)) err(`${at}: rate_cents must be whole cents ≥ 0 (or null)`);
+    const conf = l.confidence ?? "low", src = (l.trace && l.trace.src) || {};
+    if (!CONF.includes(conf)) err(`${at}: confidence must be high, med or low`);
+    if (!["MARKET", "ALLOWANCE"].includes(l.cost_source ?? "ALLOWANCE")) err(`${at}: a price read from a file is MARKET (or ALLOWANCE); cost-book prices aren't put on a read file`);
+    if (l.rate_cents != null && str(l.source_note).length < 8) err(`${at}: a priced line must say where the price came from (source_note)`);
+    if ((l.qty == null || l.rate_cents == null) && conf !== "low") err(`${at}: no quantity or price → confidence must be low (Needs input)`);
+    if (src.file !== file) err(`${at}: trace.src.file must be the job's file (${file})`);
+    if (!Number.isInteger(src.page) || !byPage.has(src.page)) err(`${at}: trace.src.page must be a page of the file (1–${byPage.size})`);
+    const words = str(src.text, 1000);
+    if (words.length < 3 || words.length > 500) err(`${at}: trace.src.text must be the words the line was read from (3–500 characters)`);
+    if (!["text", "scan"].includes(src.checked)) err(`${at}: trace.src.checked must be "text" or "scan"`);
+    if (src.checked === "scan" && conf !== "low") err(`${at}: a line read from a scan or a picture is low confidence`);
+    if (src.checked === "text") {
+      const pg = byPage.get(src.page) || "";
+      if (picture || pg.length < 20) err(`${at}: page ${src.page} has no text to check against; mark it "scan" (low confidence)`);
+      else {
+        if (!pg.includes(norm(words))) err(`${at}: the words in trace.src.text aren't on page ${src.page}; copy them exactly`);
+        if (l.qty != null && !hasNum(pg, l.qty)) err(`${at}: quantity ${l.qty} isn't on page ${src.page}; never invent a quantity`);
+        if (l.rate_cents != null) {
+          const price = hasNum(pg, l.rate_cents / 100), total = l.qty != null && hasNum(pg, Math.round(l.qty * l.rate_cents) / 100);
+          if (!price && !total) err(`${at}: neither the unit price ${(l.rate_cents / 100).toFixed(2)} nor the line total is on page ${src.page}; never invent a price`);
+          else if (!price) warn(`${at}: the unit price isn't printed (total ÷ quantity): say so in source_note`);
+          else if (l.qty != null && !total) warn(`${at}: the line total isn't printed on page ${src.page}`);
+        }
+      }
+    }
+    for (const k of ["description", "category", "plan_ref", "takeoff_math", "source_note", "note"]) if (!noC3(l[k])) err(`${at}: ${k} has bank / card / tax-ID shaped text`);
+    if (l.trace && !noC3(JSON.stringify(l.trace))) err(`${at}: trace has bank / card / tax-ID shaped text`);
+  });
+  for (const [i, o] of (Array.isArray(res.observations) ? res.observations : []).entries()) {
+    if (ownCrew(o && o.vendor) || /eas\s*framing/i.test(String(o && o.vendor || ""))) err(`observation ${i + 1}: EAS Framing is our own crew, not a supplier price`);
+    if (o && !noC3(JSON.stringify(o))) err(`observation ${i + 1}: bank / card / tax-ID shaped text`);
+  }
+  for (const [i, n] of (Array.isArray(res.notes) ? res.notes : []).entries()) {
+    if (!n || !KINDS.includes(n.kind) || !str(n.body)) err(`note ${i + 1}: kind and body needed`);
+    else if (!noC3(JSON.stringify(n))) err(`note ${i + 1}: bank / card / tax-ID shaped text`);
+  }
+  return { errors, warnings };
+}
+/** The page text saved by "next" for an extract job: [{page, text}] (a picture: one page with no text). */
+export function extractPages(dir) {
+  const job = readJson(join(dir, "job.json"));
+  const t = join(dir, "src", "text");
+  const pages = (job.extract && job.extract.pages) || 1, out = [];
+  for (let p = 1; p <= pages; p++) {
+    let text = ""; try { text = readFileSync(join(t, `page-${String(p).padStart(3, "0")}.txt`), "utf8"); } catch {}
+    out.push({ page: p, text });
+  }
+  return { job, pages: out, picture: !!(job.extract && job.extract.picture) };
 }
 
 /** Package passes → one result. Later parts can't reuse a line_id; notes are concatenated. */
@@ -215,6 +310,19 @@ async function main() {
     return;
   }
   if (cmd === "render") { console.log(JSON.stringify(renderPdf(args[0], args[1]))); return; }   // local: a PDF on disk
+  if (cmd === "check-extract" || cmd === "finish-extract") {
+    const dir = flag(args, "--dir"); if (!dir) throw new Error(`${cmd} … --dir <the job's dir from next>`);
+    const { job, pages, picture } = extractPages(dir);
+    const resPath = cmd === "check-extract" ? args[0] : args[1], res = readJson(resPath);
+    const c = checkExtract(res, { file: job.extract && job.extract.file, pages, picture }); report(c);
+    if (c.errors.length) process.exit(2);
+    if (cmd === "check-extract") return;
+    if (args[0] !== job.id) throw new Error(`the job id ${args[0]} isn't the job in ${dir} (${job.id})`);
+    if (args.includes("--dry-run")) { console.log(`dry run: would write ${res.lines.length} lines for job ${job.id}`); return; }
+    const w = api(); liveOk(w, false);
+    console.log(JSON.stringify(await w.rpc("takeoff_sync_finish_extract", { p_job: job.id, p: res })));
+    return;
+  }
   const w = api();
   if (cmd === "next") {
     const dir = flag(args, "--out"); if (!dir) throw new Error("next --out <dir>");
@@ -223,6 +331,31 @@ async function main() {
     if (!job) { console.log("none"); return; }
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "job.json"), JSON.stringify(job, null, 1));
+    if (job.kind === "extract") {
+      try {
+        const type = String(job.content_type || ""), picture = type !== "application/pdf";
+        const src = join(dir, picture ? (type === "image/png" ? "source.png" : "source.jpg") : "source.pdf");
+        writeFileSync(src, await w.file(cid, job.plan.file));
+        let pages = 1, textPages = [];
+        if (!picture) {
+          pages = pdfPages(src);
+          if (pages > MAX_PAGES) { await w.rpc("takeoff_sync_fail", { p_job: job.id, p_error: `The file has ${pages} pages; the limit is ${MAX_PAGES}.` }); console.log(`failed: ${pages} pages`); return; }
+          renderPdf(src, join(dir, "src"));
+          for (let p = 1; p <= pages; p++) {
+            const t = readFileSync(join(dir, "src", "text", `page-${String(p).padStart(3, "0")}.txt`), "utf8");
+            if (t.replace(/\s+/g, "").length >= 20) textPages.push(p);
+          }
+        } else { mkdirSync(join(dir, "src", "pages"), { recursive: true }); writeFileSync(join(dir, "src", "pages", "page-001" + src.slice(src.lastIndexOf("."))), readFileSync(src)); }
+        job.extract = { file: job.plan.file, source: src, pages, picture, text_pages: textPages };
+        writeFileSync(join(dir, "job.json"), JSON.stringify(job, null, 1));
+        await w.rpc("takeoff_sync_progress", { p_job: job.id, p_note: picture ? "Reading the picture" : `Reading ${pages} page(s)` });
+        console.log(JSON.stringify({ job: job.id, kind: "extract", name: job.name, project: job.project_name || job.project_ref, file: job.plan.name, pages, picture, text_pages: textPages, dir }));
+      } catch (e) {
+        await w.rpc("takeoff_sync_fail", { p_job: job.id, p_error: `Couldn't open the file: ${String(e.message).slice(0, 200)}` }).catch(() => {});
+        throw e;
+      }
+      return;
+    }
     try {
       const plan = join(dir, "plan.pdf"); writeFileSync(plan, await w.file(cid, job.plan.file));
       const n = pdfPages(plan);
@@ -251,7 +384,7 @@ async function main() {
     console.log(JSON.stringify(await w.rpc("takeoff_sync_finish", { p_job: args[0], p: res })));
     return;
   }
-  console.log("usage: next --out <dir> | book <dir> <words…> | progress <job> <note> | merge <out> <parts…> | check <result> [--book f] | drafts <result> [--job f] [--out f] | finish <job> <result> [--dry-run] [--book f] | fail <job> <reason> | render <pdf> <dir>");
+  console.log("usage: next --out <dir> | book <dir> <words…> | progress <job> <note> | merge <out> <parts…> | check <result> [--book f] | drafts <result> [--job f] [--out f] | finish <job> <result> [--dry-run] [--book f] | fail <job> <reason> | render <pdf> <dir> | check-extract <result> --dir <dir> | finish-extract <job> <result> --dir <dir> [--dry-run]");
   process.exit(cmd ? 1 : 0);
 }
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) main().catch((e) => { console.error(e.message); process.exit(1); });

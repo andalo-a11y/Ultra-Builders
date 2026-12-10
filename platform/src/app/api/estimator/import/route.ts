@@ -28,6 +28,8 @@ const off = (e: { code?: string }) => e.code === "PGRST202" || e.code === "42883
 //   POST {action:"import", project, file, name, sheet?, mapping?, kind: "auto" | "reference", saveMap?}
 //                                        → {takeoff, summary, flagged, record}: a NEW estimate (PM review) from the file
 //   POST {action:"map_delete", id}       → {ok}
+//   POST {action:"extract", project, file, name} → {job, record, queued}: a PDF or a picture read by the scheduled
+//                                          takeoff session (0051 section 4; GET says {extract: true} once it exists)
 async function load(c: { sb: Awaited<ReturnType<typeof import("@/lib/supabase/server").supabaseServer>>; cid: string }, file: string) {
   const { data: meta } = await c.sb.from("hub_files").select("id, name, content_type, size_bytes, stored").eq("company_id", c.cid).eq("id", file).maybeSingle();
   if (!meta || !meta.stored) return { error: "That file isn't uploaded yet." };
@@ -69,7 +71,9 @@ export async function GET(request: NextRequest) {
   if (!isManager(c.ctx.active?.role)) return NextResponse.json({ error: "Not allowed." }, { status: 403, headers: NO_STORE });
   const { data, error } = await c.sb.from("takeoff_import_maps").select("id, signature, label, mapping, used_at").eq("company_id", c.cid).order("updated_at", { ascending: false }).limit(200);
   if (error) return off(error) ? NextResponse.json({ off: true }, { headers: NO_STORE }) : dbError(error);
-  return NextResponse.json({ maps: data ?? [] }, { headers: NO_STORE });
+  // Phase B ("Read it with AI"): on once takeoff_jobs has its kind column (0051 section 4) and the AI takeoff queue exists
+  const { error: kindErr } = await c.sb.from("takeoff_jobs").select("kind").limit(0);
+  return NextResponse.json({ maps: data ?? [], extract: !kindErr }, { headers: NO_STORE });
 }
 
 export async function POST(request: NextRequest) {
@@ -119,6 +123,28 @@ export async function POST(request: NextRequest) {
     }, { headers: NO_STORE });
   }
 
+  if (b.action === "extract") {
+    // a PDF or a picture read by the scheduled takeoff session (0051 section 4): the file goes on a new Estimates &
+    // Proposals record, then takeoff_extract_start queues the job (same queue and spend guard as the AI takeoff)
+    if (!okRef(b.project)) return bad();
+    if (kind !== "pdf" && kind !== "image") return bad("Only a PDF or a picture is read with AI; a spreadsheet is imported directly.");
+    const name = str(b.name, 160) ?? f.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 160);
+    const id = "est_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), now = new Date().toISOString(), today = now.slice(0, 10);
+    const path = `projects/${b.project}/estimates/${id}`;
+    const w = await c.sb.rpc("hub_write", { p_company: c.cid, p_path: path, p_op: "set", p_data: {
+      vendor: f.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 120), type: "Quote", number: "", date: today, expires: "", amount: 0, status: "open", description: name,
+      notes: "Uploaded on Estimate / Takeoff (read with AI)", attachments: [{ id: b.file, name: f.name, kind: "estimate", contentType: f.type, added: now }], category: "", createdAt: now, updatedAt: now } });
+    if (w.error) return dbError(w.error);
+    const { data, error } = await c.sb.rpc("takeoff_extract_start", { p_company: c.cid, p_ref: b.project, p_doc: id, p_file: b.file, p_name: name });
+    if (error) {
+      await c.sb.rpc("hub_write", { p_company: c.cid, p_path: path, p_op: "delete", p_data: null });
+      if (off(error)) return NextResponse.json({ off: true }, { status: 400, headers: NO_STORE });
+      const code = error.code === "23505" ? "busy" : error.code === "54000" ? "limit" : error.code === "22023" ? "bad" : null;
+      if (code) return NextResponse.json({ error: error.message, code }, { status: 400, headers: NO_STORE });
+      return dbError(error);
+    }
+    return NextResponse.json({ job: data, record: `estimates/${id}`, queued: true }, { headers: NO_STORE });
+  }
   if (b.action !== "import" || !okRef(b.project)) return bad();
   const name = str(b.name, 160) ?? f.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 160);
   const today = new Date().toISOString().slice(0, 10);

@@ -421,10 +421,12 @@ const apiFrom = (p, url, init) => p.evaluate(async ([url, init]) => { const r = 
       check("11c import: a hostile CSV imports (or is refused with a plain message)", /^[0-9a-f-]{36}$/.test(tid), await o.locator("#ai-drop").innerText().catch(() => ""));
       if (tid) {
         const n = sql(`select count(*) || ':' || count(*) filter (where confidence = 'low') from takeoff_lines where takeoff_id = '${tid}'`);
-        check("11c import: every hostile line kept as text, the bad total and the empty row flagged low", n === "3:2" || n === "3:3", n);
+        // the text-only row (no quantity, no price) is read as a section heading, not a line
+        check("11c import: the hostile lines kept as text, the bad total flagged low", /^(2:1|3:2|3:3)$/.test(n), n);
         for (const who of ["owner", "office"]) {
-          await pageSweep(people[who], who, [`/hub/estimate?id=${tid}`, `/hub/estimate?view=proposals&project=${encodeURIComponent(PROJ)}`]);
-          if (who === "owner") check("11c import: the banner shows the hostile file name as text", (await o.locator("#imp-banner").innerText().catch(() => "")).includes("A14'><img"));
+          await pageSweep(people[who], who, [`/hub/estimate?view=proposals&project=${encodeURIComponent(PROJ)}`, `/hub/estimate?id=${tid}`]);
+          if (who === "owner") check("11c import: the banner shows the hostile file name as text", (await o.locator("#imp-banner").innerText().catch(() => "")).includes("A14'><img"),
+            await o.locator("#imp-banner").innerText().catch(() => "no banner"));
         }
       }
       // a second upload of the same file: the remembered (hostile) label shows as text

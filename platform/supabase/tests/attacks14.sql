@@ -104,7 +104,8 @@ do $$ declare bad text; begin
                            'walkthrough_sync_import',   -- sync key inside (walkthroughs.sql 8)
                            'hub_sync_thumb_todo', 'hub_sync_thumb_add',   -- 0031 photo previews (sync key only; tests/thumbs.sql)
                           'takeoff_sync_next', 'takeoff_sync_finish', 'takeoff_sync_progress',
-                          'takeoff_sync_fail', 'takeoff_sync_book');   -- 0044 takeoff worker (sync key only; tests/plans_takeoff.sql)
+                          'takeoff_sync_fail', 'takeoff_sync_book',   -- 0044 takeoff worker (sync key only; tests/plans_takeoff.sql)
+                          'takeoff_sync_finish_extract');   -- 0051 AI read of an uploaded PDF / picture (sync key only; tests/takeoff_import.sql 7)
   if bad is not null then insert into pg_temp.failures values ('1a signed-out visitors can call: ' || bad); end if;
 end $$;
 -- 1b. ...and none of the sync functions does anything without the sync key (signed out, no key header)
@@ -122,6 +123,7 @@ select pg_temp.blocked($q$select public.estimator_sync_book_index()$q$, '1b cost
 select pg_temp.blocked($q$select public.estimator_sync_invoice_lines('[]', true)$q$, '1b daily invoice prices without the key');
 select pg_temp.blocked($q$select public.takeoff_sync_book()$q$, '1b takeoff cost book without the key');
 select pg_temp.blocked($q$select public.takeoff_sync_next()$q$, '1b takeoff claim without the key');
+select pg_temp.blocked($q$select public.takeoff_sync_finish_extract('00000000-0000-0000-0000-000000000000', '{"lines":[]}')$q$, '1b takeoff AI read finish without the key');
 select pg_temp.blocked($q$select public.walkthrough_sync_import('hp1', 'x', '{"levels":[{"name":"Main"}]}', null)$q$, '1b walkthrough import without the key');
 select pg_temp.check(not exists (select 1 from public.hub_sync_get(array['projects/hp1/invoices/i1']) g where g.data is not null), '1b sync read without the key');
 select pg_temp.check(pg_temp.n('select 1 from public.hub_docs') + pg_temp.n('select 1 from public.companies') + pg_temp.n('select 1 from public.profiles') + pg_temp.n('select 1 from public.invitations') = 0, '1b signed-out can read tables');

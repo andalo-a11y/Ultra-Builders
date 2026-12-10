@@ -24,6 +24,10 @@
 -- 3. takeoff_import_maps: the column mapping remembered per source (header signature + label), so the second upload of
 --    the same supplier's quote skips the mapping step. Money people read; owner/admin/office save and delete through
 --    takeoff_import_map_save / takeoff_import_map_delete (no direct writes).
+-- 4. Phase B, "Read it with AI": a finished takeoff or quote that is a PDF or a picture becomes an AI job (takeoff_jobs.kind
+--    'extract', same queue and spend guard as the AI takeoff: 3 waiting or running, 10 in 30 days). The scheduled takeoff
+--    session reads it and finishes with takeoff_sync_finish_extract (every line: file, page, the text it was read from,
+--    how it was checked; pictures always low). takeoff_sync_next says the kind; takeoff_sync_finish refuses these jobs.
 -- Attack tests: supabase/tests/takeoff_import.sql (and the browser probe in scripts/rehearsal/attacks14.cjs, section 11c).
 
 -- ======================================================================= 1. source 'upload'
@@ -299,3 +303,215 @@ revoke all on function private.takeoff_map_ok(jsonb), private.takeoff_put_lines(
   public.takeoff_import(uuid, text, text, text, text, jsonb) from public, anon, authenticated;
 grant execute on function public.takeoff_import_map_save(uuid, text, text, jsonb), public.takeoff_import_map_delete(uuid),
   public.takeoff_import(uuid, text, text, text, text, jsonb) to authenticated;
+
+
+-- ======================================================================= 4. Phase B: "Read it with AI" (a PDF or a picture)
+-- A finished takeoff or quote that is a PDF or a picture (not a spreadsheet) can be read by the same scheduled takeoff
+-- session that does the AI takeoffs (no new service, no new key; runbook docs/runbooks/takeoff-worker.md). The job
+-- shares the AI takeoff queue and its spend guard (3 waiting or running, 10 in 30 days, per company). The file must be a
+-- stored money PDF / JPG / PNG on an Estimates & Proposals record of that project. The worker finishes it with
+-- takeoff_sync_finish_extract: every line names the file, its page and the text it was read from, and how that was
+-- checked ('text': the quantity, price and total were found in the page's own text; 'scan': a scan or a photo, always
+-- low confidence). takeoff_sync_finish refuses these jobs, and takeoff_sync_finish_extract refuses plan-set jobs.
+alter table public.takeoff_jobs add column if not exists kind text not null default 'plans' check (kind in ('plans', 'extract'));
+comment on column public.takeoff_jobs.kind is 'DATA-MAP §8aj (0051). plans: AI takeoff of a plan set (plan_doc = documents/<id>); extract: read a finished takeoff / quote (plan_doc = estimates/<id>, a money file).';
+
+-- A stored money PDF or picture on that very Estimates & Proposals record of that project.
+create or replace function private.takeoff_src_ok(p_company uuid, p_ref text, p_doc text, p_file text)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce(p_ref ~ '^[A-Za-z0-9_.~:@+-]{1,200}$' and p_doc ~ '^[A-Za-z0-9_.~:@+-]{1,200}$' and p_file ~ '^[0-9a-f]{32}$', false)
+     and exists (select 1 from public.hub_docs d where d.company_id = p_company and d.path = 'projects/' || p_ref || '/estimates/' || p_doc and d.money
+                   and private.hub_att_files(d.data->'attachments') @> jsonb_build_array(jsonb_build_object('id', p_file)))
+     and exists (select 1 from public.hub_files f where f.company_id = p_company and f.id = p_file and f.stored and f.money
+                   and f.content_type in ('application/pdf', 'image/jpeg', 'image/png'))
+$$;
+
+create or replace function public.takeoff_extract_start(p_company uuid, p_ref text, p_doc text, p_file text, p_name text)
+returns uuid language plpgsql volatile security definer set search_path = '' as $$
+declare me uuid := (select auth.uid()); p public.projects; v uuid; who text; caps jsonb := private.takeoff_caps();
+begin
+  if me is null or p_company is null or not private.is_manager(p_company) then raise exception 'Only owner, admin or office can import a takeoff' using errcode = '42501'; end if;
+  if p_ref is null or p_ref !~ '^[A-Za-z0-9_.~:@+-]{1,200}$' then raise exception 'Not allowed' using errcode = '42501'; end if;
+  select * into p from public.projects where company_id = p_company and hub_ref = p_ref order by created_at limit 1;
+  if p.id is null then raise exception 'This Hub project has no website project yet' using errcode = '22023'; end if;
+  if not private.takeoff_src_ok(p_company, p_ref, p_doc, p_file) then
+    raise exception 'That file isn''t a PDF or a picture on this project''s Estimates & Proposals' using errcode = '22023';
+  end if;
+  p_name := btrim(coalesce(p_name, ''));
+  if char_length(p_name) not between 1 and 160 or not private.no_c3(p_name) then raise exception 'Give the estimate a name (up to 160 characters)' using errcode = '22023'; end if;
+  perform 1 from public.companies where id = p_company for update;
+  if exists (select 1 from public.takeoff_jobs where company_id = p_company and plan_file = p_file and status in ('queued', 'running')) then
+    raise exception 'That file is already waiting or being read' using errcode = '23505';
+  end if;
+  if (select count(*) from public.takeoff_jobs where company_id = p_company and status in ('queued', 'running')) >= (caps->>'active')::int then
+    raise exception 'Three takeoffs are already waiting or running; wait for one to finish' using errcode = '54000';
+  end if;
+  if (select count(*) from public.takeoff_jobs where company_id = p_company and status <> 'cancelled' and created_at > now() - interval '30 days') >= (caps->>'per30days')::int then
+    raise exception 'The limit of 10 takeoffs in 30 days is reached' using errcode = '54000';
+  end if;
+  select coalesce(nullif(btrim(full_name), ''), 'Staff') into who from public.profiles where id = me;
+  insert into public.takeoff_jobs (company_id, project_id, project_ref, name, plan_doc, plan_file, started_by, started_by_name, kind)
+  values (p_company, p.id, p_ref, p_name, p_doc, p_file, me, left(coalesce(who, 'Staff'), 160), 'extract')
+  returning id into v;
+  return v;
+end $$;
+
+-- the worker: takeoff_sync_next also says the job's kind and the file's type
+create or replace function public.takeoff_sync_next()
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare cid uuid := private.hub_sync_company(); j public.takeoff_jobs; pr text; st public.estimator_settings;
+begin
+  if cid is null then raise exception 'not allowed' using errcode = '42501'; end if;
+  update public.takeoff_jobs set status = 'failed', finished_at = now(), error = 'Stopped: the takeoff session did not finish within 4 hours'
+   where company_id = cid and status = 'running' and claimed_at < now() - interval '4 hours';
+  delete from public.takeoff_jobs where company_id = cid and status in ('done', 'failed', 'cancelled') and coalesce(finished_at, created_at) < now() - interval '400 days';
+  select * into j from public.takeoff_jobs where company_id = cid and status = 'queued' order by created_at limit 1 for update skip locked;
+  if j.id is null then return null; end if;
+  update public.takeoff_jobs set status = 'running', claimed_at = now(), attempts = attempts + 1, progress = 'Started', error = null where id = j.id;
+  select left(coalesce(d.data->>'name', ''), 160) into pr from public.hub_docs d where d.company_id = cid and d.path = 'projects/' || j.project_ref;
+  select * into st from public.estimator_settings where company_id = cid;
+  return jsonb_build_object('id', j.id, 'name', j.name, 'project_ref', j.project_ref, 'project_name', coalesce(pr, ''),
+    'plan', jsonb_build_object('doc', j.plan_doc, 'file', j.plan_file,
+      'title', (select left(coalesce(d.data->>'title', d.data->>'description', ''), 160) from public.hub_docs d where d.company_id = cid
+                 and d.path = 'projects/' || j.project_ref || case when j.kind = 'extract' then '/estimates/' else '/documents/' end || j.plan_doc),
+      'name', (select f.name from public.hub_files f where f.company_id = cid and f.id = j.plan_file)),
+    'spec', case when j.spec_file is null then null else jsonb_build_object('doc', j.spec_doc, 'file', j.spec_file,
+      'name', (select f.name from public.hub_files f where f.company_id = cid and f.id = j.spec_file)) end,
+    'defaults', jsonb_build_object('fee_pct', coalesce(st.fee_pct, 15), 'contingency_pct', coalesce(st.contingency_pct, 12), 'escalation_pct', coalesce(st.escalation_pct, 4)),
+    'caps', private.takeoff_caps(), 'started_by', j.started_by_name, 'created_at', j.created_at,
+    -- 0051: 'plans' (an AI takeoff of a plan set) or 'extract' (read a finished takeoff / quote: plan.doc is the
+    -- Estimates & Proposals record, plan.file the money PDF or picture, content_type says which)
+    'kind', j.kind, 'content_type', (select f.content_type from public.hub_files f where f.company_id = cid and f.id = j.plan_file));
+end $$;
+
+-- the worker: plan-set jobs only (unchanged from 0044 but for the kind check)
+create or replace function public.takeoff_sync_finish(p_job uuid, p jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare cid uuid := private.hub_sync_company(); j public.takeoff_jobs; tid uuid; l jsonb; n jsonb; bad text; s jsonb; i int := 0;
+begin
+  if cid is null then raise exception 'not allowed' using errcode = '42501'; end if;
+  select * into j from public.takeoff_jobs where id = p_job and company_id = cid for update;
+  if j.id is null or j.status <> 'running' then raise exception 'No running takeoff with that id' using errcode = '22023'; end if;
+  -- 0051: a job that reads a finished takeoff or quote is finished by takeoff_sync_finish_extract (every line traced)
+  if j.kind <> 'plans' then raise exception 'That job reads a finished takeoff: finish it with takeoff_sync_finish_extract' using errcode = '22023'; end if;
+  if jsonb_typeof(p) <> 'object' or jsonb_typeof(p -> 'lines') <> 'array' or jsonb_array_length(p -> 'lines') not between 1 and 3000
+     or jsonb_typeof(coalesce(p -> 'notes', '[]')) <> 'array' or jsonb_array_length(coalesce(p -> 'notes', '[]')) > 2000 then
+    raise exception 'The result needs 1–3,000 lines and at most 2,000 notes' using errcode = '22023';
+  end if;
+  insert into public.takeoffs (company_id, project_ref, name, status, plan_file_ids, plan_set_label, contingency_pct, fee_pct, escalation_pct,
+    livable_sf, gross_sf, pricing_basis, facts, source, notes)
+  select cid, j.project_ref, j.name, 'pm_review', array_remove(array[j.plan_file, j.spec_file], null), left(p ->> 'plan_set_label', 160),
+    coalesce(st.contingency_pct, 12), coalesce(st.fee_pct, 15), coalesce(st.escalation_pct, 4),
+    (p ->> 'livable_sf')::numeric, (p ->> 'gross_sf')::numeric, 'AI takeoff draft: check every line before it goes to a client',
+    coalesce(p -> 'facts', '{}'), 'takeoff', 'Made by the AI takeoff (' || to_char(now() at time zone 'America/Denver', 'YYYY-MM-DD') || '), started by ' || j.started_by_name
+  from (select 1) one left join public.estimator_settings st on st.company_id = cid
+  returning id into tid;
+  for l in select * from jsonb_array_elements(p -> 'lines') loop
+    i := i + 1;
+    if jsonb_typeof(l) <> 'object' then raise exception 'line % is not an object', i using errcode = '22023'; end if;
+    if l ->> 'rate_cents' is not null and char_length(btrim(coalesce(l ->> 'source_note', ''))) < 8 then
+      raise exception 'line % (%): a priced line must say where the price came from', i, l ->> 'line_id' using errcode = '23514';
+    end if;
+    if coalesce(l ->> 'cost_source', 'ALLOWANCE') in ('DB INVOICE', 'DB LEGACY')
+       and not (coalesce(l -> 'trace' ->> 'item_id', '') ~ '^[0-9a-f-]{36}$'
+                and exists (select 1 from public.cost_items ci where ci.company_id = cid and ci.id = (l -> 'trace' ->> 'item_id')::uuid))
+       and jsonb_array_length(coalesce(l -> 'observation_ids', '[]')) = 0 then
+      raise exception 'line % (%): a cost-book price must name its cost-book item', i, l ->> 'line_id' using errcode = '23514';
+    end if;
+    if (l ->> 'qty' is null or l ->> 'rate_cents' is null) and coalesce(l ->> 'confidence', 'low') <> 'low' then
+      raise exception 'line % (%): a line without a quantity or price must be low confidence (Needs input)', i, l ->> 'line_id' using errcode = '23514';
+    end if;
+    insert into public.takeoff_lines (company_id, takeoff_id, line_id, csi, category, description, qty, unit, rate_cents, basis, cost_source,
+      confidence, plan_ref, takeoff_math, source_note, note, observation_ids, trace, ask_sub, ask_sub_trade, ask_sub_question, sort)
+    values (cid, tid, l ->> 'line_id', l ->> 'csi', l ->> 'category', l ->> 'description', (l ->> 'qty')::numeric, l ->> 'unit',
+      (l ->> 'rate_cents')::bigint, coalesce(l ->> 'basis', 'allowance'), coalesce(l ->> 'cost_source', 'ALLOWANCE'), coalesce(l ->> 'confidence', 'low'),
+      l ->> 'plan_ref', l ->> 'takeoff_math', l ->> 'source_note', l ->> 'note',
+      coalesce((select array_agg(x::uuid) from jsonb_array_elements_text(l -> 'observation_ids') x
+                 where exists (select 1 from public.cost_observations o where o.company_id = cid and o.id::text = x)), '{}'),
+      coalesce(l -> 'trace', '{}'), coalesce((l ->> 'ask_sub')::boolean, false), l ->> 'ask_sub_trade', l ->> 'ask_sub_question', i);
+  end loop;
+  i := 0;
+  for n in select * from jsonb_array_elements(coalesce(p -> 'notes', '[]')) loop
+    i := i + 1;
+    insert into public.takeoff_notes (company_id, takeoff_id, kind, pkg, label, body, detail, low_cents, high_cents, line_ids, extra, sort)
+    values (cid, tid, n ->> 'kind', n ->> 'pkg', n ->> 'label', n ->> 'body', n ->> 'detail', (n ->> 'low_cents')::bigint, (n ->> 'high_cents')::bigint,
+      coalesce((select array_agg(x) from jsonb_array_elements_text(n -> 'line_ids') x), '{}'), coalesce(n -> 'extra', '{}'), i);
+  end loop;
+  -- Ask subs: a line asking a sub needs the trade and the question
+  select string_agg(line_id, ', ') into bad from public.takeoff_lines
+   where takeoff_id = tid and ask_sub and (coalesce(btrim(ask_sub_trade), '') = '' or coalesce(btrim(ask_sub_question), '') = '');
+  if bad is not null then raise exception 'Ask-a-sub lines need a trade and a question: %', left(bad, 200) using errcode = '23514'; end if;
+  -- every low-confidence line is asked of a sub or named by an RFI note
+  select string_agg(x.line_id, ', ') into bad from public.takeoff_lines x
+   where x.takeoff_id = tid and x.confidence = 'low' and not x.ask_sub
+     and not exists (select 1 from public.takeoff_notes r where r.takeoff_id = tid and r.kind = 'rfi' and x.line_id = any (r.line_ids));
+  if bad is not null then raise exception 'Low-confidence lines need an RFI note or an Ask-subs question: %', left(bad, 200) using errcode = '23514'; end if;
+  select jsonb_build_object('lines', count(*), 'low', count(*) filter (where confidence = 'low'), 'ask_subs', count(*) filter (where ask_sub),
+           'needs_input', count(*) filter (where qty is null or rate_cents is null), 'allowances', count(*) filter (where cost_source = 'ALLOWANCE'),
+           'total_cents', coalesce(sum(total_cents), 0),
+           'rfis', (select count(*) from public.takeoff_notes where takeoff_id = tid and kind = 'rfi'),
+           'trades', (select count(distinct lower(btrim(ask_sub_trade))) from public.takeoff_lines where takeoff_id = tid and ask_sub),
+           'drafts', case when jsonb_typeof(p -> 'summary' -> 'drafts') = 'number' then least(greatest((p -> 'summary' ->> 'drafts')::int, 0), 500) end,
+           'sheets', case when jsonb_typeof(p -> 'summary' -> 'sheets') = 'number' then least(greatest((p -> 'summary' ->> 'sheets')::int, 0), 5000) end)
+    into s from public.takeoff_lines where takeoff_id = tid;
+  update public.takeoff_jobs set status = 'done', finished_at = now(), takeoff_id = tid, progress = 'Done', summary = s where id = j.id;
+  return jsonb_build_object('takeoff', tid, 'summary', s);
+end $$;
+
+-- the worker: a finished takeoff or quote read from a PDF or a picture → a NEW estimate (PM review, source 'upload').
+-- p = {lines [...], notes [...], observations [...], facts {...}, plan_set_label}
+create or replace function public.takeoff_sync_finish_extract(p_job uuid, p jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare cid uuid := private.hub_sync_company(); j public.takeoff_jobs; f public.hub_files; st public.estimator_settings; tid uuid; nn int; nq int; s jsonb; v_path text;
+begin
+  if cid is null then raise exception 'not allowed' using errcode = '42501'; end if;
+  select * into j from public.takeoff_jobs where id = p_job and company_id = cid for update;
+  if j.id is null or j.status <> 'running' then raise exception 'No running takeoff with that id' using errcode = '22023'; end if;
+  if j.kind <> 'extract' then raise exception 'That job is a plan-set takeoff: finish it with takeoff_sync_finish' using errcode = '22023'; end if;
+  if not private.takeoff_src_ok(cid, j.project_ref, j.plan_doc, j.plan_file) then
+    raise exception 'The file is no longer on its Estimates & Proposals record' using errcode = '22023';
+  end if;
+  select * into f from public.hub_files where company_id = cid and id = j.plan_file;
+  if p is null or jsonb_typeof(p) <> 'object' or jsonb_typeof(p -> 'lines') <> 'array' or jsonb_array_length(p -> 'lines') not between 1 and 3000
+     or jsonb_typeof(coalesce(p -> 'notes', '[]')) <> 'array' or jsonb_array_length(coalesce(p -> 'notes', '[]')) > 2000
+     or jsonb_typeof(coalesce(p -> 'observations', '[]')) <> 'array' or jsonb_array_length(coalesce(p -> 'observations', '[]')) > 3000
+     or jsonb_typeof(coalesce(p -> 'facts', '{}')) <> 'object' then
+    raise exception 'The result needs 1–3,000 lines and at most 2,000 notes' using errcode = '22023';
+  end if;
+  -- a picture has no text to check against: every line read from it is a scan (low confidence)
+  if f.content_type <> 'application/pdf' and exists (select 1 from jsonb_array_elements(p -> 'lines') l
+                                                     where coalesce(l -> 'trace' -> 'src' ->> 'checked', '') <> 'scan') then
+    raise exception 'Lines read from a picture are scans (trace.src.checked = scan, low confidence)' using errcode = '23514';
+  end if;
+  select * into st from public.estimator_settings where company_id = cid;
+  insert into public.takeoffs (company_id, project_ref, name, status, plan_file_ids, plan_set_label, contingency_pct, fee_pct, escalation_pct,
+    pricing_basis, facts, source, notes)
+  values (cid, j.project_ref, j.name, 'pm_review', '{}', left(p ->> 'plan_set_label', 160),
+    coalesce(st.contingency_pct, 12), coalesce(st.fee_pct, 15), coalesce(st.escalation_pct, 4),
+    'Read from an uploaded file by the AI takeoff: check every line before it goes to a client',
+    jsonb_set(coalesce(p -> 'facts', '{}'), '{import}', coalesce(p -> 'facts' -> 'import', '{}') || jsonb_build_object(
+      'file', j.plan_file, 'file_name', left(f.name, 200), 'record', 'estimates/' || j.plan_doc,
+      'format', case when f.content_type = 'application/pdf' then 'pdf' else 'image' end, 'reference', false, 'ai', true,
+      'by', left(j.started_by_name, 160), 'at', now())),
+    'upload', 'Read by the AI takeoff (' || to_char(now() at time zone 'America/Denver', 'YYYY-MM-DD') || ') from ' || left(f.name, 200) || ', started by ' || j.started_by_name)
+  returning id into tid;
+  perform private.takeoff_put_lines(cid, tid, j.plan_file, p -> 'lines', 'extract');
+  nn := private.takeoff_put_notes(cid, tid, p -> 'notes');
+  nq := private.takeoff_put_quotes(cid, j.project_ref, p -> 'observations');
+  v_path := 'projects/' || j.project_ref || '/estimates/' || j.plan_doc;
+  perform private.hub_apply(cid, v_path, 'merge', jsonb_build_object('takeoffId', tid::text), null, null, 'AI takeoff', 'sync');
+  select jsonb_build_object('lines', count(*), 'low', count(*) filter (where confidence = 'low'),
+           'needs_input', count(*) filter (where qty is null or rate_cents is null), 'priced', count(*) filter (where rate_cents is not null),
+           'flagged', count(*) filter (where jsonb_typeof(trace -> 'flags') = 'array'), 'total_cents', coalesce(sum(total_cents), 0),
+           'notes', nn, 'quotes', nq)
+    into s from public.takeoff_lines where takeoff_id = tid;
+  update public.takeoff_jobs set status = 'done', finished_at = now(), takeoff_id = tid, progress = 'Done', summary = s where id = j.id;
+  return jsonb_build_object('takeoff', tid, 'summary', s);
+end $$;
+
+revoke all on function private.takeoff_src_ok(uuid, text, text, text), public.takeoff_extract_start(uuid, text, text, text, text),
+  public.takeoff_sync_finish_extract(uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.takeoff_extract_start(uuid, text, text, text, text) to authenticated;
+-- the worker calls these with the publishable key + the sync key header (like the 0044 takeoff_sync_* functions)
+grant execute on function public.takeoff_sync_next(), public.takeoff_sync_finish(uuid, jsonb), public.takeoff_sync_finish_extract(uuid, jsonb)
+  to anon, authenticated, service_role;

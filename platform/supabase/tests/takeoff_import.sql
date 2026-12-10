@@ -281,6 +281,127 @@ select pg_temp.allowed(format($q$select public.takeoff_import_map_delete(%L)$q$,
 reset role;
 select pg_temp.check(pg_temp.n('public.takeoff_import_maps') = 0, '6 mapping not deleted');
 
+-- ===================================================================== 7. Phase B: "Read it with AI" (PDF or picture → AI job)
+-- est2 holds windows.pdf (money); est4 a photo (money JPG); doc1 the quantity CSV (not money); est1 an .xlsx (not a PDF).
+insert into public.hub_files (company_id, id, name, content_type, size_bytes, money, stored) values
+ ('51100000-0000-0000-0000-00000000000a','cd510000000000000000000000000006','photo.jpg','image/jpeg',1000,true,true),
+ ('51100000-0000-0000-0000-00000000000a','cd510000000000000000000000000007','plans.pdf','application/pdf',1000,false,true);
+insert into public.hub_docs (company_id, path, parent, doc_id, data, money) values
+ ('51100000-0000-0000-0000-00000000000a','projects/pj1/estimates/est4','projects/pj1/estimates','est4',
+  '{"vendor":"Made-Up Siding","type":"Quote","attachments":[{"id":"cd510000000000000000000000000006","name":"photo.jpg","kind":"estimate"}]}', true),
+ ('51100000-0000-0000-0000-00000000000a','projects/pj1/documents/doc2','projects/pj1/documents','doc2',
+  '{"title":"Plans","type":"plans","attachments":[{"id":"cd510000000000000000000000000007","name":"plans.pdf"}]}', false);
+-- a line read from a PDF page (file ...02 = windows.pdf, page p)
+create function pg_temp.xline(id text, p int, extra jsonb default '{}') returns jsonb language sql as $$
+  select jsonb_build_object('line_id', id, 'csi', '08 50 00', 'category', 'Windows', 'description', 'Made-up casement window 30x48', 'qty', 6, 'unit', 'EA',
+    'rate_cents', 84000, 'basis', 'material', 'cost_source', 'MARKET', 'confidence', 'med', 'plan_ref', 'windows.pdf p.' || p,
+    'source_note', 'MARKET | Made-Up Windows | Quote 88120 | price $840.00/EA',
+    'trace', jsonb_build_object('src', jsonb_build_object('file', 'cd510000000000000000000000000002', 'page', p,
+      'text', 'W1 Casement window 30x48  6 EA  840.00  5040.00', 'checked', 'text'))) || extra
+$$;
+grant execute on function pg_temp.xline(text, int, jsonb) to anon, authenticated, service_role;
+-- who can start one
+set role anon; select pg_temp.login(null);
+select pg_temp.blocked($q$select public.takeoff_extract_start('51100000-0000-0000-0000-00000000000a', 'pj1', 'est2', 'cd510000000000000000000000000002', 'X')$q$, '7 signed out starts an AI read');
+reset role;
+do $$ declare u uuid; begin
+  foreach u in array array['51000000-0000-0000-0000-0000000000a3', '51000000-0000-0000-0000-0000000000a4', '51000000-0000-0000-0000-0000000000a7',
+                           '51000000-0000-0000-0000-0000000000a8', '51000000-0000-0000-0000-0000000000b1']::uuid[] loop
+    perform pg_temp.login(u);
+    set local role authenticated;
+    perform pg_temp.blocked($q$select public.takeoff_extract_start('51100000-0000-0000-0000-00000000000a', 'pj1', 'est2', 'cd510000000000000000000000000002', 'X')$q$,
+      '7 starts an AI read without being owner/admin/office: ' || u);
+    reset role;
+  end loop;
+end $$;
+set role authenticated; select pg_temp.login('51000000-0000-0000-0000-0000000000a2');
+-- only a stored money PDF or picture on that Estimates & Proposals record
+select pg_temp.blocked($q$select public.takeoff_extract_start('51100000-0000-0000-0000-00000000000a', 'pj1', 'est1', 'cd510000000000000000000000000001', 'X')$q$, '7 AI read of a spreadsheet');
+select pg_temp.blocked($q$select public.takeoff_extract_start('51100000-0000-0000-0000-00000000000a', 'pj1', 'doc2', 'cd510000000000000000000000000007', 'X')$q$, '7 AI read of a Plans & Documents PDF');
+select pg_temp.blocked($q$select public.takeoff_extract_start('51100000-0000-0000-0000-00000000000a', 'pj1', 'est1', 'cd510000000000000000000000000002', 'X')$q$, '7 AI read of a PDF that is on another record');
+select pg_temp.blocked($q$select public.takeoff_extract_start('51100000-0000-0000-0000-00000000000a', 'pj1', 'est3', 'cd510000000000000000000000000004', 'X')$q$, '7 AI read of a file never stored');
+select pg_temp.blocked($q$select public.takeoff_extract_start('51100000-0000-0000-0000-00000000000a', 'pz1', 'zest', 'cd5100000000000000000000000000b1', 'X')$q$, '7 AI read of another company''s file');
+select pg_temp.blocked($q$select public.takeoff_extract_start('51100000-0000-0000-0000-00000000000b', 'pz1', 'zest', 'cd5100000000000000000000000000b1', 'X')$q$, '7 AI read in another company');
+select pg_temp.blocked($q$select public.takeoff_extract_start('51100000-0000-0000-0000-00000000000a', 'pj1', 'est2', 'cd510000000000000000000000000002', 'card 4111 1111 1111 1111')$q$, '7 AI read named with a card number');
+create temp table x1 as select public.takeoff_extract_start('51100000-0000-0000-0000-00000000000a', 'pj1', 'est2', 'cd510000000000000000000000000002', 'Made-up window quote') id;
+select pg_temp.blocked($q$select public.takeoff_extract_start('51100000-0000-0000-0000-00000000000a', 'pj1', 'est2', 'cd510000000000000000000000000002', 'Again')$q$, '7 the same file queued twice');
+reset role;
+insert into pg_temp.ids select 'x1', id from x1;
+select pg_temp.check((select kind = 'extract' and status = 'queued' and plan_doc = 'est2' from public.takeoff_jobs where id = pg_temp.id('x1')), '7 AI read job not queued as extract');
+-- the spend guard is shared with the AI takeoffs: 3 waiting or running
+insert into public.takeoff_jobs (company_id, project_id, project_ref, name, plan_doc, plan_file, status)
+select '51100000-0000-0000-0000-00000000000a', '51200000-0000-0000-0000-000000000001', 'pj1', 'Cap ' || g, 'doc2', 'cd510000000000000000000000000007', 'queued' from generate_series(1, 2) g;
+set role authenticated; select pg_temp.login('51000000-0000-0000-0000-0000000000a1');
+select pg_temp.blocked($q$select public.takeoff_extract_start('51100000-0000-0000-0000-00000000000a', 'pj1', 'est4', 'cd510000000000000000000000000006', 'Fourth')$q$, '7 a 4th waiting job (spend guard)');
+reset role;
+delete from public.takeoff_jobs where company_id = '51100000-0000-0000-0000-00000000000a' and name like 'Cap %';
+-- the worker
+set role anon; select pg_temp.login(null);
+select pg_temp.key('ti51-sync-key-b-' || repeat('b', 40)) \g /dev/null
+select pg_temp.check(public.takeoff_sync_next() is null, '7 company B''s key claims our AI read');
+select pg_temp.key('ti51-sync-key-a-' || repeat('a', 40)) \g /dev/null
+create temp table nx7 as select public.takeoff_sync_next() j;
+reset role;
+select pg_temp.check((select j->>'id' = pg_temp.id('x1')::text and j->>'kind' = 'extract' and j->>'content_type' = 'application/pdf'
+                       and j->'plan'->>'file' = 'cd510000000000000000000000000002' and j->'plan'->>'doc' = 'est2' from nx7), '7 next job is not the AI read with its file and kind');
+set role anon;
+select pg_temp.blocked(format($q$select public.takeoff_sync_finish(%L, '{"lines":[{"line_id":"P05-001","csi":"06 11 00","description":"x","qty":1,"unit":"LS","confidence":"low","ask_sub":true,"ask_sub_trade":"Framing","ask_sub_question":"?"}]}')$q$, pg_temp.id('x1')),
+  '7 an AI read finished as a plan-set takeoff (no file trace)');
+select pg_temp.blocked(format($q$select public.takeoff_sync_finish_extract(%L, %L)$q$, pg_temp.id('x1'), pg_temp.pl(jsonb_build_array(pg_temp.xline('P08-001', 1, '{"trace":{"src":{"file":"cd510000000000000000000000000002"}}}')))), '7 extract line without a page');
+select pg_temp.blocked(format($q$select public.takeoff_sync_finish_extract(%L, %L)$q$, pg_temp.id('x1'), pg_temp.pl(jsonb_build_array(pg_temp.xline('P08-001', 1, '{"trace":{"src":{"file":"cd510000000000000000000000000002","page":1,"checked":"text"}}}')))), '7 extract line without its source text');
+select pg_temp.blocked(format($q$select public.takeoff_sync_finish_extract(%L, %L)$q$, pg_temp.id('x1'), pg_temp.pl(jsonb_build_array(pg_temp.xline('P08-001', 1, '{"trace":{"src":{"file":"cd510000000000000000000000000002","page":1,"text":"W1 Casement 6 EA 840.00"}}}')))), '7 extract line without how it was checked');
+select pg_temp.blocked(format($q$select public.takeoff_sync_finish_extract(%L, %L)$q$, pg_temp.id('x1'), pg_temp.pl(jsonb_build_array(pg_temp.xline('P08-001', 1, '{"trace":{"src":{"file":"cd510000000000000000000000000002","page":1,"text":"W1 Casement 6 EA 840.00","checked":"scan"}}}')))), '7 a scanned line that is not low confidence');
+select pg_temp.blocked(format($q$select public.takeoff_sync_finish_extract(%L, %L)$q$, pg_temp.id('x1'), pg_temp.pl(jsonb_build_array(pg_temp.xline('P08-001', 1, '{"trace":{"src":{"file":"cd510000000000000000000000000001","page":1,"text":"W1 Casement 6 EA 840.00","checked":"text"}}}')))), '7 extract line naming another file');
+select pg_temp.blocked(format($q$select public.takeoff_sync_finish_extract(%L, %L)$q$, pg_temp.id('x1'), pg_temp.pl(jsonb_build_array(pg_temp.xline('P08-001', 1, '{"source_note":""}')))), '7 extract priced line without where the price came from');
+select pg_temp.blocked(format($q$select public.takeoff_sync_finish_extract(%L, %L)$q$, pg_temp.id('x1'), pg_temp.pl(jsonb_build_array(pg_temp.xline('P08-001', 1, '{"rate_cents":null}')))), '7 extract line without a price that is not low');
+select pg_temp.blocked(format($q$select public.takeoff_sync_finish_extract(%L, %L)$q$, pg_temp.id('x1'), pg_temp.pl(jsonb_build_array(pg_temp.xline('P08-001', 1, '{"cost_source":"DB INVOICE"}')))), '7 extract DB INVOICE line without a cost-book item');
+select pg_temp.blocked(format($q$select public.takeoff_sync_finish_extract(%L, %L)$q$, pg_temp.id('x1'), pg_temp.pl('[]'::jsonb)), '7 extract with no lines');
+select pg_temp.key('ti51-sync-key-b-' || repeat('b', 40)) \g /dev/null
+select pg_temp.blocked(format($q$select public.takeoff_sync_finish_extract(%L, %L)$q$, pg_temp.id('x1'), pg_temp.pl(jsonb_build_array(pg_temp.xline('P08-001', 1)))), '7 company B finishes our AI read');
+select pg_temp.key(null) \g /dev/null
+select pg_temp.blocked(format($q$select public.takeoff_sync_finish_extract(%L, %L)$q$, pg_temp.id('x1'), pg_temp.pl(jsonb_build_array(pg_temp.xline('P08-001', 1)))), '7 signed out finishes an AI read without the key');
+reset role;
+set role authenticated; select pg_temp.login('51000000-0000-0000-0000-0000000000a1');
+select pg_temp.blocked(format($q$select public.takeoff_sync_finish_extract(%L, %L)$q$, pg_temp.id('x1'), pg_temp.pl(jsonb_build_array(pg_temp.xline('P08-001', 1)))), '7 the owner acts as the worker');
+reset role;
+set role anon; select pg_temp.login(null);
+select pg_temp.key('ti51-sync-key-a-' || repeat('a', 40)) \g /dev/null
+create temp table fx as select public.takeoff_sync_finish_extract(pg_temp.id('x1'), pg_temp.pl(jsonb_build_array(pg_temp.xline('P08-001', 1),
+  pg_temp.xline('P08-002', 2, '{"description":"Made-up screen","qty":null,"rate_cents":null,"source_note":null,"confidence":"low"}')),
+  jsonb_build_object('observations', jsonb_build_array(jsonb_build_object('source_ref', 'upload:cd510000000000000000000000000002 p.1', 'line_no', 1, 'line_hash', repeat('7', 64),
+    'vendor', 'Made-Up Windows', 'observed_on', '2026-11-20', 'description', 'Made-up casement window 30x48', 'qty', 6, 'unit_raw', 'EA', 'unit', 'EA', 'unit_cost', 840, 'line_total', 5040, 'confidence', 'medium'),
+    jsonb_build_object('source_ref', 'upload:x p.1', 'line_no', 2, 'line_hash', repeat('8', 64), 'vendor', 'EAS Framing', 'observed_on', '2026-11-20', 'description', 'labor', 'unit_cost', 1))))) r;
+select pg_temp.blocked(format($q$select public.takeoff_sync_finish_extract(%L, %L)$q$, pg_temp.id('x1'), pg_temp.pl(jsonb_build_array(pg_temp.xline('P08-001', 1)))), '7 an AI read finished twice');
+reset role;
+select pg_temp.check((select t.source = 'upload' and t.status = 'pm_review' and t.facts->'import'->>'file' = 'cd510000000000000000000000000002' and (t.facts->'import'->>'ai')::boolean
+                       and (select count(*) from public.takeoff_lines l where l.takeoff_id = t.id) = 2
+                       from public.takeoffs t where t.id = (select (r->>'takeoff')::uuid from fx)), '7 the AI read did not make a NEW upload estimate with its 2 lines');
+select pg_temp.check((select status = 'done' and takeoff_id = (select (r->>'takeoff')::uuid from fx) from public.takeoff_jobs where id = pg_temp.id('x1')), '7 the AI read job is not done');
+select pg_temp.check((select data->>'takeoffId' = (select r->>'takeoff' from fx) from public.hub_docs where company_id = '51100000-0000-0000-0000-00000000000a' and path = 'projects/pj1/estimates/est2'), '7 the record does not link the estimate');
+select pg_temp.check((select count(*) = 1 and bool_and(status = 'pending' and source_kind = 'quote') from public.cost_observations where company_id = '51100000-0000-0000-0000-00000000000a' and line_hash in (repeat('7', 64), repeat('8', 64))),
+  '7 supplier prices not pending (or EAS Framing counted as a supplier)');
+-- a picture: every line is a scan, low confidence
+set role authenticated; select pg_temp.login('51000000-0000-0000-0000-0000000000a5');
+create temp table x2 as select public.takeoff_extract_start('51100000-0000-0000-0000-00000000000a', 'pj1', 'est4', 'cd510000000000000000000000000006', 'Made-up siding photo') id;
+reset role;
+insert into pg_temp.ids select 'x2', id from x2;
+set role anon; select pg_temp.login(null);
+select pg_temp.key('ti51-sync-key-a-' || repeat('a', 40)) \g /dev/null
+select public.takeoff_sync_next();
+select pg_temp.blocked(format($q$select public.takeoff_sync_finish_extract(%L, %L)$q$, pg_temp.id('x2'), pg_temp.pl(jsonb_build_array(pg_temp.xline('P07-001', 1,
+  '{"trace":{"src":{"file":"cd510000000000000000000000000006","page":1,"text":"Siding 40 SQ 300.00","checked":"text"}}}')))), '7 a line read from a picture claims a text check');
+select pg_temp.allowed(format($q$select public.takeoff_sync_finish_extract(%L, %L)$q$, pg_temp.id('x2'), pg_temp.pl(jsonb_build_array(pg_temp.xline('P07-001', 1,
+  '{"confidence":"low","trace":{"src":{"file":"cd510000000000000000000000000006","page":1,"text":"Siding 40 SQ 300.00","checked":"scan"}}}')))), '7 a low-confidence scan line from a picture refused');
+-- a plan-set job can't be finished as an AI read
+reset role;
+insert into public.takeoff_jobs (id, company_id, project_id, project_ref, name, plan_doc, plan_file, status, claimed_at)
+values ('51f00000-0000-0000-0000-000000000001', '51100000-0000-0000-0000-00000000000a', '51200000-0000-0000-0000-000000000001', 'pj1', 'Plans', 'doc2', 'cd510000000000000000000000000007', 'running', now());
+set role anon;
+select pg_temp.blocked($q$select public.takeoff_sync_finish_extract('51f00000-0000-0000-0000-000000000001', '{"lines":[{"line_id":"P05-001","csi":"06 11 00","description":"x","qty":1,"unit":"LS","confidence":"low","trace":{"src":{"file":"cd510000000000000000000000000007","page":1,"text":"xyz","checked":"scan"}}}]}')$q$,
+  '7 a plan-set takeoff finished as an AI read');
+select pg_temp.key(null) \g /dev/null
+reset role;
+
 -- ---------------------------------------------------------------- report
 \o
 \pset tuples_only on

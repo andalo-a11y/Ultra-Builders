@@ -99,7 +99,7 @@ function importCard(card, err){
   // a PDF or a picture: kept as a reference, or (when the AI reading is on) read with AI
   if ((isPdfF || isPic) && !X.read){
     var q = mk("div", "imp-choice"); q.appendChild(mk("b", null, I.pdfWhat));
-    if (!X.how) X.how = isPic && I.ai ? "ai" : "reference";
+    if (!X.how) X.how = isPic && C.impAi ? "ai" : "reference";
     [["reference", I.pdfRef], ["ai", I.pdfAi]].forEach(function(o){
       if (o[0] === "ai" && !C.impAi) return; if (o[0] === "reference" && isPic) return;
       var l = mk("label", "imp-check"), rb = document.createElement("input"); rb.type = "radio"; rb.name = "imp-how"; rb.value = o[0]; rb.checked = X.how === o[0]; rb.disabled = S.busy;
@@ -117,7 +117,8 @@ function importCard(card, err){
     if (S.busy) return; setErr(""); X.failed = "";
     if (S.mode === "new"){ S.name = String(S.name || "").trim(); if (!S.name){ setErr(W.needName); return; } } else if (!S.existing){ setErr(W.needProject); return; }
     S.busy = true; go.disabled = true; go.textContent = X.read ? I.importing : I.reading;
-    var p = ensureJob(false);
+    // an AI read is a takeoff job, which needs the website side of the project (as the AI takeoff does)
+    var p = ensureJob((isPdfF || isPic) && X.how === "ai");
     if (!X.up) p = p.then(function(){ setMsg(fill(I.up, {pct:0}));
       return step(I.failUpload, upload(f, function(v){ pct(v); setMsg(fill(I.up, {pct:Math.round(v * 100)})); }, typeOf(f), true)).then(function(a){ X.up = a; }); });
     if (!X.read) p = p.then(function(){ setMsg(I.reading); return step(I.failRead, impApi({action:"read", file:X.up.id})).then(function(j){ X.read = j; if (j.mapping) X.map = j.mapping; X.sheet = j.sheet; }); });

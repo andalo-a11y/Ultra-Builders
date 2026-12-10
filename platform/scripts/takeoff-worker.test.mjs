@@ -1,6 +1,6 @@
 // node scripts/takeoff-worker.test.mjs — the AI takeoff worker's local checks (scripts/takeoff-worker.mjs). Made-up data only.
 import assert from "node:assert/strict";
-import { DRAFT_END, askSubDrafts, bookCents, bookRows, checkResult, mergeParts, ownCrew, searchBook } from "./takeoff-worker.mjs";
+import { DRAFT_END, askSubDrafts, bookCents, bookRows, checkExtract, checkResult, hasNum, mergeParts, ownCrew, searchBook } from "./takeoff-worker.mjs";
 
 const ITEM = "44e00000-0000-0000-0000-00000000000a";
 const book = bookRows([[ITEM, "06", "06 11 00", "Lumber", "2x6x16 SPF #2", "EA", 5, 9.85, 9.9, 10.1, "2026-11-20", false],
@@ -55,5 +55,43 @@ assert.equal(drafts[0].trade, "Plumbing");
 assert.ok(drafts[0].body.trimEnd().endsWith(DRAFT_END), "every draft ends with the review line");
 assert.ok(!/\$|15,?000|1500000/.test(drafts[0].body), "no prices of ours in a sub's e-mail");
 assert.ok(/Job One/.test(drafts[0].subject));
+
+// ---- "Read it with AI" (0051 section 4): every line is checked against the page's own text
+const FILE = "cd510000000000000000000000000002";
+const page1 = "Made-Up Window Co.   Quotation 88120   (made up)\n  W1  Casement window 30x48      6 EA     840.00    5,040.00\n  W2  Picture window 48x60       2 EA   1,210.50    2,421.00\n  Screens                        TBD";
+const pages = [{ page: 1, text: page1 }, { page: 2, text: "" }];
+assert.ok(hasNum(page1.toLowerCase(), 6) && hasNum(page1.toLowerCase(), 5040) && hasNum(page1.toLowerCase(), 1210.5) && !hasNum(page1.toLowerCase(), 7));
+assert.ok(!hasNum("w16 casement 16 ea", 6), "6 is not found inside 16");
+const xl = (o = {}) => ({ line_id: "P07-001", csi: "08 50 00", category: "Windows", description: "Casement window 30x48", qty: 6, unit: "EA", rate_cents: 84000,
+  cost_source: "MARKET", confidence: "med", basis: "material", source_note: "MARKET | Made-Up Window Co. | Quotation 88120 | p.1",
+  trace: { src: { file: FILE, page: 1, text: "W1  Casement window 30x48      6 EA     840.00    5,040.00", checked: "text" } }, ...o });
+const xgood = { lines: [xl(), xl({ line_id: "P07-002", description: "Screens", qty: null, unit: "EA", rate_cents: null, source_note: null, confidence: "low",
+  trace: { src: { file: FILE, page: 1, text: "Screens TBD", checked: "text" } } })], notes: [], observations: [{ vendor: "Made-Up Window Co.", description: "Casement", unit_cost: 840 }] };
+assert.deepEqual(checkExtract(xgood, { file: FILE, pages }).errors, [], "a good read passes");
+const xbad = (patch, why, re, opts = {}) => {
+  const r = structuredClone(xgood); patch(r);
+  const c = checkExtract(r, { file: FILE, pages, ...opts });
+  assert.ok(c.errors.some((e) => re.test(e)), `${why}: ${JSON.stringify(c.errors)}`);
+};
+xbad((r) => { r.lines[0].qty = 7; }, "a quantity that isn't on the page (invented)", /quantity 7 isn't on page 1/);
+xbad((r) => { r.lines[0].rate_cents = 79900; }, "a price that isn't on the page (invented)", /never invent a price/);
+xbad((r) => { r.lines[0].trace.src.text = "W1 Casement window 36x48"; }, "words that aren't on the page", /aren't on page 1/);
+xbad((r) => { delete r.lines[0].trace.src.page; }, "no page", /must be a page/);
+xbad((r) => { r.lines[0].trace.src.page = 9; }, "a page the file doesn't have", /must be a page/);
+xbad((r) => { r.lines[0].trace.src.file = "cd510000000000000000000000000001"; }, "another file", /job's file/);
+xbad((r) => { r.lines[0].trace.src.page = 2; }, "a text check on a scanned page", /no text to check against/);
+xbad((r) => { r.lines[0].trace.src.checked = "scan"; }, "a scan that isn't low", /scan or a picture is low/);
+xbad(() => {}, "a text check on a picture", /no text to check against/, { picture: true });
+xbad((r) => { r.lines[1].confidence = "med"; }, "Needs input not low", /must be low/);
+xbad((r) => { r.lines[0].source_note = ""; }, "priced without a source", /where the price came from/);
+xbad((r) => { r.lines[0].cost_source = "DB INVOICE"; }, "a cost-book price on a read file", /cost-book prices aren't put/);
+xbad((r) => { r.observations.push({ vendor: "EAS Framing", unit_cost: 1 }); }, "our own crew as a supplier", /our own crew/);
+xbad((r) => { r.lines[0].description = "Card 4111 1111 1111 1111"; }, "C3 text", /tax-ID shaped/);
+// a scanned page (or a picture): low confidence, no text check
+const scan = structuredClone(xgood); scan.lines = [xl({ confidence: "low", trace: { src: { file: FILE, page: 2, text: "W1 Casement 6 EA 840.00", checked: "scan" } } })];
+assert.deepEqual(checkExtract(scan, { file: FILE, pages }).errors, [], "a low scan line passes");
+// the unit price not printed (total ÷ quantity): allowed with a warning
+const per = structuredClone(xgood); per.lines = [xl({ qty: 2, rate_cents: 121050, description: "Picture window 48x60", trace: { src: { file: FILE, page: 1, text: "W2  Picture window 48x60", checked: "text" } } })];
+assert.deepEqual(checkExtract(per, { file: FILE, pages }).errors, []);
 
 console.log("takeoff-worker: all checks passed");
