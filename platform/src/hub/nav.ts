@@ -21,7 +21,7 @@ import { t, type Lang } from "@/lib/i18n";
 // Guests (Portals, src/hub/portal.ts) keep GUEST_ORDER until plan step 6.
 // group names are word keys (src/lib/i18n, "hub.nav.…"); the page shows them in the person's language
 const GUEST_ORDER: [string, string[]][] = [
-  ["project", ["overview", "updates", "calendar", "schedule", "guests"]],
+  ["project", ["overview", "updates", "calendar", "schedule", "guests", "selections"]],
   ["field", ["documents", "rfis", "photos", "punch", "cofield", "closeout"]],
   ["money", ["invoices", "estimates", "costbook", "budget", "jobcost", "estimator", "changes", "draws"]],
 ];

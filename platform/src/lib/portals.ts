@@ -3,7 +3,7 @@
 // portal_kind_ok, hub_page_role_ok) and refuses anything else; these only draw the Portals page.
 export type Screen =
   | "overview" | "calendar" | "schedule" | "punch" | "rfis" | "photos" | "updates" | "documents" | "closeout"
-  | "changes" | "draws" | "invoices" | "estimates" | "budget";
+  | "changes" | "draws" | "invoices" | "estimates" | "budget" | "selections";
 export type Kind = "client" | "sub" | "architect" | "other";
 export type Mode = "all" | "open" | "mine" | "pick";
 export type LockId = "crew" | "comments" | "markup" | "dropbox" | "loan" | "bank" | "proofs" | "ourCost" | "moneyNotes" | "source";
@@ -18,6 +18,7 @@ export interface ScreenDef {
   open?: boolean;          // "Hide finished ones" makes sense here
   pick?: boolean;          // "Let me pick"
   noSubs?: boolean;        // subs never get this screen
+  kinds?: Kind[];          // only these kinds can have it switched on (the others get it by themselves, or never)
   costPlus?: boolean;      // clients only on cost-plus projects
   coll?: string;           // the Hub collection (for picking / linking items)
   title?: string;          // the record's title key
@@ -35,6 +36,9 @@ export const SCREENS: ScreenDef[] = [
   // Shown on the Portals page only once the database has 0042 (page.tsx asks daily_logs_ready).
   { id: "updates", group: "job", fields: [], whole: true, noSubs: true, locked: ["crew"] },
   { id: "documents", group: "job", fields: ["files", "date", "discipline", "rev", "status", "from", "notes"], pick: true, coll: "documents", title: "title", locked: ["dropbox", "comments"] },
+  // Selections (0043): clients get it by themselves once something is shared, the installing sub once it installs an
+  // approved item; architects / "other" only when switched on here (owner answer 6), approved items without prices.
+  { id: "selections", group: "job", fields: [], whole: true, kinds: ["architect", "other"], locked: ["ourCost", "markup"] },
   { id: "closeout", group: "job", fields: ["type", "status", "due", "notes", "files"], tagged: true, open: true, coll: "closeout", title: "item", locked: ["crew"] },
   { id: "changes", group: "money", fields: ["description", "amount", "status", "signed"], tagged: true, open: true, coll: "changeOrders", title: "number", locked: ["markup", "ourCost", "moneyNotes"] },
   { id: "draws", group: "money", fields: ["amount", "sent", "paid", "lines"], noSubs: true, open: true, pick: true, coll: "draws", title: "number", locked: ["loan", "bank", "proofs", "markup"] },

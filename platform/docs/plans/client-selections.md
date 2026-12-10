@@ -1,7 +1,14 @@
 # Plan: client selections (finishes the client picks, against allowances)
 
-Status: **PLAN ONLY, for owner review (2026-12-09).** No code, no migration. Working agreement: plan → owner OK → code;
-the DATA-MAP rows below need the owner's OK before any schema is written. Related: `docs/plans/daily-logs.md`,
+**Status: approved by the owner 2026-12-09** ("yes, build all of it"): the plan and its data rows, with every question
+in section 7 answered by its **Suggested** answer (1 contract/accepted estimate with document + page, else Needs input
+and hidden from the client; 2 per contract, markup Needs input until set; 3 office and owner build, only
+owner/admin/office share; 4 one draft per approval, the office merges; 5 the office presses "Send reminder", nothing
+automatic; 6 architects only if switched on per portal; 7 field with the money switch see client prices, our cost and
+markup office only; 8 the office reopens with a reason if nothing is ordered; 9 office may approve on the client's
+behalf with a required note). DATA-MAP section **§8ah** (owner OK 2026-12-09). Built in
+`supabase/migrations/0043_client_selections.sql` (see "As built" at the end). Working agreement followed: plan → owner
+OK → code. Related: `docs/plans/daily-logs.md`,
 `docs/plans/client-section.md`, `docs/plans/change-orders-field.md`, DATA-MAP §8r (portals), §8v (estimator),
 §8ab (supplier materials).
 
@@ -156,7 +163,7 @@ overwritten. The office can download the record as a PDF for the project file.
 | Sub, architect | **Never** | **Never** |
 | Other companies, signed out | Nothing | Nothing |
 
-## 4. Data (DATA-MAP rows to add as a new §8af "Client selections" on approval)
+## 4. Data (DATA-MAP rows, added as §8ah "Client selections", owner OK 2026-12-09)
 
 | Field | Example | Class | Why | Read | Write | Stored in | Retention | Deleted on user delete | Deleted on company delete | Third parties |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -243,3 +250,20 @@ Rough size: steps 2–3 about three days, step 4 two days, step 5 two days, step
   maths (question for the accountant if needed).
 - Competitor details come from vendor help and marketing pages, not from using those products; items marked
   **unverified** were not found in the pages we read.
+
+## 9. As built (2026-12-09)
+Built as planned, with the owner's suggested answers (§7). Differences and limits:
+- **Names from estimate** copies only the estimate's line *names* into new selections; amounts are not copied and
+  stay **Needs input** until the office types them from the contract (root rule: never invent numbers).
+- **Upgrade with no allowance**: approving it makes a CO draft for the full option price (markup Needs input).
+- **Record "PDF"** is a print view of the approval record (browser Print / Save as PDF), not a stored PDF file.
+- **Reminders** are in-portal notices only (top of the client's Selections screen); no email, text or
+  push is sent. The office still presses "Send reminder" each time (§7 Q5).
+- **No signature** is stored: the record is the exact approval text, the person, the time and how (portal / on
+  behalf with a required note). DocuSign is not connected.
+- **Menu**: Selections sits in the Hub's Project group (one line in `src/hub/nav.ts`) until the nav redesign's own
+  "selections" slot is ready.
+- **Before migration 0043 runs**, the APIs answer `{off:true}` and the tab stays hidden, so the app can deploy first
+  safely; the screen appears once 0043 is applied.
+- Tested: `supabase/tests/selections.sql` (in `scripts/test-db.sh`), `attacks14`, and the rehearsal
+  `scripts/rehearsal/selections.cjs` (73 checks, every role, phone and desktop, fake data only).

@@ -38,6 +38,8 @@ export interface MenuEntry {
   tool?: [string, "main" | "more"];
   /** the Hub's element id word when it differs from id (#ub-t-<dom>, kept so links and tests stay stable) */
   dom?: string;
+  /** field crew: the group they see it in when it differs (their menu has no Clients group) */
+  crewGroup?: MenuGroup;
   /** reserved for a page that isn't built yet: shown only once window.__ubMenu.slots / the site's flags list this id */
   slot?: true;
   who: Who;
@@ -53,10 +55,14 @@ export const MENU: MenuEntry[] = [
   { id: "calendar", group: "project", label: "hub.tab.calendar", icon: "calendar", tab: "calendar", who: "everyone" },
   { id: "schedule", group: "project", label: "hub.tab.schedule", icon: "schedule", tab: "schedule", who: "everyone" },
   // Clients (owner addition 2026-12-09): client-facing features, owner / admin / office only
-  { id: "guests", group: "clients", label: "hub.tab.guests", icon: "inbox", tab: "guests", who: "staff" },
+  { id: "guests", group: "clients", label: "hub.tab.guests", icon: "inbox", tab: "guests", crewGroup: "project", who: "staff" },
   { id: "portals", group: "clients", label: "menu.clientPortals", icon: "portals", href: "/portals", who: "manager" },
   { id: "share", group: "clients", label: "menu.shareClient", icon: "share", tool: [".ub-share", "main"], who: "manager" },
-  { id: "selections", group: "clients", label: "menu.selections", icon: "selections", slot: true, who: "manager" },
+  // Selections (docs/plans/client-selections.md; Hub tab src/hub/selections.ts, 0043). The tab is built for every staff
+  // role by what the database sends (field: approved items, no prices; field with money: read only), so field crew get
+  // it too, at the end of their Field group (docs/plans/client-section.md: "field get only the no-price pieces inside
+  // the Field group").
+  { id: "selections", group: "clients", label: "menu.selections", icon: "selections", tab: "selections", crewGroup: "field", slot: true, who: "staff" },
   // Field (follows the picker)
   { id: "documents", group: "field", label: "hub.tab.documents", icon: "plans", tab: "documents", who: "everyone" },
   { id: "rfis", group: "field", label: "hub.tab.rfis", icon: "rfi", tab: "rfis", who: "everyone" },
@@ -100,7 +106,7 @@ export const MENU: MenuEntry[] = [
 export const byId = (id: string) => MENU.find((e) => e.id === id);
 /** Reserved slots whose page now exists. A project that builds one (e.g. Field › Changes, docs/plans/change-orders-field.md)
  *  gives its entry an `href` (or `tab`) above and adds its id here; until then the entry stays hidden everywhere. */
-export const BUILT_SLOTS: string[] = ["fieldChanges", "dailyLogs"];
+export const BUILT_SLOTS: string[] = ["fieldChanges", "dailyLogs", "selections"];
 
 /** The Hub menu's groups: [group, [tab ids]] — Hub tabs only, in MENU order (src/hub/nav.ts). */
 export function hubTabOrder(): [MenuGroup, string[]][] {
@@ -131,16 +137,17 @@ export function shows(e: MenuEntry, p: MenuFor): boolean {
   }
 }
 /** The person's whole menu as [group, entries], groups in order, empty groups left out. Field crew: the crew preset
- *  first (no heading), the Clients group left out and "From Clients & Subs" under Project. */
+ *  first (no heading), the Clients group left out: "From Clients & Subs" under Project, Selections at the end of Field. */
 export function menuFor(p: MenuFor): [MenuGroup, MenuEntry[]][] {
   const list = MENU.filter((e) => shows(e, p));
   const crew = p.staff && p.role === "field";
   if (!crew) return GROUPS.map((g) => [g, list.filter((e) => e.group === g)] as [MenuGroup, MenuEntry[]]).filter(([, l]) => l.length);
   const top = CREW_TOP.map((id) => list.find((e) => e.id === id)).filter((e): e is MenuEntry => !!e);
   const rest = list.filter((e) => !top.includes(e));
-  const groupOf = (e: MenuEntry): MenuGroup => (e.group === "clients" ? "project" : e.group);
+  const groupOf = (e: MenuEntry): MenuGroup => e.crewGroup ?? (e.group === "clients" ? "project" : e.group);
+  const moved = (e: MenuEntry) => (groupOf(e) !== e.group ? 1 : 0);   // moved-in entries go after the group's own
   return [["", top] as [MenuGroup, MenuEntry[]], ...GROUPS.filter((g) => g && g !== "clients")
-    .map((g) => [g, rest.filter((e) => groupOf(e) === g)] as [MenuGroup, MenuEntry[]])]
+    .map((g) => [g, rest.filter((e) => groupOf(e) === g).sort((a, b) => moved(a) - moved(b))] as [MenuGroup, MenuEntry[]])]
     .filter(([, l]) => l.length);
 }
 
