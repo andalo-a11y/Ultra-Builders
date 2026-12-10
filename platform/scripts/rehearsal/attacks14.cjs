@@ -198,6 +198,30 @@ const apiFrom = (p, url, init) => p.evaluate(async ([url, init]) => { const r = 
   const pathTricks = [`projects/${PROJ}/../../x/punch/a14x_t`, `projects/${PROJ}/punch/a14x_t/../../invoices/a14x_t2`, `projects/%2e%2e/punch/a14x_t`, `projects/${PROJ}/punch/a14x_t\u0000`];
   const tricked = []; for (const pth of pathTricks) { const r = await H.apiWrite(o, pth, "set", { title: "trick" }); if (r.status < 400) tricked.push(pth); }
   check("2 office: paths with ../, encoded dots or control characters are refused", !tricked.length, JSON.stringify(tricked));
+  // a money file's id put on a punch item by field staff without the money switch must not unlock it (0045, 2026-12-10)
+  const planted = await H.apiWrite(f, `projects/${PROJ}/punch/a14x_fl`, "set", { title: "Rehearsal planted file", attachments: [{ id: moneyFile, url: "/_blob/" + moneyFile, name: "x.pdf" }] });
+  check("2 field: a money file's id on their punch item leaves it a money file (0045)", sql(`select money from hub_files where company_id = '${CO_ID}' and id = '${moneyFile}'`) === "t", planted.status + " " + planted.body);
+  check("2 field: …and /_blob of it is still refused", (await H.blob(f, moneyFile)) === 404);
+  check("2 sub: …and the sub can't open it either", (await su.request.get(`${BASE}/_blob/${moneyFile}?p=${WEB_PROJ}`, { maxRedirects: 0 })).status() === 404);
+  // open redirect after sign-in (2026-12-10): ?next= may only be a path on this site (src/lib/safe-next.mjs)
+  {
+    const host = new URL(BASE).host, evil = [];
+    const c = await b.newContext({ viewport: { width: 1300, height: 900 } });
+    await c.route((u) => u.hostname.endsWith("evil.example"), (r) => { evil.push(r.request().url()); return r.fulfill({ status: 200, body: "outside site" }); });
+    const p = await c.newPage();
+    await p.goto(BASE + "/login?next=" + encodeURIComponent("/\\evil.example/a14"));
+    await p.fill("input[type=email]", "owner@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', H.PASS || "Rehearsal-Pass-2026");
+    await Promise.all([p.waitForURL(/home|my-work|hub|projects|evil/, { timeout: 20000 }).catch(() => {}), p.click("form button.btn.primary")]);
+    await sleep(1500);
+    check("2 sign-in with ?next=/\\evil… stays on this site", new URL(p.url()).host === host && !evil.length, p.url() + " " + evil.join(","));
+    // /auth/callback: a used-up code with a signed-in session goes on to next; it must be a page here
+    for (const n of ["/\\evil.example/a14", "//evil.example/a14", "/%5Cevil.example", "/\t/evil.example", "https://evil.example/"]) {
+      const r = await p.request.get(`${BASE}/auth/callback?code=a14-not-a-code&next=${encodeURIComponent(n)}`, { maxRedirects: 0 });
+      const to = ((await r.text()).match(/url=([^"]+)"/) || [])[1] || r.headers().location || "";
+      check(`2 /auth/callback with next=${JSON.stringify(n)} stays on this site`, !!to && new URL(to.replace(/&amp;/g, "&"), BASE).host === host, to);
+    }
+    await c.close();
+  }
   // a path naming the other company is only a name: it is stored in the writer's own company, never in the other one
   await H.apiWrite(o, `companies/${C2}/x/a14x_t`, "set", { title: "trick" });
   check("2 office: a path naming another company stays in their own company", sql(`select count(*) from hub_docs where doc_id like 'a14x_t%' and company_id <> '${CO_ID}'`) === "0");

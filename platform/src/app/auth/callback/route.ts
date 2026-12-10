@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { ACTIVE_COMPANY_COOKIE } from "@/lib/context";
+import { safeNextPath } from "@/lib/safe-next.mjs";
 
 // Turn a sign-in failure into a fixed short code. The login page shows a fixed message per
 // code, so nothing from the URL is ever printed on the page.
@@ -43,7 +44,7 @@ export async function GET(request: NextRequest) {
   const code = url.searchParams.get("code");
   // no next: "/" sends staff to the Project Hub and clients / subs to their start page (src/app/page.tsx)
   const nextParam = url.searchParams.get("next") ?? "/";
-  const next = nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : "/";
+  const next = safeNextPath(nextParam, "/", url.origin);   // only a path on this site (src/lib/safe-next.mjs)
   const defaulted = next === "/" || next === "/home";
   const fail = (raw: string) => {
     console.error("auth callback failed:", raw.slice(0, 300));

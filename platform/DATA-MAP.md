@@ -992,6 +992,15 @@ stored data: it shows the 0029 plan sheets through one read function.
 ## Fixed in 0014_view_shares
 - **Guests got whole item rows** (found 2026-12-06): a client or sub who could see an item also received its crew ids, ball in court, creator, source link and every other column. Guests now read items only through `guest_items()` with the allowed fields (§8l).
 
+## Fixed in 0045_file_link_hardening (2026-12-10, reported by the automated AI testers; no new data)
+- **Money files unlocked through a punch item:** a money file (bill / draw / estimate PDF, payment proof) became an
+  ordinary file, readable by all field staff and by guests the record was shared with, as soon as any field-visible record
+  (punch item, RFI, phase, event, document…) contained its id, whoever wrote it. Now only a write that adds the id, by
+  someone with money access (or the company's own sync), unlocks it, and never while a money record also uses the file.
+  Attack test: `supabase/tests/file_link_hardening.sql` (in `scripts/test-db.sh`); browser check in `attacks14.cjs`.
+- **Open redirect after sign-in** (website only, no SQL): `/login?next=/\evil.com` and `/auth/callback` could send
+  people to another site. One rule for every `?next=`: `src/lib/safe-next.mjs` (unit test `safe-next.test.mjs`).
+
 ## Still open
 - **Server-side photo stripping:** stripping happens in the browser. Someone calling the API directly could skip it, but that only exposes their own photo's data. Enforcing it on the server needs an Edge Function.
 - **PDF content check:** the PDF signature is checked in the browser only; Storage trusts the declared file type.

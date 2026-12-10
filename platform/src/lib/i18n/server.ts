@@ -3,6 +3,7 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { supabaseServer } from "@/lib/supabase/server";
 import { LANG_COOKIE, isLang, translator, type Lang } from "./index";
+import { safeNextPath } from "@/lib/safe-next.mjs";
 
 // The signed-in person's saved language: "en"/"es", null = signed in but never chosen, undefined = signed out or
 // unknown (database not reachable): never treated as "never chosen", so a hiccup doesn't send anyone to the picker.
@@ -27,8 +28,10 @@ export async function needsLangChoice() {
 
 /** Where to send someone who still has to pick: the picker, then back to `next` (a path on this site). */
 export const LANG_PICKER = "/welcome/language";
-export const safeNext = (next: string | null | undefined) =>
-  next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") && !next.startsWith(LANG_PICKER) ? next : "/";
+export const safeNext = (next: string | null | undefined) => {
+  const p = safeNextPath(next);   // only a path on this site (src/lib/safe-next.mjs)
+  return p.startsWith(LANG_PICKER) ? "/" : p;
+};
 // _rsc is Next.js's own marker on in-app page fetches (a sign-in that goes on to /hub with router.push): never part of
 // the address the person asked for, so it doesn't ride along in next.
 const withoutRsc = (p: string) => {
