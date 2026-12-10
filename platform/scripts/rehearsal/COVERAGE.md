@@ -55,7 +55,7 @@ Counts at the bottom.
 | Action | owner | office | field | sub | outsider |
 |---|---|---|---|---|---|
 | Open the tab / list | draws | draws | ✗ draws (hidden, reads nothing, no amounts on Overview) | ✗ draws | ✗ draws |
-| Create (numbering, duplicate # and 0 refused) | draws | office-draws | ✗ draws | ✗ matrix-gaps | ✗ matrix-gaps |
+| Create (numbering, duplicate # and 0 refused; named draw "Retainer" saved, sorted by date, not counted for next #) | draws | office-draws | ✗ draws | ✗ matrix-gaps | ✗ matrix-gaps |
 | Put invoices in a draw (invoice form) / take one out | draws | office-draws | ✗ draws | ✗ matrix-gaps | ✗ matrix-gaps |
 | Totals, documented count, Use invoice total | draws | office-draws | n/a | n/a | n/a |
 | Status draft → submitted → funded (billing status on invoices) | draws, crowd | crowd | ✗ draws, ✗ crowd | ✗ matrix-gaps | ✗ crowd |

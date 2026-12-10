@@ -1,5 +1,5 @@
 // Rehearsal: the Project Hub's Loan Draws tab, every action (owner request 2026-12-07). Create (next number, no
-// duplicate numbers), put invoices in a draw from the invoice form, the draw's lines total correctly and say how many
+// duplicate numbers; a draw named with words, "Retainer", owner 2026-12-10, sorted by its date, not counted for the next number), put invoices in a draw from the invoice form, the draw's lines total correctly and say how many
 // are fully documented, "Use invoice total", every status (Draft → Submitted to Bank → Funded, and back), the invoices'
 // client-billing status follows the draw, Company View's "Draws awaiting funding", attach a file, the backup CSV,
 // delete (its invoices are unassigned, not deleted). Field staff, subs and another company can't see or save draws
@@ -50,6 +50,22 @@ async function editDraw(p, id) { if (await p.locator("#overlay").isVisible()) { 
   await o.fill("#d-no", "2"); await o.locator("#d-save").click();
   const d2 = await waitFor(() => drawId(2));
   check("Draw 2 is created", !!d2);
+  // Owner 2026-12-10: a draw can be named with words ("Peaks 546 has a retainer invoice").
+  await sleep(600); await o.locator("#btn-add-draw").click(); await sleep(300);
+  check("The next draw is number 3", (await o.locator("#d-no").inputValue()) === "3");
+  await o.fill("#d-no", "Retainer"); await o.fill("#d-rdate", days(-60)); await o.locator("#d-save").click();
+  const dr = await waitFor(() => drawId("Retainer"));
+  check("Owner saves a draw named Retainer (stored as typed)", !!dr && row(D(dr)).number === "Retainer" && row(D(dr)).status === "draft", JSON.stringify(dr && row(D(dr))).slice(0, 160));
+  await sleep(600);
+  const order = await o.locator("#v-draws article.draw .draw-no").allInnerTexts();
+  check("…its card reads Retainer and, dated before Draw 1, comes first", order.length === 3 && /Retainer$/.test(order[0].trim()) && /1$/.test(order[1].trim()) && /2$/.test(order[2].trim()), JSON.stringify(order));
+  await o.locator("#btn-add-draw").click(); await sleep(300);
+  check("A named draw doesn't change the next number (still 3)", (await o.locator("#d-no").inputValue()) === "3");
+  await o.fill("#d-no", "  retainer "); await o.locator("#d-save").click(); await sleep(300);
+  check("A second draw named retainer is refused", /already exists/.test(await errText(o, "#d-err")));
+  await o.fill("#d-no", "1.5"); await o.locator("#d-save").click(); await sleep(300);
+  check("A decimal draw number is refused", /Enter a draw number/.test(await errText(o, "#d-err")));
+  await o.keyboard.press("Escape"); await sleep(300);
 
   // ---- invoices into the draw (from the invoice form) ----
   await H.tab(o, "invoices");

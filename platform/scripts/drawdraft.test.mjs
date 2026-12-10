@@ -67,6 +67,12 @@ assert.equal(DD.nextNumber([{ number: "Phases 2-4 Draw Five", status: "funded", 
 assert.equal(DD.nextNumber([{ number: "Phase Two - Draw Nineteen", status: "submitted", requestedDate: "2026-11-23" }]), "Phase Two - Draw Twenty");
 assert.equal(DD.nextNumber([{ number: "Draw Twenty-Two", status: "submitted", requestedDate: "2026-11-23" }]), "Draw Twenty-Three");
 assert.equal(DD.nextNumber([{ number: "22 R2", status: "funded", requestedDate: "2026-11-24" }, { number: "23", status: "submitted", requestedDate: "2026-12-04" }]), 24);
+// Owner 2026-12-10: draws can be named with words ("Retainer"). A named draw never counts as a number; "3A" counts as 3.
+assert.equal(DD.nextNumber([{ number: "Retainer", status: "submitted", requestedDate: "2026-01-05" }]), 1);
+assert.equal(DD.nextNumber([{ number: "Retainer", status: "funded", requestedDate: "2026-01-05" }, { number: 1, status: "funded", requestedDate: "2026-02-01" }, { number: "Retainer invoice", status: "submitted", requestedDate: "2026-03-01" }]), 2);
+assert.equal(DD.nextNumber([{ number: 2, status: "funded", requestedDate: "2026-02-01" }, { number: "3A", status: "submitted", requestedDate: "2026-03-01" }]), 4);
+assert.equal(DD.lastSent([{ id: "r", number: "Retainer", status: "submitted", requestedDate: "2026-03-01" }, { id: "1", number: 1, status: "funded", requestedDate: "2026-02-01" }]).id, "r");
+assert.equal(DD.drawLabel({ number: "Retainer" }), "Retainer");
 
 // Sections: project categories when it has them, else the sheet's standard list. One "Framing / GC Labor" section
 // holds EAS Framing and our crew (owner 2026-12-09): a "GC Labor" category becomes it, else it goes at the end.

@@ -13,11 +13,13 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 // A key with no words comes back as the key itself, and the page writes it as HTML; the page builds some keys from
 // record values (LB("hub.p.st." + x.status)), so that fallback is escaped (security audit 2026-12-07, check 11;
 // tested by scripts/rehearsal/attacks14.cjs). Real keys have no & < > " ' and come back unchanged.
+// A draw with a name instead of a number (owner 2026-12-10: "Retainer") is called by its name, not "Draw Retainer":
+// hub.m.drawN returns the value it was given (already escaped by the caller where the page escapes it).
 export function hubI18nHead(lang: Lang, guest = false) {
   const words = guest ? { ...hubWords(lang), "hub.tab.draws": t(lang, "hub.tab.drawsGuest") } : hubWords(lang);
   return `window.UB_LANG=${json(lang)};window.UB_LOCALE=${json(locale(lang))};try{document.documentElement.lang=${json(lang)};}catch(e){}
 (function(){var W=${json(words)},has=Object.prototype.hasOwnProperty;
-window.UBL=function(k,v){var s=has.call(W,k)?W[k]:String(k).replace(/[&<>"']/g,function(c){return "&#"+c.charCodeAt(0)+";";});if(v)s=String(s).replace(/\\{(\\w+)\\}/g,function(m,x){return has.call(v,x)?String(v[x]):m;});return s;};})();`;
+window.UBL=function(k,v){if(k==="hub.m.drawN"&&v&&has.call(v,"n")&&!/^\\s*(\\d|$)/.test(String(v.n)))return String(v.n);var s=has.call(W,k)?W[k]:String(k).replace(/[&<>"']/g,function(c){return "&#"+c.charCodeAt(0)+";";});if(v)s=String(s).replace(/\\{(\\w+)\\}/g,function(m,x){return has.call(v,x)?String(v[x]):m;});return s;};})();`;
 }
 
 // Static parts of the artifact's page: [selector, what to change, key]. "text" = the element's first text (keeps a
