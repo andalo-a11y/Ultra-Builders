@@ -73,7 +73,7 @@ put("changeOrders/co1", {"number": 1, "description": "Add window in mudroom (mad
 put("draws/dr1", {"number": 1, "status": "draft", "requestedDate": "2026-11-30", "notes": "", "attachments": [f("dr1", "draw-1-backup.pdf", pdf("Draw 1 backup (made up)"))]})
 put("estimates/est1", {"vendor": "Example Windows", "description": "Window package (made up)", "number": "Q-12", "type": "Quote", "amount": 9400, "date": "2026-11-10",
                        "status": "open", "attachments": [f("est1", "quote-q-12.pdf", pdf("Quote Q-12 (made up)"), "estimate")]})
-put("closeout/cl1", {"title": "Roof warranty (made up)", "type": "warranty", "due": "2027-03-01", "done": False,
+put("closeout/cl1", {"item": "Roof warranty (made up)", "type": "doc", "due": "2027-03-01", "done": False,
                      "attachments": [f("cl1", "warranty-roof.pdf", pdf("Roof warranty (made up)"))]})
 put("rfis/rfi1", {"number": 1, "subject": "Header size at mudroom window (made up)", "question": "Confirm header size.", "status": "sent", "sentTo": "Example Architects",
                   "needBy": "2026-12-20", "attachments": [f("rfi1", "rfi-1-sketch.jpg", jpg("RFI 1 sketch", (180, 180, 180)))]})

@@ -51,7 +51,12 @@ function lines(card){
 function render(){
   var el = document.getElementById("v-jobcost"); if (!el) return;
   var a = data.audit;
-  if (!a) { el.innerHTML = '<div class="toolbar"><div class="grow"><h2>' + J("title") + '</h2><span class="muted">' + J("none") + '</span></div></div>'; return; }
+  // no audit yet (design clean-up 2026-12-09): the Hub's usual empty box with one next step. Job Cost is for money
+  // people only, who all have the Invoices tab, where the bills the audit is built from are entered.
+  if (!a) { el.innerHTML = '<div class="toolbar"><div class="grow"><h2>' + J("title") + '</h2></div></div><div class="empty panel"><h3>' + J("noneH") + '</h3><p>' + J("none") + '</p><button class="btn btn-primary" type="button" id="jc-go-inv">' + J("noneGo") + '</button></div>';
+    var go = document.getElementById("jc-go-inv"), tab = document.querySelector('.tab[data-tab="invoices"]');
+    if (go) { if (tab) go.addEventListener("click", function(){ tab.click(); }); else go.remove(); }
+    return; }
   var subs = a.subs || [], tot = a.subsTotal || {};
   var rows = {billed: sum(subs, function(s){ return s.billed; }), paid: sum(subs, function(s){ return s.paid; })};
   // live checks against the Hub's own records

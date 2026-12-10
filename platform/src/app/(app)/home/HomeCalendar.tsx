@@ -4,6 +4,7 @@ import { calType, type HubEvent } from "@/lib/hub-summary";
 import { openInHub } from "./HubCard";
 import { useT } from "@/components/I18n";
 import { fmtDate, labelOf } from "@/lib/i18n";
+import "./home.css";
 
 // Month calendar like the Project Hub's home page. Each day shows coloured dots for its items;
 // hovering a day (or tapping it on a phone) opens a floating box listing that day's items as
@@ -71,9 +72,9 @@ export default function HomeCalendar({ events, today }: { events: HubEvent[]; to
 
   return (
     <section className="h-panel">
-      <div className="h-head">
+      <div className="h-head hc-head">
         <h2>{t("cal.title")}</h2><span className="h-count">{monthName}</span>
-        <span style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
+        <span className="hc-acts">
           <button type="button" className="btn hc-nav" aria-label={t("cal.prev")} onClick={() => shift(-1)}>‹</button>
           <button type="button" className="btn hc-nav" aria-label={t("cal.next")} onClick={() => shift(1)}>›</button>
           {month !== today.slice(0, 7) && <button type="button" className="btn" style={{ height: 32, fontSize: 13 }} onClick={() => setMonth(today.slice(0, 7))}>{t("cal.today")}</button>}

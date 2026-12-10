@@ -51,13 +51,13 @@ check("…and nothing else", (r.j.files || []).length === 1 && problems(r.j).lin
 webWrite("owner@rehearsal.test", `${P}/punch/e2eh_photo`, "delete", null); sql(`delete from public.hub_files where company_id='${C1}' and id='${id}'`);
 
 // 3. an attachment whose link is javascript: → bad link, exit 3
-webWrite("owner@rehearsal.test", `${P}/closeout/e2eh_js`, "set", { title: "Warranty (made up)", type: "warranty", attachments: [{ id: "x", name: "warranty.pdf", url: "javascript:alert(1)" }] });
+webWrite("owner@rehearsal.test", `${P}/closeout/e2eh_js`, "set", { item: "Warranty (made up)", type: "doc", attachments: [{ id: "x", name: "warranty.pdf", url: "javascript:alert(1)" }] });
 await syncState();
 r = health();
 check("javascript: attachment link: exit 3", r.code === 3, r.code);
 check("…listed under bad links", (r.j.links || []).some((l) => l.path === `${P}/closeout/e2eh_js` && /^javascript:/.test(l.url)), r.j.links);
 webWrite("owner@rehearsal.test", `${P}/closeout/e2eh_js`, "delete", null);
-webWrite("owner@rehearsal.test", `${P}/closeout/e2eh_http`, "set", { title: "Manual (made up)", type: "manual", attachments: [{ id: "y", name: "manual.pdf", url: "http://example.com/manual.pdf" }] });
+webWrite("owner@rehearsal.test", `${P}/closeout/e2eh_http`, "set", { item: "Manual (made up)", type: "doc", attachments: [{ id: "y", name: "manual.pdf", url: "http://example.com/manual.pdf" }] });
 await syncState();
 r = health();
 check("plain http: attachment link: exit 3, listed", r.code === 3 && (r.j.links || []).some((l) => l.path === `${P}/closeout/e2eh_http`), r.j.links);

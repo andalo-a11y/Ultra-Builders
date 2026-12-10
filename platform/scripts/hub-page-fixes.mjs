@@ -3,6 +3,7 @@
 // an error instead of silently skipping the fix. Fixes should also be made in the artifact itself.
 import { HUB_I18N_FIXES } from "./hub-i18n-fixes.mjs";
 import { HUB_I18N_OFFICE_FIXES } from "./hub-i18n-office.mjs";
+import { CLEANUP_FIXES } from "./hub-page-cleanup.mjs";
 export const PAGE_FIXES = [
   {
     // Check 11 (found by attacks14.cjs): the Overview's status pills put the status into the class attribute unescaped, so a
@@ -402,6 +403,8 @@ $("#f-payon").onclick = () => { const s = $("#f-status"); s.value = s.value === 
       return html.slice(0, a) + f + html.slice(b);
     },
   },
+  // Design clean-up part 1 (2026-12-09): phone table cards, loading skeleton, broken words, empty Budget (scripts/hub-page-cleanup.mjs).
+  ...CLEANUP_FIXES,
 ];
 export function applyPageFixes(html) {
   for (const f of PAGE_FIXES) {

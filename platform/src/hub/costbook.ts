@@ -18,7 +18,7 @@
 // check), rows that open the item's price history (/hub/costbook?item=), and the Review queue and Defaults tabs.
 // Phones (390 px): every table row becomes two lines (name + median, then the details), no sideways scrolling, 44 px
 // taps. Data: src/lib/estimator/book.ts (the person's own session; money people only, checked by the route).
-import { t, type Lang } from "@/lib/i18n";
+import { t, tn, type Lang } from "@/lib/i18n";
 import en, { type Key } from "@/lib/i18n/en";
 import { DIVISIONS } from "@/lib/estimator/model";
 import type { Book } from "@/lib/estimator/book";
@@ -88,7 +88,7 @@ const CSS = `<style>
 details.notes summary{cursor:pointer;color:var(--link);font-size:12px}
 .cb-pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;padding:12px 0;color:var(--muted);font-size:12.5px}
 .cb-pager button{min-height:36px}
-.cb-empty{padding:40px 16px;text-align:center;color:var(--muted)}
+.cb-empty{padding:40px 16px;text-align:center;color:var(--muted)}.cb-empty p{margin:0 auto 14px;max-width:52ch;color:var(--fg)}.cb-empty p:only-child{margin-bottom:0}
 .cb-two{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px}.cb-two h3{margin:8px 0}
 .cb-foot{color:var(--faint);font-size:12px;margin-top:18px}
 .btn{transition:transform var(--dur-press) var(--ease-out),border-color var(--dur-press) ease}.btn:active{transform:scale(.97)}
@@ -116,6 +116,14 @@ details.notes summary{cursor:pointer;color:var(--link);font-size:12px}
 @media (prefers-reduced-motion:reduce){.btn,.cb-tabs a{transition:background-color var(--dur-press) ease}.btn:active,.cb-tabs a:active{transform:none}}
 </style>`;
 
+// Nothing imported yet (design clean-up 2026-12-09): one sentence and the one next step. Prices read from invoices wait in
+// the review queue, which everyone with money opens (only office and admin accept); staff without money never get here.
+function emptyBook(lang: Lang, pending: number, money: boolean) {
+  const n = Math.max(0, Math.floor(pending));
+  const say = escHtml(n ? tn(lang, "cbx.emptyPending", n) : t(lang, "cbx.empty"));
+  return `<div class="panel cb-empty"><p>${say}</p>${money ? `<a class="btn primary" href="/hub/costbook?tab=review">${escHtml(t(lang, "cbx.emptyGo"))}</a>` : ""}</div>`;
+}
+
 /** The whole page: the server puts the book in as JSON; the script draws the tabs like the artifact does. */
 export function costbookBookPage(v: CostbookBookView) {
   const { lang } = v;
@@ -123,7 +131,7 @@ export function costbookBookPage(v: CostbookBookView) {
   for (const k of [...(Object.keys(en) as Key[]).filter((k) => k.startsWith("cbx.")), ...CLIENT_KEYS] as Key[]) words[k] = t(lang, k);
   const divs: Record<string, string> = { ...DIVISIONS };
   const tabs = cbTabs(lang, v.tab, v.pending, v.money);
-  const body = !v.book ? `<div class="wrap cb"><div class="cb-brand"><h1>${escHtml(t(lang, "cb.title"))}</h1></div>${tabs}<div class="panel cb-empty">${escHtml(t(lang, v.failed ? "cbx.failed" : "cbx.empty"))}</div></div>`
+  const body = !v.book ? `<div class="wrap cb"><div class="cb-brand"><h1>${escHtml(t(lang, "cb.title"))}</h1></div>${tabs}${v.failed ? `<div class="panel cb-empty">${escHtml(t(lang, "cbx.failed"))}</div>` : emptyBook(lang, v.pending, v.money)}</div>`
     : `<div class="wrap cb">
 <header class="cb-mast"><div class="cb-brand"><h1>${escHtml(t(lang, "cb.title"))}</h1><span>${escHtml(v.company)}</span></div>
 <label class="cb-search" for="cbq"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>

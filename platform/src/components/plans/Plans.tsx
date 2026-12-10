@@ -148,7 +148,7 @@ function Prepare({ project, sets, sheets, onDone }: { project: MsgProject; sets:
       <ul className="pl-sets">
         {sets.flatMap((s) => s.pdfs.map((f) => (
           <li key={f.id}>
-            <span className="grow"><b>{s.title}</b>{s.rev && <small> · {t("plan.rev", { rev: s.rev })}</small>}<small className="faint"> · {f.name}</small></span>
+            <span className="grow"><b>{s.title}</b>{s.rev && <small> · {/^\d/.test(s.rev) ? t("plan.rev", { rev: s.rev }) : s.rev}</small>}<small className="faint"> · {f.name}</small></span>
             {busy?.file === f.id ? <span className="faint" role="status">{t("plan.prepare.page", { n: busy.n, of: busy.of })}</span>
               : <button type="button" className="btn sm" disabled={!!busy || !!review} onClick={() => run(s.doc, f.id)}>{done.has(f.id) ? t("plan.prepare.again") : t("plan.prepare.go")}</button>}
           </li>

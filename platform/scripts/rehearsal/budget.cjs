@@ -22,7 +22,13 @@ const LINE = "Rehearsal Landscaping";
   await openTab(o, "budget");
   const cats0 = (row(PR).categories) || null;
   const shown = await o.locator("#v-budget tbody tr:not(.grp)").count();
-  check("Budget tab lists the job's budget lines", shown >= (cats0 ? cats0.length : 20), `${shown} rows`);
+  if (cats0 && cats0.length) check("Budget tab lists the job's budget lines", shown >= cats0.length, `${shown} rows`);
+  else {
+    // no budget saved yet (design clean-up 2026-12-09): one sentence and a "Set up budget" button instead of ~20 empty $0 lines;
+    // only lines that already have invoices or quotes are listed under it
+    const setup = await o.locator("#v-budget #bud-setup").isVisible().catch(() => false);
+    check("No budget yet: the Budget tab says so and offers Set up budget", setup, `${shown} rows with spending`);
+  }
 
   // ---- edit budget ----
   await o.locator("#btn-edit-bud").click(); await sleep(400);
