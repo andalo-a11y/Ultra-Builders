@@ -94,7 +94,7 @@ function fdate(s, long){ var d = pd(s); if (!d) return String(s || "");
   try { return d.toLocaleDateString(LOC(), long ? {weekday:"short", month:"short", day:"numeric", year:"numeric"} : {month:"short", day:"numeric"}); } catch(e){ return String(s); } }
 function iso(d){ var m = d.getMonth() + 1, x = d.getDate(); return d.getFullYear() + "-" + (m < 10 ? "0" : "") + m + "-" + (x < 10 ? "0" : "") + x; }
 function addDays(s, n){ var d = pd(s) || new Date(); d.setDate(d.getDate() + n); return iso(d); }
-function todayIso(){ return iso(new Date()); }
+function todayIso(){ try { return new Intl.DateTimeFormat("en-CA", {timeZone:"America/Denver", year:"numeric", month:"2-digit", day:"2-digit"}).format(new Date()); } catch(e){ return iso(new Date()); } }   /* the database's day (private.dl_today) */
 function toast(m){ try { H().toast(m); } catch(e){} }
 function thumb(id){ var i = mk("img"); i.src = "/_blob/" + id; i.alt = ""; i.loading = "lazy"; i.decoding = "async"; return i; }
 function getJ(url){ return fetch(url, {credentials:"same-origin", cache:"no-store"}).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, status:r.status, j:j || {}}; }); }); }
@@ -145,7 +145,7 @@ function load(force){
   getJ(API + "?project=" + encodeURIComponent(pid) + "&date=" + date).then(function(x){
     st.busy = false; if (st.pid !== pid || st.date !== date) return load();
     if (x.j.off){ setOff(); return; }
-    if (x.status === 403){ st.denied[pid] = 1; show(pid, false); st.err = L("notOnJob"); draw(true); return; }
+    if (x.status === 403 || x.j.denied){ st.denied[pid] = 1; show(pid, false); st.err = L("notOnJob"); draw(true); return; }
     show(pid, true);
     if (!x.ok || !x.j.data){ st.err = x.j.error || L("failed"); draw(); return; }
     st.err = ""; st.data = x.j.data; st.ver = st.data.log ? st.data.log.version : 0;

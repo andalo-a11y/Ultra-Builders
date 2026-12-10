@@ -31,7 +31,7 @@ const days = (n) => { const d = new Date(Date.now() + n * 864e5); return d.toISO
   await o.goto(BASE + "/hub#rfis"); await o.waitForSelector("#v-rfis:not([hidden])", { timeout: 15000 }).catch(() => {}); await sleep(1500);
   const tab = o.locator('.side-btn[data-tab="rfis"]');
   check("RFIs is in the side menu", await tab.count() === 1 && await tab.isVisible());
-  check("…in the Field group, after Plans & Documents", await o.evaluate(() => { const b = document.querySelector('.side-btn[data-tab="rfis"]'), d = document.querySelector('.side-btn[data-tab="documents"]'); return !!(b && d && d.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING && b.previousElementSibling === d); }));
+  check("…in the Field group, after Plans & Documents (and the Plans sheets tab, when built)", await o.evaluate(() => { const b = document.querySelector('.side-btn[data-tab="rfis"]'), d = document.querySelector('.side-btn[data-tab="documents"]'); if (!(b && d && d.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)) return false; let p = b.previousElementSibling; if (p && p.getAttribute("data-tab") === "plans") p = p.previousElementSibling; return p === d; }));
   check("Empty project explains what an RFI is", await o.getByText("No RFIs Yet").count() === 1);
 
   // required parts

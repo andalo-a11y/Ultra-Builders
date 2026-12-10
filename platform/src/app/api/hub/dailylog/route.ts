@@ -52,6 +52,8 @@ export async function GET(request: NextRequest) {
     if (!okDay(date)) return NextResponse.json({ error: "bad day" }, { status: 400, headers: NO_STORE });
     res = await c.sb.rpc("daily_log_get", { p_company: c.cid, p_ref: ref, p_date: date });
   }
+  // not on this job: an expected answer while the Hub checks whether to show the tab, so 200, not a console error
+  if (res.error?.code === "42501") return NextResponse.json({ denied: true }, { headers: NO_STORE });
   if (res.error) return fail(res.error);
   return NextResponse.json({ data: res.data ?? null }, { headers: NO_STORE });
 }

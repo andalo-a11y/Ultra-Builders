@@ -25,7 +25,9 @@ export async function GET(request: NextRequest) {
   const { data, error } = await sb.rpc("plan_hub", { p_company: company, p_ref: ref });
   if (error) {
     if (error.code === "PGRST202" || error.code === "42883") return NextResponse.json({ off: true }, { headers: NO_STORE });
-    return NextResponse.json({ error: "not allowed" }, { status: error.code === "42501" ? 403 : 500, headers: NO_STORE });
+    // not on this project / nothing shared: an expected answer (the tab hides itself), so 200, not a console error
+    if (error.code === "42501") return NextResponse.json({ denied: true }, { headers: NO_STORE });
+    return NextResponse.json({ error: "failed" }, { status: 500, headers: NO_STORE });
   }
   return NextResponse.json(data ?? {}, { headers: NO_STORE });
 }

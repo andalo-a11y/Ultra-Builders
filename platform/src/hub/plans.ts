@@ -87,7 +87,7 @@ function load(pid, force){
     .then(function(x){
       st.busy = false; st.at = Date.now(); if (st.pid !== pid) return;
       if (x.j && x.j.off){ st.off = true; hide(true); return; }
-      if (!x.ok || !x.j || !Array.isArray(x.j.sheets)){ st.err = true; if (GUEST || x.status === 403) hide(true); draw(); return; }   /* 403: not on this project (or nothing shared): no tab */
+      if (!x.ok || !x.j || !Array.isArray(x.j.sheets)){ st.err = true; if (GUEST || x.status === 403 || (x.j && x.j.denied)) hide(true); draw(); return; }   /* 403: not on this project (or nothing shared): no tab */
       st.err = false; st.data = x.j;
       // guests: the tab only when something is shared with them; staff always (to upload)
       hide(GUEST ? !x.j.sheets.length : !x.j.project);
