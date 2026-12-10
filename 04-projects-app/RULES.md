@@ -289,3 +289,43 @@ town portal notices), the email rendered to a PDF (sender, date, subject, body).
 - Exclude the recurring draw-package subjects from broad searches. Quote hyphenated refs.
 - Search previews show only the oldest messages, so use `get_thread` for the latest.
 - Open every attachment that could be an invoice, pay app, CO, plan set or permit. Scanned pages: render to PNG and look.
+
+## 10. Suppliers kept out of Needs Your Call (owner, 2026-12-10 — standing rule)
+
+Owner, 2026-12-10: "For the Needs Your Call / needs attention section, please do not put anything from Builders
+FirstSource, Ace (Timberline Ace Hardware), Viking (Viking Rentals), England (England Fence), Bruin (Bruin Waste)."
+
+**The five suppliers** (match the vendor name, the email sender, the QuickBooks vendor and `supplierGroup`, any case):
+
+| Supplier | Also written as |
+|---|---|
+| Builders FirstSource | Builders First Source, BFS, **Montrose Millwork** (part of BFS — Nick 12/03) |
+| Ace | Timberline Ace Hardware, Ace Hardware |
+| Viking | Viking Rentals, Viking Rental, Viking Rentals-Telluride |
+| England | England Fence |
+| Bruin | Bruin Waste Management, Bruin Waste, T S Landfill |
+
+Pattern for scripts: `builders?\s*first\s*source|\bbfs\b|montrose\s*mill|\bace\s*hardware\b|timberline\s*ace|viking\s*rental|england\s*fence|bruin\s*waste|\bbruin\b|\bt\.?\s*s\.?\s*landfill\b`.
+Not on the list: **Fuel Express** (it is in the supplier roll-up) and every subcontractor — raise those as usual.
+
+1. **Never raise a Needs Your Call item about these suppliers** — any kind, project or company level, any run
+   (evening update, weekly full run, its agents A–E, Inspection watch, live sessions) and any script. That includes:
+   "not in QuickBooks", "paid with no matching payment", paid-but-no-check, possible double payment, second receipt,
+   pay links, missing lien waivers, `assign` / `new_invoice` / `remove` / `conflict` items, and Unpaid Bills sheet status
+   lists.
+2. **Combined items leave their lines out.** Payment checks (AGENTS B.2), draw checks (AGENTS C), "Invoices nowhere"
+   (AGENTS B.4), sheet-versus-draw lists (RUNBOOK §3.3b.5, AGENTS B.3) and QuickBooks payment lists: no supplier line in
+   `title`, `question`, `summary`, `facts`, `detail` or `amount`. If only supplier lines are left, raise nothing
+   (a payment check whose only gap is a supplier bill is "all subs paid").
+3. **Everything else stays the same.** Their invoices and payments are still recorded on the project (supplier roll-up,
+   job cost, cost book, draws and draft draws, files), still count in the money totals (§3.3b ties to the Unpaid Bills
+   sheet), and facts with a source are still applied automatically (§5). Only the asking stops.
+4. **Where supplier problems go instead:** one count line in the run log every run
+   (`suppliers: "<N> bills/payments seen, <M> problems held back"`), and the list of held-back problems in the Sunday
+   full run's log under `suppliers[]` (supplier, project, ref, amount, problem, source). No push notification for them.
+   (The Unpaid Bills sheet's own markup list is the Daily A/P update's, not Needs Your Call; it is unchanged.)
+5. **Items already open are not closed by a run** — the owner decides each one. A run never adds facts or
+   "Updated …" lines to them and never raises them again under a new key.
+6. Two-way sync questions (`review/sync-*`) come from code (`platform/scripts/hub-twoway.mjs`); they follow this rule
+   once that code is changed (planned with the Needs Your Call buttons). Until then a supplier record changed on both
+   sides can still be asked about.

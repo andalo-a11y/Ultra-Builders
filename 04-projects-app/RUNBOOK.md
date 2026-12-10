@@ -85,6 +85,13 @@ g. Each project's own terms:
    - **811 Butcher Creek** (added 2026-12-10): "Butcher Creek" OR "811 Butcher" OR "BLDG-ALTERSFR-2026-006" OR "PW-26-156" OR "PW-26-137" OR coloradoquick.com OR "Quick Residence". Jack Wesson is also AR-54's architect: an email naming only Wesson is not enough for either job. **First load (§6) still to do** — do it on the next evening run (bills, draws One–Five, estimates, documents, photos), then remove this note.
    - Add terms for any new project from its record.
 
+**Suppliers kept out of Needs Your Call (owner, 2026-12-10 — RULES §10, read it in full).** Builders FirstSource
+(incl. Montrose Millwork), Timberline Ace Hardware, Viking Rentals, England Fence and Bruin Waste: keep recording their
+invoices and payments as usual, but never raise a review item about them, and leave their lines out of every combined
+item (payment checks, draw checks, A/P and QuickBooks payment lists — AGENTS B and C included). Write the count in the
+run log (`suppliers: "<N> seen, <M> problems held back"`); on Sunday list the held-back problems in the run log's
+`suppliers[]`. Never add facts to, or re-raise, the supplier items already open; the owner decides those.
+
 Skip Builders First Source and Ace Hardware senders (count them in one line), and EAS Framing. For every other message that may concern an app project:
 - Open the thread (`get_thread`) and each relevant attachment (`download_gmail_attachment`; render scanned pages).
 - Decide what it is: invoice, pay app, bid, CO, draw, funded notice, payment confirmation, plan set, permit, notice, lien waiver, photo, other.
