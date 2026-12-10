@@ -1,0 +1,331 @@
+{
+ "_note": "Per-project drafts from docs/plans/project-notes-cleanup.md §5 (owner OK 2026-12-10, defaults: personal emails only in Older notes; contract type for field, fee % money-only). Input for: node scripts/hub-notes.mjs project <this file> (dry run by default). readHash = sha256 of the project's `address` text as read from the read-only export of 2026-12-10 18:30; the old text itself is not stored here (it holds personal emails) — the tool copies it verbatim from the record into notesArchive. Every value below appears in the named project record fields or Hub records (`sources`); the tool refuses anything else.",
+ "readAt": "2026-12-10T18:30",
+ "projects": [
+  {
+   "path": "projects/103-granite-ridge",
+   "readHash": "757d642f239f5c26bf28f47c787f0a2ece0479e6ee48451029b0a6ea6fc4a414",
+   "address": "103 Granite Ridge Drive, Mountain Village, CO 81435",
+   "sources": ["projects/103-granite-ridge/events/ev_c60e02bd06"],
+   "facts": {
+    "owner": {"name": "Michael (Mike) Plank", "role": "Chairman & CEO, The Plank Companies, Inc. (contract Owner)", "contact": "Tracy Mitchell, Executive Assistant (contact/AP)", "src": "GCA 2/20/2026"},
+    "lot": "Lot 93, Town of Mountain Village (2008 warranty deed)",
+    "contract": {"type": "T&M", "note": "Phase Two (Deck Remodel): Time & Materials, no separate written contract (per Nicole 8/18/2026). Phase One (Staircase Remodel): GCA dated 2/20/2026, DocuSign completed 3/5/2026.", "src": "Nicole 8/18/2026; GCA 2/20/2026"},
+    "permits": [{"no": "BLD-25-54", "agency": "Town of Mountain Village", "kind": "Commercial and Residential Remodels", "status": "Issued; final inspection to be scheduled", "date": "2026-06-15", "src": "Building Permit issued 6/15/2026; Hub event 11/19/2026"}],
+    "dates": [{"label": "Final inspection BLD-25-54", "note": "to be scheduled (no date yet)", "src": "Hub event 11/19/2026"}],
+    "needs": ["Signed Phase Two contract or written terms (draw frequency, rates beyond carpentry)"]
+   },
+   "factsMoney": {
+    "feePct": 25, "feeSrc": "Exhibit A; draws bill hard costs + 25% contractor fee",
+    "rates": {"text": "Carpenters $75/hr, laborers $50/hr, concrete/masonry $75/hr; COs $175 each (Phase One contract); Phase Two carpentry $75/hr", "src": "GCA 2/20/2026; Nicole 8/18/2026"},
+    "draws": {"text": "Payments due 7 days from draw; 3%/week late charge", "src": "GCA 2/20/2026 (Phase One)"},
+    "clauses": [{"text": "Late charge 3%/week", "src": "GCA 2/20/2026 (Phase One)"}]
+   },
+   "moved": [
+    "Record title per 2008 deed: Granite Ridge, LLC (Delaware LLC, Houston address)",
+    "Contract Exhibit A header names 'Susan Plank'",
+    "Phase One budget: hard costs $32,456.00 + 25% contractor fee $8,114.00 = $40,570.00; $5,000 material deposit; liability insurance $406 flat (Phase One finished)",
+    "Carpet agreement letter 7/6/2026 caps Plank's share at $34,347.88 (completed)"
+   ]
+  },
+  {
+   "path": "projects/110-lawson-cabin",
+   "readHash": "ef169255561b79eae8c16bcb18505a9795bc7929b7fbe4a4d08960a02f6cc8da",
+   "address": "110 Lawson Overlook, Mountain Village, CO 81435",
+   "lender": "None found - owner pays draws by wire",
+   "sources": ["projects/110-lawson-cabin/events/ev_tmv_20261208_bld25116"],
+   "facts": {
+    "owner": {"name": "The Dauerhaft Trust (Jordan Tate, Trustee)", "role": "Owners Jordan & Kimberly Tate", "contact": "Jordan Tate, Montage Partners, Inc.", "src": "GCA 10/7/2025"},
+    "lot": "Lot BC 107 (Boston Commons); 'The Cabin' / guest house on the lot",
+    "contract": {"type": "T&M", "signed": "2025-10-07", "note": "Cost-plus; based on Jack Wesson Permit Set Phase 2 dated 07.25.25", "src": "GCA 10/7/2025 (DocuSign)"},
+    "permits": [
+     {"no": "BLD-25-116", "agency": "Town of Mountain Village", "kind": "Residential New Building Permit", "status": "Open; inspection conducted 12/08/2026 (result not stated)", "date": "2026-12-08", "src": "Hub event 12/08/2026"},
+     {"no": "F-25-174", "agency": "Town of Mountain Village", "kind": "Tree Removal", "status": "Status not known", "src": "project record"}
+    ],
+    "dates": [
+     {"label": "Timeline", "note": "13-15 months from executed contract + retainer", "src": "GCA 10/7/2025"},
+     {"label": "Warranty", "note": "1 year from CO", "src": "GCA 10/7/2025"}
+    ],
+    "needs": ["Status of tree permit F-25-174 (open or closed)", "Retainer received date (to turn 13-15 months into a date)"]
+   },
+   "factsMoney": {
+    "feePct": 20, "feeSrc": "GCA 10/7/2025",
+    "budget": {"text": "Exhibit A: hard costs $1,090,612.00 + $218,122.40 supervision & overhead = $1,308,734.40", "src": "GCA 10/7/2025 Exhibit A"},
+    "rates": {"text": "$50-$75/hr", "src": "GCA 10/7/2025"},
+    "draws": {"text": "Every 2-3 weeks; due within 7 days by ACH/wire; 3% per week late finance charge; $150,000 retainer credited over draws; owner pays by wire (no lender)", "src": "GCA 10/7/2025; lender note"},
+    "clauses": [{"text": "Late finance charge 3% per week", "src": "GCA 10/7/2025"}],
+    "needs": ["How much of the $150,000 retainer is still to credit"]
+   },
+   "moved": [
+    "Lender note: Ultra's earlier ANB Bank loan was for its own 2024-25 spec build of the main house, not this cabin",
+    "Builders risk $5,000 (one-time charge)"
+   ]
+  },
+  {
+   "path": "projects/150-fox-farm",
+   "readHash": "4ba52680409d6186892fa7cfe857648355c55b28dc1116201ca614613da5792c",
+   "address": "150 Fox Farm Road, Telluride, CO 81435",
+   "sources": ["projects/150-fox-farm/events/ev_6d2a25e391", "projects/150-fox-farm/phases/ph_98aabe15b5"],
+   "facts": {
+    "owner": {"name": "Stuart (Stu) Brown Jr.", "src": "project record"},
+    "contract": {"type": "T&M", "note": "Phases 2-4 (Stain Work, Window Well, Bathroom Remodel): no signed contract or CO; budget estimates the owner approved by email. Phase 1 (Brown Deck Project): GCA dated 10/22/2025, Time & Materials.", "src": "project record; GCA 10/22/2025"},
+    "status": "Phase 4 Bathroom",
+    "dates": [{"label": "Phase 1 deck warranty ends", "date": "2027-07-15", "note": "computed: 1 year from Revised FINAL Draw Five 07/15/2026", "src": "Hub event 7/15/2027 (tentative)"}],
+    "needs": ["Lot (not found)", "Does any permit apply to the Phase 4 bathroom?", "Written OK for Phases 2-4"]
+   },
+   "factsMoney": {
+    "feePct": 17, "feeSrc": "Phases 2-4 draws (Phase 1 was 16%)",
+    "rates": {"text": "Laborers $50/hr, drywallers $60/hr, concrete/masonry $75/hr, carpenters $75/hr; change orders $100 each", "src": "GCA 10/22/2025 (Phase 1)"},
+    "draws": {"text": "Due within 7 days; 3% per week late charge", "src": "GCA 10/22/2025 (Phase 1)", "link": "https://mail.google.com/mail/?authuser=ricky@ultrabuildersllc.com#all/thread-f:1846883502544373506"},
+    "clauses": [{"text": "No signed contract or CO for Phases 2-4: they rest on budget estimates the owner approved by email", "src": "project record"}]
+   },
+   "moved": [
+    "Address spellings: contract reads '150 Fox Farm Road, Mountain Village, Colorado, 81435'; Sun Glass quote lists 'Ski Ranches'",
+    "Family members named on owner emails (Mary Ellen Brown / Mary Ellen Williams, Stuart Brown Sr.); their email addresses stay only in the old text above",
+    "Phase 1 budget: hard costs $98,250.00 + $15,720.00 contractor fee (16%); Phase 1 done"
+   ]
+  },
+  {
+   "path": "projects/225-n-willow",
+   "readHash": "12e46dfbd811187a5d00a945127c0d8c5eb6ef27c414b526d6313a966b68d6d3",
+   "address": "225 N. Willow Street, Telluride, CO 81435",
+   "sources": ["projects/225-n-willow/events/ev_bc2ed81475", "projects/225-n-willow/events/ev_36d50c7d9c", "projects/225-n-willow/events/ev_59ff88993a"],
+   "facts": {
+    "owner": {"name": "Willow Ice, LLC", "role": "Texas LLC, signed by Roy Seiders, Manager", "contact": "Robert Keith (draw recipient); Greg Boling; Debbie Dillion (Director of Finance & Operations, Seiders Ice Interests LLC)", "src": "GCA 10/8/2024"},
+    "contract": {"type": "Cost-plus", "signed": "2024-10-08", "src": "GCA 10/8/2024 (DocuSign)"},
+    "status": "CO issued 11/10/2026",
+    "dates": [
+     {"label": "Certificate of Occupancy report issued", "date": "2026-11-10", "src": "Hub event 11/10/2026"},
+     {"label": "Solar final re-inspection", "date": "2026-12-08", "note": "failed 12/01; re-inspection set", "src": "Hub events 12/01/2026, 12/08/2026"}
+    ],
+    "needs": [
+     "Are ROW permits PW-26-218 (Ready 8/6/2026), PW-26-169 (routed for review 6/29/2026), PW-26-161 (issued 6/22/2026) and PW-26-133 (issued 6/2/2026) still open?",
+     "Building permit issue date (for the 24-month completion clause)",
+     "Lot (not stated in any document found)"
+    ]
+   },
+   "factsMoney": {
+    "feePct": 12, "feeSrc": "GCA Sec. 1", "feeLink": "https://mail.google.com/mail/?authuser=ricky@ultrabuildersllc.com#all/thread-f:1812361888230117717|msg-f:1812379553032872849",
+    "budget": {"text": "Budget estimate $3,934,567.84 (cost tracker 11/24/2026)", "src": "Cost tracker 11/24/2026 (Draw 22 R2)", "link": "https://mail.google.com/mail/?authuser=ricky@ultrabuildersllc.com#all/thread-f:1883320170755461889|msg-f:1883320170755461889"},
+    "rates": {"text": "Laborer $50/h, drywall $60/h, carpenter/concrete $75/h; CO $100 each; admin $350/wk; insurance $100/wk", "src": "GCA Sec. 8"},
+    "draws": {"text": "Every 3-4 weeks; owner pays within 7 calendar days; late fee 1%/month after 14 days past due", "src": "GCA Sec. 5A"},
+    "clauses": [
+     {"text": "Final draw >=10% of Contract Price, payable 30 days after final submittals incl. final CO; may be received 3-6 months after completion", "src": "GCA 5C"},
+     {"text": "Completion 24 months max from permit issue; Final Completion within 30 days of Substantial Completion deadline or contractor in default", "src": "GCA Sec. 4, 12.9"},
+     {"text": "Late fee 1%/month after 14 days past due", "src": "GCA Sec. 5A"}
+    ]
+   },
+   "moved": [
+    "Original hard-cost Budget Estimate $3,513,007.00; est. fee $421,560.84 (Sec. 3), replaced by the 11/24/2026 cost tracker figure",
+    "DocuSign envelope ID and document number",
+    "Draw 22 R2 fee shown as a one-time double discount (5% per Ricky 11/24)",
+    "Finished permits: BLDG-ADDSFR-2024-013 Finaled and Closed 11/10/2026; PW-26-199 finaled 8/11/2026; PW-26-139 finaled 6/9/2026; PW-26-065 excavation inspection complete 8/11/2026"
+   ]
+  },
+  {
+   "path": "projects/306-n-willow",
+   "readHash": "05a20fdfa6ad82ef092bd7ca4782253d94eaf86098836cef7a3b4468fc9da82e",
+   "address": "306 N. Willow Street, Telluride, CO 81435",
+   "sources": ["projects/306-n-willow/events/ev_bldg_final_20261210", "projects/306-n-willow/events/ev_pw_final_20261209", "projects/306-n-willow/events/ev_c84b6458d0", "projects/306-n-willow/events/ev_fcdced49ff", "projects/306-n-willow/events/ev_9974340b77", "projects/306-n-willow/events/ev_d1ed9bfdaf", "projects/306-n-willow/events/ev_c6d706cf9c"],
+   "facts": {
+    "owner": {"name": "Jonathan & Kathleen Peacock", "role": "Kathleen handles draws and payments", "src": "GCA dated 2024-05-03"},
+    "contract": {"type": "T&M", "signed": "2024-05-13", "note": "Cost-plus. Ultra signed 5/3/2024, Jonathan 5/6/2024, Kathleen 5/13/2024 (DocuSign). Changes need an executed CO via DocuSign or email. Engineering, architecture and permits by Owner. 1-year warranty.", "src": "GCA dated 2024-05-03"},
+    "status": "Building final 12/10/2026",
+    "permits": [{"no": "BLDG-NEWSFR-2024-007", "agency": "Town of Telluride", "kind": "New SFR", "status": "Issued 2024-07-25; finals in progress", "date": "2024-07-25", "src": "Permit issued 7/25/2024; Hub events"}],
+    "dates": [
+     {"label": "Building Final", "date": "2026-12-10", "note": "requested", "src": "Hub event 12/10/2026"},
+     {"label": "Public Works final re-inspection", "date": "2026-12-09", "note": "complete", "src": "Hub event 12/09/2026"},
+     {"label": "HARC final", "date": "2026-12-04", "note": "complete", "src": "Hub event 12/04/2026"},
+     {"label": "Electrical final re-inspection", "date": "2026-12-03", "note": "complete", "src": "Hub event 12/03/2026"},
+     {"label": "Fire & Mechanical finals", "date": "2026-11-24", "note": "complete", "src": "Hub events 11/24/2026"}
+    ],
+    "needs": ["Lot / legal description (not found)", "Planning final result (requested for 11/20; no result in the Hub)"]
+   },
+   "factsMoney": {
+    "feePct": 12, "feeSrc": "GCA (Base Contractor Fee per draw)",
+    "budget": {"text": "Exhibit A: hard costs $2,781,500.00 + 12% fee $333,780.00 = $3,115,280.00", "src": "GCA Exhibit A", "link": "https://mail.google.com/mail/?authuser=ricky@ultrabuildersllc.com#all/thread-f:1798984006748599247|msg-f:1798984006748599247"},
+    "draws": {"text": "Every 4 weeks; due within 14 days; 3% finance charge after 14 days; $200,000.00 retainer credited over future draws; owner pays by wire (no lender)", "src": "GCA; Draw 25 cover", "link": "https://mail.google.com/mail/?authuser=ricky@ultrabuildersllc.com#all/thread-f:1882672083931814954|msg-f:1882672083931814954"},
+    "clauses": [
+     {"text": "Pay-when-paid: Contractor pays subs upon receipt of payment from Owner", "src": "GCA Section 9"},
+     {"text": "Work completion: 20 months maximum from date of permit issue; change orders extend timeline", "src": "GCA"},
+     {"text": "3% finance charge on draws unpaid after 14 days", "src": "GCA"}
+    ],
+    "needs": ["Labor rates (contract names none; Draw 25 bills GC labor at $60/h)", "How much of the $200,000.00 retainer is still to credit"]
+   },
+   "moved": ["Estimate math: 3,069 sf at $1,015/sf"]
+  },
+  {
+   "path": "projects/545-w-columbia",
+   "readHash": "4b2da4482ce39888b9889411d98087d282c1ba49d6ecda019c9b89ffab40a7b3",
+   "address": "545 W. Columbia Ave., Telluride, CO 81435",
+   "sources": ["projects/545-w-columbia/events/ev_b2bfa75c4f", "projects/545-w-columbia/events/ev_31aa283b3b", "projects/545-w-columbia/events/ev_c471b2caa2"],
+   "facts": {
+    "owner": {"name": "Zac & Melanie Reynolds", "src": "project record"},
+    "contract": {"type": "Cost-plus", "signed": "2026-04-28", "note": "Ultra Builders Construction Contract, DocuSign completed 2026-04-28; contract PDF not in the mailbox, terms not read", "src": "project record"},
+    "status": "PW final open",
+    "permits": [{"no": "BLDG-ALTERSFR-2026-014", "agency": "Town of Telluride", "kind": "Alter/Repair SFR", "status": "Issued 2026-06-02; building final signed off 2026-10-08; Public Works final still open", "date": "2026-10-08", "src": "Hub event 10/08/2026"}],
+    "dates": [
+     {"label": "Town asked whether the sewer scope was done (PW final)", "date": "2026-12-02", "src": "Hub event 12/02/2026"},
+     {"label": "Building final signed off", "date": "2026-10-08", "src": "Hub event 10/08/2026"}
+    ],
+    "needs": [
+     "Signed contract PDF (fee %, rates, terms)",
+     "PW-26-168 (ROW Excavation; Ready 2026-07-06; 'permit is expiring' notice 2026-08-03): open, expired or closed?",
+     "PW final conditions to finish: cross-connection survey, sewer CCTV scope, meter upgrade"
+    ]
+   },
+   "factsMoney": {
+    "budget": {"text": "04/17 budget estimate: $418,832.00 hard + $108,896.32 fee = $527,728.32", "src": "04/17 budget estimate"},
+    "draws": {"text": "Due in 7 days; past due accounts charged 3% per week (printed on draw cover)", "src": "Draw cover"},
+    "clauses": [{"text": "Past due accounts charged 3% per week", "src": "Draw cover"}],
+    "needs": ["Fee %: Draws 1-3 math = 25% on hard costs; 04/17 budget estimate showed 26%", "One final electrician invoice still to come (Nicole 11/23)"]
+   },
+   "moved": [
+    "$45,000 retainer, credited across Draws 1-4 (fully credited)",
+    "Draw 5/6 'DISCOUNTED Cont. Fee' (one-off)",
+    "Permit BLDG-ALTERSFR-2026-014 applied 2026-04-30"
+   ]
+  },
+  {
+   "path": "projects/peaks-546",
+   "readHash": "087f3c1f8477a7f0f74074637f7449deb3ef57f1b41eca36bd6918e000c4de44",
+   "address": "136 Country Club Dr, Unit 546 (combined with Unit 548), The Peaks Resort, Mountain Village, CO 81435",
+   "lender": "None (owner pays by wire)",
+   "sources": ["projects/peaks-546/events/ev_5781e16843", "projects/peaks-546/events/ev_33a09d6b62"],
+   "facts": {
+    "owner": {"name": "Jim Dooner & Leslie Wilson", "role": "James (Jim) Dooner MD and Leslie Wilson, both Owner in the contract", "contact": "Draws go to Jim, cc Leslie and Robert Keith (Jim's request 1/6/2026)", "src": "GCA 8/7/2025"},
+    "contract": {"type": "T&M", "note": "Cost-plus, dated 8/7/2025 (DocuSign). COs executed via DocuSign or email before work (§6). One punch list, signed within 24 hrs of final walk-through (§10). 1-year warranty from completion (§12). No stamped plans; contractor not responsible for design (§1).", "src": "GCA 8/7/2025"},
+    "permits": [{"no": "BLD-25-89", "agency": "Town of Mountain Village", "kind": "Commercial and Residential Remodels", "status": "Final inspection conducted 11/20/2026 (pass/fail not stated)", "date": "2026-11-20", "src": "Hub event 11/20/2026"}],
+    "dates": [
+     {"label": "Planning final approved", "date": "2026-11-30", "src": "Hub event 11/30/2026"},
+     {"label": "Warranty", "note": "1 year from completion (date needs input)", "src": "GCA §12"}
+    ],
+    "needs": ["Building final result for BLD-25-89", "Completion date (for the warranty)"]
+   },
+   "factsMoney": {
+    "feePct": 28, "feeSrc": "GCA §8",
+    "budget": {"text": "Budget Estimate $621,440.00 (hard $485,500 + fee $135,940), 'for discussion purposes only'", "src": "GCA §3"},
+    "rates": {"text": "Laborer $50, drywaller $60, concrete/masonry $75, carpenter $75/hr; admin/supervision $750/week; $200 per CO", "src": "GCA §8"},
+    "draws": {"text": "Every 3-4 weeks; due within 7 days of receipt; 3%/week late. Owner pays by wire; the bank's wire limit splits draws into several wires", "src": "GCA §5; lender note"},
+    "clauses": [
+     {"text": "Pay-when-paid: 'Contractor shall pay the subcontractors upon receipt of payment from the Owner'", "src": "GCA §9"},
+     {"text": "Late charge 3%/week", "src": "GCA §5"}
+    ]
+   },
+   "moved": [
+    "$80,000 material-deposit retainer (Inv 1089, 8/8/2025), fully credited by Draw 12",
+    "Design Review approval (forwarded 6/4/2025, number not found); TMV fees billed 08/11/2025, 09/23/2025, 10/06/2025",
+    "Timeline: 'typical remodels range from 9 to 15 months' (§4); no builder's risk required (§4)",
+    "Lot: not found"
+   ]
+  },
+  {
+   "path": "projects/peaks-617",
+   "readHash": "430c94a485f74ae4c9f36dabad6447d2a24a716e5e5aaccd9f5178d48811b40d",
+   "address": "136 Country Club Drive, Unit #617, The Peaks Hotel & Spa, Mountain Village, CO 81435",
+   "facts": {
+    "owner": {"name": "George Kast (MSP Realty)", "role": "MSP Realty, LLC (George Kast, Operator)", "src": "GCA 07/10/2026"},
+    "contract": {"type": "T&M", "signed": "2026-07-10", "note": "Cost-plus; scope Deck Remodel (Deck & Door Install option; Andersen doors provided by owner)", "src": "GCA 07/10/2026 (DocuSign)"},
+    "status": "Deck remodel",
+    "dates": [{"label": "Timeline", "note": "roughly 3 months pending material deliveries, start after full execution and retainer", "src": "GCA 07/10/2026"}],
+    "needs": ["Permit (HOA / Town approval for the deck?)", "Expected completion date"]
+   },
+   "factsMoney": {
+    "feePct": 24, "feeSrc": "GCA 07/10/2026",
+    "budget": {"text": "Exhibit A 07/10/2026: hard costs $108,690.00, total $134,775.60", "src": "GCA Exhibit A", "link": "https://mail.google.com/mail/?authuser=ricky@ultrabuildersllc.com#all/thread-f:1870363912431564212|msg-f:1870363912431564212"},
+    "rates": {"text": "Laborer $55/hr, drywall $65/hr, carpenter $75/hr, concrete/masonry $75/hr; change orders $250 each", "src": "GCA 07/10/2026"},
+    "draws": {"text": "Every 2-3 weeks; due 7 days; late fee 3% per week", "src": "GCA 07/10/2026"},
+    "clauses": [{"text": "Late fee 3% per week", "src": "GCA 07/10/2026"}]
+   },
+   "moved": [
+    "$15,000.00 material retainer, credited $7,500 on Draw 1 and $7,500 on Draw 2 (fully credited)",
+    "Insurance flat $800 on Draw One"
+   ]
+  },
+  {
+   "path": "projects/122-adams-way",
+   "readHash": "11bfc51f73f961230eb0721709a25d98a46ebdb960180ffd4a900053559e1ec9",
+   "address": "122 Adams Way, Mountain Village, CO 81435",
+   "sources": ["projects/122-adams-way/events/ev_21d074ee70"],
+   "facts": {
+    "owner": {"name": "Sugaree, LLC (Hendricks)", "role": "Steven & Kristie Hendricks", "src": "project record"},
+    "lot": "Unit AR-56R",
+    "contract": {"signed": "2026-06-30", "note": "FINAL construction contract signed 6/30/2026 (proposal 6/19/2026)", "src": "Exhibit A to the FINAL contract"},
+    "permits": [{"no": "BLD-26-132", "agency": "Town of Mountain Village", "status": "Issued ~9/24/2026 (permit PDF not in mailbox)", "date": "2026-09-24", "src": "Hub event 9/24/2026"}],
+    "needs": ["Contract type wording"]
+   },
+   "factsMoney": {
+    "feePct": 15, "feeSrc": "Exhibit A",
+    "budget": {"text": "Exhibit A: hard costs $2,709,016 + 15% fee $406,352.40 = $3,115,368.40 (line items add to $2,728,902, $19,886 more)", "src": "Exhibit A to the FINAL contract 6/30/2026"},
+    "needs": ["Labor rates", "Draw terms"]
+   },
+   "moved": []
+  },
+  {
+   "path": "projects/ar54",
+   "readHash": "65fd91bbd5b999b64affb35183b70a2de4beeaff66cfa0bf9c1c8b8164581aba",
+   "address": "121 Adams Way, Adams Ranch, Mountain Village, CO 81435",
+   "sources": ["projects/ar54/events/ev_tmv_bldg_review_complete_20261209", "projects/ar54/events/ev_anb_loan_closing_20261210", "projects/ar54/events/ev_tap_connection_2027-01-05", "projects/ar54/events/ev_occupancy_2029-01-05"],
+   "facts": {
+    "owner": {"name": "Ultra Builders (own job)", "src": "project record"},
+    "lot": "AR-54 (Town permit lists '0 No Street, AR54')",
+    "contract": {"type": "Spec build", "src": "own job"},
+    "permits": [{"no": "BLD-26-218", "agency": "Town of Mountain Village", "status": "Building review complete 12/09/2026; tree permit inspection to schedule", "date": "2026-12-09", "src": "Hub event 12/09/2026"}],
+    "dates": [
+     {"label": "ANB loan closing", "date": "2026-12-10", "src": "Hub event 12/10/2026"},
+     {"label": "Water & sewer tap connection", "date": "2027-01-05", "note": "tentative", "src": "Hub event (tap application 11/5/2026)"},
+     {"label": "Target occupancy", "date": "2029-01-05", "note": "tentative, per tap application", "src": "Hub event (tap application 11/5/2026)"}
+    ]
+   },
+   "factsMoney": {
+    "budget": {"text": "Revised #2 Bank Budget 8/25/2026: 5,721 sq ft at $626.43/sq ft (includes land)", "src": "budget source"},
+    "draws": {"text": "Lender: ANB Bank", "src": "lender"}
+   },
+   "moved": []
+  },
+  {
+   "path": "projects/40-mt-wilson-deck",
+   "readHash": "fd73a38407784e2e9b826c3fa268eb7ba34cd30fb64b74058cb2f2d6362704c0",
+   "address": "40 Mount Wilson Way, Telluride, CO 81435",
+   "sources": ["projects/40-mt-wilson-deck/events/ev_dbbe9ea66a", "projects/40-mt-wilson-deck/events/ev_fecd91670a"],
+   "facts": {
+    "owner": {"name": "Jeffries Oliver-Li", "src": "project record; contacts"},
+    "lot": "Lot 69, Ski Ranches Filing 4C, unincorporated San Miguel County (county permit lists ZIP 81423)",
+    "contract": {"note": "No owner budget or estimate for the deck exists yet", "src": "budget source"},
+    "permits": [{"no": "DEV-2026-114", "agency": "San Miguel County", "status": "In review; Rev 1 resubmitted 12/02/2026", "date": "2026-12-02", "src": "Hub event 12/02/2026"}],
+    "dates": [{"label": "DEV-2026-114 deficiency response due (90 days)", "date": "2027-02-28", "src": "Hub event 2/28/2027"}],
+    "needs": ["Contract / owner budget for the deck"]
+   },
+   "moved": []
+  },
+  {
+   "path": "projects/40-mt-wilson-bathroom",
+   "readHash": "1502d644aecb3144e6a0869582854e5a6ecf22d52bf4044ec914d00f598517be",
+   "address": "40 Mount Wilson Way, Telluride, CO 81435",
+   "sources": ["projects/40-mt-wilson-bathroom/events/ev_4296147ca5"],
+   "facts": {
+    "owner": {"name": "Jeffries Oliver-Li", "src": "project record"},
+    "contract": {"type": "Cost-plus", "signed": "2025-11-17", "src": "project record"},
+    "status": "Finished (final 7/13/2026)"
+   },
+   "factsMoney": {
+    "feePct": 26, "feeSrc": "Contract Exhibit A 11/13/2025",
+    "budget": {"text": "Exhibit A 11/13/2025: hard costs $68,071.00, total $85,769.46", "src": "Contract Exhibit A 11/13/2025"}
+   },
+   "moved": ["Permit DEV-2025-10022 (San Miguel County): final inspection complete 7/13/2026"],
+   "hide": "finished — no project status field exists yet to hide it from active lists; left in the lists (owner default)"
+  },
+  {
+   "path": "projects/appel-telluride-residence",
+   "readHash": "3813480240cfdd1035220f7e6d2e4d3d9c7453a99edee6c086bddb2d58c84b8e",
+   "address": "Lot 95, Aldasoro Ranch, Telluride, CO 81435",
+   "facts": {
+    "lot": "San Miguel County",
+    "status": "Bid estimate",
+    "needs": ["Owner, contract and permit (estimate only so far)"]
+   },
+   "moved": [],
+   "hide": "estimate only — no project status field exists yet to hide it from active lists; left in the lists (owner default)"
+  }
+ ]
+}

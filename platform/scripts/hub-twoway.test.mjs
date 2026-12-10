@@ -119,3 +119,12 @@ console.log("hub-twoway decision tests passed");
   assert.deepEqual(sub, { act: "ask" }, "a subcontractor still asks");
   console.log("ok supplier no-ask");
 }
+
+// project facts (0047): the new keys live on the project record, which syncs whole, both ways
+{
+  const base = { name: "P", address: "1 Main St" };
+  assert.equal(webOnly("projects/p"), false);
+  for (const k of ["facts", "factsMoney", "notesArchive"]) assert.notEqual(fp({ ...base, [k]: { x: 1 } }), fp(base), k + " must count as a change");
+  assert.notEqual(fp({ ...base, facts: { owner: { name: "A" } } }), fp({ ...base, facts: { owner: { name: "B" } } }), "nested facts must count");
+  console.log("ok project facts sync");
+}

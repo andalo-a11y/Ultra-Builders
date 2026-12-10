@@ -37,6 +37,13 @@
    "why": "Guest uploads list: names, notes and senders go through esc(); links are site-relative /_blob/<id> built by the page."
   },
   {
+   "file": "src/hub/facts.ts",
+   "sink": "innerHTML",
+   "target": "$(\"#v-overview\")",
+   "count": 2,
+   "why": "Page hook text, not a new sink: the find/replace pair for the Hub page's own Overview line adds only a fixed empty <div id=\"ub-facts-slot\"></div> (a constant, no record value) in front of the page's already-escaped markup. The Project facts card itself is built with createElement/textContent."
+  },
+  {
    "file": "src/hub/jobcost.ts",
    "sink": "innerHTML",
    "target": "el",

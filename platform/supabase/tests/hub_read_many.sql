@@ -35,6 +35,10 @@ select pg_temp.login('c0000000-0000-0000-0000-000000000002'); set role authentic
 select pg_temp.login('c0000000-0000-0000-0000-000000000003'); set role authenticated;
 select pg_temp.same(:'H', 'field, no money');
 select pg_temp.check((select count(*) from jsonb_each(public.hub_read_many(:'H', array['projects/p1/invoices']))) = 0, 'field without the switch reads bills through hub_read_many');
+-- project facts (0047; money.sql stored them on p1): hub_view_as gives field `facts` but not the money keys
+select pg_temp.check(exists (select 1 from jsonb_array_elements(public.hub_read_many(:'H', array['projects']) -> 'projects') e where (e.value -> 'data') ? 'facts'), 'field gets no project facts through hub_read_many');
+select pg_temp.check(not exists (select 1 from jsonb_array_elements(public.hub_read_many(:'H', array['projects']) -> 'projects') e
+                                  where (e.value -> 'data') ?| array['factsMoney', 'notesArchive', 'drawNotes', 'sources', 'lender']), 'field gets money keys of a project through hub_read_many');
 reset role;
 update public.company_members set money = true where user_id = 'c0000000-0000-0000-0000-000000000003' and company_id = :'H';
 select pg_temp.login('c0000000-0000-0000-0000-000000000003'); set role authenticated; select pg_temp.same(:'H', 'field with money'); reset role;

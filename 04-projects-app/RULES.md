@@ -45,6 +45,17 @@ Owner of every judgement call: **Nick**. The app's **Needs Your Call** list is h
 - **"Adams Way" alone is ambiguous** (AR-54 and 122 are neighbours). Use the lot number, owner name, permit number (AR-54: BLD-26-218 / PLN-26-103; 122: BLD-26-132) or the architect to decide. Otherwise raise an `assign` item.
 - **A new job** (an address with invoices, a draw, a contract or a permit that isn't in the app) becomes a company-level `new_project` item. Never create a project without Nick's yes. After a yes, create `projects/<slug>` and do a full first load on that run (RUNBOOK §6).
 
+### Project record — short and structured (owner, 2026-12-10 — standing rule)
+
+- `address` is the **street address only** ("103 Granite Ridge Drive, Mountain Village, CO 81435"), at most 120 characters. Never put the owner, contract, permits, notes or history in it. The database refuses a new address over 120 characters.
+- Owner/contact, lot, contract type and signed date, open permits, at most 5 key dates and "needs input" go in `facts` (all staff see it). Fee %, budget, labor rates, CO fee, draw terms, retainer, how the owner pays and contract clauses go in `factsMoney` (office only). One value per field, each with `src` (document + section). Gmail/QuickBooks links go only in `factsMoney` (`link`, `feeLink`): field staff can't open Ricky's mailbox.
+- Keep only what is current. When a permit is finaled or closed, a phase is finished, a retainer is fully credited or a figure is replaced by a newer document, move the old line into `notesArchive.moved` with its date (`Moved 2026-12-10: …`) and keep the new one. Never append history to `facts`.
+- Never invent: a value not in a document is left out and named in `needs` ("Lot (not found)").
+- No personal email addresses in `address`, `facts` or `factsMoney` (they stay in `contacts`); never bank/routing/tax ID/policy numbers anywhere (C3).
+- Update only the field that changed, set `facts.updated` and `autoAt`. A field a person changed (`updatedAt` newer than `autoAt`) is never overwritten — raise a `conflict` item.
+- Notice deadlines, pay-when-paid, liquidated damages, no-damage-for-delay or waiver language also go to `factsMoney.clauses` **and** a rank-0 `deadline` review item, as today.
+- The daily health check (`hub-health.mjs`) lists an address that is more than the street, and a finaled/closed permit still in `facts`.
+
 ## 3. Invoices — the same rules as the Unpaid Bills sheet
 
 1. **Due date = invoice date + 30 days**, whatever the invoice or QuickBooks says. Store `dueDate` that way, `dueOverride:false`. If the invoice prints other terms ("Due on receipt"), put them in `termsNote`. Only Nick sets `dueOverride:true` (with a reason in notes).

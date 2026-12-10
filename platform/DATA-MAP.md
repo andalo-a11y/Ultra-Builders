@@ -89,7 +89,7 @@ The app's own tables store **no** tax IDs, SSNs, bank or routing numbers, insura
 
 | Field | Example | Class | Why | Read | Write | Stored in | Retention | Deleted on user delete | Deleted on company delete | Third parties |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Project name and address | 123 Main St, Telluride CO | C2 (job-site address) | Identifies the job | Company managers; assigned Field staff; guests on that project | Managers create and edit; Owner and Admin delete | `projects.name`, `.address` | 7 years after close (decision 3, provisional) | No | Yes | Supabase |
+| Project name and address (street address only, at most 120 characters — §8aj) | 123 Main St, Telluride CO | C2 (job-site address) | Identifies the job | Company managers; assigned Field staff; guests on that project | Managers create and edit; Owner and Admin delete | `projects.name`, `.address` | 7 years after close (decision 3, provisional) | No | Yes | Supabase |
 | Client name | J. Smith | C2 | Display | Same as project | Managers | `projects.client_name` | Same as project | No | Yes | Supabase |
 | Project dates and status | active, 2026-05-01 → 2026-12-15 | C1 | Planning | Same as project | Managers | `projects` | Same as project | No | Yes | Supabase |
 | Item content: title, location, notes, checklist, status, priority, dates, type | "Kitchen: replace outlet cover" | C1 (can contain C2 if typed in) | The core work record | Anyone who "sees item" (see Key) | Project staff create and edit (whitelisted columns only; notes ≤ 20,000 characters, location and sub name ≤ 120, checklist ≤ 200 steps of {text ≤ 500, done}, ≤ 50 assignees); managers delete. **Only managers can change who sees it** (`item_rules` trigger) | `items` | Same as project | No | Yes | Supabase |
@@ -128,7 +128,7 @@ Owner decisions 2026-12-03: the artifact stays the master and is copied here nig
 
 | Data | Where | Class | Who can read | Who writes | Retention |
 |---|---|---|---|---|---|
-| Project records: name, address, team, contacts | `hub_docs` (path `projects/<id>`) | C1 | All company staff | Nightly copy only | Mirrors the master: removed when the master removes them |
+| Project records: name, address (street only), team, contacts, Project facts (`facts`, §8aj) | `hub_docs` (path `projects/<id>`) | C1 | All company staff (`factsMoney` and `notesArchive`: money people only, §8aj) | Nightly copy only | Mirrors the master: removed when the master removes them |
 | Project budget/loan fields: budget categories, bank budget doc, lender, **loan number**, loan amount, draw notes | same records | C1-financial / **C3 (loan number)** | Owner, admin, office (field staff get the record with these fields removed) | Nightly copy only | Mirrors the master |
 | Invoices (vendor, amounts, dates, payment method, check #, notes), estimates, draws, change orders | `hub_docs` | C1-financial | Owner, admin, office | Nightly copy only | Mirrors the master |
 | "Needs your call" review items, run logs, A/P summary (`review`, `runs`, `ops`). Review items since 2026-12-09 also carry `summary`, `facts[]`, `assumptions[]`, `opinion[]`, `sources[]` — the same content as `detail`, split into lists (RULES §5); no new kind of data. Since 2026-12-10 `ops/state` also holds run markers (`lastInspectionWatchAt`, `inspectionWatchLock`, `eveningRunStartedAt`: timestamps only) and review items closed by a result carry `resolvedBy` (the run's name) — no personal data. **Since 2026-12-10 (Needs Your Call buttons, `0048_needs_your_call.sql`)** review items also carry: `status` done / snoozed (besides open, accepted, ignored, applied), `resolvedAt`, `resolvedBy` (the person's user id, or a run's name), **`resolvedByName` (staff name, C2)**, `resolution` (done / ignored / updated / answered), `snoozeUntil` / `snoozedAt` / `snoozedByName` (C2), `reopenedAt` / `reopenedByName` (C2), `ignoreReason` and `answers[]` (free text typed by staff; may name vendors, amounts, people — no C3 asked for), `links[]` (paths of the records an item is about), `resolvedRecord` (path of the record saved through Update…), `parent` (path of the closed item a follow-up narrows), `dismissKey` (the topic: kind \| vendor \| ref \| amount, or `sync\|<path>`), `ignoreRule` (the rule text that closed it) | `hub_docs` | C1-financial (can name vendors, amounts, people); names C2 | Owner, admin, office, field with the money switch (`hub_is_money`); never field without it, guests or portals | Staff with money access in the page (`/api/hub/write`, version-checked); the runs; the two-way sync with the Projects artifact (`scripts/hub-twoway.mjs`) merges the two copies of a review item instead of asking (the newest person's answer wins) | Kept with the project (closed items stay as history; the Resolved list shows the last 30 days). Removed only with the project or the company |
@@ -981,6 +981,38 @@ added. 0046 only adds checks on those details (lengths, allowed words, https-onl
 - **Deploy order:** either order is safe. The website first: the tab works and saves the details (before 0046 the
   database stores them unchecked, like any other key on an event). 0046 first: the old website never sends these keys,
   and events without them pass unchanged.
+
+### 8ak. Project facts: short project text (owner OK 2026-12-10, "I approve project note cleanup") — `0047_project_facts.sql`
+
+Plan: `docs/plans/project-notes-cleanup.md`; drafts `docs/plans/project-notes-cleanup.drafts.json`; rule text
+`04-projects-app/RULES.md` §2 "Project record". **No new table, bucket or service; no C3 data.** The long project
+`address` paragraph is split into the street address and structured facts. The old text is kept verbatim, office-only.
+
+| Data | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Project address (now **street address only**, ≤ 120 characters, enforced by 0047) | 103 Granite Ridge Drive, Mountain Village, CO 81435 | `hub_docs` `projects/<id>`.`address`; website `projects.address` | C2 (job-site address) | Staff; portal guests when their Overview shows Address | Owner/admin/office (Settings); Claude (evening run, cleanup) | With the project |
+| Project facts: owner/contact name and role, lot, contract type and signed date, a short "now" status, open permits (no., agency, kind, status, date), at most 5 key dates, "needs input", each with its source | Owner: Michael Plank · Permit BLD-25-54 issued 6/15/2026 | `hub_docs` `projects/<id>`.`facts` | C1; names C2. **No personal emails, no links, no C3** | All company staff (0047 adds `facts` to `hub_view` / `hub_view_as`); **never guests** (portals read a fixed list without it) | Owner/admin/office (`hub_write`); Claude via the Projects artifact + two-way sync; `hub-notes.mjs project` | With the project; change history 1 year |
+| Project money facts: fee %, budget, labor rates, CO fee, draw terms, retainer, how the owner pays, contract clauses, money "needs input", Gmail links to the source | 25% · carpenters $75/hr · due 7 days · 3%/week late | `projects/<id>`.`factsMoney` | C1-financial | Money people only (default `hub_view`) | Same as above | Same |
+| Older notes: the previous long project text, verbatim, the old lender text, and lines moved out of the facts | the 12/02 first-load paragraph | `projects/<id>`.`notesArchive` | C1-financial; **C2 (contains personal emails)** | Money people only | The cleanup script once; Claude when it moves a line | With the project (owner may choose: delete after 1 year) |
+
+- **Checks in the database (0047, trigger `hub_docs_project_facts`):** only on a value that changes, so records written
+  before 0047 stay readable and savable: address text ≤ 120; `facts` an object ≤ 8,000 characters, ≤ 20 permits, ≤ 5 key
+  dates, real dates; `factsMoney` ≤ 8,000 with fee % a number 0–100; `notesArchive` ≤ 40,000. A refused save says why
+  (code 22023 → "bad value" on the website).
+- **Display:** lists (All Projects fallback rows, the project picker) show one line ≤ 70 characters ("Owner: X · T&M ·
+  Permit Y"; money people also see the fee %); with no facts yet, the street part of the address. Overview has a
+  "Project facts" card, closed until tapped; Settings edits the fields. The website and the Hub cut a still-long
+  address at the first " · ", " — ", "; ", " (" or new line until the cleanup has run.
+- **Field › Changes in All Projects** lists signed change orders across projects from the existing 0041 read (no
+  prices; no new data).
+- **Cleanup:** `node scripts/hub-notes.mjs project <drafts> <export>` — dry run by default; `--apply` is run by the
+  office, never automatically. It refuses invented numbers / dates / links, personal emails in facts, and records
+  changed since the export. 40 Mt. Wilson Bathroom and Appel are **not hidden**: no project status field exists yet.
+- **Tested:** `supabase/tests/money.sql`, `hub_read_many.sql`, `documents_money.sql` (field sees `facts`, never
+  `factsMoney` / `notesArchive`, through every read and the change feed); `portals.sql` (no guest read path returns any
+  of the three); `hub_hardening.sql` (every size/date check, an old long address stays readable and savable, the sync
+  door is checked too); `hub_link.sql` (the website copies only the street); `scripts/hub-notes.test.mjs`,
+  `scripts/facts.test.mjs`, `scripts/hub-twoway.test.mjs`; `hub-health.mjs` lists project text still to clean.
 
 ## 7. Services that receive data
 

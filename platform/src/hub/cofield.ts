@@ -93,6 +93,18 @@ function load(pid, force){
       badge(); draw();
     }).catch(function(){ st.busy = false; st.at = Date.now(); st.err = true; draw(); });
 }
+// All Projects (Company View, owner 2026-12-10): show the Changes button there too, so the crew gets the combined list
+// of signed change orders (src/hub/allprojects.ts). One read of the first project says whether 0041 has run.
+var probed = false;
+function probe(){
+  if (GUEST || probed || st.off) return; probed = true;
+  var s = document.getElementById("proj-sel"), o = s ? [].filter.call(s.options, function(x){ return x.value && !/^__/.test(x.value) && !/^\\+ ?Add/.test(x.textContent); })[0] : null;
+  var url = o ? q(o.value) : ""; if (!url){ probed = false; return; }
+  fetch(url, {credentials:"same-origin", cache:"no-store"}).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, j:j}; }); })
+    .then(function(x){ var b = btn(); if (x.j && x.j.off){ st.off = true; if (b) b.classList.add("ub-cof-off"); return; }
+      if (x.ok && Array.isArray(x.j && x.j.rows) && b) b.classList.remove("ub-cof-off"); })
+    .catch(function(){ probed = false; });
+}
 function docList(pid, docs){
   var ul = mk("ul", "ub-cof-docs"); ul.appendChild(mk("b", null, L("drawings", null, "Drawings")));
   docs.forEach(function(d){
@@ -141,7 +153,8 @@ function draw(){
   sec.appendChild(frag);
 }
 window.__ubCoField = function(pid, view){
-  if (!pid || pid === H().COMPANY) return;
+  if (pid && pid === H().COMPANY){ probe(); return; }
+  if (!pid) return;
   load(pid, false);
   if (view === "cofield") setTimeout(draw, 0);   // the page shows the section right after this hook
 };

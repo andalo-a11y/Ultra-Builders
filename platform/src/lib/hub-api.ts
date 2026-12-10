@@ -41,7 +41,7 @@ export function dbError(e: { code?: string; message?: string }) {
   // a stale version: PT409 since 0026/0034 (40001 kept for a database without them; the API retried that one forever)
   if (e.code === "40001" || e.code === "PT409") return NextResponse.json({ error: "Someone else just changed this. Refresh and try again.", code: "conflict" }, { status: 409, headers: NO_STORE });
   // 0034: an amount or date the Hub can't store ("That amount isn't a number or is too large (amount)…")
-  if (e.code === "22023" && /^That (amount|date) /.test(m)) return NextResponse.json({ error: m, code: "bad_value" }, { status: 400, headers: NO_STORE });
+  if (e.code === "22023" && /^That (amount|date|address|project fact) /.test(m)) return NextResponse.json({ error: m, code: "bad_value" }, { status: 400, headers: NO_STORE });
   if (/unsupported_type|too_large/.test(m)) return NextResponse.json({ error: m.match(/unsupported_type|too_large/)![0], code: m.match(/unsupported_type|too_large/)![0] }, { status: 400, headers: NO_STORE });
   if (/hub_docs_size/.test(m)) return NextResponse.json({ error: "That record is too large to save." }, { status: 400, headers: NO_STORE });
   return NextResponse.json({ error: "Couldn’t save that. Please try again." }, { status: 500, headers: NO_STORE });

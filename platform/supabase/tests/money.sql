@@ -88,6 +88,39 @@ select pg_temp.check((select count(*) from public.hub_read(:H, 'projects/p1/invo
 select pg_temp.blocked($q$select public.hub_write('c1000000-0000-0000-0000-000000000000', 'projects/p1/invoices/i1', 'merge', '{"amount":"2"}')$q$, 'field changes a bill after switch off');
 reset role;
 
+-- Project facts (0047, owner OK 2026-12-10): field staff get `facts` of a project record, never `factsMoney` or
+-- `notesArchive` (money-only by the hub_view whitelist); the same on every read path; other companies nothing.
+select pg_temp.login(:'OWNER');
+set role authenticated;
+select pg_temp.allowed($q$select public.hub_write('c1000000-0000-0000-0000-000000000000', 'projects/p1', 'merge', '{"address":"1 Test Way, Telluride, CO 81435","facts":{"owner":{"name":"Pat Owner","src":"GCA 1/2/2026"},"contract":{"type":"T&M","signed":"2026-01-02","src":"GCA"},"permits":[{"no":"BLD-1","status":"issued","date":"2026-02-03"}]},"factsMoney":{"feePct":20,"rates":{"text":"Carpenter $75/hr"}},"notesArchive":{"text":"old long paragraph $1,000","from":"address"}}')$q$, 'owner saves project facts');
+reset role;
+select pg_temp.login(:'FIELD');
+set role authenticated;
+select pg_temp.check((select data ? 'facts' from public.hub_read(:H, 'projects') where doc_id = 'p1'), 'field without the switch does not get project facts (0047)');
+select pg_temp.check((select data #>> '{facts,owner,name}' from public.hub_read(:H, 'projects') where doc_id = 'p1') = 'Pat Owner', 'field reads the wrong project facts');
+select pg_temp.check((select not (data ? 'factsMoney') and not (data ? 'notesArchive') from public.hub_read(:H, 'projects') where doc_id = 'p1'), 'field without the switch reads money facts or older notes');
+select pg_temp.check(not exists (select 1 from jsonb_array_elements(public.hub_read_many(:H, array['projects']) -> 'projects') e
+                                  where (e.value -> 'data') ? 'factsMoney' or (e.value -> 'data') ? 'notesArchive'), 'hub_read_many gives field money facts');
+select pg_temp.check(not exists (select 1 from public.hub_changes_since(:H, 0) c where c.parent = 'projects'
+                                  and (coalesce(c.data, '{}') ? 'factsMoney' or coalesce(c.data, '{}') ? 'notesArchive')), 'feed gives field money facts');
+select pg_temp.check(exists (select 1 from public.hub_changes_since(:H, 0) c where c.parent = 'projects' and coalesce(c.data, '{}') ? 'facts'), 'feed hides project facts from field');
+select pg_temp.blocked($q$select public.hub_write('c1000000-0000-0000-0000-000000000000', 'projects/p1', 'merge', '{"facts":{"owner":{"name":"x"}}}')$q$, 'field changes project facts');
+reset role;
+-- (still signed in as field; read as the database owner, the function checks the person in the token)
+-- the assistant's read path (assistant_visible → hub_view) follows the same rule
+select pg_temp.check((select (private.assistant_visible(:H, d) ? 'facts') and not (private.assistant_visible(:H, d) ? 'factsMoney') and not (private.assistant_visible(:H, d) ? 'notesArchive')
+                        from public.hub_docs d where d.company_id = :H and d.path = 'projects/p1'), 'assistant read path gives field money facts or hides facts');
+update public.company_members set money = true where user_id = :'FIELD' and company_id = :H;
+select pg_temp.login(:'FIELD');
+set role authenticated;
+select pg_temp.check((select data ? 'factsMoney' and data ? 'notesArchive' from public.hub_read(:H, 'projects') where doc_id = 'p1'), 'field WITH the switch misses money facts');
+reset role;
+update public.company_members set money = false where user_id = :'FIELD' and company_id = :H;
+select pg_temp.login(:'XOWNER');
+set role authenticated;
+select pg_temp.check((select count(*) from public.hub_read(:H, 'projects')) = 0, 'other company reads project facts');
+reset role;
+
 \o
 select case when count(*) = 0 then 'ALL MONEY SWITCH TESTS PASSED' else 'FAILED: ' || string_agg(why, '; ') end from pg_temp.failures;
 do $$ begin if exists (select 1 from pg_temp.failures) then raise exception 'money switch tests failed'; end if; end $$;

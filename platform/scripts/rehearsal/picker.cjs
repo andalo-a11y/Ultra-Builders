@@ -32,9 +32,16 @@ const selVal = (p) => p.evaluate(() => document.getElementById("proj-sel").value
 
   await o.locator("#ubp-btn").click(); await sleep(300);
   check("Opens with the search box ready to type", await o.locator("#ubp-pop.on").isVisible() && await o.evaluate(() => document.activeElement && document.activeElement.id === "ubp-q"));
+  // the lines under the names come from one read of the project records, made when the menu first opens
+  for (let i = 0; i < 40 && (await o.locator("#ubp-list .ubp-o small").count()) < 3; i++) await sleep(150);
   const listText = await o.locator("#ubp-list").innerText();
   check("Lists every project and Company View, with Add a project at the bottom", projects.every((p) => listText.includes(p.name)) && listText.includes("All Projects") && await o.locator(".ubp-add").isVisible(), listText.slice(0, 200));
-  if (A.address) check("Shows each project's address under its name", listText.includes(A.address), A.address);
+  // Project facts (0047): one short line per project: the facts line, or the street only (never the old paragraph)
+  const street = (a) => String(a || "").split(/ · | — |; | \(|\n/)[0].trim();
+  const lines = () => o.locator("#ubp-list .ubp-o small").evaluateAll((els) => els.map((e) => e.textContent || ""));
+  if (A.address) check("Shows each project's street under its name (not the old paragraph)", listText.includes(street(A.address)) && !/Pat Example|EX-26-001/.test(listText), street(A.address));
+  check("A project with Project facts shows its facts line (owner · contract + fee for the office)", (await lines()).some((t) => /^Owner: Robin Example · T&M \+ 18%/.test(t)), (await lines()).join(" / "));
+  check("Every line under a name is at most 70 characters", (await lines()).every((t) => t.length <= 70), (await lines()).join(" / "));
   await o.screenshot({ path: SH + "picker-open.png" });
 
   // search by part of the name → Enter opens it
@@ -85,6 +92,9 @@ const selVal = (p) => p.evaluate(() => document.getElementById("proj-sel").value
   await f.goto(BASE + "/hub"); await f.waitForSelector("#ubp-btn", { timeout: 15000 }).catch(() => {}); await sleep(2000);
   await f.locator("#ubp-btn").click(); await sleep(250);
   check("Field: picker works", await f.locator("#ubp-pop.on").isVisible() && (await f.locator("#ubp-list .ubp-o").count()) >= 1);
+  for (let i = 0; i < 40 && (await f.locator("#ubp-list .ubp-o small").count()) < 3; i++) await sleep(150);
+  const flines = await f.locator("#ubp-list .ubp-o small").evaluateAll((els) => els.map((e) => e.textContent || ""));
+  check("Field: the facts line without the fee %", flines.some((t) => /^Owner: Robin Example · T&M/.test(t)) && !flines.some((t) => /%/.test(t)), flines.join(" / "));
   check("No page errors (field)", !f.errs.length, f.errs.join(" | ").slice(0, 300));
 
   // phone: opens as a sheet from the bottom, fits the screen, keyboard doesn't pop
