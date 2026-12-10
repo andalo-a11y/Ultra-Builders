@@ -8,12 +8,16 @@
 //   shape    records missing the fields the screens need (title on documents, vendor/amount on invoices, date on
 //            events, number on draws) — they show as blank rows
 //   dupes    the same file attached twice to one record
+//   reraised open Needs Your Call items with the same topic (dismissKey) as a closed one: a run raised again a
+//            question someone already answered, ignored or fixed (RUNBOOK §5.2) — new in 36 h = a problem
+//   supplierOpen open Needs Your Call items about a supplier (RULES §10): suppliers never get their own item
 //
 //   node scripts/hub-health.mjs <workdir>    → <workdir>/health.json + a summary; exit 0 = healthy, 3 = problems
 // Env: SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY; sync key header via the network proxy (or HUB_SYNC_TOKEN).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileRefs } from "./hub-twoway.mjs";
+import { NL } from "../src/lib/needs-rules.ts";
 
 const W = process.argv[2];
 if (!W) { console.error("usage: node scripts/hub-health.mjs <workdir>"); process.exit(1); }
@@ -48,7 +52,7 @@ const paths = [...new Set(Object.keys(state.data.h || {}).concat([...since]))];
 const recs = new Map();
 for (let i = 0; i < paths.length; i += 400) for (const r of await rpc("hub_sync_get", { p_paths: paths.slice(i, i + 400) })) if (r.version !== -1) recs.set(r.path, r.data);
 
-const out = { at: new Date().toISOString(), records: recs.size, files: [], attach: [], notes: [], links: [], shape: [], dupes: [], mailOnly: [], newAttach: [], newNotes: [] };
+const out = { at: new Date().toISOString(), records: recs.size, files: [], attach: [], notes: [], links: [], shape: [], dupes: [], mailOnly: [], newAttach: [], newNotes: [], reraised: [], newReraised: [], supplierOpen: [] };
 // "new" = written by a person or a run in the last 36 h: these break the standing rules and must be fixed now
 const SINCE = new Date(Date.now() - 36 * 3600e3).toISOString();
 const isNew = (d) => [d.autoAt, d.createdAt, d.updatedAt].some((t) => typeof t === "string" && t > SINCE);
@@ -115,8 +119,24 @@ for (const [p, d] of recs) {
   for (const a of realFiles(d)) { const k = a.sha || `${a.name}|${a.size}`; if (seen.has(k)) { out.dupes.push({ path: p, name: a.name }); break; } seen.add(k); }
 }
 
+// Needs Your Call: closed topics raised again, and supplier items (owner 2026-12-10)
+{
+  const today = new Date().toISOString().slice(0, 10), closed = new Map(), open = [];
+  for (const [p, d] of recs) {
+    if (!d || !(/^review\/[^/]+$/.test(p) || /^projects\/[^/]+\/review\/[^/]+$/.test(p))) continue;
+    if (NL.isOpen(d, today)) open.push([p, d]);
+    else if (d.status !== "snoozed") { const k = NL.dismissKey(d); if (k && !closed.has(k)) closed.set(k, p); }
+  }
+  for (const [p, d] of open) {
+    const k = NL.dismissKey(d);
+    if (k && closed.has(k)) { const row = { path: p, closed: closed.get(k), dismissKey: k }; out.reraised.push(row); if (isNew(d)) out.newReraised.push(row); }
+    // a draw-check card may list supplier invoices as lines inside it (AGENTS C); any other supplier item is wrong
+    if (NL.isSupplierItem(d) && !/draw/i.test(String(d.kind || ""))) out.supplierOpen.push({ path: p, vendor: NL.vendorOf(d) || d.title || "" });
+  }
+}
+
 writeFileSync(join(W, "health.json"), JSON.stringify(out, null, 1));
-const counts = Object.fromEntries(["files", "attach", "notes", "links", "shape", "dupes", "mailOnly", "newAttach", "newNotes"].map((k) => [k, out[k].length]));
-console.log(`health: ${recs.size} records, ${refs.size} files · PROBLEMS: missing files ${counts.files}, bad links ${counts.links}, duplicate files ${counts.dupes}, new Gmail-only documents ${counts.newAttach}, new long notes ${counts.newNotes} · BACKLOG: Gmail-only documents ${counts.attach}, long/unlabeled notes ${counts.notes}, incomplete records ${counts.shape}, field items linking only to the mailbox ${counts.mailOnly}`);
+const counts = Object.fromEntries(["files", "attach", "notes", "links", "shape", "dupes", "mailOnly", "newAttach", "newNotes", "reraised", "newReraised", "supplierOpen"].map((k) => [k, out[k].length]));
+console.log(`health: ${recs.size} records, ${refs.size} files · PROBLEMS: missing files ${counts.files}, bad links ${counts.links}, duplicate files ${counts.dupes}, new Gmail-only documents ${counts.newAttach}, new long notes ${counts.newNotes}, closed questions raised again ${counts.newReraised}, open supplier items ${counts.supplierOpen} · BACKLOG: Gmail-only documents ${counts.attach}, long/unlabeled notes ${counts.notes}, incomplete records ${counts.shape}, field items linking only to the mailbox ${counts.mailOnly}, closed questions open again ${counts.reraised}`);
 // exit 3 = something broke or a standing rule was broken in the last 36 h → the scheduled check notifies
-if (counts.files || counts.links || counts.dupes || counts.newAttach || counts.newNotes) process.exitCode = 3;
+if (counts.files || counts.links || counts.dupes || counts.newAttach || counts.newNotes || counts.newReraised || counts.supplierOpen) process.exitCode = 3;

@@ -52,7 +52,7 @@ Owner of every judgement call: **Nick**. The app's **Needs Your Call** list is h
 3. **Aging** is computed by the app from `dueDate`. Never store it.
 4. **AIA G702/G703 and pay apps:** use **Current Payment Due** only, never "Total Due" (which repeats earlier draws). A pay app, payment application, application for payment, CAP702, requisition, pay request, progress billing or a sub's "Draw #N" **is an invoice**. Ref = "Pay App #N".
 5. **A bid, proposal, quote or estimate is not an invoice.** It goes in `estimates`, even if QuickBooks turned it into a bill. Flag that bill as an `issue`. Example: the Chavez $88,500 over-excavation bid.
-6. **Vendors left off — never itemised in a project:** **EAS Framing** (on payroll, invoices through his own LLC — Nick 11/24), **Builders First Source** and **Ace Hardware** (one monthly-statement line on the Unpaid Bills sheet only).
+6. **EAS Framing is never itemised as a sub** (on payroll, invoices through his own LLC — Nick 11/24; on client draws see the repo CLAUDE.md). **Suppliers** (Builders FirstSource incl. Montrose Millwork, Timberline Ace, Viking, England Fence, Bruin, Fuel Express): the Hub does hold their invoice records on each project, shown rolled up to **one line per supplier per job** (`supplierGroup`); on the Unpaid Bills sheet BFS and Ace stay one monthly-statement line. They are never asked about in Needs Your Call (§10).
 7. **Not project invoices:**
    - Ultra Builders' own labour, PM, timesheet or "UB" invoices to the owner, and Ultra's insurance invoices. Those show the client our hours; they are not vendor costs.
    - Owner-direct invoices, where the owner pays the vendor (e.g. Black Canyon Engineers $6,250 on 122 Adams). Record them only with the note "owner-direct", and never count them as Ultra's payable.
@@ -189,6 +189,21 @@ Owner of every judgement call: **Nick**. The app's **Needs Your Call** list is h
 Review item fields:
 - `{kind, rank (0 urgent … 5 low), title, question, summary, facts, assumptions, opinion, source, sources, detail, proposed (machine-readable change applied on "Yes"), needsNote (true when the answer must be typed, e.g. which project), notePrompt, amount, status:"open", createdAt, runId}`.
 - Doc id: a stable key, `<kind>-<vendor-first-word>-<ref or date>`, so the same question is never raised twice.
+- `dismissKey` (owner, 2026-12-10): the item's **topic**, written on every new item: `<kind>|<vendor, lower case, no punctuation>|<ref>|<amount to 2 decimals>`
+  (e.g. `issue|bruin waste management|48943|321.00`), or `sync|<record path>` for two-way sync questions. Never a
+  date in it. A run skips a new item whose topic is already on any review item or in `ops/state.checked` (RUNBOOK §5.2).
+- `links` (optional): `[{label, path}]` — the records the item is about (`projects/<id>/invoices/<doc>` …). The
+  **Update…** button opens them; when the person saves that record the item closes as "updated".
+- `proposed.remove`: a record path (or a list) a Yes removes; a path without `projects/<id>/` is under the item's own
+  project. The two-way sync mirrors that delete to the website without asking once the item is `applied`.
+- `parent`: on a follow-up question, the doc path of the closed item it narrows (RUNBOOK §2).
+
+**What people set from the buttons (website, owner 2026-12-10).** `status` is one of open · accepted · ignored ·
+applied · **done** (fixed by hand) · **snoozed** (`snoozeUntil` = YYYY-MM-DD; it shows again that day). A closed
+item carries `resolvedAt`, `resolvedBy` (user id), `resolvedByName`, `resolution` (done · ignored · updated · answered),
+and as needed `ignoreReason`, `ignoreRule`, `answers[]` (one per question, for items whose `question` asks several
+things), `resolvedRecord` (the record saved through Update…). Managers' "ignore everything from …" rules live in
+`ops/needs-rules` (`rules: [{match, label, by, byName, at}]`); open items they match are hidden and closed.
 
 **Every new review item is written structured (owner, 2026-12-09 — standing rule).** People read these on a phone; the
 website shows the question first, then the summary, then Facts / Assumptions / Opinion as short bullets.
@@ -295,7 +310,7 @@ town portal notices), the email rendered to a PDF (sender, date, subject, body).
 Owner, 2026-12-10: "For the Needs Your Call / needs attention section, please do not put anything from Builders
 FirstSource, Ace (Timberline Ace Hardware), Viking (Viking Rentals), England (England Fence), Bruin (Bruin Waste)."
 
-**The five suppliers** (match the vendor name, the email sender, the QuickBooks vendor and `supplierGroup`, any case):
+**The suppliers** (match the vendor name, the email sender, the QuickBooks vendor and `supplierGroup`, any case):
 
 | Supplier | Also written as |
 |---|---|
@@ -304,19 +319,24 @@ FirstSource, Ace (Timberline Ace Hardware), Viking (Viking Rentals), England (En
 | Viking | Viking Rentals, Viking Rental, Viking Rentals-Telluride |
 | England | England Fence |
 | Bruin | Bruin Waste Management, Bruin Waste, T S Landfill |
+| Fuel Express | Fuel Express (added by the owner 2026-12-10, with the Needs Your Call buttons) |
 
-Pattern for scripts: `builders?\s*first\s*source|\bbfs\b|montrose\s*mill|\bace\s*hardware\b|timberline\s*ace|viking\s*rental|england\s*fence|bruin\s*waste|\bbruin\b|\bt\.?\s*s\.?\s*landfill\b`.
-Not on the list: **Fuel Express** (it is in the supplier roll-up) and every subcontractor — raise those as usual.
+Pattern for scripts: `builders?\s*first\s*source|\bbfs\b|montrose\s*mill|\bace\s*hardware\b|timberline\s*ace|viking\s*rental|england\s*fence|bruin\s*waste|\bbruin\b|\bt\.?\s*s\.?\s*landfill\b|fuel\s*express`
+(the same list in code: `platform/src/lib/needs-rules.ts`). Every subcontractor is still raised as usual.
+Suppliers are not subcontractors: lien waivers are "not needed" for them, and the website's Needs Attention list
+leaves them out of its check / overdue / paperwork rows (paperwork rows are only for paid subcontractors).
 
 1. **Never raise a Needs Your Call item about these suppliers** — any kind, project or company level, any run
    (evening update, weekly full run, its agents A–E, Inspection watch, live sessions) and any script. That includes:
    "not in QuickBooks", "paid with no matching payment", paid-but-no-check, possible double payment, second receipt,
    pay links, missing lien waivers, `assign` / `new_invoice` / `remove` / `conflict` items, and Unpaid Bills sheet status
    lists.
-2. **Combined items leave their lines out.** Payment checks (AGENTS B.2), draw checks (AGENTS C), "Invoices nowhere"
+2. **Combined items leave their lines out.** Payment checks (AGENTS B.2), "Invoices nowhere"
    (AGENTS B.4), sheet-versus-draw lists (RUNBOOK §3.3b.5, AGENTS B.3) and QuickBooks payment lists: no supplier line in
    `title`, `question`, `summary`, `facts`, `detail` or `amount`. If only supplier lines are left, raise nothing
    (a payment check whose only gap is a supplier bill is "all subs paid").
+   **Draw checks are the one exception** (owner, 2026-12-10): supplier invoices stay in the draw check (AGENTS C), but
+   only as lines inside that draw's one draw-check card — never their own item, never a push.
 3. **Everything else stays the same.** Their invoices and payments are still recorded on the project (supplier roll-up,
    job cost, cost book, draws and draft draws, files), still count in the money totals (§3.3b ties to the Unpaid Bills
    sheet), and facts with a source are still applied automatically (§5). Only the asking stops.
@@ -326,6 +346,6 @@ Not on the list: **Fuel Express** (it is in the supplier roll-up) and every subc
    (The Unpaid Bills sheet's own markup list is the Daily A/P update's, not Needs Your Call; it is unchanged.)
 5. **Items already open are not closed by a run** — the owner decides each one. A run never adds facts or
    "Updated …" lines to them and never raises them again under a new key.
-6. Two-way sync questions (`review/sync-*`) come from code (`platform/scripts/hub-twoway.mjs`); they follow this rule
-   once that code is changed (planned with the Needs Your Call buttons). Until then a supplier record changed on both
-   sides can still be asked about.
+6. Two-way sync questions (`review/sync-*`) come from code (`platform/scripts/hub-twoway.mjs`), which follows this
+   rule (2026-12-10): a supplier record changed on both sides keeps the website version and is written to the sync's
+   `log.json` (`supplierKept`); a supplier record deleted on one side is logged (`supplierNotAsked`), never asked.
