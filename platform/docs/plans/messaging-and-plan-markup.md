@@ -475,3 +475,23 @@ Owner: "allow subs and other people to view plans within the project, much like 
 - **Start takeoff** (owner / admin / office) links to Estimate / Takeoff with the current set picked (AI takeoff,
   estimator Phase 4).
 - `/plans` keeps working as before and has a "Plans in the Hub" link.
+
+## Mark up from inside the project (owner 2026-12-10, usability fix)
+Owner: "When I press a specific plan, it opens the little menu … when I press Open, it just takes me to another browser tab.
+I need it to be within the project." Cause: plan PDFs in Plans & Documents only had the raw file link (`target=_blank`), so
+the viewer above was reachable only from the Plans tab, which the owner hadn't found. Fix (`src/hub/plans.ts`,
+`src/components/plans/Plans.tsx`), no data or rule changes:
+- **Plans & Documents:** every plans / spec document with a PDF has a primary **View & mark up** on its row and at the top of
+  its form; "Open" on those PDFs opens the viewer in the same browser tab, with a small **Download** for the raw file. A set
+  whose sheets aren't prepared yet is prepared on the way (progress bar), then its first sheet opens
+  (`/plans/<project>?prepare=<file>&doc=<doc>&from=hub&open=1&back=documents`).
+- **Plans tab:** each set has **View & mark up** (its first sheet; prepared first if needed); "Prepare sheets" also opens the
+  sheet when done.
+- **Viewer:** "← Back to <project>" returns to the Hub tab it came from (`/hub#documents` or `/hub#plans`, kept in the
+  address); a big **Mark up** button (pencil) under the sheet, tools 44 px tall on a phone; a one-time hint "Draw on the
+  sheet, Save, then Ask as RFI or Send as message" (`localStorage` `ubp-pl-hint`, DATA-MAP); after Save the markup shows
+  under the sheet with **Ask as RFI** and **Send as message** (was "Send to…", EN/ES). The viewer's top bar was clipped to
+  8 px by a class shared with the progress bar; fixed.
+- Tests: `scripts/rehearsal/plans.cjs` walks the owner's path on a computer and a phone (Documents → View & mark up →
+  prepare → cloud → Save → Ask as RFI → RFI in the Hub; → Send as message → message; Back; Plans tab set) and fails on any
+  new browser tab. Screenshots: `docs/screenshots/plan-markup/`.

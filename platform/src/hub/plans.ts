@@ -10,6 +10,11 @@
 //    progress bar (/plans/<project>?prepare=<file>&doc=<doc>&from=hub), then comes back here. A set with a PDF but no
 //    sheets yet has "Prepare sheets".
 //  - Owner / admin / office: "Start takeoff" opens Estimate / Takeoff with this set picked (AI takeoff, 0044).
+//  - Owner 2026-12-10 ("when I press Open, it just takes me to another browser tab. I need it to be within the project"):
+//    a set on this tab has "View & mark up" (its first sheet; a set not prepared yet is prepared first, with progress,
+//    then opens), and in Plans & Documents every plans / spec document with a PDF gets "View & mark up" on its row and
+//    at the top of its form; "Open" on those PDFs opens the viewer in the same browser tab ("Download" keeps the raw
+//    file). The viewer's "← Back to <project>" returns to the tab it came from (/hub#documents or /hub#plans).
 // Before 0044 runs the API answers {off:true} and the tab stays hidden.
 // Added like the other tabs (src/hub/cofield.ts): each fix names the exact text it expects once; if the page changed,
 // withPlans returns the page unchanged. Everything is built with createElement / textContent (security scan check 11).
@@ -53,6 +58,12 @@ const STYLE = `<style>
 .ub-pl-bar{height:8px;border-radius:999px;background:#2a2930;overflow:hidden}
 .ub-pl-bar>i{display:block;height:100%;width:0;background:#5ee69a;transition:width var(--dur-move,220ms) var(--ease-out,cubic-bezier(0.23,1,0.32,1))}
 .ub-pl-row{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+#v-plans .ub-pl-sethead .ub-pl-go{margin-left:auto}
+.ub-pv-go{margin-bottom:6px}
+.ub-pv-dl{color:var(--accent);font-size:12.5px}
+.ub-pv-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:12px 14px;margin:0 0 14px;border-radius:12px;background:rgba(106,168,255,.12);border:1px solid rgba(106,168,255,.38)}
+.ub-pv-top .btn{min-height:44px;font-size:15px}
+.ub-pv-top span{flex:1 1 220px;font-size:13px;color:rgba(255,255,255,.85)}
 @media (max-width:760px){#v-plans .ub-pl-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#v-plans .ub-pl-sheet{padding:6px}}
 @media (prefers-reduced-motion:reduce){#v-plans .ub-pl-sheet,.ub-pl-bar>i{transition:none}}
 </style>`;
@@ -66,6 +77,7 @@ const SCRIPT = `
 "use strict";
 var H = function(){ return window.__hubAPI || {}; };
 var L = function(k, v, en){ var key = "hub.pl." + k, s = window.UBL ? window.UBL(key, v) : key; if (s === key){ s = en || k; if (v) s = String(s).replace(/\\{(\\w+)\\}/g, function(m, x){ return v[x] != null ? String(v[x]) : m; }); } return String(s); };
+var LV = function(k, en){ var key = "hub.pv." + k, s = window.UBL ? window.UBL(key) : key; return String(s === key ? en : s); };
 var GUEST = document.documentElement.classList.contains("ubg-html");
 var FILE = /^[0-9a-f]{32}$/, UUID = /^[0-9a-f-]{36}$/;
 var st = {pid:null, at:0, busy:false, data:null, err:false, off:false, drawn:""};
@@ -96,20 +108,26 @@ function load(pid, force){
       honourHash();
     }).catch(function(){ st.busy = false; st.at = Date.now(); st.err = true; draw(); });
 }
-/* Links back from the viewer / prepare page use /hub#plans, but the Hub's start lands staff on Overview: open the tab
-   once it is shown and loaded (for up to 15 s after the page opened; a tap on another tab meanwhile wins). */
-var START = Date.now(), WANT = null;   // null: not looked yet (the hash isn't there yet while this script first runs)
+/* Links back from the viewer / prepare page use /hub#plans, /hub#documents (and the viewer's "Open RFI" /hub#rfis), but
+   the Hub's start lands staff on Overview: open that tab once it is shown (Plans: and loaded), for up to 15 s after the
+   page opened; a tap on another tab meanwhile wins. */
+var HASH_TABS = ["plans", "documents", "rfis"];
+function hashTab(){ var h = String(location.hash || "").slice(1); return HASH_TABS.indexOf(h) >= 0 ? h : ""; }
+var START = Date.now(), WANT = null, WTAB = "";   // null: not looked yet (the hash isn't there yet while this script first runs)
 document.addEventListener("click", function(e){ if (e.isTrusted && WANT && e.target && e.target.closest && e.target.closest(".side-btn, .tab-btn, nav button, nav a")) WANT = 0; }, true);
-window.addEventListener("hashchange", function(){ if (location.hash === "#plans"){ WANT = Date.now(); honourHash(); } });   // a link to #plans from inside the Hub
+window.addEventListener("hashchange", function(){ var t = hashTab(); if (t){ WANT = Date.now(); WTAB = t; honourHash(); } });   // a link to #plans from inside the Hub
 function honourHash(){
-  if (WANT === null) WANT = location.hash === "#plans" ? START : 0;
+  if (WANT === null){ WTAB = hashTab(); WANT = WTAB ? START : 0; }
   if (!WANT) return;
   if (Date.now() - WANT > 15000){ WANT = 0; return; }
-  var b = btn(); if (!b || b.classList.contains("ub-pl-off") || !st.data) return;
-  setTimeout(function(){ var sec = document.getElementById("v-plans"); if (WANT && sec && sec.hidden) b.click(); }, 60);
+  var b = document.querySelector('.side-btn[data-tab="' + WTAB + '"]'); if (!b) return;
+  if (WTAB === "plans" && (b.classList.contains("ub-pl-off") || !st.data)) return;
+  setTimeout(function(){ var sec = document.getElementById("v-" + WTAB); if (WANT && sec && sec.hidden) b.click(); }, 60);
 }
-function viewer(project, sheet){ return "/plans/" + encodeURIComponent(project) + "?sheet=" + encodeURIComponent(sheet) + "&from=hub"; }
-function prepUrl(project, doc, file){ return "/plans/" + encodeURIComponent(project) + "?prepare=" + encodeURIComponent(file) + "&doc=" + encodeURIComponent(doc) + "&from=hub"; }
+// back: the Hub tab the viewer's "← Back to <project>" returns to (plans is the viewer's default)
+function viewer(project, sheet, back){ return "/plans/" + encodeURIComponent(project) + "?sheet=" + encodeURIComponent(sheet) + "&from=hub" + (back === "documents" ? "&back=documents" : ""); }
+function prepUrl(project, doc, file, open, back){ return "/plans/" + encodeURIComponent(project) + "?prepare=" + encodeURIComponent(file) + "&doc=" + encodeURIComponent(doc) + "&from=hub"
+  + (open ? "&open=1" : "") + (back === "documents" ? "&back=documents" : ""); }
 function rememberProject(){ try { localStorage.setItem("ubp-project", st.pid); } catch(e){} }
 function sheetCard(d, s){
   var li = mk("li"), b = mk("button", "ub-pl-sheet"); b.type = "button"; b.setAttribute("data-sheet", s.id);
@@ -121,7 +139,7 @@ function sheetCard(d, s){
   } else b.appendChild(mk("span", "ub-pl-pic none"));
   b.appendChild(mk("span", "ub-pl-no", label));
   if (s.title) b.appendChild(mk("span", "ub-pl-tt", s.title));
-  b.addEventListener("click", function(){ rememberProject(); location.assign(viewer(d.project, s.id)); });
+  b.addEventListener("click", function(){ rememberProject(); location.assign(viewer(d.project, s.id, "plans")); });
   li.appendChild(b); return li;
 }
 function setBlock(d, set, sheets){
@@ -130,6 +148,15 @@ function setBlock(d, set, sheets){
   head.appendChild(mk("span", "ub-pl-pill" + (set.current ? "" : " old"), set.current ? L("current", null, "Current") : L("older", null, "Older revision")));
   var meta = [set.rev ? (/^rev\\b/i.test(set.rev) ? set.rev : L("rev", {rev:set.rev}, "Rev {rev}")) : "", set.date || "", L("nSheets", {n:sheets.length}, "{n} sheets")].filter(Boolean);
   head.appendChild(mk("span", "ub-pl-meta", meta.join(" · ")));
+  // the set itself opens its first sheet (owner 2026-12-10: no extra steps); not prepared yet → prepared first, then opened
+  var firstPdf = Array.isArray(set.pdfs) ? set.pdfs.filter(function(f){ return f && FILE.test(String(f.id)); })[0] : null;
+  if (sheets.length || (!GUEST && d.staff && firstPdf)){
+    var open = mk("button", "btn primary ub-pl-go", LV("go", "View & mark up")); open.type = "button"; open.setAttribute("data-ub-pv-set", set.doc);
+    open.addEventListener("click", function(){ rememberProject();
+      var first = sheets.slice().sort(function(a, b){ return (a.page || 0) - (b.page || 0); })[0];
+      location.assign(first ? viewer(d.project, first.id, "plans") : prepUrl(d.project, set.doc, firstPdf.id, true, "plans")); });
+    head.appendChild(open);
+  }
   box.appendChild(head);
   if (sheets.length){ var ul = mk("ul", "ub-pl-grid"); sheets.forEach(function(s){ ul.appendChild(sheetCard(d, s)); }); box.appendChild(ul); }
   var pdfs = Array.isArray(set.pdfs) ? set.pdfs.filter(function(f){ return f && FILE.test(String(f.id)); }) : [];
@@ -138,7 +165,7 @@ function setBlock(d, set, sheets){
     pdfs.filter(function(f){ return !done[f.id]; }).forEach(function(f){
       var p = mk("div", "ub-pl-prep"); p.appendChild(mk("span", null, L("notPrepared", {name:f.name}, "{name}: sheets not prepared yet")));
       var go = mk("button", "btn", L("prepare", null, "Prepare sheets")); go.type = "button";
-      go.addEventListener("click", function(){ rememberProject(); location.assign(prepUrl(d.project, set.doc, f.id)); });
+      go.addEventListener("click", function(){ rememberProject(); location.assign(prepUrl(d.project, set.doc, f.id, true, "plans")); });
       p.appendChild(go); box.appendChild(p);
     });
   }
@@ -254,10 +281,82 @@ function landed(pid, doc, olds){
     })();
   });
 }
+// ---- Plans & Documents: "View & mark up" on plan / spec PDFs, inside the project (owner 2026-12-10) ----
+var PV_TYPES = {plans:1, spec:1};
+function attId(a){ if (!a) return ""; var id = String(a.id || ""); if (FILE.test(id)) return id; var m = /^\\/_blob\\/([0-9a-f]{32})$/.exec(String(a.url || "")); return m ? m[1] : ""; }
+function isPdf(a){ return !!a && (a.contentType === "application/pdf" || /\\.pdf$/i.test(String(a.name || ""))) && !!attId(a); }
+function hasSheets(doc){ return !!(st.data && (st.data.sheets || []).some(function(s){ return s.doc === doc; })); }
+// a document that opens in the viewer: plans / spec with a PDF (staff can prepare it); guests only once it has sheets
+window.__ubPvIs = function(d){
+  if (!d || !PV_TYPES[d.type] || !Array.isArray(d.attachments) || !d.attachments.some(isPdf)) return false;
+  return GUEST ? hasSheets(d.id) : true;
+};
+window.__ubPvPdf = function(d, a){ return window.__ubPvIs(d) && isPdf(a); };
+function say(m){ var h = H(); if (h.toast) h.toast(m); }
+var going = false;
+// doc (and the PDF tapped, if any) → its first sheet in the viewer; not prepared yet → prepared first, then opened
+function goDoc(doc, file){
+  var pid = st.pid || H().pid, url = pid && q(pid); if (!url || going) return;
+  going = true; say(LV("opening", "Opening the plans…"));
+  fetch(url, {credentials:"same-origin", cache:"no-store"}).then(function(r){ return r.json(); }).then(function(j){
+    going = false;
+    if (!j || j.off || j.denied || !Array.isArray(j.sheets)) return say(LV("fail", "Couldn't open the plans. Check your connection and try again."));
+    if (st.pid === pid){ st.data = j; st.at = Date.now(); }
+    if (!j.project) return say(LV("noProject", "Plans aren't set up for this project yet. Ask the office to link it to a website project."));
+    var mine = j.sheets.filter(function(s){ return s.doc === doc; }), pick = file ? mine.filter(function(s){ return s.file === file; }) : [];
+    var list = (pick.length ? pick : mine).slice().sort(function(a, b){ return (a.page || 0) - (b.page || 0); });
+    rememberProject();
+    if (list.length && (!file || pick.length)) return location.assign(viewer(j.project, list[0].id, "documents"));
+    var set = (j.sets || []).filter(function(s){ return s.doc === doc; })[0], pdfs = set && Array.isArray(set.pdfs) ? set.pdfs : [];
+    var f = pdfs.filter(function(x){ return x && x.id === file; })[0] || (list.length ? null : pdfs[0]);
+    if (list.length && !f) return location.assign(viewer(j.project, list[0].id, "documents"));
+    if (!GUEST && j.staff && f && FILE.test(String(f.id))) return location.assign(prepUrl(j.project, doc, f.id, true, "documents"));
+    say(LV("notReady", "The sheets for this set aren't ready yet. Ask the office to prepare them."));
+  }).catch(function(){ going = false; say(LV("fail", "Couldn't open the plans. Check your connection and try again.")); });
+}
+// one listener, before the Hub's own (a row tap opens the form; a file link opened a new browser tab)
+document.addEventListener("click", function(e){
+  var t = e.target && e.target.closest && e.target.closest("[data-ub-pv],[data-ub-pv-file]"); if (!t) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  goDoc(t.getAttribute("data-ub-pv") || t.getAttribute("data-ub-pv-doc"), t.getAttribute("data-ub-pv-file") || "");
+}, true);
+// the document form: "View & mark up" at the top, and its PDF links open the viewer in this tab (+ a small Download)
+window.__ubPvModal = function(d){
+  if (!window.__ubPvIs(d)) return;
+  var body = document.querySelector("#modal .m-body"); if (!body || body.querySelector(".ub-pv-top")) return;
+  var top = mk("div", "ub-pv-top"), go = mk("button", "btn btn-primary ub-pv-go", LV("go", "View & mark up"));
+  go.type = "button"; go.setAttribute("data-ub-pv", d.id);
+  top.appendChild(go); top.appendChild(mk("span", null, LV("modalHint", "Opens the sheets inside this project: zoom, mark up, then ask an RFI or send it as a message.")));
+  body.insertBefore(top, body.firstChild);
+  var slots = document.getElementById("x-slots"); if (!slots) return;
+  function fix(){
+    Array.prototype.forEach.call(slots.querySelectorAll(".file"), function(row){
+      if (row.getAttribute("data-ub-pv-done")) return;
+      var a0 = row.querySelector("a[href], a[data-save]"); if (!a0) return;
+      var m = /\\/_blob\\/([0-9a-f]{32})/.exec(a0.getAttribute("href") + " " + (a0.getAttribute("data-save") || ""));
+      var att = m && (d.attachments || []).filter(function(a){ return attId(a) === m[1]; })[0];
+      row.setAttribute("data-ub-pv-done", "1");
+      if (!att || !isPdf(att)) return;
+      var id = attId(att);
+      Array.prototype.forEach.call(row.querySelectorAll("a"), function(a){
+        a.removeAttribute("target"); a.setAttribute("data-ub-pv-file", id); a.setAttribute("data-ub-pv-doc", d.id);
+        if (a.classList.contains("ubn-open")) a.textContent = LV("open", "Open");
+      });
+      if (!row.querySelector(".ub-pv-dl")){
+        var dl = mk("a", "ub-pv-dl", LV("download", "Download")); dl.href = "/_blob/" + id; dl.setAttribute("download", String(att.name || "plans.pdf"));
+        var rm = row.querySelector("[data-rm]"); row.insertBefore(dl, rm || null);
+      }
+    });
+  }
+  fix();
+  var mo = new MutationObserver(function(){ if (!slots.isConnected){ mo.disconnect(); return; } fix(); });
+  mo.observe(slots, {childList:true, subtree:true});
+};
 window.__ubPlans = function(pid, view){
   if (!pid || pid === H().COMPANY){ hide(true); return; }
   load(pid, view === "plans");
-  if (view === "plans"){ setTimeout(draw, 0); if (WANT && st.data) WANT = 0; }   // the page shows the section right after this hook
+  if (view === "plans") setTimeout(draw, 0);   // the page shows the section right after this hook
+  if (WANT && WTAB && view === WTAB && (WTAB !== "plans" || st.data)) WANT = 0;
   else honourHash();
 };
 window.__ubPlansKick = function(){ try { window.__ubPlans(H().pid, null); } catch(e){} };
@@ -278,6 +377,27 @@ export const PLANS_FIXES: Fix[] = [
   { name: "plans-script", find: "/* ---------- change orders ---------- */", replace: SCRIPT + "\n/* ---------- change orders ---------- */" },
 ];
 
+// Plans & Documents (owner 2026-12-10): "View & mark up" on a plan / spec PDF's row (before its file links, which become
+// "Download" for those PDFs: no new browser tab) and at the top of its form. Optional one by one: a fix whose text moved
+// leaves that spot as it was. The tests: scripts/rehearsal/plans.cjs (the owner's path).
+export const DOC_VIEW_FIXES: Fix[] = [
+  {
+    name: "pv-doc-row-button",
+    find: '<td style="white-space:nowrap">${fs.length ? `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start">',
+    replace: '<td style="white-space:nowrap">${window.__ubPvIs && window.__ubPvIs(d) ? `<button class="btn btn-sm btn-primary ub-pv-go" type="button" data-ub-pv="${esc(d.id)}">${LB("hub.pv.go")}</button>` : ""}${fs.length ? `<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start">',
+  },
+  {
+    name: "pv-doc-row-download",
+    find: '${a.url ? `<a href="${safeUrl(a.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${LB("hub.m.openLink")}</a>`',
+    replace: '${a.url ? (window.__ubPvPdf && window.__ubPvPdf(d, a) ? `<a class="ub-pv-dl" href="${safeUrl(a.url)}" download="${esc(a.name || "plans.pdf")}">${LB("hub.pv.download")}</a>` : `<a href="${safeUrl(a.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${LB("hub.m.openLink")}</a>`)',
+  },
+  {
+    name: "pv-doc-form",
+    find: 'slotWidget($("#x-slots"), d, [["file",LB("hub.m.doc.slot")]], uploaded, removed);',
+    replace: 'slotWidget($("#x-slots"), d, [["file",LB("hub.m.doc.slot")]], uploaded, removed); try { if (window.__ubPvModal) window.__ubPvModal(d); } catch(e){}',
+  },
+];
+
 // All fixes or none: if any text moved, the Hub loads exactly as before (no Plans tab).
 export function withPlans(html: string): string {
   let out = html;
@@ -285,5 +405,6 @@ export function withPlans(html: string): string {
     if (out.split(f.find).length - 1 !== 1) return html;
     out = out.replace(f.find, () => f.replace);
   }
+  for (const f of DOC_VIEW_FIXES) if (out.split(f.find).length - 1 === 1) out = out.replace(f.find, () => f.replace);
   return out;
 }
