@@ -60,15 +60,19 @@ async function makeGuest([login, kind, name]) {
   // a sub contact needs a company name (0024: kind <> 'sub' or org is not null)
   const org = kind === "sub" ? "'Nav Test Electric'" : "null";
   const contact = sql(`insert into contacts (company_id, name, org, kind, email, created_by) values ('${CO_ID}', '${name}', ${org}, '${kind}', '${email}', '${owner}') returning id`).split("\n")[0];
-  if (hubRefWas === null) {
-    hubRefWas = sql(`select coalesce(hub_ref, '') from projects where id = '${WEB_PROJ}'`);
-    if (!hubRefWas && !sql(`select 1 from projects where hub_ref = '${H.PROJ}'`)) sql(`update projects set hub_ref = '${H.PROJ}' where id = '${WEB_PROJ}'`); else hubRefWas = "keep";
-  }
+  linkProject();
   const pr = await H.rpc(await H.token("owner"), "portal_create", { p_contact: contact, p_projects: [WEB_PROJ] });
   if (!pr.ok) { console.log("portal_create:", pr.status, pr.msg); made.push(["", id]); return false; }
   sql(`insert into portal_users (portal_id, user_id, company_id) values ('${pr.data}', '${id}', '${CO_ID}') on conflict do nothing; select private.portal_sync('${pr.data}')`);
   made.push([pr.data, id]);
   return true;
+}
+// The Hub project linked to the website project (put back in cleanup): portals need it, and so do the per-project tabs
+// that ask the database whether this person is on the job (Daily Log 0042, Selections 0043, Plans 0044).
+function linkProject() {
+  if (hubRefWas !== null) return;
+  hubRefWas = sql(`select coalesce(hub_ref, '') from projects where id = '${WEB_PROJ}'`);
+  if (!hubRefWas && !sql(`select 1 from projects where hub_ref = '${H.PROJ}'`)) sql(`update projects set hub_ref = '${H.PROJ}' where id = '${WEB_PROJ}'`); else hubRefWas = "keep";
 }
 let was = null, langWas = null;
 function cleanup() {
@@ -115,6 +119,7 @@ const TEAM_WORD = { owner: "Team & Settings", office: "Company", field: "Company
   sql(`update company_members set money = true where user_id = '${F2()}'`);
   sql(`update company_members set money = false where user_id = '${uidOf("field@rehearsal.test")}'`);
   const errs = [];
+  linkProject();
 
   for (const [who, label, want, must, mustNot] of STAFF) {
     // ---- computer: the whole menu with words ----
@@ -131,13 +136,16 @@ const TEAM_WORD = { owner: "Team & Settings", office: "Company", field: "Company
     check(`${label} desktop: reserved slots not shown as stray links (Leads not built)`, reserved === 0);
     // built slots: Field › Changes is the Hub's "cofield" tab (src/hub/cofield.ts, 0041)
     check(`${label} desktop: Changes (cofield) under Field`, groupOf(m || [], "cofield") === "Field", m && JSON.stringify(m));
-    // Field › Daily Logs is the Hub's "dailylog" tab (src/hub/dailylog.ts, 0042)
-    check(`${label} desktop: Daily Log (dailylog) under Field`, groupOf(m || [], "dailylog") === "Field", m && JSON.stringify(m));
+    // Field › Daily Logs is the Hub's "dailylog" tab (src/hub/dailylog.ts, 0042); Plans (0044) right after Plans &
+    // Documents. Both only for people on the job: field2 isn't assigned to the project, so neither shows for them.
+    const onJob = who !== "field2";
+    check(`${label} desktop: Daily Log (dailylog) ${onJob ? "under Field" : "not shown (not on the job)"}`, onJob ? groupOf(m || [], "dailylog") === "Field" : !has(m || [], "dailylog"), m && JSON.stringify(m));
+    check(`${label} desktop: Plans ${onJob ? "under Field after Plans & Documents" : "not shown (not on the job)"}`,
+      onJob ? groupOf(m || [], "plans") === "Field" && m.find(([h]) => h === "Field")[1].indexOf("plans") === m.find(([h]) => h === "Field")[1].indexOf("documents") + 1 : !has(m || [], "plans"), m && JSON.stringify(m));
     // Selections (0043): Clients for owner / admin / office; the crew's no-price tab at the end of Field
-    // Plans (0044): the Hub's "plans" tab, Field group (shown once the project has a plan set or for staff on the project)
-    if (has(m || [], "plans")) check(`${label} desktop: Plans under Field`, groupOf(m, "plans") === "Field", JSON.stringify(m));
     const selWant = who === "field" || who === "field2" ? "Field" : "Clients";
-    check(`${label} desktop: Selections under ${selWant}`, groupOf(m || [], "selections") === selWant, m && JSON.stringify(m));
+    if (onJob) check(`${label} desktop: Selections under ${selWant}`, groupOf(m || [], "selections") === selWant, m && JSON.stringify(m));
+    else check(`${label} desktop: Selections, if shown, under Field`, !has(m || [], "selections") || groupOf(m, "selections") === "Field", m && JSON.stringify(m));
     const team = (await p.locator("#ub-nav-team .side-lbl").textContent().catch(() => "")).trim();
     check(`${label} desktop: Team entry says "${TEAM_WORD[who]}"`, team === TEAM_WORD[who], team);
     const back = await p.evaluate(() => ({ text: document.body.innerText.includes("Back to Website"), pill: !!document.getElementById("ub-home"), old: !!document.querySelector('#ub-today a[href="/home"]') }));
