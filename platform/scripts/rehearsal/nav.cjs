@@ -6,7 +6,7 @@
 //    (Clients group owner / admin / office only; Money, Unpaid Bills, Cost Book and Search Invoices only with money);
 //  - no "Back to Website", no Home pill, no Old Home page link; every link in the menu opens (no 4xx / 5xx);
 //  - Today opens Company View and is the selected entry; Share With Client only with a project picked;
-//  - built slots in their group (Field › Changes = cofield tab); reserved slots not built yet (Leads) not shown;
+//  - built slots in their group (Field › Changes = cofield tab, Field › Daily Logs = dailylog tab); reserved slots not built yet (Leads) not shown;
 //  - phone bar at most 5 items, More lists the whole menu; the menu box is dark (≥ 90 % opaque);
 //  - guests: no Today, Clients, Company or Tools (never the staff menu);
 //  - Spanish: the new words ("Hoy", "Clientes", "Portales de clientes").
@@ -131,6 +131,8 @@ const TEAM_WORD = { owner: "Team & Settings", office: "Company", field: "Company
     check(`${label} desktop: reserved slots not shown as stray links (Leads not built)`, reserved === 0);
     // built slots: Field › Changes is the Hub's "cofield" tab (src/hub/cofield.ts, 0041)
     check(`${label} desktop: Changes (cofield) under Field`, groupOf(m || [], "cofield") === "Field", m && JSON.stringify(m));
+    // Field › Daily Logs is the Hub's "dailylog" tab (src/hub/dailylog.ts, 0042)
+    check(`${label} desktop: Daily Log (dailylog) under Field`, groupOf(m || [], "dailylog") === "Field", m && JSON.stringify(m));
     const team = (await p.locator("#ub-nav-team .side-lbl").textContent().catch(() => "")).trim();
     check(`${label} desktop: Team entry says "${TEAM_WORD[who]}"`, team === TEAM_WORD[who], team);
     const back = await p.evaluate(() => ({ text: document.body.innerText.includes("Back to Website"), pill: !!document.getElementById("ub-home"), old: !!document.querySelector('#ub-today a[href="/home"]') }));

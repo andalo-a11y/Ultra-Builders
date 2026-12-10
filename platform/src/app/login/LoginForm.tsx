@@ -10,11 +10,12 @@ import type { Key, T } from "@/lib/i18n";
 export const MIN_PASSWORD = 10;
 
 // The browser's copy of the Hub lists (IndexedDB "ub-hub") and the names of the lists it asks for first
-// (localStorage "ubh-pre:…") and the pictures' storage links (localStorage "ubh-lnk:…", speed step 1), removed whenever the sign-in
+// (localStorage "ubh-pre:…"), the pictures' storage links (localStorage "ubh-lnk:…", speed step 1) and unsent daily logs
+// (localStorage "ubh-dl:…", 0042: kept only until sent or signed out), removed whenever the sign-in
 // page shows: after signing out or when the session ended.
 function forgetHubCopy() {
   try { indexedDB.deleteDatabase("ub-hub"); } catch { /* no IndexedDB (private mode): nothing kept */ }
-  try { for (const k of Object.keys(localStorage)) if (k.startsWith("ubh-pre:") || k.startsWith("ubh-lnk:")) localStorage.removeItem(k); } catch { /* no storage */ }
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith("ubh-pre:") || k.startsWith("ubh-lnk:") || k.startsWith("ubh-dl:")) localStorage.removeItem(k); } catch { /* no storage */ }
 }
 
 // Email + password sign-in (owner decision 2026-12-03), or a code emailed to you (owner decision 2026-12-06:

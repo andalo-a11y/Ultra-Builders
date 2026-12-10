@@ -66,6 +66,7 @@ own database and don't change.
 ## Tests
 - `bash scripts/test-db.sh` (includes `supabase/tests/assistant.sql`: access walls, approvals, retention).
 - `node --experimental-strip-types supabase/functions/assistant/agent.test.mjs` (loop, masking, guards).
+- `node --experimental-strip-types supabase/functions/assistant/update.test.mjs` (Daily Logs "Draft it for me": `mode:"client_update"`, plain JSON `{title, body}`, no tools, no chat saved, counted in the monthly budget; masking, injection guard, no_logs / not_allowed / off). Needs migration 0042 and a redeploy of the `assistant` function.
 - Rehearsal: `scripts/rehearsal/assistant-page.cjs` (page, cards, edit/undo, per-person walls by API) and
   `scripts/rehearsal/assistant.cjs` (runs nightly; uses the real function code with a scripted
   stand-in model, so no key and no cost).

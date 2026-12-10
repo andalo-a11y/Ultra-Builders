@@ -65,13 +65,14 @@ ok(ids({ ...P.office, slots: ["selections"] }).some((g) => g === "clients:guests
 // built slots: each has a tab or an address (Field › Changes = the Hub's cofield tab, 0041)
 for (const id of BUILT_SLOTS) { const e = MENU.find((x) => x.id === id); ok(e && e.slot && (e.tab || e.href), "built slot goes nowhere: " + id); }
 ok(MENU.find((e) => e.id === "fieldChanges").tab === "cofield", "Changes slot is the cofield tab");
+ok(MENU.find((e) => e.id === "dailyLogs").tab === "dailylog", "Daily Logs slot is the dailylog tab");
 
-// the website menu (unchanged by step 1)
+// the website menu (unchanged by step 1, plus Daily Logs every job for owner / admin / office after Portals, 0042)
 const site = (p) => siteMenu(p).map((e) => `${e.href}|${e.label}|${e.group}`);
 eq(site(P.owner), ["/home|nav.home|main", "/messages|nav.messages|main", "/time|nav.time|main", "/my-work|nav.myWork|main", "/assistant|nav.assistant|main",
-  "/hub|nav.hub|projects", "/projects|nav.projects|projects", "/plans|nav.plans|projects", "/portals|nav.portals|projects", "/settings/company|nav.team|company"], "website owner");
+  "/hub|nav.hub|projects", "/projects|nav.projects|projects", "/plans|nav.plans|projects", "/portals|nav.portals|projects", "/daily-logs|nav.dailyLogs|projects", "/settings/company|nav.team|company"], "website owner");
 eq(site(P.office), ["/home|nav.home|main", "/messages|nav.messages|main", "/time|nav.time|main", "/my-work|nav.myWork|main",
-  "/hub|nav.hub|projects", "/projects|nav.projects|projects", "/plans|nav.plans|projects", "/portals|nav.portals|projects", "/settings/company|nav.company|company"], "website office");
+  "/hub|nav.hub|projects", "/projects|nav.projects|projects", "/plans|nav.plans|projects", "/portals|nav.portals|projects", "/daily-logs|nav.dailyLogs|projects", "/settings/company|nav.company|company"], "website office");
 eq(site(P.field), ["/home|nav.home|main", "/messages|nav.messages|main", "/time|nav.time|main", "/my-work|nav.myWork|main",
   "/hub|nav.hub|projects", "/projects|nav.projects|projects", "/plans|nav.plans|projects", "/settings/company|nav.company|company"], "website field");
 eq(site(P.guest), ["/my-work|nav.myWork|main", "/messages|nav.messages|main", "/projects|nav.projects|main", "/plans|nav.plans|main"], "website guest");
@@ -80,7 +81,7 @@ ok(siteMenu(P.owner).find((e) => e.href === "/hub").plain === true, "Project Hub
 // the Hub's Tools (unchanged by step 1: same buttons, ids and order as src/hub/topbar.ts had)
 eq(hubTools().map(([sel, id, , where]) => `${sel}|${id}|${where}`),
   ["#top-search|search|main", "|assistant|main", "#top-bell|bell|main", "#top-log|log|main", "#top-home|home|more", "#top-dates|dates|more", "header.topbar a.me|me|more"], "hub tools");
-eq(hubTabOrder(), [["project", ["overview", "calendar", "schedule"]], ["clients", ["guests"]], ["field", ["documents", "rfis", "photos", "punch", "cofield", "closeout"]],
+eq(hubTabOrder(), [["project", ["overview", "calendar", "schedule"]], ["clients", ["guests"]], ["field", ["documents", "rfis", "photos", "punch", "cofield", "dailylog", "closeout"]],
   ["money", ["invoices", "estimates", "budget", "jobcost", "estimator", "changes", "draws"]], ["company", ["costbook"]]], "hub tab order");
 ok(shows(MENU.find((e) => e.id === "costbook"), P.fieldMoney) && shows(MENU.find((e) => e.id === "costbook"), P.field), "Cost Book for all staff (0036; the page button decides)");
 

@@ -52,6 +52,16 @@ function walkthrough(j) {
   return { text: JSON.stringify({ floor_plan: true, level, elevation_ft: null, ceiling_ft: 9, rooms, stairs, furniture, notes: [] }), expensive: /EXPENSIVE/.test(q) };
 }
 const isTranslator = (j) => Array.isArray(j.system) && /^You translate short notes/.test(j.system[0]?.text ?? "");
+// "Draft it for me" on client updates (supabase/functions/assistant/update.ts): answers {title, body} built only from
+// the "work:" lines it was given, so a test can see exactly what reached the model.
+const isClientUpdate = (j) => Array.isArray(j.system) && /^You write short progress updates/.test(j.system[0]?.text ?? "");
+function clientUpdate(j) {
+  const msg = j.messages.at(-1), q = typeof msg.content === "string" ? msg.content : msg.content.map((b) => b.text ?? "").join("\n");
+  const work = [...q.matchAll(/^ {2}work: (.+)$/gm)].map((m) => m[1]);
+  const es = /Write in Spanish/.test(j.system[0].text);
+  return [{ type: "text", text: JSON.stringify({ title: es ? "Avance de la semana (ensayo)" : "This week on site (rehearsal)",
+    body: work.map((w) => "- " + w).join("\n") || "-" }) }];
+}
 
 function plan(messages) {
   // the latest question (a user turn with plain text) and the tool results since then
@@ -90,7 +100,7 @@ http.createServer((req, res) => {
     const j = JSON.parse(body);
     fs.appendFileSync(LOG, JSON.stringify(j) + "\n");
     const wt = isWalkthrough(j) ? walkthrough(j) : null;
-    const blocks = wt ? [{ type: "text", text: wt.text }] : isTranslator(j) ? translation(j) : plan(j.messages);
+    const blocks = wt ? [{ type: "text", text: wt.text }] : isTranslator(j) ? translation(j) : isClientUpdate(j) ? clientUpdate(j) : plan(j.messages);
     res.writeHead(200, { "Content-Type": "text/event-stream", "request-id": "req_fake" });
     const ev = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
     ev("message_start", { message: { id: "msg_fake", type: "message", role: "assistant", model: j.model, content: [], stop_reason: null, stop_sequence: null,

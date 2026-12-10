@@ -64,7 +64,9 @@ export const MENU: MenuEntry[] = [
   { id: "punch", group: "field", label: "hub.tab.punch", icon: "punch", tab: "punch", who: "everyone" },
   // "Changes": change orders without prices (docs/plans/change-orders-field.md; Hub tab src/hub/cofield.ts, 0041).
   { id: "fieldChanges", group: "field", label: "menu.fieldChanges", icon: "changes", tab: "cofield", slot: true, who: "staff" },
-  { id: "dailyLogs", group: "field", label: "menu.dailyLogs", icon: "log", slot: true, who: "staff" },
+  // Daily Log per project (docs/plans/daily-logs.md; Hub tab src/hub/dailylog.ts, 0042). Every job at once is the
+  // website page /daily-logs (owner / admin / office; SITE_ONLY dailyLogsAll below).
+  { id: "dailyLogs", group: "field", label: "menu.dailyLogs", icon: "log", tab: "dailylog", slot: true, who: "staff" },
   { id: "closeout", group: "field", label: "hub.tab.closeout", icon: "check", tab: "closeout", who: "everyone" },
   { id: "time", group: "field", label: "nav.time", icon: "time", href: "/time", who: "staff" },
   // Money (follows the picker; hidden without the money switch) — owner 2026-12-08 order
@@ -98,7 +100,7 @@ export const MENU: MenuEntry[] = [
 export const byId = (id: string) => MENU.find((e) => e.id === id);
 /** Reserved slots whose page now exists. A project that builds one (e.g. Field › Changes, docs/plans/change-orders-field.md)
  *  gives its entry an `href` (or `tab`) above and adds its id here; until then the entry stays hidden everywhere. */
-export const BUILT_SLOTS: string[] = ["fieldChanges"];
+export const BUILT_SLOTS: string[] = ["fieldChanges", "dailyLogs"];
 
 /** The Hub menu's groups: [group, [tab ids]] — Hub tabs only, in MENU order (src/hub/nav.ts). */
 export function hubTabOrder(): [MenuGroup, string[]][] {
@@ -149,12 +151,14 @@ export const SITE_ONLY: MenuEntry[] = [
   { id: "myWork", group: "", label: "nav.myWork", icon: "work", href: "/my-work", who: "everyone" },
   { id: "hub", group: "", label: "nav.hub", icon: "hub", href: "/hub", who: "staff" },
   { id: "plans", group: "", label: "nav.plans", icon: "plans", href: "/plans", who: "everyone" },
+  // Daily logs, every job (0042): owner / admin / office, after Portals (each project's own log is the Hub's Daily Log tab)
+  { id: "dailyLogsAll", group: "", label: "nav.dailyLogs", icon: "plans", href: "/daily-logs", who: "manager" },
 ];
 export type SiteGroup = "main" | "projects" | "company";
 /** [id, website group, website word, owner/admin word] in the website's current order. */
 export const SITE_NOW: [string, SiteGroup, Key?, Key?][] = [
   ["home", "main"], ["messages", "main"], ["time", "main"], ["myWork", "main"], ["assistant", "main", "nav.assistant"],
-  ["hub", "projects"], ["projects", "projects"], ["plans", "projects"], ["portals", "projects", "nav.portals"],
+  ["hub", "projects"], ["projects", "projects"], ["plans", "projects"], ["portals", "projects", "nav.portals"], ["dailyLogsAll", "projects"],
   ["team", "company", "nav.company", "nav.team"],
 ];
 /** Guests (no active company) on the website today: their own short menu. */

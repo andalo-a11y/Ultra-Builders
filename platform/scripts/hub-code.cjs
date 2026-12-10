@@ -36,6 +36,12 @@ function hubCode() {
   // each part on its own (the files the bundles are made of)
   for (const [k, a] of Object.entries(B.JS)) parts(k, a.body);
   for (const k of ["PAGE_BASE", "PAGE_JOBCOST", "PAGE_ESTIMATOR", "PAGE_DD_BASE", "PAGE_DD_JOBCOST", "PAGE_DD_ESTIMATOR", "PAGE_GUEST"]) if (B[k] && B[k].main) parts(k, B[k].main.body);
+  // every page variant is built: one tab's text fix moving text another tab looks for drops that tab (and its variant)
+  // without an error (integration 2026-12-10: Daily Log's tab list hid Job Cost / Estimate from every office page)
+  for (const k of ["PAGE_BASE", "PAGE_JOBCOST", "PAGE_ESTIMATOR", "PAGE_DD_BASE", "PAGE_DD_JOBCOST", "PAGE_DD_ESTIMATOR", "PAGE_GUEST"]) {
+    if (!B[k]) problems.push(`${k} is not built: a page fix no longer finds its text (src/hub/bundle.ts)`);
+    else if (!B[k].main) problems.push(`${k} could not be split into page + code (src/hub/speed.ts)`);
+  }
   for (const f of files) { try { acorn.parse(f.body, { ecmaVersion: "latest", sourceType: "script" }); } catch (e) { problems.push(`${f.file} does not parse: ${e.message}`); } }
   return { files: [...new Map(files.map((f) => [f.file, f])).values()], problems };
 

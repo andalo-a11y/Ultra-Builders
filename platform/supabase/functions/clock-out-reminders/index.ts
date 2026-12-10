@@ -6,6 +6,8 @@
 // POST {"kind":"clock-in"} (pg_cron, every 5 min in the morning; migration 0028, docs/runbooks/clock-in-reminder.md):
 // the same for the morning clock-in reminder (public.push_claim_clock_in: work days, the company's time, people who use
 // the time clock and haven't clocked in yet; one per person per day).
+// POST {"kind":"daily-log"} (pg_cron, every 5 min 4:30-6 pm Denver on weekdays; migration 0042,
+// docs/runbooks/daily-log-weather.md): "today's daily log isn't in yet" to foremen (public.push_claim_daily_log).
 // GET: returns the public VAPID key so the Time page can turn reminders on. Nothing else is exposed.
 //
 // Runs inside Supabase. It reads, from Supabase's own settings (never from code):
@@ -77,8 +79,18 @@ export function messageIn(d: DueIn) {
     : { title: "Hora de marcar ENTRADA", body: "¡Buenos días! Todavía no has marcado tu ENTRADA. Toca para marcar.", url: "/time", tag: `clock-in-${d.day}` };
 }
 
-export async function sendOne(d: Due | DueIn, pub: string, priv: string, subject: string, f: typeof fetch = fetch) {
-  const msg = "entry_id" in d ? message(d) : messageIn(d);
+// 4:30 pm "today's daily log isn't in yet" to foremen, weekdays (0042, plan docs/plans/daily-logs.md answer 9;
+// public.push_claim_daily_log: foremen who clocked in today on a job whose log isn't sent yet, one per day).
+export type DueDl = { endpoint: string; p256dh: string; auth: string; lang: string; project_name: string; day: string };
+export function messageDl(d: DueDl) {
+  const job = (d.project_name || "").slice(0, 80);
+  return d.lang === "en"
+    ? { title: "Daily log", body: job ? `Today's log for ${job} isn't in yet. Tap to fill it in.` : "Today's daily log isn't in yet. Tap to fill it in.", url: "/hub#dailylog", tag: `daily-log-${d.day}` }
+    : { title: "Reporte diario", body: job ? `Falta el reporte de hoy de ${job}. Toca para llenarlo.` : "Falta el reporte diario de hoy. Toca para llenarlo.", url: "/hub#dailylog", tag: `daily-log-${d.day}` };
+}
+
+export async function sendOne(d: Due | DueIn | DueDl, pub: string, priv: string, subject: string, f: typeof fetch = fetch) {
+  const msg = "entry_id" in d ? message(d) : "project_name" in d ? messageDl(d) : messageIn(d);
   const body = await encrypt(enc.encode(JSON.stringify(msg)), d.p256dh, d.auth);
   const r = await f(d.endpoint, {
     method: "POST", body,
@@ -105,8 +117,9 @@ if (typeof Deno !== "undefined") {
       if (!r.ok) throw new Error(`${fn} ${r.status}`);
       return r.json();
     };
-    const kind = ((await req.json().catch(() => null)) as { kind?: unknown } | null)?.kind === "clock-in" ? "clock-in" : "clock-out";
-    const due = (await rpc(kind === "clock-in" ? "push_claim_clock_in" : "push_claim_due", {})) as (Due | DueIn)[];
+    const asked = ((await req.json().catch(() => null)) as { kind?: unknown } | null)?.kind;
+    const kind = asked === "clock-in" ? "clock-in" : asked === "daily-log" ? "daily-log" : "clock-out";
+    const due = (await rpc(kind === "clock-in" ? "push_claim_clock_in" : kind === "daily-log" ? "push_claim_daily_log" : "push_claim_due", {})) as (Due | DueIn | DueDl)[];
     const subject = env("VAPID_SUBJECT") || "https://ultra-builders-app.netlify.app";
     const gone: string[] = []; let sent = 0, failed = 0;
     await Promise.all(due.map(async (d) => {
