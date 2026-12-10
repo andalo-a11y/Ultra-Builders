@@ -27,10 +27,11 @@ const DOTS_ICON = '<circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.
 const HIDE = ["#top-cal", "#top-inv", "#btn-settings"];
 
 export const TOPBAR_STYLE = `<style>
-/* the page's own buttons, moved to the menu: hidden but still laid out */
+/* the page's own buttons, moved to the menu: hidden but still laid out. Their children stay rendered: sync() below reads
+   the bell badge's computed display to copy Needs Your Call's number (overflow:hidden on the button keeps them from
+   widening the page) */
 html body header.topbar .ub-moved{position:absolute!important;top:0!important;left:0!important;width:1px!important;height:1px!important;min-width:0!important;padding:0!important;margin:0!important;
   overflow:hidden!important;clip-path:inset(50%)!important;opacity:0!important;pointer-events:none!important;border:0!important}
-html body header.topbar .ub-moved>*{display:none!important}
 html body header.topbar .tb-r .ibtn[data-tip]::after{left:auto;right:0;transform:translate(0,-4px)}
 html body header.topbar .tb-r .ibtn:hover::after,html body header.topbar .tb-r .ibtn:focus-visible::after{transform:translate(0,0)}
 html body header.topbar .tb-l{min-width:0}
