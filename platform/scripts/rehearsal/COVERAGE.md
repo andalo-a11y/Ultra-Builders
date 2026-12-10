@@ -126,6 +126,9 @@ Counts at the bottom.
 | Edit status (superseded, approved) | documents | office-documents | ✗ documents (can't change the linked estimate) | ✗ documents | ✗ matrix-gaps |
 | Export register CSV | documents | office-documents | n/a | n/a | n/a |
 | Delete | documents | office-documents | matrix-gaps | ✗ matrix-gaps | ✗ documents |
+| "Upload plans (PDF)" drop zone on Estimate / Takeoff (2026-12-10): drop a PDF → New bid → Hub project + website project (active) + Plans & Documents record (plans, not money) + job Waiting; a failed step says which and Try again makes nothing twice; the worker claims and downloads it | plans; estimator (phone / iPad / desktop, project picked = default job, switch links) | estimator (sees the zone); plans_takeoff.sql (database steps) | ✗ estimator (money switch: no zone; no switch: no page); ✗ plans_takeoff.sql (project_for_hub, job start) | ✗ plans_takeoff.sql | ✗ plans_takeoff.sql (other company's file / project) |
+| Drop zone: a renamed, corrupt, Word, 121-page or 600 MB file refused before anything is uploaded; a renamed file sent straight to the API refused by the server's content check | uploads | — | n/a | n/a | n/a |
+| Drop zone: hostile file and bid names (HTML, `<script>`, javascript: look-alike, RTL, very long) shown as text in the AI takeoffs list, the estimate list, the project dropdown and the new bid's Plans tab | attacks14 | attacks14 | n/a | n/a | n/a |
 | Shared with a client (no change orders, contracts hand-picked) | portals | — | n/a | portals (not switched on → can't open) | n/a |
 
 ## Calendar (events and inspections)
@@ -470,6 +473,8 @@ Pass B (2026-12-09), counted by script over the table rows:
 - Not applicable: 136 (`n/a`: the role has no such action, e.g. a sub has no time clock).
 - New in pass B: `office-*` (12 owner suites run as office), `matrix-gaps`, `devices`, `abuse`, `routes`, and the
   iPhone layout check in `unpaid-bills`. Bugs H–O, all fixed (see "Bugs found").
+
+2026-12-10: +3 rows for the takeoff drop zone (Plans & Documents), not yet in the counts above.
 
 Earlier counts (2026-12-08, 115 rows): covered 278, not covered 174, n/a 123. Bug D: fixed by 0026/0034 (its 6 checks in
 attach and 2 in notes pass).

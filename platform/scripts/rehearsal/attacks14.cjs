@@ -53,6 +53,16 @@ function seedAll() {
        on conflict (company_id, path) do update set data = excluded.data`);
 }
 function clean() {
+  // the drop zone's hostile new bid (section 11b): jobs, estimates, website project, Hub records, uploaded PDFs
+  const refs = sql(`select coalesce(string_agg(doc_id, ','), '') from hub_docs where company_id = '${CO_ID}' and parent = 'projects' and data->>'name' like 'A14"%'`).split(",").filter((r) => /^[A-Za-z0-9_.~:@+-]{1,200}$/.test(r));
+  for (const r of refs) {
+    sql(`delete from takeoff_jobs where company_id = '${CO_ID}' and project_ref = ${lit(r)}`);
+    sql(`delete from takeoffs where company_id = '${CO_ID}' and project_ref = ${lit(r)}`);
+    sql(`delete from projects where company_id = '${CO_ID}' and hub_ref = ${lit(r)}`);
+    sql(`delete from hub_changes where company_id = '${CO_ID}' and (path = ${lit("projects/" + r)} or path like ${lit("projects/" + r + "/%")})`);
+    sql(`delete from hub_docs where company_id = '${CO_ID}' and (path = ${lit("projects/" + r)} or path like ${lit("projects/" + r + "/%")})`);
+  }
+  sql(`delete from storage.objects where bucket_id = 'hub-files' and name in (select '${CO_ID}/' || id from hub_files where company_id = '${CO_ID}' and name like 'a14-%')`);
   sql(`delete from hub_docs where company_id = '${CO_ID}' and doc_id like 'a14x_%'`);
   sql(`delete from view_shares where project_id = '${WEB_PROJ}' and name like 'a14 %'`);
   sql(`delete from hub_item_tags where project_id = '${WEB_PROJ}' and doc_id like 'a14x_%'`);
@@ -327,6 +337,50 @@ const apiFrom = (p, url, init) => p.evaluate(async ([url, init]) => { const r = 
   check("11 no hostile HTML element rendered anywhere (owner, office, field, client, sub)", total.bad === 0, where.filter((w) => !/0 payload/.test(w)).slice(0, 6).join(" | "));
   check("11 no javascript: link rendered anywhere", total.links === 0, where.filter((w) => !/ 0 js/.test(w)).slice(0, 6).join(" | "));
   check("11 nothing ran (no alert, no injected script)", total.ran === 0);
+
+  // ======================================================== 11b. the "Upload plans" drop zone (owner OK 2026-12-10)
+  // Hostile file and bid names (HTML, <script>, a javascript: look-alike, right-to-left text, far too long) dropped as a
+  // New bid through the real page; then shown in the AI takeoffs list, the estimate list, the project dropdown and the
+  // new bid's Plans tab for owner and office.
+  {
+    const o = people.owner;
+    const BN = X + " <script>window.__xss=3</script> " + "‮شقة جديدة " + JS + " " + "Long".repeat(80);
+    const FNAME = "a14-" + X.replace(/"/g, "'") + "‮fdp.pdf";
+    const { PDFDocument } = require(require("path").join(__dirname, "..", "..", "node_modules", "pdf-lib"));
+    const pd = await PDFDocument.create(); pd.addPage([612, 792]);
+    const b64 = Buffer.from(await pd.save()).toString("base64");
+    await o.goto(BASE + "/hub/estimate?view=takeoff"); await o.waitForLoadState("networkidle").catch(() => {}); await sleep(600);
+    await o.evaluate(([b, n]) => { const bin = atob(b), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      const dt = new DataTransfer(); dt.items.add(new File([u], n, { type: "application/pdf" }));
+      document.getElementById("ai-dz-plan").dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt })); }, [b64, FNAME]);
+    await o.waitForSelector("#ai-card", { timeout: 20000 }).catch(() => {});
+    note("owner", "drop zone card (hostile file name)", await scan(o));
+    await o.locator('#ai-card input[name="bidName"]').fill(BN).catch(() => {});
+    await o.locator('#ai-card input[name="bidAddress"]').fill(X + " ‮123 Main").catch(() => {});
+    await o.locator("#ai-go").click().catch(() => {});
+    let queued = false; for (let i = 0; i < 60 && !queued; i++) { await sleep(500); queued = /Takeoff queued/.test(await o.locator("#ai-msg").innerText().catch(() => "")); }
+    const err = await o.locator("#ai-card .ai-err").innerText().catch(() => "");
+    const ref = sql(`select coalesce(min(doc_id), '') from hub_docs where company_id = '${CO_ID}' and parent = 'projects' and data->>'name' like 'A14"%'`);
+    check("11 drop zone: a New bid with a hostile name and file name is queued (or refused with a plain message)", queued || (err && !/<|undefined|null/.test(err)), err || ref);
+    note("owner", "drop zone queued", await scan(o));
+    if (ref) {
+      const tk = await o.evaluate(async ([p, n]) => (await fetch("/api/estimator", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "takeoff_create", project: p, name: n }) })).status, [ref, BN]);
+      check("11 drop zone: an estimate with the hostile name on the new bid (estimate list control)", tk === 200, tk);
+      for (const who of ["owner", "office"]) {
+        const p = people[who];
+        await pageSweep(p, who, ["/hub/estimate?view=takeoff", `/hub/estimate?view=takeoff&project=${encodeURIComponent(ref)}`, "/hub/estimate?view=proposals"]);
+        await p.goto(BASE + `/hub/estimate?view=takeoff&project=${encodeURIComponent(ref)}`).catch(() => {}); await sleep(1500);
+        const jobs = await p.locator("#ai-jobs").innerText().catch(() => ""), list = await p.locator("#est-list").innerText().catch(() => "");
+        check(`11 drop zone (${who}): the hostile names show as text in the AI takeoffs list and the estimate list`, jobs.includes('A14">') && list.includes('A14">'), jobs.slice(0, 100));
+        // the Plans tab's own data (/api/hub/plans) for the new bid carries the hostile name as plain text; the Plans tab
+        // rendering of hostile titles is swept in section 2 on the rehearsal project (the Hub keeps its known project on reload)
+        const pl = await p.evaluate(async (r) => { const res = await fetch("/api/hub/plans?project=" + encodeURIComponent(r)); return res.status + " " + await res.text(); }, ref).catch((e) => String(e));
+        check(`11 drop zone (${who}): the new bid's plan set keeps the hostile file name as plain text`, /^200 /.test(pl) && pl.includes("A14'><img data"), pl.slice(0, 300));
+        note(who, "new bid takeoff page", await scan(p));
+      }
+    }
+    check("11 drop zone: nothing hostile rendered or ran (owner, office)", total.bad === 0 && total.links === 0 && total.ran === 0, where.slice(-6).join(" | "));
+  }
 
   // ======================================================== 10. assistant prompt injection
   let aiUp = false; try { aiUp = (await fetch(FN, { method: "OPTIONS" })).status < 500; } catch (e) {}

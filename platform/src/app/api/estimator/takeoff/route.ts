@@ -15,6 +15,9 @@ const JOB_COLS = "id, project_ref, name, plan_doc, plan_file, spec_doc, spec_fil
 //   POST {action:"start", project, doc, file, specDoc?, specFile?, name} → {id}   owner / admin / office (takeoff_job_start;
 //                                                    the database checks the PDFs and the spend guard)
 //   POST {action:"cancel", id} → {ok}                a job that is still waiting
+//   POST {action:"project", project} → {id}           the "Upload plans" drop zone (owner 2026-12-10): opens the website
+//                                                    side of a Hub project (project_for_hub, 0016; owner/admin/office create
+//                                                    it on first use, status active), which takeoff_job_start needs
 // The job itself runs in a scheduled Claude session with the company's sync key; nothing here calls an AI service.
 // {off: true} while the database doesn't have 0044 yet.
 const off = (e: { code?: string }) => e.code === "PGRST202" || e.code === "42883" || e.code === "42P01" || e.code === "PGRST205";
@@ -46,6 +49,18 @@ export async function POST(request: NextRequest) {
     const { error } = await c.sb.rpc("takeoff_job_cancel", { p_job: b.id });
     if (error) return error.code === "22023" ? NextResponse.json({ error: error.message, code: "state" }, { status: 400, headers: NO_STORE }) : dbError(error);
     return NextResponse.json({ ok: true }, { headers: NO_STORE });
+  }
+  if (b.action === "project") {
+    if (!okRef(b.project)) return NextResponse.json({ error: "Bad request." }, { status: 400, headers: NO_STORE });
+    const { data, error } = await c.sb.rpc("project_for_hub", { p_company: c.cid, p_ref: b.project });
+    if (error) {
+      // the database's own plain reasons (not set up yet and not allowed to, not on the project, no such Hub project)
+      if (/hasn.t been set up|not on this project|Unknown project/.test(error.message ?? "")) {
+        return NextResponse.json({ error: error.message, code: "project" }, { status: 400, headers: NO_STORE });
+      }
+      return dbError(error);
+    }
+    return NextResponse.json({ id: data }, { headers: NO_STORE });
   }
   if (b.action !== "start") return NextResponse.json({ error: "Bad request." }, { status: 400, headers: NO_STORE });
   const spec = b.specDoc != null || b.specFile != null;

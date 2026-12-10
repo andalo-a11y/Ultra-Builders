@@ -339,6 +339,88 @@ select pg_temp.check((select count(*) = 0 from public.takeoff_push_claim()), '5 
 reset role;
 select pg_temp.key(null) \g /dev/null
 
+-- ===================================================================== 6. the "Upload plans" drop zone (owner OK 2026-12-10)
+-- The page's own steps, as the office: a new-bid Hub project (hub_write projects/<id>, the "New project" record), the PDF
+-- (hub_new_file money:false + hub_file_stored), a Plans & Documents record (hub_write), project_for_hub, takeoff_job_start.
+-- No migration: these are the existing functions; the cases below pin the rules the drop zone depends on.
+set role authenticated; select pg_temp.login('44000000-0000-0000-0000-0000000000a2');
+select pg_temp.allowed($q$select public.hub_write('44100000-0000-0000-0000-00000000000a', 'projects/bid-elm', 'set', '{"name":"Elm St bid","address":"12 Elm St","type":"","lender":"","loanNumber":"","loanAmount":0,"categories":[]}')$q$, '6 office cannot create a new-bid Hub project');
+select pg_temp.allowed($q$insert into pg_temp.ids select 'f_ok_' || public.hub_new_file('44100000-0000-0000-0000-00000000000a', 'Elm plans.pdf', 'application/pdf', 1000, false), null$q$, '6 office cannot register a plan PDF');
+select pg_temp.allowed($q$insert into pg_temp.ids select 'f_money_' || public.hub_new_file('44100000-0000-0000-0000-00000000000a', 'Elm plans (money).pdf', 'application/pdf', 1000), null$q$, '6 office cannot register a PDF without money:false');
+select pg_temp.allowed($q$insert into pg_temp.ids select 'f_unst_' || public.hub_new_file('44100000-0000-0000-0000-00000000000a', 'Elm unsent.pdf', 'application/pdf', 1000, false), null$q$, '6 office cannot register a second PDF');
+reset role;
+create temp table f6 as select substr(k, 1, strpos(k, '_' || right(k, 32)) - 1) as kind, right(k, 32) as id from pg_temp.ids where k ~ '^f_(ok|money|unst)_[0-9a-f]{32}$';
+grant select on f6 to authenticated, anon;
+create function pg_temp.f(want text) returns text language sql as $$ select id from pg_temp.f6 where f6.kind = want $$;
+grant execute on function pg_temp.f(text) to authenticated, anon;
+select pg_temp.check((select count(*) = 3 from f6), '6 setup: the three uploads were not registered');
+select pg_temp.check((select not money from public.hub_files where id = pg_temp.f('f_ok')), '6 money:false upload stored as a money file');
+select pg_temp.check((select money from public.hub_files where id = pg_temp.f('f_money')), '6 an office upload WITHOUT money:false is not a money file (the page must send money:false)');
+-- the bytes "arrived" for two of them (the API's {done} → hub_file_stored, as the uploader)
+set role authenticated; select pg_temp.login('44000000-0000-0000-0000-0000000000a2');
+select pg_temp.check(public.hub_file_stored('44100000-0000-0000-0000-00000000000a', pg_temp.f('f_ok')), '6 office cannot mark its upload stored');
+select pg_temp.check(public.hub_file_stored('44100000-0000-0000-0000-00000000000a', pg_temp.f('f_money')), '6 office cannot mark the money upload stored');
+reset role;
+set role authenticated; select pg_temp.login('44000000-0000-0000-0000-0000000000a3');
+select pg_temp.check(not public.hub_file_stored('44100000-0000-0000-0000-00000000000a', pg_temp.f('f_unst')), '6 field marks the office''s upload stored');
+reset role;
+-- the Plans & Documents record, exactly what the drop zone writes
+set role authenticated; select pg_temp.login('44000000-0000-0000-0000-0000000000a2');
+select pg_temp.allowed(format($q$select public.hub_write('44100000-0000-0000-0000-00000000000a', 'projects/bid-elm/documents/dz1', 'set', %L::jsonb)$q$,
+  json_build_object('title', 'Elm plans', 'type', 'plans', 'discipline', 'Architectural', 'status', 'current', 'date', '2026-12-10', 'rev', '', 'notes', '',
+    'attachments', json_build_array(json_build_object('id', pg_temp.f('f_ok'), 'url', '/_blob/' || pg_temp.f('f_ok'), 'name', 'Elm plans.pdf', 'contentType', 'application/pdf', 'sizeBytes', 1000)))::text),
+  '6 office cannot save the plans record');
+reset role;
+select pg_temp.check((select not money and data->>'type' = 'plans' and data->>'status' = 'current' from public.hub_docs where company_id = '44100000-0000-0000-0000-00000000000a' and path = 'projects/bid-elm/documents/dz1'),
+  '6 the drop zone''s plans record is a money record or has the wrong shape');
+-- records a page could never make through hub_write (0045 would make an office's money file ordinary once attached), written
+-- straight in so the job start itself is pinned: a still-money PDF, a never-stored PDF, another company's PDF
+insert into public.hub_docs (company_id, path, parent, doc_id, data, money) values
+ ('44100000-0000-0000-0000-00000000000a','projects/bid-elm/documents/dzm','projects/bid-elm/documents','dzm', json_build_object('title','m','type','plans','attachments',json_build_array(json_build_object('id',pg_temp.f('f_money'))))::jsonb, false),
+ ('44100000-0000-0000-0000-00000000000a','projects/bid-elm/documents/dzu','projects/bid-elm/documents','dzu', json_build_object('title','u','type','plans','attachments',json_build_array(json_build_object('id',pg_temp.f('f_unst'))))::jsonb, false),
+ ('44100000-0000-0000-0000-00000000000a','projects/bid-elm/documents/dzb','projects/bid-elm/documents','dzb', '{"title":"b","type":"plans","attachments":[{"id":"cd0000000000000000000000000000b1"}]}', false);
+-- before the website project exists the job is refused (the page then runs project_for_hub and retries the same document)
+set role authenticated; select pg_temp.login('44000000-0000-0000-0000-0000000000a2');
+select pg_temp.blocked(format($q$select public.takeoff_job_start('44100000-0000-0000-0000-00000000000a', 'bid-elm', 'dz1', %L, null, null, 'Elm AI takeoff')$q$, pg_temp.f('f_ok')), '6 a brand-new Hub project with no website project queued a takeoff');
+reset role;
+-- field staff (with or without the money switch), guests and another company can't create its website project
+do $$ declare u uuid; begin
+  foreach u in array array['44000000-0000-0000-0000-0000000000a3', '44000000-0000-0000-0000-0000000000a4', '44000000-0000-0000-0000-0000000000a5',
+                           '44000000-0000-0000-0000-0000000000a7', '44000000-0000-0000-0000-0000000000b1']::uuid[] loop
+    perform pg_temp.login(u);
+    set local role authenticated;
+    perform pg_temp.blocked($q$select public.project_for_hub('44100000-0000-0000-0000-00000000000a', 'bid-elm')$q$, '6 project_for_hub run by a non-manager: ' || u);
+    reset role;
+  end loop;
+end $$;
+set role anon; select pg_temp.login(null);
+select pg_temp.blocked($q$select public.project_for_hub('44100000-0000-0000-0000-00000000000a', 'bid-elm')$q$, '6 signed out runs project_for_hub');
+reset role;
+select pg_temp.check(not exists (select 1 from public.projects where hub_ref = 'bid-elm'), '6 a refused project_for_hub left a website project behind');
+set role authenticated; select pg_temp.login('44000000-0000-0000-0000-0000000000b1');
+select pg_temp.blocked($q$select public.project_for_hub('44100000-0000-0000-0000-00000000000b', 'bid-elm')$q$, '6 other company opens our Hub ref under its own company');
+reset role;
+-- the office: the website project is made (active, named from the Hub), then the same document starts
+set role authenticated; select pg_temp.login('44000000-0000-0000-0000-0000000000a2');
+select pg_temp.allowed($q$insert into pg_temp.ids select 'pbid', public.project_for_hub('44100000-0000-0000-0000-00000000000a', 'bid-elm')$q$, '6 office cannot set up the new bid''s website project');
+reset role;
+select pg_temp.check((select status = 'active' and name = 'Elm St bid' and address = '12 Elm St' and company_id = '44100000-0000-0000-0000-00000000000a' from public.projects where id = pg_temp.id('pbid')),
+  '6 new bid''s website project is not active with the Hub name and address');
+set role authenticated; select pg_temp.login('44000000-0000-0000-0000-0000000000a2');
+select pg_temp.blocked(format($q$select public.takeoff_job_start('44100000-0000-0000-0000-00000000000a', 'bid-elm', 'dzm', %L, null, null, 'X')$q$, pg_temp.f('f_money')), '6 a money PDF (uploaded without money:false) started a takeoff');
+select pg_temp.blocked(format($q$select public.takeoff_job_start('44100000-0000-0000-0000-00000000000a', 'bid-elm', 'dzu', %L, null, null, 'X')$q$, pg_temp.f('f_unst')), '6 a PDF that never arrived (stored=false) started a takeoff');
+select pg_temp.blocked($q$select public.takeoff_job_start('44100000-0000-0000-0000-00000000000a', 'bid-elm', 'dzb', 'cd0000000000000000000000000000b1', null, null, 'X')$q$, '6 another company''s PDF started a takeoff');
+select pg_temp.blocked($q$select public.takeoff_job_start('44100000-0000-0000-0000-00000000000a', 'bid-elm', 'setB', 'cd000000000000000000000000000001', null, null, 'X')$q$, '6 another project''s document started a takeoff on the new bid');
+select pg_temp.blocked(format($q$select public.takeoff_job_start('44100000-0000-0000-0000-00000000000a', 'pj1', 'dz1', %L, null, null, 'X')$q$, pg_temp.f('f_ok')), '6 the new bid''s document started a takeoff on another project');
+select pg_temp.blocked(format($q$select public.takeoff_job_start('44100000-0000-0000-0000-00000000000b', 'bid-elm', 'dz1', %L, null, null, 'X')$q$, pg_temp.f('f_ok')), '6 office started a takeoff in another company');
+select pg_temp.allowed(format($q$insert into pg_temp.ids select 'jdz', public.takeoff_job_start('44100000-0000-0000-0000-00000000000a', 'bid-elm', 'dz1', %L, null, null, 'Elm St bid AI takeoff')$q$, pg_temp.f('f_ok')), '6 retry from the same document refused after project_for_hub');
+reset role;
+select pg_temp.check((select status = 'queued' and project_id = pg_temp.id('pbid') and plan_doc = 'dz1' from public.takeoff_jobs where id = pg_temp.id('jdz')), '6 drop-zone job not queued on the new bid');
+-- field crew on the bid can't start one either, even once the website project exists
+set role authenticated; select pg_temp.login('44000000-0000-0000-0000-0000000000a4');
+select pg_temp.blocked(format($q$select public.takeoff_job_start('44100000-0000-0000-0000-00000000000a', 'bid-elm', 'dz1', %L, null, null, 'X')$q$, pg_temp.f('f_ok')), '6 field (money switch) started a drop-zone takeoff');
+reset role;
+
 -- ---------------------------------------------------------------- report
 \o
 \pset tuples_only on
