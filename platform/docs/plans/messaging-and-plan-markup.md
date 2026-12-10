@@ -456,3 +456,22 @@ for 15 minutes; push and in-app for everyone with email optional; no bank or tax
   someone types the number.
 - The local test database has no Realtime or Storage API; their rules are tested in the browser rehearsal.
 - Estimates assume one builder working on this alone and no surprises from pdf.js on old iPhones.
+
+## Plans tab in the Hub (owner OK 2026-12-09; built 2026-12-09, `0044_plans_tab_takeoff.sql`, DATA-MAP §8ai)
+Owner: "allow subs and other people to view plans within the project, much like we have the photo preview … I okay it."
+- **Where:** a "Plans" entry in each Hub project's menu (Field group, after Plans & Documents), for staff and, in their
+  portal, for clients, subs and architects (with their Documents screen on). Code: `src/hub/plans.ts`, API
+  `/api/hub/plans` → `plan_hub`.
+- **What:** a grid of sheet pictures (2 across on a phone), grouped by plan set. The current set comes first; older
+  revisions (records marked Superseded / Void) sit under "Older revisions" and are kept, never deleted. Tapping a sheet
+  opens the existing viewer (`/plans/<project>?sheet=…&from=hub`): pinch-zoom, markup, comments, "Make RFI"; its back
+  button returns to the Hub's Plans tab.
+- **Upload plans** (staff on the project, field crew included, the same rule as documents): the PDF is saved as a "plans"
+  record in Plans & Documents (not a money file), optionally marking the current set Superseded, and the viewer then
+  prepares the sheet pictures by itself with a progress bar (no review step; sheet numbers are read from the page and
+  can be corrected with "Prepare again"). A set with a PDF but no sheets shows "Prepare sheets".
+- **Who sees what:** unchanged from §6–§8: guests see only sheets whose PDF their portal shares (`plan_sheet_visible` →
+  `hub_guest_file_ok`), and only the set's title; private markups stay private. "Open as them" doesn't show the tab.
+- **Start takeoff** (owner / admin / office) links to Estimate / Takeoff with the current set picked (AI takeoff,
+  estimator Phase 4).
+- `/plans` keeps working as before and has a "Plans in the Hub" link.

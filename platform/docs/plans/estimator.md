@@ -291,11 +291,11 @@ All money rules are enforced in the database (RLS + `can_money`), not just hidde
 | 1 | Cost book page, import, price history and trend, review queue, unit aliases | **Built** |
 | 2 | Estimate grid (lines, notes, totals, status, freeze) + the 3 exports; Appel import | **Built** |
 | 3 | Invoice → cost book worker: read emailed invoices, extract lines, send them to the review queue | **Built 2026-12-09 as a nightly scheduled Claude session** (owner approval 2026-12-09): `scripts/costbook-daily.mjs`, runbook `docs/runbooks/costbook-daily.md`, `0037_costbook_daily.sql` (awaiting owner OK on DATA-MAP §8v-daily). Clear matches go in accepted; unsure lines (odd unit, no confident match, > 30 % from the median, credit, low confidence) pending in Review. No 8o Gmail connection or background worker needed: the session reads Gmail read-only and extracts the lines itself |
-| 4 | AI takeoff worker: page images, package agents with cost-book tools, PM pass, "Ask subs" screen with Gmail drafts. Spend limits | Not started |
+| 4 | AI takeoff worker: page images, package agents with cost-book tools, PM pass, "Ask subs" screen with Gmail drafts. Spend limits | **Built 2026-12-09 as a scheduled Claude session (option A, no new server; owner OK 2026-12-09)**: "Start takeoff" on Estimate / Takeoff (and from a project's Plans tab) queues a job (`takeoff_jobs`, `0044_plans_tab_takeoff.sql`, DATA-MAP §8ai); the session (`docs/runbooks/takeoff-worker.md`, `scripts/takeoff-worker.mjs`, weekdays hourly 7–17 Denver) renders the sheets, runs P01–P11 with the whole cost book and the PM pass, writes the estimate (status PM review, source takeoff) and leaves "Ask subs" Gmail drafts (never sent); the database refuses invented prices / quantities. Job status (waiting / running / done / failed, who, when) on the page; push to the starter. Spend guard: 3 at a time, 10 per 30 days, 120 pages. Awaiting: owner runs 0044, then creates the scheduled task |
 | 5 | Walkthrough viewer (phase A) | Not started |
 | 6 | Automatic walkthrough builder (phase B), vector PDFs only | Not started |
 
-**Infrastructure note.** Phases 2, 4 and 6 need a background worker that can run long jobs (minutes) with Python or Node,
+**Infrastructure note.** (Phase 4 no longer needs one: it runs as a scheduled Claude session, above.) Phases 2, 4 and 6 need a background worker that can run long jobs (minutes) with Python or Node,
 PDF rendering and LibreOffice. Supabase Edge Functions have short time limits and no LibreOffice. This is a new service; it
 needs a DATA-MAP §7 row and owner OK before it is chosen.
 

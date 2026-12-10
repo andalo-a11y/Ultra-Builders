@@ -20,7 +20,7 @@ suite() { local name=$1; shift; if [ -n "${NIGHTLY_ONLY:-}" ] && [[ " $NIGHTLY_O
 suite database bash scripts/test-db.sh
 suite units bash -c 'node src/lib/file-sniff.test.mjs && node --no-warnings --experimental-strip-types src/lib/views.test.mjs && node --no-warnings --experimental-strip-types src/lib/menu-def.test.mjs && node --no-warnings --experimental-strip-types src/lib/translate-detect.test.mjs && (cd supabase/functions/assistant && node --no-warnings --experimental-strip-types agent.test.mjs && node --no-warnings --experimental-strip-types update.test.mjs) && (cd supabase/functions/daily-log-weather && node --no-warnings --experimental-strip-types summary.test.mjs) && (cd supabase/functions/translate && node --no-warnings --experimental-strip-types translate.test.mjs) && (cd supabase/functions/walkthrough && node --no-warnings --experimental-strip-types walkthrough.test.mjs) && (cd supabase/functions/clock-out-reminders && node --no-warnings --experimental-strip-types reminders.test.mjs) && (cd supabase/functions/message-push && node --no-warnings --experimental-strip-types push.test.mjs)'
 # the Claude scripts' own rules (owner 2026-12-08): sync decisions + file references, note-rewrite guards
-suite script-units bash -c 'node scripts/hub-twoway.test.mjs && node scripts/hub-notes.test.mjs && node --no-warnings scripts/notefmt.test.mjs && node --no-warnings scripts/review-tidy.test.mjs && node scripts/ap-import.test.mjs && node --no-warnings scripts/drawdraft.test.mjs && node --no-warnings scripts/subs-import.test.mjs && node --no-warnings scripts/supplier-import.test.mjs && node --no-warnings scripts/costbook-import.test.mjs && node --no-warnings scripts/costbook-daily.test.mjs && node --no-warnings --experimental-strip-types src/lib/estimator/book.test.mjs && node --no-warnings --experimental-strip-types src/lib/estimator/book-query.test.mjs'
+suite script-units bash -c 'node scripts/hub-twoway.test.mjs && node scripts/hub-notes.test.mjs && node --no-warnings scripts/notefmt.test.mjs && node --no-warnings scripts/review-tidy.test.mjs && node scripts/ap-import.test.mjs && node --no-warnings scripts/drawdraft.test.mjs && node --no-warnings scripts/subs-import.test.mjs && node --no-warnings scripts/supplier-import.test.mjs && node --no-warnings scripts/costbook-import.test.mjs && node --no-warnings scripts/costbook-daily.test.mjs && node --no-warnings scripts/takeoff-worker.test.mjs && node --no-warnings --experimental-strip-types src/lib/estimator/book.test.mjs && node --no-warnings --experimental-strip-types src/lib/estimator/book-query.test.mjs'
 suite playbooks bash -c 'node --no-warnings --experimental-strip-types --test supabase/functions/_shared/playbooks/*.test.ts supabase/functions/_shared/connectors/*/*.test.ts'
 # made-up data + one event dated today (the calendar test looks for something this month)
 rm -rf "$WORK/export" && mkdir -p "$WORK" && cp -r "$REPO/scripts/rehearsal/fake-export" "$WORK/export"
@@ -93,6 +93,8 @@ suite uploads node scripts/rehearsal/uploads.cjs
 suite invoices node scripts/rehearsal/invoices.cjs
 suite change-orders node scripts/rehearsal/change-orders.cjs
 suite daily-logs node scripts/rehearsal/daily-logs.cjs
+# client selections (0043): every role, phone and desktop, portal client / sub / architect (made-up data)
+suite selections node scripts/rehearsal/selections.cjs
 suite draws node scripts/rehearsal/draws.cjs
 # owner 2026-12-09: Prepare next draw (a draft for Nicole; never sent)
 suite draw-draft node scripts/rehearsal/draw-draft.cjs
@@ -131,6 +133,9 @@ suite subs node scripts/rehearsal/subs.cjs
 suite messages node scripts/rehearsal/messages.cjs
 suite translation node scripts/rehearsal/translation.cjs
 suite markup node scripts/rehearsal/markup.cjs
+# Plans tab in the Hub + AI takeoff queue (0044, owner 2026-12-09): upload → sheets prepared → grid by set/revision,
+# viewer and back, field/phone 2 across, sub portal sees shared sets only; Start takeoff, worker next/check/finish (no API)
+suite plans node scripts/rehearsal/plans.cjs
 # 3D walkthroughs (0035, owner 2026-12-09): every role, phone / iPad / computer, the disclaimer, a build from a made-up
 # vector PDF with the fake model, the $10 stop, review / share / client portal, archive
 suite walkthrough node scripts/rehearsal/walkthrough.cjs

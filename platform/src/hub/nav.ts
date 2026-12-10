@@ -22,7 +22,7 @@ import { t, type Lang } from "@/lib/i18n";
 // group names are word keys (src/lib/i18n, "hub.nav.…"); the page shows them in the person's language
 const GUEST_ORDER: [string, string[]][] = [
   ["project", ["overview", "updates", "calendar", "schedule", "guests", "selections"]],
-  ["field", ["documents", "rfis", "photos", "punch", "cofield", "closeout"]],
+  ["field", ["documents", "plans", "rfis", "photos", "punch", "cofield", "closeout"]],
   ["money", ["invoices", "estimates", "costbook", "budget", "jobcost", "estimator", "changes", "draws"]],
 ];
 const EN_WORDS = { project: "Project", field: "Field", money: "Money", title: "Project Hub", shrink: "Make the menu smaller", grow: "Show the menu with words", more: "More", moreSections: "More sections",

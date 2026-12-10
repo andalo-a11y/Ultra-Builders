@@ -1399,6 +1399,11 @@ html.ub-big .gs-a .gbadge { position: static; margin-left: auto; }
 .pl-sets { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .pl-sets li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .pl-review { display: grid; gap: 10px; }
+/* "Upload plans" from the Hub: sheets prepared straight away (0044) */
+.pl-autoprep { display: grid; gap: 8px; margin: 0; }
+.pl-bar { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.pl-bar > i { display: block; height: 100%; background: var(--accent, #2f9e44); transition: width var(--dur-move) var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .pl-bar > i { transition: none; } }
 .pl-review-list { display: grid; gap: 8px; max-height: 50vh; overflow-y: auto; }
 .pl-review-row { display: grid; grid-template-columns: 64px 120px 1fr; gap: 10px; align-items: end; }
 .pl-review-row img { width: 64px; border-radius: 6px; background: #fff; }

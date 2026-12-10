@@ -134,6 +134,8 @@ const TEAM_WORD = { owner: "Team & Settings", office: "Company", field: "Company
     // Field › Daily Logs is the Hub's "dailylog" tab (src/hub/dailylog.ts, 0042)
     check(`${label} desktop: Daily Log (dailylog) under Field`, groupOf(m || [], "dailylog") === "Field", m && JSON.stringify(m));
     // Selections (0043): Clients for owner / admin / office; the crew's no-price tab at the end of Field
+    // Plans (0044): the Hub's "plans" tab, Field group (shown once the project has a plan set or for staff on the project)
+    if (has(m || [], "plans")) check(`${label} desktop: Plans under Field`, groupOf(m, "plans") === "Field", JSON.stringify(m));
     const selWant = who === "field" || who === "field2" ? "Field" : "Clients";
     check(`${label} desktop: Selections under ${selWant}`, groupOf(m || [], "selections") === selWant, m && JSON.stringify(m));
     const team = (await p.locator("#ub-nav-team .side-lbl").textContent().catch(() => "")).trim();

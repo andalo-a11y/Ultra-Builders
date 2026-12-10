@@ -65,6 +65,9 @@ export const MENU: MenuEntry[] = [
   { id: "selections", group: "clients", label: "menu.selections", icon: "selections", tab: "selections", crewGroup: "field", slot: true, who: "staff" },
   // Field (follows the picker)
   { id: "documents", group: "field", label: "hub.tab.documents", icon: "plans", tab: "documents", who: "everyone" },
+  // Plans: a project's plan sheets by set and revision (Hub tab src/hub/plans.ts, 0044), right after Plans & Documents.
+  // Not "plans": that id is the website's /plans page (SITE_ONLY), which plan step 3–5 merges into Plans & Documents.
+  { id: "planSheets", group: "field", label: "hub.tab.plans", icon: "plans", tab: "plans", who: "everyone" },
   { id: "rfis", group: "field", label: "hub.tab.rfis", icon: "rfi", tab: "rfis", who: "everyone" },
   { id: "photos", group: "field", label: "hub.tab.photos", icon: "photo", tab: "photos", who: "everyone" },
   { id: "punch", group: "field", label: "hub.tab.punch", icon: "punch", tab: "punch", who: "everyone" },

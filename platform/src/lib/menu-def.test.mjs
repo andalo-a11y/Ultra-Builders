@@ -30,7 +30,7 @@ for (const k of ["hub.nav.clients", "hub.nav.project", "hub.nav.field", "hub.nav
 
 // the whole menu per role
 eq(ids(P.owner), [
-  "top:today,messages", "project:overview,calendar,schedule", "clients:guests,portals,share", "field:documents,rfis,photos,punch,closeout,time",
+  "top:today,messages", "project:overview,calendar,schedule", "clients:guests,portals,share", "field:documents,planSheets,rfis,photos,punch,closeout,time",
   "money:invoices,estimates,budget,jobcost,estimator,changes,draws,bills", "company:projects,subs,costbook,team",
   "tools:search,assistant,bell,log,allProjects,lookahead,mySettings",
 ], "owner menu");
@@ -38,27 +38,27 @@ eq(ids(P.admin), ids(P.owner), "admin = owner");
 eq(ids(P.office), ids(P.owner).map((g) => g.replace("assistant,", "")), "office: no assistant unless switched on");
 // field crew: the crew preset on top, no Clients group (From Clients & Subs under Project), no Money, no Cost Book, no Search Invoices
 eq(ids(P.field), [
-  "top:today,schedule,punch,messages,time,photos", "project:overview,calendar,guests", "field:documents,rfis,closeout",
+  "top:today,schedule,punch,messages,time,photos", "project:overview,calendar,guests", "field:documents,planSheets,rfis,closeout",
   "company:projects,subs,costbook,team", "tools:bell,log,allProjects,lookahead,mySettings",
 ], "field menu");
 eq(ids(P.fieldMoney), [
-  "top:today,schedule,punch,messages,time,photos", "project:overview,calendar,guests", "field:documents,rfis,closeout",
+  "top:today,schedule,punch,messages,time,photos", "project:overview,calendar,guests", "field:documents,planSheets,rfis,closeout",
   "money:invoices,estimates,budget,jobcost,estimator,changes,draws,bills", "company:projects,subs,costbook,team",
   "tools:search,bell,log,allProjects,lookahead,mySettings",
 ], "field + money menu");
 ok(!menuFor(P.field).some(([g]) => g === "clients"), "field sees the Clients group");
 // guests never get the staff menu
-eq(ids(P.guest), ["top:messages", "project:overview,calendar,schedule", "field:documents,rfis,photos,punch,closeout", "company:projects"], "guest entries");
+eq(ids(P.guest), ["top:messages", "project:overview,calendar,schedule", "field:documents,planSheets,rfis,photos,punch,closeout", "company:projects"], "guest entries");
 ok(!menuFor(P.guest).flatMap(([, l]) => l).some((e) => ["staff", "manager", "money", "assistant"].includes(e.who)), "guest got a staff entry");
 
 // reserved slots stay hidden until their page says it exists
 const slotIds = MENU.filter((e) => e.slot).map((e) => e.id);
 eq(slotIds, ["selections", "fieldChanges", "dailyLogs", "leads"], "reserved slots");
 ok(!ids(P.owner).join().includes("fieldChanges"), "Changes shown before it is built");
-ok(ids({ ...P.owner, slots: ["fieldChanges"] }).some((g) => g === "field:documents,rfis,photos,punch,fieldChanges,closeout,time"), "Changes slot in Field after Punch List");
-ok(ids({ ...P.field, slots: ["fieldChanges", "dailyLogs"] }).some((g) => g === "field:documents,rfis,fieldChanges,dailyLogs,closeout"), "field crew get Changes / Daily Logs when built");
+ok(ids({ ...P.owner, slots: ["fieldChanges"] }).some((g) => g === "field:documents,planSheets,rfis,photos,punch,fieldChanges,closeout,time"), "Changes slot in Field after Punch List");
+ok(ids({ ...P.field, slots: ["fieldChanges", "dailyLogs"] }).some((g) => g === "field:documents,planSheets,rfis,fieldChanges,dailyLogs,closeout"), "field crew get Changes / Daily Logs when built");
 // Selections: Clients for owner / admin / office; field crew get the no-price tab at the end of Field (client-section plan)
-ok(ids({ ...P.field, slots: ["selections"] }).some((g) => g === "field:documents,rfis,closeout,selections"), "field crew: Selections at the end of Field");
+ok(ids({ ...P.field, slots: ["selections"] }).some((g) => g === "field:documents,planSheets,rfis,closeout,selections"), "field crew: Selections at the end of Field");
 ok(!ids({ ...P.field, slots: ["selections"] }).some((g) => g.startsWith("clients:")), "field crew see the Clients group");
 ok(ids({ ...P.office, slots: ["leads"] }).some((g) => g === "company:projects,subs,leads,costbook,team"), "Leads slot in Company");
 ok(!ids({ ...P.fieldMoney, slots: ["leads"] }).join().includes("leads"), "field crew see Leads");
@@ -69,6 +69,7 @@ for (const id of BUILT_SLOTS) { const e = MENU.find((x) => x.id === id); ok(e &&
 ok(MENU.find((e) => e.id === "fieldChanges").tab === "cofield", "Changes slot is the cofield tab");
 ok(MENU.find((e) => e.id === "dailyLogs").tab === "dailylog", "Daily Logs slot is the dailylog tab");
 ok(MENU.find((e) => e.id === "selections").tab === "selections", "Selections slot is the selections tab");
+ok(MENU.find((e) => e.id === "planSheets").tab === "plans" && !MENU.some((e) => e.id === "plans"), "Plans tab is planSheets (id plans is the website page)");
 
 // the website menu (unchanged by step 1, plus Daily Logs every job for owner / admin / office after Portals, 0042)
 const site = (p) => siteMenu(p).map((e) => `${e.href}|${e.label}|${e.group}`);
@@ -84,7 +85,7 @@ ok(siteMenu(P.owner).find((e) => e.href === "/hub").plain === true, "Project Hub
 // the Hub's Tools (unchanged by step 1: same buttons, ids and order as src/hub/topbar.ts had)
 eq(hubTools().map(([sel, id, , where]) => `${sel}|${id}|${where}`),
   ["#top-search|search|main", "|assistant|main", "#top-bell|bell|main", "#top-log|log|main", "#top-home|home|more", "#top-dates|dates|more", "header.topbar a.me|me|more"], "hub tools");
-eq(hubTabOrder(), [["project", ["overview", "calendar", "schedule"]], ["clients", ["guests", "selections"]], ["field", ["documents", "rfis", "photos", "punch", "cofield", "dailylog", "closeout"]],
+eq(hubTabOrder(), [["project", ["overview", "calendar", "schedule"]], ["clients", ["guests", "selections"]], ["field", ["documents", "plans", "rfis", "photos", "punch", "cofield", "dailylog", "closeout"]],
   ["money", ["invoices", "estimates", "budget", "jobcost", "estimator", "changes", "draws"]], ["company", ["costbook"]]], "hub tab order");
 ok(shows(MENU.find((e) => e.id === "costbook"), P.fieldMoney) && shows(MENU.find((e) => e.id === "costbook"), P.field), "Cost Book for all staff (0036; the page button decides)");
 
