@@ -122,6 +122,8 @@ done
 suite matrix-gaps node scripts/rehearsal/matrix-gaps.cjs
 # owner 2026-12-09: Needs Your Call cards and record notes laid out as question / summary / Facts / Assumptions / Opinion
 suite review-cards node scripts/rehearsal/review-cards.cjs
+# owner 2026-12-10: Needs Your Call buttons (Done / Update… / Ignore / Snooze / Resolved / Undo), suppliers out of Needs Attention
+suite needs-buttons node scripts/rehearsal/needs-buttons.cjs
 # Unpaid Bills in the app (owner 2026-12-09): import, tiles open it in-app, the sheet's rules, money-gating
 suite unpaid-bills node scripts/rehearsal/unpaid-bills.cjs
 # the estimator, then the Cost Book page like the Master Cost Book artifact on a production-size made-up book; all staff

@@ -91,6 +91,11 @@ Nicole builds every draw. This agent double-checks her work; it never rewrites a
    - title "Draw check: <job> Draw <n> — <N> to look at" (or "— looks complete");
    - structured per RULES §5 (question, one-line summary, `facts` one line each — `Missing: …`, `Duplicate: …`, `Wrong amount: …`, `Math: …` — assumptions, opinion), with `detail` as the same labelled text.
    - Wording is factual and calm. Nicole reads these.
+   - **Supplier invoices** (RULES §10 list: BFS / Montrose Millwork, Timberline Ace, Viking, England Fence, Bruin,
+     Fuel Express) are still checked (owner, 2026-12-10), but **only as lines inside this one draw-check card**
+     (`Missing: Viking 1234 $…`). Never their own review item, never a push for them, and a draw whose only gaps are
+     supplier lines stays rank 2.
+   - `dismissKey`: `drawcheck|<job id>|draw <n>` — one card per draw, raised once (RUNBOOK §5.2).
 
 ---
 

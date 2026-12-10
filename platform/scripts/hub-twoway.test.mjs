@@ -1,6 +1,6 @@
 // node scripts/hub-twoway.test.mjs — decision rules of the two-way sync
 import assert from "node:assert/strict";
-import { decide, fp, fileRefs, webOnly, feedRows } from "./hub-twoway.mjs";
+import { decide, fp, fileRefs, webOnly, feedRows, mergeReview, appliedRemoves, instead, isReviewPath } from "./hub-twoway.mjs";
 const A = { data: { t: "a", n: 1 }, version: 3 }, B = { data: { n: 2, t: "b" }, version: 9 }, A2 = { data: { n: 1, t: "a" }, version: 7 };
 assert.equal(fp({ x: 1, y: [1, { b: 2, a: 1 }] }), fp({ y: [1, { a: 1, b: 2 }], x: 1 }), "key order must not matter");
 assert.equal(decide("p/1", A, A2, fp(A.data)).act, "same");
@@ -61,4 +61,61 @@ console.log("hub-twoway decision tests passed");
   assert.deepEqual(got, ["projects/p/invoices/new:set", "projects/p/invoices/tracked:set", "projects/p/punch/x:set", "projects/p/punch/y:delete"]);
   assert.equal(feedRows([row("projects/p/invoices/tracked", "sync", "set", D2)], h)[0].after, D2);
   console.log("ok feedRows");
+}
+
+// review items: merged, never asked (owner 2026-12-10, Needs Your Call buttons)
+{
+  assert.ok(isReviewPath("review/sync-abc") && isReviewPath("projects/ar54/review/issue-1"));
+  assert.ok(!isReviewPath("projects/ar54/invoices/x") && !isReviewPath("projects/ar54/review/a/b") && !isReviewPath(null));
+  const art = { status: "open", title: "Bruin invoice", facts: ["run 2"], history: ["12-09 raised"] };
+  const web = { status: "done", title: "Bruin invoice", facts: ["run 1"], resolution: "done", resolvedAt: "2026-12-10T15:00:00Z",
+    resolvedByName: "Nicole", dismissKey: "invoice|bruin waste|48943|210.00", history: ["12-09 raised", "12-10 done by Nicole"] };
+  const m = mergeReview(art, web);
+  assert.equal(m.status, "done", "a website Done beats the artifact's open copy");
+  assert.equal(m.resolvedByName, "Nicole");
+  assert.deepEqual(m.facts, ["run 2"], "the run's facts are kept");
+  assert.deepEqual(m.history, ["12-09 raised", "12-10 done by Nicole"], "history from both sides, each line once");
+  const ap = mergeReview({ status: "applied", appliedAt: "2026-12-10T18:00:00Z" }, { status: "accepted", answeredAt: "2026-12-10T16:00:00Z", answerNote: "ok" });
+  assert.equal(ap.status, "applied", "the artifact's newer 'applied' beats the website 'accepted'");
+  assert.equal(ap.answerNote, "ok", "a field only one side has is kept");
+  const ro = mergeReview({ status: "ignored", resolvedAt: "2026-12-09T10:00:00Z" }, { status: "open", reopenedAt: "2026-12-10T09:00:00Z", reopenedByName: "Nick" });
+  assert.equal(ro.status, "open", "a website Reopen beats an older Ignore");
+  const cl = mergeReview({ status: "open", title: "re-raised" }, { status: "ignored", resolvedAt: "2026-12-10T09:00:00Z" });
+  assert.equal(cl.status, "ignored", "a closed item is never set back to open by the run");
+  const p = "projects/ar54/review/issue-1", A1 = { data: art, version: 2 }, W1 = { data: web, version: 5 };
+  assert.equal(decide(p, A1, W1, fp({ other: 1 })).act, "ask");
+  const x = instead(p, A1, W1, new Set());
+  assert.equal(x.act, "merge", "review items are merged instead of asked");
+  assert.equal(x.data.status, "done");
+  console.log("ok review merge");
+}
+
+// a delete in the artifact that comes from Nick's own Yes on a removal item is mirrored without asking
+{
+  const items = [
+    ["projects/122-adams-way/review/dup-est", { status: "applied", proposed: { remove: "estimates/e1" } }],
+    ["review/cleanup-ar54", { status: "applied", proposed: { op: "delete", path: "projects/ar54/documents/d9" } }],
+    ["projects/ar54/review/dup-inv", { status: "applied", proposed: { remove: ["invoices/inv_dup", 7, null] } }],
+    ["projects/ar54/review/open-rm", { status: "open", proposed: { remove: "invoices/inv_open" } }],
+    ["projects/ar54/review/acc-rm", { status: "accepted", proposed: { remove: "invoices/inv_acc" } }],
+  ];
+  const rm = appliedRemoves(items);
+  assert.deepEqual([...rm].sort(), ["projects/122-adams-way/estimates/e1", "projects/ar54/documents/d9", "projects/ar54/invoices/inv_dup"]);
+  const W = { data: { vendor: "Prospect Steel", amount: 100 }, version: 4 };
+  assert.equal(instead("projects/ar54/invoices/inv_dup", null, W, rm).act, "mirrorDelete");
+  assert.equal(instead("projects/ar54/invoices/inv_open", null, W, rm).act, "ask", "an unanswered removal still asks");
+  assert.equal(instead("projects/ar54/invoices/inv_dup", W, null, rm).act, "ask", "a website-side delete still asks");
+  console.log("ok applied removals");
+}
+
+// supplier records changed on both sides: the website version stays, logged, never asked (RULES §10)
+{
+  for (const vendor of ["Builders FirstSource", "Montrose Millwork", "Timberline Ace Hardware", "Viking Rentals-Telluride", "England Fence", "Bruin Waste Management", "Fuel Express"]) {
+    const a = { data: { vendor, amount: 10 }, version: 1 }, w = { data: { vendor, amount: 12 }, version: 2 };
+    assert.equal(instead("projects/ar54/invoices/s1", a, w, new Set()).act, "keepWeb", vendor);
+    assert.deepEqual(instead("projects/ar54/invoices/s1", null, w, new Set()), { act: "ask", noAsk: "supplier" }, vendor + " delete");
+  }
+  const sub = instead("projects/ar54/invoices/p1", { data: { vendor: "Prospect Steel", amount: 1 }, version: 1 }, { data: { vendor: "Prospect Steel", amount: 2 }, version: 2 }, new Set());
+  assert.deepEqual(sub, { act: "ask" }, "a subcontractor still asks");
+  console.log("ok supplier no-ask");
 }

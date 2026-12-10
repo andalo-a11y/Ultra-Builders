@@ -62,8 +62,19 @@ For every `review` item (company level and per project) with `status` "accepted"
 - **accepted**: apply `proposed` exactly, using `answerNote` where the item `needsNote` (e.g. the project he typed). Then set `{status:"applied", appliedAt:now}`.
   - For a schedule draft (`proposed.collection:"phases"`), add every phase (doc id `ph_<slug>`). If `setBaseline` is set, also set baselineStart/baselineFinish = start/finish.
   - If his note changes a date or phase, apply his version. Add the decision to `ops/state.decisions` when it is a standing rule ("always", "from now on").
-- **ignored**: set `{appliedAt:now}`, and record its key in `ops/state.checked` so it is never raised again.
+- **ignored**: set `{appliedAt:now}`, and record its key **and its `dismissKey`** in `ops/state.checked` so it is never raised again.
+- **accepted with `resolution:"answered"`** (the person typed one answer per question with the website's Update… box):
+  read `answers[]` (same order as the questions) as the answer, apply what they settle as above, then `applied`.
+- **done** (fixed by hand), **ignored**, **updated** (the person saved the linked record): nothing to apply. Record the
+  `dismissKey` in `ops/state.checked`. **snoozed**: leave it; it shows again on `snoozeUntil`.
 - If the answer is ambiguous, leave the item open. Add one fact to its `facts` (and the same line to `detail`) saying what is unclear, dated: `Unclear <YYYY-MM-DD>: …`.
+
+**A closed item is never set back to open** (owner, 2026-12-10) — by a run, an agent or the sync. Closed = done,
+ignored, applied, or accepted/answered. If its answer leaves a gap:
+- write the gap into the closed item's `history` (one dated line: `<YYYY-MM-DD> run: …`); nothing else on it changes;
+- only for a **rank 0–1 money or deadline item**, raise **one** new, narrower question that asks only about the gap,
+  with `parent: "<path of the closed item>"` and its own `dismissKey`. Never a second follow-up on the same parent;
+  lower ranks only get the history line. A person can always press **Reopen** in the website's Resolved list.
 
 ## 3. Update run — sweep the sources
 
@@ -215,6 +226,14 @@ Daily and thorough (RULES §9): every mapped job folder, every month, every curs
 
 1. Batch the writes (≤ 50 per batch, `if_version` pinned).
 2. For new review items, use the stable keys from RULES §5. Skip a key that already exists with any status.
+   - **Before creating an item, skip it** (owner, 2026-12-10) when any of these is true:
+     - a review item (project or company level, **any status**, also done / ignored / snoozed) has the same `dismissKey`;
+     - `ops/state.checked` holds that `dismissKey` (or the old key);
+     - it is about a supplier in RULES §10 (draw-check lines excepted — AGENTS C);
+     - it matches a manager's rule in `ops/needs-rules` (`rules[].match`, whole words, any case, against the vendor,
+       sender and title).
+   - `dismissKey` and doc ids are **topic keys**, never dated keys: `issue-bruin-48943`, not
+     `issue-bruin-2026-12-10`. A dated key lets the same question come back every day.
    - Write every new item **structured** (RULES §5, owner 12/09): `title` ≤ 70 characters, `question`, one-line
      `summary`, `facts[]` (one dated line each), `assumptions[]`, `opinion[]`, `source` (+ `sources[]`), and `detail`
      as the same content in labelled text (`Summary:` / `Facts: a • b` / `Assumptions:` / `Opinion:` / `Source:` lines).

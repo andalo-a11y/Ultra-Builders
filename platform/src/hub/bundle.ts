@@ -24,6 +24,7 @@ import { ESTIMATOR_TAB_SCRIPT, withEstimator } from "@/hub/estimator";
 import { HUB_I18N_SCRIPT } from "@/hub/i18n";
 import { ASSISTANT_SCRIPT } from "@/hub/assistant";
 import { NOTES_SCRIPT, withNotes } from "@/hub/notes";
+import { NEEDS_SCRIPT, withNeeds } from "@/hub/needs";
 import { BILLS_LINK_SCRIPT, withBillsLink } from "@/hub/bills";
 import { DRAWDRAFT_SCRIPT, withDrawDraft } from "@/hub/drawdraft";
 import { TOPBAR_SCRIPT } from "@/hub/topbar";
@@ -43,8 +44,9 @@ export const HUB_WITH_GUESTS = withGuests(HUB_WITH_RFIS);
 // "Daily Log" (0042, src/hub/dailylog.ts): per project, Field group; unchanged page if its text moved.
 // "Selections" (client selections, src/hub/selections.ts, 0043): unchanged page if its text moved; hidden until 0043 runs.
 // "Plans" (sheet pictures by plan set, staff + shared sets for guests; src/hub/plans.ts, 0044): unchanged page if its text moved.
+// Needs Your Call buttons + suppliers out of Needs Attention (src/hub/needs.ts, owner 2026-12-10; staff pages only).
 // "Inspections" (0046, src/hub/inspections.ts): staff only, Field group after Daily Log; unchanged page if its text moved.
-const HUB_BASE = withPlans(withSelections(withInspections(withDailyLog(withCoField(withBillsLink(withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE))))))));
+const HUB_BASE = withPlans(withSelections(withInspections(withDailyLog(withCoField(withBillsLink(withNeeds(withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE)))))))));
 const HUB_WITH_JOBCOST = withJobCost(HUB_BASE);
 // The Estimate tab (src/hub/estimator.ts; money people only), on top of the Job Cost tab; null = the Hub loads without it.
 const HUB_WITH_ESTIMATOR = withEstimator(HUB_WITH_JOBCOST);
@@ -99,6 +101,8 @@ export const JS = {
   all: asset("allprojects", ALL_SCRIPT),
   attach: asset("attach", ATTACH_SCRIPT),
   notes: asset("notes", NOTES_SCRIPT),
+  // Needs Your Call buttons: Done / Update… / Ignore / Snooze / Ignore everything from…, Resolved list, Undo (src/hub/needs.ts, 2026-12-10)
+  needs: asset("needs", NEEDS_SCRIPT),
   share: asset("share", SHARE_BUTTON_SCRIPT),
   assistant: asset("assistant", ASSISTANT_SCRIPT),
   // translation of typed text (src/hub/translate.ts, 0033; staff pages)
@@ -135,7 +139,7 @@ export function staffBundle(v: HubVariant, f: BundleFlags): HubAsset {
   let a = built.get(key);
   if (!a) {
     a = joined(key, [i >= 0 && v.main, JS.bills, JS.i18n, f.jobCost && JS.jobcost, f.estimator && JS.estimator, f.drawDraft && JS.drawDraft, "@book",
-      JS.nav, "@nav", JS.sortable, JS.layout, JS.board, JS.addProject, "@clock", JS.picker, JS.selects, JS.invlist, JS.all, JS.attach, JS.notes,
+      JS.nav, "@nav", JS.sortable, JS.layout, JS.board, JS.addProject, "@clock", JS.picker, JS.selects, JS.invlist, JS.all, JS.attach, JS.notes, JS.needs,
       JS.translate, JS.guards, "@people", f.share && JS.share, JS.topbar, f.assistant && JS.assistant]);
     built.set(key, a);
   }
