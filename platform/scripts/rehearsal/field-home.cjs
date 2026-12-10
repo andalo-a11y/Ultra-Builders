@@ -17,7 +17,7 @@ const SITE = { latitude: 37.9375, longitude: -107.8123, accuracy: 12 };
 const SIZES = [["phone", { width: 390, height: 844 }, { isMobile: true, hasTouch: true }], ["ipad", { width: 820, height: 1180 }, { hasTouch: true }], ["desktop", { width: 1300, height: 900 }, {}]];
 const SHOTS = process.env.FIELD_HOME_SHOTS || SH;
 const uid = (who) => sql(`select id from auth.users where email='${who}@rehearsal.test'`);
-const CREW_SIDE = ["schedule", "punch", "ub-nav-messages", "ub-nav-clock", "photos"];
+const CREW_SIDE = ["ub-nav-today", "schedule", "punch", "ub-nav-messages", "ub-nav-clock", "photos"];   // one menu: Today first (step 2)
 const CREW_BAR = ["schedule", "punch", "ub-nav-clock", "ub-nav-messages", "more"];
 
 // the visible items of the phone bar, left to right, and whether each item's words fit inside it
@@ -61,7 +61,7 @@ async function landing(b, who, size, label) {
     await p.locator(".ub-shrink").tap(); await sleep(400);
   } else {
     const side = await sideOrder(p);
-    check(`${label} ${name}: side menu starts Schedule, Punch List, Messages, Time Clock, Site Photos`, JSON.stringify(side.slice(0, 5)) === JSON.stringify(CREW_SIDE), side.join(" "));
+    check(`${label} ${name}: side menu starts Today, then Schedule, Punch List, Messages, Time Clock, Site Photos`, JSON.stringify(side.slice(0, 6)) === JSON.stringify(CREW_SIDE), side.join(" "));
     check(`${label} ${name}: nothing hidden (overview, calendar, documents, RFIs, closeout still there)`, ["overview", "calendar", "documents", "rfis", "closeout"].every((t) => side.includes(t)));
     if (name === "ipad") {
       check(`${label} ipad: the Clock and Messages entries are in the icon menu too, on screen`, await p.evaluate(() => ["ub-nav-messages", "ub-nav-clock"].every((id) => { const e = document.getElementById(id); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight; })));
@@ -146,8 +146,9 @@ async function landing(b, who, size, label) {
       const d = await H.login(b, who, { stayInHub: true });
       await d.waitForSelector("nav.side.ub-nav", { timeout: 15000 }).catch(() => {}); await sleep(1500);
       const side = await sideOrder(d);
-      check(`${who} desktop: no crew buttons, menu starts Overview, Calendar as before`, (await d.locator("#ub-crew").count()) === 0 && (await d.locator("#ub-nav-messages, #ub-nav-clock").count()) === 0 &&
-        !(await d.evaluate(() => document.body.classList.contains("ub-crew"))) && side[0] === "overview" && side[1] === "calendar", side.slice(0, 4).join(" "));
+      // one menu (step 2): Today and Messages on top, then the Project group
+      check(`${who} desktop: no crew buttons, menu starts Today, Messages, Overview, Calendar`, (await d.locator("#ub-crew").count()) === 0 && (await d.locator("#ub-nav-clock").count()) === 0 &&
+        !(await d.evaluate(() => document.body.classList.contains("ub-crew"))) && side.slice(0, 4).join() === "ub-nav-today,ub-nav-messages,overview,calendar", side.slice(0, 4).join(" "));
       errs.push(...d.errs); await d.context().close();
       const ph = await H.login(b, who, { stayInHub: true, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
       await ph.waitForSelector("nav.side.ub-nav", { timeout: 15000 }).catch(() => {}); await sleep(1500);

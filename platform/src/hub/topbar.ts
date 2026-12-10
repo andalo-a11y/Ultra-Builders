@@ -12,18 +12,15 @@
 // hub.top.* (src/lib/i18n). Motion: the press/hover values of the globals.css tokens (--dur-press 120ms, --ease-out
 // cubic-bezier(0.23,1,0.32,1)); the Hub has no tokens of its own.
 
-// [page element id or selector, entry id, word key, English fallback, where]
-// Owner 2026-12-08: Tools shows Search Invoices, Assistant, Needs Your Call, Update Log; "More Tools" opens a pop-up with
-// the rest. Project Settings left Tools: it is a button at the top of each project (PROJECT_SETTINGS below).
-const MOVE: [string, string, string, string, "main" | "more"][] = [
-  ["#top-search", "search", "hub.top.search", "Search Invoices", "main"],
-  ["", "assistant", "hub.tools.assistant", "Assistant", "main"],
-  ["#top-bell", "bell", "hub.top.bell", "Needs Your Call", "main"],
-  ["#top-log", "log", "hub.top.log", "Update Log", "main"],
-  ["#top-home", "home", "hub.tools.allProjects", "All Projects", "more"],
-  ["#top-dates", "dates", "hub.top.lookahead", "3-Week Lookahead", "more"],
-  ["header.topbar a.me", "me", "hub.top.mySettings", "My Settings", "more"],
-];
+import { hubTools } from "@/lib/menu-def";
+import { t } from "@/lib/i18n";
+
+// [page element id or selector, entry id, word key, English fallback, where] — built from the one menu definition
+// (src/lib/menu-def.ts, Tools group). Owner 2026-12-08: Tools shows Search Invoices, Assistant, Needs Your Call, Update
+// Log; "More Tools" opens a pop-up with the rest. Project Settings left Tools: it is a button at the top of each project
+// (PROJECT_SETTINGS below).
+const MOVE: [string, string, string, string, "main" | "more"][] = hubTools().map(([sel, id, key, where]) => [sel, id, key, t("en", key), where]);
+
 const ASSIST_ICON = '<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>';
 const DOTS_ICON = '<circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/>';
 // already in the menu as tabs
@@ -136,7 +133,10 @@ function make(m){
   if(m[4]==="more"){b.setAttribute("role","menuitem");pop.appendChild(b);}else nav.insertBefore(b,site);
   return b;
 }
+// staff: only the tools in this person's menu (src/lib/menu-def.ts via window.__ubMenu.tools)
+var TL=window.__ubMenu&&Array.isArray(window.__ubMenu.tools)?window.__ubMenu.tools:null;
 MOVE.forEach(function(m){
+  if(TL&&TL.indexOf(m[1])<0)return;
   if(m[1]==="assistant"){
     if(!ASSIST)return;
     var ab=make(m);ab.hidden=false;ab.querySelector(".ub-ti").appendChild(svgOf(${JSON.stringify(ASSIST_ICON)}));

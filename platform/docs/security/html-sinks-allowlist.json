@@ -67,13 +67,6 @@
   {
    "file": "src/hub/nav.ts",
    "sink": "innerHTML",
-   "target": "site",
-   "count": 1,
-   "why": "Fixed icon SVG plus translated fixed words through esc()."
-  },
-  {
-   "file": "src/hub/nav.ts",
-   "sink": "innerHTML",
    "target": "more",
    "count": 1,
    "why": "Fixed icon SVG plus translated fixed words through esc()."

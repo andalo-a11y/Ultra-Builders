@@ -1,6 +1,7 @@
 # Plan: one app, one menu (navigation redesign)
 
-Status: **plan only, waiting for the owner's OK** (2026-12-08). No app code is changed by this plan.
+Status: **approved 2026-12-09** (owner: "go ahead with the navigation redesign"). Every question in section (e) is
+answered with its **Suggested** answer. Being built in the safe steps of section (d); progress under "Build log" at the end.
 Built ahead of it (owner asked, 2026-12-09), **field crew only** (role field, foremen included): big Clock and Messages
 buttons first on landing; Hub menu starts Schedule, Punch List, Messages, Time Clock, Site Photos; phone bar
 Schedule · Punch List · Clock · Messages · More (Site Photos first in More). Office, owner and guests unchanged.
@@ -299,7 +300,22 @@ picked across pages; no page is a dead end; the phone bar never has more than 5 
 
 ---
 
+## Owner addition (2026-12-09): a "Clients" group
+"Clients" (Spanish "Clientes") goes right after Project in the staff side menu, owner / admin / office only (field crew
+don't see it; guests never see staff menus). It holds the client-facing features:
+- **Client Portals** (the Portals page, moved here from Company).
+- **Share With Client** (the share builder for the picked project; the Hub's "Share" button). Hidden in Company View.
+- **From Clients & Subs** (moved here from Project for owner / admin / office; field crew keep it in their Project group).
+- **Change Orders as clients see them**: there is no client-facing change-order view yet (clients only see shared
+  summaries inside their portal), so no entry is added. It slots in when such a page exists.
+- **Selections**: a reserved slot, hidden until its page exists (planned separately; not built here).
+Also reserved and hidden until their pages exist: **Daily Logs** (Field, after Changes). A reserved slot shows only
+when its id is listed as built (`slots` in `src/lib/menu-def.ts` / `window.__ubMenu.slots`), like Field › Changes.
+The database stays the guard; role rules are unchanged.
+
 ## (e) Questions for the owner (each with a suggested answer)
+Answered 2026-12-09: the owner approved the plan with every **Suggested** answer below.
+
 1. **Retire the website Home page into Today?** Suggested: yes. `/home` forwards to Today; the page code is removed
    after two weeks.
 2. **My Work: a menu entry, or a box on Today with "See All"?** Suggested: the box only. It's the same list.
@@ -324,3 +340,41 @@ picked across pages; no page is a dead end; the phone bar never has more than 5 
 - Role rules are read from `src/lib/roles.ts`, `src/lib/menu.ts`, `src/app/hub/route.ts` and `src/hub/portal.ts`
   as of 2026-12-08. The database stays the only real access guard.
 - The mockup uses made-up projects and people.
+
+## Build log
+- **Step 1 (2026-12-09):** `src/lib/menu-def.ts` is the one menu definition (every entry, group, word key, icon,
+  address / Hub tab / Tools button, who sees it, reserved slots, the field crew preset). The website's `menuItems()`
+  (`src/lib/menu.ts`) and the Hub's Tools (`src/hub/topbar.ts`) are built from it; no visible change. Stale "inbox"
+  group slot removed from `Nav.tsx`. Unit test `src/lib/menu-def.test.mjs` (in the nightly `units` suite).
+- **Step 2 (2026-12-09):** the Hub's side menu is the whole menu for staff, built per person on the server from the
+  definition (`hubMenu` in `src/hub/nav.ts` → `window.__ubMenu`, set in `src/app/hub/route.ts`). Today (opens Company
+  View, the Today boxes on top, and is the selected entry), Messages (with the unread number for every staff member),
+  the Clients group (From Clients & Subs, Client Portals, Share With Client), Field › Time, Money › Unpaid Bills, and
+  the Company group (Projects, Subcontractor Contacts, Cost Book, Team & Settings / Company) are in the Hub menu.
+  "Back to Website", the Home pill and the "Old Home page" link are gone. Labels in Title Case ("Schedule",
+  "My Settings", "Sign Out"). The menu title is the company's name. Tools show only what the person's menu lists (no
+  Search Invoices without the money switch). Cost Book: question 8 suggested "money switch only", but the owner's
+  later 0036 decision (2026-12-09, "everyone should be able to see the cost book") wins: it shows for any staff member
+  the database lets read a cost book (the page's own button decides; no link fallback). Field crew keep their
+  preset on top (now with Today first) and their phone bar. Guests (Portals) unchanged until step 6.
+  Rehearsal `scripts/rehearsal/nav.cjs` (new) plus the step 2 list.
+  - Differs from the mockup: only the Hub has the new menu so far (website pages and the stand-alone Hub pages keep
+    theirs until step 3); the phone bar is still the old one (step 4); the Hub's tab labels keep their
+    count badges (the mockup has them only on Messages / From Clients & Subs / Needs Your Call); the Company group shows
+    "3D Walkthroughs" when that page is on (it was already in the Hub menu).
+
+### Step 3 needs splitting before it is built (found 2026-12-09)
+Step 3 is several separate pieces of work, each about the size of step 2, and two of them overlap other projects in
+flight (the speed project changes `Nav.tsx` and `src/app/hub/route.ts`; the messaging project changes the website's
+Messages pages). Suggested split, each shippable and testable on its own:
+- **3a. Website side menu from the definition.** `Nav.tsx` draws `menuFor()` (group headings, white selected pill,
+  dark 95 % box, menu `<Link prefetch={false}>`); Project / Field / Money entries open `/hub#<tab>` for the picked
+  project. Needs React icons for the Hub tabs and the step 5 mapping of saved personal menus (`/home`, `/hub`, `/plans`,
+  `/inbox`) at the same time, or people's saved orders lose their first entries.
+- **3b. The project picker in the website top bar** (same picker as `src/hub/picker.ts`, same `ubp-project` key, as a
+  React component reading the Hub's project list).
+- **3c. The stand-alone Hub pages** (`/hub/subs`, `/hub/bills`, `/hub/estimate`, `/hub/costbook`) get the side menu
+  instead of the back pill: they are server-built HTML without the Hub's `nav.side`, so they need a small shared menu
+  renderer (HTML + the same script and stylesheet).
+- **3d. One clock and one ✦ Ask on every page** (the website top bar gets the Hub's clock button and panel).
+

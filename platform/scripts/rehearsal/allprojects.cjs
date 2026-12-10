@@ -106,7 +106,8 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth - 
     // ---- Cost Book in the phone menu
     await ph.locator(".ub-more").click(); await sleep(600);
     const order = await ph.evaluate(() => [...document.querySelectorAll("nav.side.ub-open .side-btn")].filter((x) => x.getClientRects().length).map((x) => x.dataset.tab));
-    check("phone menu: Cost Book sits right after Estimate / Takeoff", order.indexOf("costbook") === order.indexOf("estimates") + 1 && order.includes("costbook"), order.join(","));
+    // navigation redesign (owner 2026-12-09): Cost Book lives in the Company group, after the money tabs
+    check("phone menu: Cost Book is in the Company group, after the money tabs", order.includes("costbook") && order.indexOf("costbook") > order.indexOf("draws"), order.join(","));
     await ph.evaluate(() => document.querySelector(`nav.side.ub-open .side-btn[data-tab="costbook"]`).scrollIntoView({ block: "center" })); await sleep(300);
     await ph.screenshot({ path: SH + "phone-menu-costbook-390.png" });
     await ph.locator('nav.side .side-btn[data-tab="costbook"]').click();

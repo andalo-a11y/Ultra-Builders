@@ -4,7 +4,8 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { ACTIVE_COMPANY_COOKIE, getCtx } from "@/lib/context";
 import { hubShim } from "@/hub/shim";
 import { LOOK_STYLE } from "@/hub/look";
-import { NAV_STYLE } from "@/hub/nav";
+import { NAV_STYLE, hubMenu } from "@/hub/nav";
+import { BUILT_SLOTS } from "@/lib/menu-def";
 import { LAYOUT_STYLE } from "@/hub/layout";
 import { BOARD_STYLE } from "@/hub/board";
 import { ADD_PROJECT_FLAG } from "@/hub/addproject";
@@ -25,7 +26,7 @@ import { getLang } from "@/lib/i18n/server";
 import { t, type Lang } from "@/lib/i18n";
 import { PORTAL_STYLE, portalHead, portalScript, type PortalCfg } from "@/hub/portal";
 import { langPickerUrl, needsLangChoice } from "@/lib/i18n/server";
-import { assistantOn } from "@/lib/menu";
+import { assistantOn, menuPerson } from "@/lib/menu";
 import { ASSISTANT_STYLE } from "@/hub/assistant";
 import { NOTES_STYLE } from "@/hub/notes";
 import { DRAWDRAFT_STYLE } from "@/hub/drawdraft";
@@ -63,15 +64,6 @@ const slotsJs = (slots: Record<string, string[]>) =>
 
 export const dynamic = "force-dynamic";
 
-// The one addition to the Hub's page: a "Home" pill back to the website, styled like the Hub's own
-// buttons (bottom-left on computers, above the bottom bar on phones). Plain HTML, no script.
-const homeButton = (lang: Lang) => `<style>
-#ub-home{position:fixed;left:22px;bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:45;display:flex;align-items:center;gap:8px;height:42px;padding:0 16px 0 12px;border-radius:999px;
-background:rgba(14,14,16,.88);border:1px solid rgba(255,255,255,.12);color:#fff;font:500 14px "IBM Plex Sans",system-ui,sans-serif;text-decoration:none;box-shadow:0 10px 24px -10px rgba(0,0,0,.6)}
-#ub-home:hover{background:rgba(32,31,34,.95)}#ub-home svg{width:16px;height:16px}
-@media (max-width:760px){#ub-home{left:12px;bottom:calc(72px + env(safe-area-inset-bottom,0px));height:40px;width:40px;padding:0;justify-content:center}#ub-home span{display:none}}
-@media print{#ub-home{display:none}}
-</style><a id="ub-home" href="/home" title="${escHtml(t(lang, "hub.top.homeTip"))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>${escHtml(t(lang, "hub.top.home"))}</span></a>`;
 // The artifact page says "Ultra Builders" in four places; every company sees its own name instead (2026-12-06:
 // a new company's Hub still said Ultra Builders). Each text is checked to occur once; if the artifact changes it,
 // that spot is left as it is rather than guessing.
@@ -148,15 +140,17 @@ export async function GET(req: NextRequest) {
   // Our field crew (role "field", foremen included; owner 2026-12-09, src/hub/crew.ts): big Clock and Messages buttons on
   // landing, and the menu in the order they use it. Office, owner and admin pages are unchanged.
   const crew = ctx.active.role === "field";
-  const [today, unread] = await Promise.all([todayData(sb, ctx.active.id, ctx.userId, manager), crew ? unreadMessages(sb, ctx.active.id) : Promise.resolve(0)]);
+  const [today, unread] = await Promise.all([todayData(sb, ctx.active.id, ctx.userId, manager), unreadMessages(sb, ctx.active.id)]);
   const crewCfg = crew ? `window.__ubCrew=${JSON.stringify({ clock: !!today.clock, unread })};` : "";
+  // The one menu (plan docs/plans/navigation.md step 2): this person's whole menu, from src/lib/menu-def.ts
+  const menuCfg = `window.__ubMenu=${JSON.stringify(hubMenu({ ...menuPerson(ctx, money), slots: BUILT_SLOTS }, lang, { clock: !!today.clock, unread })).replace(/</g, "\\u003c")};`;
   const { v, drawDraft } = staffPage(money, jobCost, estimator);
   const inl = (js: string) => `<script nonce="${nonce}">${js}</script>`;
   const assist = assistantOn(ctx.active.role);   // the assistant's "✦ Ask" (NEXT_PUBLIC_ASSISTANT_ROLES)
-  const head = `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">window.UB_CO_NAME=${jsStr(ctx.active.name)};window.__ubMoney=${money ? "true" : "false"};${crewCfg}${hubI18nHead(lang)}${ADD_PROJECT_FLAG}${hubShim(ctx.name, null, cache)}</script>`;
+  const head = `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">window.UB_CO_NAME=${jsStr(ctx.active.name)};window.__ubMoney=${money ? "true" : "false"};${crewCfg}${menuCfg}${hubI18nHead(lang)}${ADD_PROJECT_FLAG}${hubShim(ctx.name, null, cache)}</script>`;
   const withToday1 = withToday(withCompanyName(v.shell, ctx.active.name, logoUrl(branding), lang), todayHtml(today, lang));
   const html = withMain(v, crew ? withCrew(withToday1, crewHtml({ clock: today.clock, unread }, lang)) : withToday1, head, nonce)
-    .replace("</body>", () => `${homeButton(lang)}${inl(`${drawDraft ? `window.__ubMe=${jsStr(ctx.name ?? "")};window.__ubOffice=${manager ? "true" : "false"};` : ""}window.__ubAssist=${assist ? "true" : "false"};${slotsJs({
+    .replace("</body>", () => `${inl(`${drawDraft ? `window.__ubMe=${jsStr(ctx.name ?? "")};window.__ubOffice=${manager ? "true" : "false"};` : ""}window.__ubAssist=${assist ? "true" : "false"};${slotsJs({
       book: [staffBook ? COSTBOOK_STAFF_NAV_SCRIPT : ""], nav: [subsLinkScript(lang), wtNavScript(lang)], clock: [today.clock ? clockScript(today.clock) : ""],
       people: [HUB_WITH_RFIS ? rfiScript(ctx.name ?? "") : "", HUB_WITH_GUESTS ? guestsScript(ctx.name ?? "") : ""],
     })}`)}${ext(staffBundle(v, { jobCost, estimator, drawDraft, share: manager, assistant: assist }), nonce)}</body>`)

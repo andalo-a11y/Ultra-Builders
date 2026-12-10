@@ -1,6 +1,6 @@
 // "Today" on the Project Hub's overview (owner 2026-12-09: staff land in the Hub instead of Home, so what Home had that
 // the Hub didn't comes along): my clock, who is on the clock (owner / admin / office), my to-dos, open notes from
-// clients and subs, and a link to the old Home page. Built on the server for the signed-in person (route.ts, staff
+// clients and subs (the "Old Home page" link went with the one menu, plan docs/plans/navigation.md step 2). Built on the server for the signed-in person (route.ts, staff
 // only), every value escaped; shown above the overview and Company View only. The clock part follows the clock
 // panel live (src/hub/clock.ts updates [data-ub-clock-*]); the rest is as of page load.
 import { t, tn, type Lang } from "@/lib/i18n";
@@ -59,8 +59,7 @@ export function todayHtml(d: TodayData, lang: Lang) {
   const w = d.work;
   tiles.push(`<section class="ubt"><h3>${esc(t(lang, "hub.today.myWork"))}</h3><div class="ubt-main"><span>${w.open
     ? `<span class="ubt-big">${w.open}</span> <span class="ubt-muted">${esc(t(lang, "hub.today.open"))}</span>${w.overdue ? ` · <b class="ubt-bad">${esc(tn(lang, "hub.today.overdue", w.overdue))}</b>` : ""}`
-    : `<span class="ubt-muted">${esc(t(lang, "hub.today.nothing"))}</span>`}</span><a class="ubt-go" href="/my-work">${esc(t(lang, "hub.today.see"))}</a></div>
-    <div class="ubt-foot"><a href="/home">${esc(t(lang, "hub.today.oldHome"))}</a></div></section>`);
+    : `<span class="ubt-muted">${esc(t(lang, "hub.today.nothing"))}</span>`}</span><a class="ubt-go" href="/my-work">${esc(t(lang, "hub.today.see"))}</a></div></section>`);
   if (d.notes.length) {
     const rows = d.notes.slice(0, 3).map((n) => `<a class="ubt-row" href="/projects/${ID.test(n.projectId) ? n.projectId : ""}/notes"><b>${esc(n.title)}</b><span>${esc(n.project)}</span>${n.isNew ? `<em>${esc(t(lang, "home.new"))}</em>` : ""}</a>`).join("");
     tiles.push(`<section class="ubt"><h3>${esc(t(lang, "home.guestH"))}<span class="n">${esc(d.notesNew ? t(lang, "home.nNew", { n: d.notesNew }) : t(lang, "home.nOpen", { n: d.notes.length }))}</span></h3>${rows}</section>`);
