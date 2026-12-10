@@ -5,8 +5,10 @@ self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// Only ever a path on this site: /messages/<chat id> (checked to be an id) or /time. Never a URL from the message.
-const pathFor = (d) => (d && d.kind === "msg" ? (typeof d.c === "string" && UUID.test(d.c) ? "/messages/" + d.c : "/messages") : "/time");
+// Only ever a path on this site: /messages/<chat id> (checked to be an id), /hub/estimate?id=<estimate id> (an AI
+// takeoff is done, 0044), or /time. Never a URL from the message.
+const pathFor = (d) => (d && d.kind === "msg" ? (typeof d.c === "string" && UUID.test(d.c) ? "/messages/" + d.c : "/messages")
+  : d && d.kind === "takeoff" ? (typeof d.k === "string" && UUID.test(d.k) ? "/hub/estimate?id=" + d.k : "/hub/estimate?view=takeoff") : "/time");
 
 self.addEventListener("push", (e) => {
   let d = {};
@@ -15,7 +17,7 @@ self.addEventListener("push", (e) => {
   e.waitUntil(self.registration.showNotification(title, {
     body: typeof d.body === "string" ? d.body.slice(0, 200) : "",
     tag: typeof d.tag === "string" ? d.tag.slice(0, 64) : "clock-out",
-    renotify: d.kind === "msg",
+    renotify: d.kind === "msg" || d.kind === "takeoff",
     icon: "/icon-192.png",
     badge: "/icon-192.png",
     data: { path: pathFor(d) },
@@ -24,7 +26,7 @@ self.addEventListener("push", (e) => {
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const p = e.notification.data && typeof e.notification.data.path === "string" && /^\/(time|messages(\/[0-9a-f-]{36})?)$/i.test(e.notification.data.path)
+  const p = e.notification.data && typeof e.notification.data.path === "string" && /^\/(time|messages(\/[0-9a-f-]{36})?|hub\/estimate\?(id=[0-9a-f-]{36}|view=takeoff))$/i.test(e.notification.data.path)
     ? e.notification.data.path : "/time";
   const url = new URL(p, self.location.origin).href;
   e.waitUntil((async () => {

@@ -1,0 +1,312 @@
+// Rehearsal: the Hub "Plans" tab and the AI takeoff queue (migration 0044; DATA-MAP §8ai; runbook
+// docs/runbooks/takeoff-worker.md). MADE-UP data only. The website project is linked to Hub project 103-granite-ridge.
+//   - Owner (desktop): Plans tab empty → "Upload plans" (a made-up 2-page PDF) → the viewer prepares the sheets by itself
+//     and comes back → 2 sheets in the grid; a second revision "replaces the current set" → the first moves to "Older
+//     revisions" (kept); tap a sheet → the viewer with from=hub, back → the Hub's Plans tab.
+//   - Fiona Field (on the project, phone 390 px): sees the tab, 2 columns, can upload (documents rule); Frank Field (not on
+//     the project): no tab, API refused.
+//   - Sam's Electric (sub with a Portal sharing Plans & Documents, phone): Plans in the portal menu, only the shared set,
+//     title only (no revision, no PDF list); Volt Plumbing (no shared documents): no tab, no sheets; outsider: refused.
+//   - Estimate / Takeoff: owner starts an AI takeoff with the plan set picked from ?plan=; the job shows "Waiting" with who
+//     and when; field without money can't open the page or start one via the API; the sync-key worker
+//     (scripts/takeoff-worker.mjs) claims it, renders the pages, a made-up result that invents a price is refused, a good
+//     one finishes → "Done" with "Open estimate"; the estimate shows the AI banner and "Ask subs"; drafts end with the
+//     review line.
+//   . <work dir>/env.sh && node scripts/rehearsal/plans.cjs        (PLAN_SHOTS=<dir> for the screenshots)
+require("./media-guard.cjs");
+const { chromium } = require("playwright");
+const { execFileSync } = require("child_process");
+const fs = require("fs"), path = require("path"), os = require("os");
+const BASE = process.env.REHEARSAL_SITE || "http://localhost:3000", DIR = process.env.REHEARSAL_DIR || __dirname;
+const SH = (process.env.PLAN_SHOTS || DIR + "/shots/").replace(/\/?$/, "/");
+const DB = process.env.REHEARSAL_DB || "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const API = process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:54321", ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, PASS = "Rehearsal-Pass-2026";
+const SYNC = process.env.REHEARSAL_SYNC_TOKEN;
+const sql = (q) => execFileSync("psql", [DB, "-v", "ON_ERROR_STOP=1", "-Atc", q]).toString().trim();
+const lit = (s) => "'" + String(s).replace(/'/g, "''") + "'";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const res = [];
+const check = (n, ok, d = "") => { res.push(!!ok); console.log((ok ? "PASS " : "FAIL ") + n + (d !== "" && d !== undefined ? " — " + String(d).slice(0, 300) : "")); return !!ok; };
+const CO = "11111111-1111-1111-1111-111111111111", P = "33333333-3333-3333-3333-333333333333", REF = "103-granite-ridge";
+const uid = (who) => sql(`select id from auth.users where email = '${who}@rehearsal.test'`);
+const WORKER = path.join(__dirname, "..", "takeoff-worker.mjs");
+fs.mkdirSync(SH, { recursive: true });
+
+async function token(who) {
+  const r = await fetch(`${API}/auth/v1/token?grant_type=password`, { method: "POST", headers: { apikey: ANON, "content-type": "application/json" },
+    body: JSON.stringify({ email: who + "@rehearsal.test", password: PASS }) });
+  return (await r.json()).access_token;
+}
+async function rpc(tok, fn, args) {
+  const r = await fetch(`${API}/rest/v1/rpc/${fn}`, { method: "POST", headers: { apikey: ANON, "content-type": "application/json", ...(tok ? { authorization: "Bearer " + tok } : {}) }, body: JSON.stringify(args) });
+  const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) {}
+  return { ok: r.ok, status: r.status, json: j, body: t.slice(0, 300) };
+}
+async function login(b, who, phone = false) {
+  const c = await b.newContext(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
+    : { viewport: { width: 1300, height: 900 }, deviceScaleFactor: 1 });
+  const p = await c.newPage(); p.errs = [];
+  p.on("pageerror", (e) => p.errs.push(e.message));
+  p.on("dialog", (d) => d.accept());
+  await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', PASS);
+  await Promise.all([p.waitForURL(/home|my-work|hub|projects|portals/, { timeout: 25000 }).catch(() => {}), p.click("form button.btn.primary")]);
+  await p.waitForLoadState("networkidle").catch(() => {}); await sleep(300);
+  return p;
+}
+const text = async (p) => (await p.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ");
+const shot = (p, name) => p.screenshot({ path: SH + name + ".png" }).catch(() => {});
+const waitFor = async (fn, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn().catch(() => false)) return true; await sleep(400); } return false; };
+async function hubPlans(p) {
+  await p.evaluate((ref) => { try { localStorage.setItem("ubp-project", ref); } catch (e) {} }, REF);
+  await p.goto(BASE + "/hub#plans"); await p.waitForLoadState("networkidle").catch(() => {});
+  await waitFor(async () => (await p.locator("#v-plans").isVisible()) || (await p.locator('.side-btn[data-tab="plans"].ub-pl-off').count()) > 0, 15000);
+  if (!(await p.locator("#v-plans").isVisible()) && (await p.locator('.side-btn[data-tab="plans"]:not(.ub-pl-off)').count()) > 0) {
+    await p.locator('.side-btn[data-tab="plans"]').first().click().catch(() => {});
+    await waitFor(async () => p.locator("#v-plans").isVisible(), 8000);
+  }
+  await waitFor(async () => !(await p.locator("#v-plans").isVisible()) || !/Loading plans/.test(await p.locator("#v-plans").innerText()), 10000);
+  await sleep(800);
+}
+const tabShown = async (p) => (await p.locator('.side-btn[data-tab="plans"]').count()) === 1 && !(await p.locator('.side-btn[data-tab="plans"]').evaluate((b) => b.classList.contains("ub-pl-off") || b.classList.contains("ubg-off")));
+
+// a made-up 2-page plan set with sheet numbers in the title block (lower right)
+function planPdf(rev) {
+  const page = (no, title) => `0 0 0 RG 2 w 36 36 1152 720 re S 120 300 400 200 re S 600 300 300 200 re S BT /F1 18 Tf 60 690 Td (${title} - MADE UP REV ${rev}) Tj ET BT /F1 28 Tf 1060 60 Td (${no}) Tj ET`;
+  const c1 = page("A-101", "First floor plan"), c2 = page("S-101", "Foundation plan");
+  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1224 792] /Contents 4 0 R /Resources << /Font << /F1 7 0 R >> >> >>",
+    `<< /Length ${c1.length} >>\nstream\n${c1}\nendstream`,
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1224 792] /Contents 6 0 R /Resources << /Font << /F1 7 0 R >> >> >>",
+    `<< /Length ${c2.length} >>\nstream\n${c2}\nendstream`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+  let out = "%PDF-1.4\n"; const offs = [];
+  objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const x = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map((o) => String(o).padStart(10, "0") + " 00000 n \n").join("");
+  return Buffer.from(out + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`, "latin1");
+}
+async function upload(p, rev, replace) {
+  await p.locator("#v-plans .ub-pl-acts .btn.primary").click();
+  await p.waitForSelector(".ub-pl-dlg");
+  await p.locator('.ub-pl-dlg input[type="file"]').setInputFiles({ name: `plans-rev-${rev}-made-up.pdf`, mimeType: "application/pdf", buffer: planPdf(rev) });
+  await p.locator(".ub-pl-dlg input.input").first().fill(`Permit set (rehearsal ${rev})`);
+  await p.locator(".ub-pl-dlg input.input.mono").fill(rev);
+  const box = p.locator('.ub-pl-dlg input[type="checkbox"]');
+  if (await box.count()) { if (replace) await box.check(); else await box.uncheck(); }
+  await shot(p, `plans-upload-dialog-${rev}`);
+  await p.locator('.ub-pl-dlg button[type="submit"]').click();
+  // the viewer prepares the sheets by itself (progress), then goes back to the Hub's Plans tab
+  const toViewer = await waitFor(async () => /\/plans\/.+prepare=/.test(p.url()), 60000);
+  if (toViewer) { await waitFor(async () => (await p.locator(".pl-autoprep").count()) > 0, 10000); await shot(p, `plans-auto-prepare-${rev}`); }
+  const back = await waitFor(async () => /\/hub/.test(p.url()) && (await p.locator("#v-plans .ub-pl-sheet").count()) > 0, 90000);
+  await sleep(800);
+  return { toViewer, back };
+}
+
+let saved = null; const madeDocs = [];
+function cleanup() {
+  const run = (q) => { try { sql(q); } catch (e) { console.log("cleanup:", e.message.split("\n")[0].slice(0, 200)); } };
+  let files = [];
+  try {
+    files = JSON.parse(sql(`select coalesce(json_agg(distinct f), '[]') from (
+      select unnest(array[file_id, thumb_id, preview_id]) f from plan_sheets where project_id = '${P}'
+      union all select a->>'id' from hub_docs d, jsonb_array_elements(d.data->'attachments') a where d.company_id = '${CO}' and d.path like 'projects/${REF}/documents/%' and d.data->>'title' like '%(rehearsal %') x where f is not null`));
+  } catch (e) {}
+  files = [...new Set(files.filter((f) => /^[0-9a-f]{32}$/.test(f)))];
+  run(`delete from takeoff_jobs where company_id = '${CO}' and project_ref = '${REF}'`);
+  run(`delete from takeoffs where company_id = '${CO}' and project_ref = '${REF}' and source = 'takeoff'`);
+  run(`delete from plan_markups where project_id = '${P}'`);
+  run(`delete from plan_sheets where project_id = '${P}'`);
+  run(`delete from hub_changes where company_id = '${CO}' and doc_id in (select doc_id from hub_docs where company_id = '${CO}' and path like 'projects/${REF}/documents/%' and data->>'title' like '%(rehearsal %')`);
+  run(`delete from hub_docs where company_id = '${CO}' and path like 'projects/${REF}/documents/%' and data->>'title' like '%(rehearsal %'`);
+  if (files.length) {
+    run(`delete from storage.objects where bucket_id = 'hub-files' and name in (${files.map((f) => `'${CO}/${f}'`).join(",")})`);
+    run(`delete from hub_files where company_id = '${CO}' and id in (${files.map((f) => `'${f}'`).join(",")})`);
+  }
+  run(`delete from portals where contact_id in (select id from contacts where company_id = '${CO}' and email = 'sub@rehearsal.test')`);
+  run(`delete from contacts where company_id = '${CO}' and email = 'sub@rehearsal.test'`);
+  if (saved) {
+    for (const g of saved.guests) run(`insert into project_guests (project_id, user_id, company_id, role, org_name, invited_by) values ('${g.project_id}', '${g.user_id}', '${g.company_id}', '${g.role}', ${g.org_name ? lit(g.org_name) : "null"}, ${g.invited_by ? `'${g.invited_by}'` : "null"}) on conflict (project_id, user_id) do update set portal_id = null, org_name = excluded.org_name, role = excluded.role`);
+    run(`update projects set hub_ref = ${saved.ref ? lit(saved.ref) : "null"} where id = '${P}'`);
+    for (const o of saved.others) run(`update projects set hub_ref = ${lit(REF)} where id = '${o}'`);
+    // the seeded plan sets: "replaces the current set" marks them superseded; put their status back
+    for (const d of saved.docs) run(`update hub_docs set data = jsonb_set(data, '{status}', to_jsonb(${lit(d.status || "current")}::text)) where company_id = '${CO}' and doc_id = ${lit(d.doc_id)}`);
+    saved = null;
+  }
+}
+
+(async () => {
+  const b = await chromium.launch();
+  try {
+    const SAM = uid("sub"), VERA = uid("sub2");
+    cleanup();
+    saved = {
+      ref: sql(`select coalesce(hub_ref, '') from projects where id = '${P}'`),
+      others: sql(`select coalesce(string_agg(id::text, ','), '') from projects where hub_ref = '${REF}' and id <> '${P}'`).split(",").filter(Boolean),
+      docs: JSON.parse(sql(`select coalesce(json_agg(x), '[]') from (select doc_id, data->>'status' status from hub_docs where company_id = '${CO}' and path like 'projects/${REF}/documents/%' and data->>'type' = 'plans' and data->>'title' not like '%(rehearsal %') x`)),
+      guests: JSON.parse(sql(`select coalesce(json_agg(g), '[]') from (select project_id, user_id, company_id, role, org_name, invited_by from project_guests where project_id = '${P}' and user_id in ('${SAM}', '${VERA}')) g`)),
+    };
+    process.on("exit", () => { if (saved) cleanup(); });
+    sql(`update projects set hub_ref = null where hub_ref = '${REF}' and id <> '${P}'`);
+    sql(`update projects set hub_ref = '${REF}' where id = '${P}'`);
+    const tOwner = await token("owner"), tSam = await token("sub"), tVera = await token("sub2"), tOut = await token("outsider"), tFrank = await token("field2"), tFiona = await token("field");
+    // Sam's Electric: a Portal with Plans & Documents (files) on the project; Volt Plumbing keeps no documents
+    sql(`delete from project_guests where project_id = '${P}' and user_id = '${SAM}'`);
+    const c = await rpc(tOwner, "contact_save", { p_company: CO, p_id: null, p_name: "Sam Sub", p_org: "Sam's Electric", p_kind: "sub", p_trade: "Electrical", p_email: "sub@rehearsal.test", p_phone: null });
+    const pc = await rpc(tOwner, "portal_create", { p_contact: c.json, p_projects: [P] });
+    check("Setup: Sam's Electric gets a Portal on the project", pc.ok, pc.body);
+    sql(`insert into portal_screens (portal_id, company_id, screen, fields) values ('${pc.json}', '${CO}', 'documents', '{files,date,rev}') on conflict do nothing`);
+    sql(`insert into portal_users (portal_id, user_id, company_id) values ('${pc.json}', '${SAM}', '${CO}') on conflict do nothing`);
+    sql(`select private.portal_sync('${pc.json}')`);
+
+    // ---------- owner, desktop: empty tab → Upload plans → sheets prepared by themselves ----------
+    const owner = await login(b, "owner");
+    await hubPlans(owner);
+    check("Owner: the Plans tab is in the menu", await tabShown(owner));
+    // before any upload: either the empty state or the seeded (unprepared) plan set with its "Prepare sheets" link
+    const seeded = saved.docs.length;
+    check("Owner: before upload, " + (seeded ? "the seeded set offers Prepare sheets" : "empty state") + ", with Upload plans and Start takeoff",
+      (seeded ? await owner.locator('#v-plans .ub-pl-prep button').count() >= 1 : /No plans yet/.test(await text(owner))) && await owner.locator("#v-plans .ub-pl-acts .btn.primary").count() === 1
+      && await owner.locator('#v-plans .ub-pl-acts a[href*="/hub/estimate?view=takeoff"]').count() === 1, (await text(owner)).slice(0, 200));
+    await shot(owner, "plans-desktop-empty");
+    const u1 = await upload(owner, "A", false);
+    check("Owner: upload goes to the viewer, which prepares the sheets and comes back", u1.toViewer && u1.back, owner.url());
+    const docA = sql(`select doc_id from hub_docs where company_id = '${CO}' and path like 'projects/${REF}/documents/%' and data->>'title' = 'Permit set (rehearsal A)'`);
+    check("Owner: a 'plans' document in Plans & Documents, not a money file", sql(`select data->>'type' || ' ' || money || ' ' || (data->>'status') from hub_docs where company_id = '${CO}' and doc_id = '${docA}'`) === "plans false current");
+    check("Owner: 2 sheets saved with pictures, sheet numbers read", sql(`select string_agg(coalesce(sheet_no, '?'), ',' order by page) from plan_sheets where project_id = '${P}' and doc_id = '${docA}' and thumb_id is not null`) === "A-101,S-101");
+    check("Owner: the grid shows the 2 sheets", await owner.locator("#v-plans .ub-pl-sheet").count() === 2);
+    await shot(owner, "plans-desktop-grid");
+    const u2 = await upload(owner, "B", true);
+    check("Owner: second revision uploaded and prepared", u2.toViewer && u2.back);
+    const docB = sql(`select doc_id from hub_docs where company_id = '${CO}' and path like 'projects/${REF}/documents/%' and data->>'title' = 'Permit set (rehearsal B)'`);
+    check("Owner: 'replaces the current set' moved rev A to Superseded (kept, not deleted)", sql(`select data->>'status' from hub_docs where company_id = '${CO}' and doc_id = '${docA}'`) === "superseded"
+      && sql(`select count(*) from plan_sheets where project_id = '${P}' and doc_id = '${docA}'`) === "2");
+    const firstSet = await owner.locator("#v-plans .ub-pl-list > .ub-pl-set h3").first().innerText().catch(() => "");
+    check("Owner: the current set comes first, older revisions folded", /rehearsal B/.test(firstSet) && new RegExp("Older revisions \\(" + (1 + seeded) + "\\)").test(await text(owner)), firstSet);
+    await owner.locator("#v-plans details.ub-pl-old > summary").click(); await sleep(300);
+    await shot(owner, "plans-desktop-revisions");
+    // tap a sheet → the viewer; back → the Hub's Plans tab
+    await owner.locator("#v-plans .ub-pl-list > .ub-pl-set .ub-pl-sheet").first().click();
+    await owner.waitForSelector(".pl-viewer", { timeout: 20000 }).catch(() => {});
+    check("Owner: tapping a sheet opens the viewer (from the Hub)", /\/plans\/[0-9a-f-]{36}\?sheet=/.test(owner.url()) && await owner.locator(".pl-viewer").count() === 1, owner.url());
+    await shot(owner, "plans-desktop-viewer");
+    await owner.locator('.pl-viewer button[aria-label]').first().click();
+    const backOk = await waitFor(async () => /\/hub/.test(owner.url()), 15000);
+    check("Owner: the viewer's back returns to the Hub's Plans tab", backOk && /#plans/.test(owner.url()), owner.url());
+    // /plans keeps working and links into the Hub
+    await owner.goto(BASE + `/plans/${P}`); await owner.waitForLoadState("networkidle").catch(() => {});
+    check("/plans still works and links to the Hub's Plans tab", await owner.locator('a[href="/hub#plans"]').count() >= 1 && await owner.locator(".pl-thumb").count() >= 4);
+
+    // ---------- field crew: on the project (phone) / not on it ----------
+    const fiona = await login(b, "field", true);
+    await hubPlans(fiona);
+    check("Fiona (field, on the project): Plans tab with the sheets", await tabShown(fiona) && await fiona.locator("#v-plans .ub-pl-sheet").count() >= 2,
+      await fiona.evaluate(async () => [location.href, [...document.querySelectorAll("main > section")].filter((s) => !s.hidden).map((s) => s.id).join(","), (document.querySelector('.side-btn[data-tab="plans"]') || {}).className, ((document.getElementById("v-plans") || {}).innerText || "").slice(0, 300), (await (await fetch("/api/hub/plans?project=" + localStorage.getItem("ubp-project"))).text()).slice(0, 300)].join(" | ")).catch((e) => String(e)));
+    const cols = await fiona.locator("#v-plans .ub-pl-list > .ub-pl-set .ub-pl-grid").first().evaluate((g) => getComputedStyle(g).gridTemplateColumns.split(" ").length).catch(() => 0);
+    check("Fiona (phone): sheets 2 across", cols === 2, cols);
+    check("Fiona: may upload plans (documents rule), may not start a takeoff", await fiona.locator("#v-plans .ub-pl-acts .btn.primary").count() === 1
+      && await fiona.locator('#v-plans a[href*="/hub/estimate"]').count() === 0);
+    await shot(fiona, "plans-phone-field");
+    const frank = await rpc(tFrank, "plan_hub", { p_company: CO, p_ref: REF });
+    check("Frank (field, not on the project): refused", !frank.ok && frank.status === 403, frank.body);
+    const fionaStart = await rpc(tFiona, "takeoff_job_start", { p_company: CO, p_ref: REF, p_doc: docB, p_file: sql(`select file_id from plan_sheets where project_id = '${P}' and doc_id = '${docB}' limit 1`), p_spec_doc: null, p_spec_file: null, p_name: "x" });
+    check("Fiona: can't start a takeoff through the API", !fionaStart.ok, fionaStart.body);
+
+    // ---------- guests: Sam (shared) on a phone, Vera (nothing shared), outsider ----------
+    const sam = await login(b, "sub", true);
+    await hubPlans(sam);
+    check("Sam (sub portal): Plans in the menu with the shared sheets", await tabShown(sam) && await sam.locator("#v-plans .ub-pl-sheet").count() >= 2, (await text(sam)).slice(0, 200));
+    const samApi = await rpc(tSam, "plan_hub", { p_company: CO, p_ref: REF });
+    const samSets = (samApi.json && samApi.json.sets) || [];
+    check("Sam: sets carry title and current only (no revision, PDFs, notes)", samApi.ok && samSets.length >= 1 && samSets.every((s) => !("rev" in s) && !("pdfs" in s) && !("status" in s)), JSON.stringify(samSets).slice(0, 200));
+    check("Sam: no Upload or Start takeoff", await sam.locator("#v-plans .ub-pl-acts").count() === 0);
+    await shot(sam, "plans-phone-sub");
+    await sam.locator("#v-plans .ub-pl-sheet").first().click();
+    await sam.waitForSelector(".pl-viewer", { timeout: 20000 }).catch(() => {});
+    check("Sam: a sheet opens in the viewer", await sam.locator(".pl-viewer").count() === 1, sam.url());
+    await shot(sam, "plans-phone-sub-viewer");
+    const vera = await login(b, "sub2", true);
+    await hubPlans(vera);
+    check("Vera (sub, no shared documents): no Plans tab", !(await tabShown(vera)));
+    const veraApi = await rpc(tVera, "plan_hub", { p_company: CO, p_ref: REF });
+    check("Vera: no sheets and no sets", veraApi.ok && veraApi.json.sheets.length === 0 && veraApi.json.sets.length === 0, veraApi.body);
+    await shot(vera, "plans-phone-sub-nothing-shared");
+    const out = await rpc(tOut, "plan_hub", { p_company: CO, p_ref: REF });
+    check("Outsider (another company): refused", !out.ok && out.status === 403, out.body);
+
+    // ---------- AI takeoff: start, status, worker, finish ----------
+    await owner.goto(BASE + `/hub/estimate?view=takeoff&project=${REF}&plan=${docB}`); await owner.waitForLoadState("networkidle").catch(() => {});
+    await waitFor(async () => (await owner.locator("#ai-form form").count()) === 1, 15000);
+    const picked = await owner.locator("#ai-form select").first().inputValue().catch(() => "");
+    check("Estimate page: AI takeoff form with the plan set from ?plan= picked", picked.startsWith(docB + "|"), picked);
+    await shot(owner, "takeoff-start-form");
+    await owner.locator('#ai-form button[type="submit"]').click();
+    const queued = await waitFor(async () => (await owner.locator('#ai-jobs .ai-job[data-status="queued"]').count()) === 1, 15000);
+    check("Estimate page: the job shows Waiting, who started it and when", queued && /Started by Olivia Owner/.test(await owner.locator("#ai-jobs").innerText()), (await owner.locator("#ai-jobs").innerText().catch(() => "")).slice(0, 200));
+    await shot(owner, "takeoff-queued");
+    const office = await login(b, "office");
+    await office.goto(BASE + `/hub/estimate?view=takeoff&project=${REF}`); await office.waitForLoadState("networkidle").catch(() => {});
+    check("Office sees the job", await waitFor(async () => (await office.locator("#ai-jobs .ai-job").count()) === 1, 15000));
+    const fionaPage = await fiona.goto(BASE + "/hub/estimate?view=takeoff");
+    check("Fiona (field, no money): Estimate / Takeoff refused", fionaPage && fionaPage.status() === 403, fionaPage && fionaPage.status());
+    const fionaJobs = await rpc(tFiona, "takeoff_job_cancel", { p_job: sql(`select id from takeoff_jobs where project_ref = '${REF}' limit 1`) });
+    check("Fiona: can't cancel a job", !fionaJobs.ok);
+
+    // the worker (sync key) — exactly what the scheduled session runs
+    const W = fs.mkdtempSync(path.join(os.tmpdir(), "takeoff-"));
+    const env = { ...process.env, SUPABASE_URL: API, SUPABASE_PUBLISHABLE_KEY: ANON, HUB_SYNC_TOKEN: SYNC };
+    const worker = (...a) => { try { return { ok: true, out: execFileSync("node", [WORKER, ...a], { env, encoding: "utf8" }) }; } catch (e) { return { ok: false, out: String(e.stdout || "") + String(e.stderr || "") }; } };
+    const nx = worker("next", "--out", W);
+    const job = fs.existsSync(path.join(W, "job.json")) ? JSON.parse(fs.readFileSync(path.join(W, "job.json"), "utf8")) : null;
+    check("Worker: claims the job, downloads and renders the plan set", nx.ok && job && fs.readdirSync(path.join(W, "plan", "pages")).length === 2, nx.out.slice(0, 300));
+    check("Worker: the job shows Running with its progress", sql(`select status || '|' || coalesce(progress, '') from takeoff_jobs where id = '${job && job.id}'`) === "running|Reading 2 sheets");
+    await owner.reload(); await owner.waitForLoadState("networkidle").catch(() => {});
+    await waitFor(async () => (await owner.locator('#ai-jobs .ai-job[data-status="running"]').count()) === 1, 10000);
+    await shot(owner, "takeoff-running");
+    const book = JSON.parse(fs.readFileSync(path.join(W, "book.json"), "utf8"));
+    const priced = book.find((r) => r[7] != null && /^[A-Za-z0-9$][A-Za-z0-9/.%$-]{0,11}$/.test(r[5] || ""));
+    const line1 = priced
+      ? { line_id: "P05-001", csi: priced[2] && /^\d\d \d\d \d\d$/.test(priced[2]) ? priced[2] : "06 11 00", category: priced[3] || "Framing", description: `${priced[4]} (rehearsal)`, qty: 10, unit: priced[5], rate_cents: Math.round(Number(priced[7]) * 100),
+          cost_source: "DB INVOICE", confidence: "high", basis: "material", plan_ref: "A-101 p.1", takeoff_math: "10 counted on A-101", source_note: `Cost book: ${priced[4]} median`, trace: { item_id: priced[0] } }
+      : { line_id: "P05-001", csi: "06 11 00", category: "Framing", description: "Framing allowance (rehearsal)", qty: 1, unit: "LS", rate_cents: 100000, cost_source: "ALLOWANCE", confidence: "med", basis: "allowance", plan_ref: "A-101 p.1", takeoff_math: "1 lot", source_note: "ALLOWANCE | rehearsal placeholder" };
+    const result = { plan_set_label: "Permit set (rehearsal B)", summary: { sheets: 2, drafts: 1 },
+      lines: [line1,
+        { line_id: "P03-001", csi: "03 30 00", category: "Concrete", description: "Footings (Needs input: no footing schedule)", unit: "CY", confidence: "low", cost_source: "ALLOWANCE", plan_ref: "S-101 p.2" },
+        { line_id: "P11-001", csi: "26 00 00", category: "Electrical", description: "Electrical rough-in", qty: null, unit: "LS", confidence: "low", cost_source: "ALLOWANCE", plan_ref: "A-101", ask_sub: true, ask_sub_trade: "Electrical", ask_sub_question: "Price rough-in per A-101?" }],
+      notes: [{ kind: "rfi", pkg: "P03", label: "RFI-1", body: "S-101 refers to a footing schedule that is not in the set.", line_ids: ["P03-001"] }] };
+    const invented = structuredClone(result); if (priced) invented.lines[0].rate_cents += 137; else delete invented.lines[0].source_note;
+    fs.writeFileSync(path.join(W, "bad.json"), JSON.stringify(invented)); fs.writeFileSync(path.join(W, "result.json"), JSON.stringify(result));
+    const badRun = worker("finish", job.id, path.join(W, "bad.json"), "--book", path.join(W, "book.json"));
+    check("Worker: a result with an invented / unsourced price is refused before it is written", !badRun.ok && /ERROR/.test(badRun.out), badRun.out.slice(0, 200));
+    const direct = await fetch(`${API}/rest/v1/rpc/takeoff_sync_finish`, { method: "POST", headers: { apikey: ANON, "content-type": "application/json", "x-hub-sync-token": SYNC },
+      body: JSON.stringify({ p_job: job.id, p: { ...result, lines: [{ ...result.lines[0], source_note: null }, ...result.lines.slice(1)] } }) });
+    check("Database: a priced line without a source is refused even past the script", !direct.ok, direct.status);
+    const drafts = JSON.parse(worker("drafts", path.join(W, "result.json"), "--job", path.join(W, "job.json")).out);
+    check("Worker: one Ask-subs draft per trade, ending with the review line", drafts.length === 1 && drafts[0].body.trimEnd().endsWith("DRAFT — review before sending"), JSON.stringify(drafts).slice(0, 200));
+    const dry = worker("finish", job.id, path.join(W, "result.json"), "--book", path.join(W, "book.json"), "--dry-run");
+    check("Worker: dry run passes the checks and writes nothing", dry.ok && /dry run/.test(dry.out) && sql(`select status from takeoff_jobs where id = '${job.id}'`) === "running", dry.out.slice(-200));
+    const fin = worker("finish", job.id, path.join(W, "result.json"), "--book", path.join(W, "book.json"));
+    const tid = sql(`select coalesce(takeoff_id::text, '') from takeoff_jobs where id = '${job.id}' and status = 'done'`);
+    check("Worker: finish writes the estimate and marks the job done", fin.ok && /^[0-9a-f-]{36}$/.test(tid), fin.out.slice(-300));
+    check("Estimate: PM review, source takeoff, 3 lines, 1 RFI", sql(`select status || ' ' || source || ' ' || (select count(*) from takeoff_lines where takeoff_id = t.id) || ' ' || (select count(*) from takeoff_notes where takeoff_id = t.id and kind = 'rfi') from takeoffs t where id = '${tid}'`) === "pm_review takeoff 3 1");
+    await owner.reload(); await owner.waitForLoadState("networkidle").catch(() => {});
+    const doneRow = await waitFor(async () => (await owner.locator('#ai-jobs .ai-job[data-status="done"] a[href*="/hub/estimate?id="]').count()) === 1, 10000);
+    check("Estimate page: Done with the summary and Open estimate", doneRow && /3 lines/.test(await owner.locator("#ai-jobs").innerText()), (await owner.locator("#ai-jobs").innerText().catch(() => "")).slice(0, 200));
+    await shot(owner, "takeoff-done");
+    await owner.goto(BASE + `/hub/estimate?id=${tid}`); await owner.waitForLoadState("networkidle").catch(() => {});
+    check("Estimate: the AI draft banner and the Ask subs list", await owner.locator("#ai-banner").count() === 1 && /Electrical/.test(await owner.locator("#ask-subs").innerText().catch(() => "")));
+    await shot(owner, "takeoff-estimate");
+    check("Push: one notice claimed for the starter's job (service role)", sql(`select count(*) from takeoff_jobs where id = '${job.id}' and notified_at is null`) === "1");
+
+    // Spanish: the Plans tab words
+    sql(`update profiles set lang = 'es' where id = '${uid("field")}'`);
+    await hubPlans(fiona);
+    check("Spanish: the tab and its words", /Planos/.test(await fiona.locator('.side-btn[data-tab="plans"]').innerText().catch(() => "")) && /Subir planos/.test(await text(fiona)));
+    await shot(fiona, "plans-phone-field-es");
+    sql(`update profiles set lang = 'en' where id = '${uid("field")}'`);
+
+    for (const p of [owner, fiona, sam, vera, office]) if (p.errs.length) check("No page errors", false, p.errs.join(" | "));
+  } catch (e) { check("Suite ran without crashing", false, e && e.stack); }
+  finally { cleanup(); await b.close(); }
+  const failed = res.filter((x) => !x).length;
+  console.log(failed ? `PLANS: ${failed} FAILED of ${res.length}` : `PLANS: all ${res.length} checks passed`);
+  process.exit(failed ? 1 : 0);
+})();

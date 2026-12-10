@@ -6,12 +6,14 @@ import Plans from "@/components/plans/Plans";
 const isPdf = (a: { contentType?: unknown; name?: unknown }) =>
   a.contentType === "application/pdf" || (typeof a.name === "string" && /\.pdf$/i.test(a.name));
 const uuid = (v?: string) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
+const DOC = /^[A-Za-z0-9_.~:@+-]{1,200}$/, FILE = /^[0-9a-f]{32}$/;
 
 // One project's plans (0029), for /plans/<project> and for /plans itself when there is only one project to pick (or
 // ?ref= names one): drawn straight away instead of redirecting, which loaded the whole page twice (speed step 1,
 // 2026-12-09). Sheets come from plan_sheets (the database shows each person only what they may see). Our staff also get
 // the project's Hub documents with a PDF attached, to prepare a plan set's sheets.
-export default async function ProjectPlans({ p, sheet, markup }: { p: MsgProject; sheet?: string; markup?: string }) {
+// from=hub (the Hub's Plans tab, 0044): back goes to the Hub; prepare=<file>&doc=<doc>: prepare that PDF straight away.
+export default async function ProjectPlans({ p, sheet, markup, from, prepare, doc }: { p: MsgProject; sheet?: string; markup?: string; from?: string; prepare?: string; doc?: string }) {
   const sets: PlanSet[] = [];
   if (p.staff && p.hubRef) {
     const sb = await supabaseServer();
@@ -25,5 +27,6 @@ export default async function ProjectPlans({ p, sheet, markup }: { p: MsgProject
       if (pdfs.length) sets.push({ doc: r.doc_id, title: String(r.data.title ?? r.doc_id).slice(0, 160), rev: String(r.data.rev ?? "").slice(0, 20), pdfs });
     }
   }
-  return <Plans project={p} sets={sets} startSheet={uuid(sheet)} startMarkup={uuid(markup)} />;
+  const auto = p.staff && prepare && FILE.test(prepare) && doc && DOC.test(doc) ? { doc, file: prepare } : null;
+  return <Plans project={p} sets={sets} startSheet={uuid(sheet)} startMarkup={uuid(markup)} fromHub={from === "hub"} prepare={auto} />;
 }

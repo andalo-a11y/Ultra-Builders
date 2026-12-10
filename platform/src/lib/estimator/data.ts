@@ -62,7 +62,7 @@ export async function loadProjects(sb: SupabaseClient, cid: string) {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-const LINE_COLS = "id, line_id, csi, category, description, qty, unit, rate_cents, total_cents, basis, cost_source, confidence, plan_ref, takeoff_math, source_note, note, ref_section, trace, removed_reason, sort, observation_ids";
+const LINE_COLS = "id, line_id, csi, category, description, qty, unit, rate_cents, total_cents, basis, cost_source, confidence, plan_ref, takeoff_math, source_note, note, ref_section, trace, removed_reason, sort, observation_ids, ask_sub, ask_sub_trade, ask_sub_question";
 const NOTE_COLS = "id, kind, pkg, label, body, detail, low_cents, high_cents, line_ids, extra, sort";
 const TAKEOFF_COLS = "id, project_ref, name, status, plan_set_label, tax_rate, contingency_pct, fee_pct, escalation_pct, show_markup, livable_sf, gross_sf, pricing_basis, facts, source, notes, created_at, updated_at";
 

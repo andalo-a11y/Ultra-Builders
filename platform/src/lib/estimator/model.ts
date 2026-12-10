@@ -89,6 +89,7 @@ export type Line = {
   rate_cents: number | null; total_cents?: number; basis: Basis; cost_source: CostSource; confidence: Confidence;
   plan_ref: string | null; takeoff_math: string | null; source_note: string | null; note: string | null; ref_section: number | null;
   trace: Record<string, unknown>; removed_reason: string | null; sort: number; observation_ids?: string[];
+  ask_sub?: boolean; ask_sub_trade?: string | null; ask_sub_question?: string | null;   // "Ask subs" (0030; AI takeoff 0044)
 };
 export type Note = {
   id?: string; kind: NoteKind; pkg: string | null; label: string | null; body: string; detail: string | null;
@@ -97,7 +98,7 @@ export type Note = {
 export type Takeoff = {
   id: string; project_ref: string; name: string; status: Status; plan_set_label: string | null; tax_rate: number;
   contingency_pct: number; fee_pct: number; escalation_pct: number; show_markup: boolean; livable_sf: number | null;
-  gross_sf: number | null; pricing_basis: string | null; facts: Record<string, unknown>; source: "app" | "import";
+  gross_sf: number | null; pricing_basis: string | null; facts: Record<string, unknown>; source: "app" | "import" | "takeoff";   // takeoff: made by the AI takeoff worker (0044)
   notes: string | null; created_at: string; updated_at: string;
 };
 

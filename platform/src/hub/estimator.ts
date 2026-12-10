@@ -16,6 +16,7 @@ import {
 } from "@/lib/estimator/model";
 import type { ObsRow, RateRow, Settings } from "@/lib/estimator/data";
 import { PREP_JS } from "@/lib/file-types";
+import { aiPanelHtml, aiPanelScript } from "@/hub/takeoffai";
 
 export const escHtml = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 /** JSON for a <script type="application/json"> block: no "<", and no U+2028/2029 (they end lines in some parsers). */
@@ -251,7 +252,8 @@ export function proposalRow(lang: Lang, p: Proposal, takeoffName: string | null,
 }
 
 export function estimatesPage(o: { nonce: string; lang: Lang; wall: string; projects: { ref: string; name: string }[]; list: ListRow[]; defaults: Settings; pick: string;
-  view: "takeoff" | "proposals" | ""; proposals: Proposal[]; cats: { id: string; name: string; budget: number }[] | null; types: string[]; addFor: string; selects: { style: string; script: string } }) {
+  view: "takeoff" | "proposals" | ""; proposals: Proposal[]; cats: { id: string; name: string; budget: number }[] | null; types: string[]; addFor: string; selects: { style: string; script: string };
+  ai?: { manager: boolean; plan: string } }) {
   const { lang } = o;
   const today = new Date().toISOString().slice(0, 10);
   const opt = (v: string, label: string, sel: boolean) => `<option value="${escHtml(v)}"${sel ? " selected" : ""}>${escHtml(label)}</option>`;
@@ -272,6 +274,7 @@ export function estimatesPage(o: { nonce: string; lang: Lang; wall: string; proj
 <div class="row noprint epick"><label>${L(lang, "est.f.filter")}<select id="pf">${opt("", t(lang, "est.f.allProjects"), !pick)}${o.projects.map((x) => opt(x.ref, x.name, x.ref === pick)).join("")}</select></label></div>
 <div class="bigsw noprint" role="tablist" aria-label="${L(lang, "hub.est.menu")}">${sw("takeoff", L(lang, "hub.est.swTakeoff"), view !== "proposals")}${sw("proposals", L(lang, "hub.est.swProposals"), view === "proposals")}</div>
 <section id="p-takeoff" role="tabpanel" aria-labelledby="sw-takeoff"${view === "proposals" ? " hidden" : ""}>
+${o.ai ? aiPanelHtml(lang, o.ai) : ""}
 <h2>${L(lang, "est.tk.title")}</h2>
 <div id="est-list">${rows}<div class="panel muted est-none"${o.list.some((e) => !hide(e.project)) ? " hidden" : ""}>${L(lang, "est.noneAll")}</div></div>
 <h2>${L(lang, "est.newTitle")}</h2><p class="note">${L(lang, "est.newLead")} (${L(lang, "cb.set.fee")} ${o.defaults.fee_pct} · ${L(lang, "cb.set.cont")} ${o.defaults.contingency_pct})</p>
@@ -390,10 +393,22 @@ prf.addEventListener("submit", function(e){ if (e.submitter && e.submitter.value
 // /hub/estimate?view=proposals&project=…&takeoff=…&add=1 (from a takeoff's "Add a proposal for this takeoff")
 if (P.addFor){ var tk = P.takeoffs.filter(function(t){ return t.id === P.addFor; })[0]; if (tk) openPr(null, {project:tk.project, takeoff:tk.id}); }
 })();</script>${o.selects.style}<script nonce="${o.nonce}">${o.selects.script}</script>`;
-  return shell(lang, t(lang, "hub.est.menu"), o.wall, body, toast(lang) + script);
+  return shell(lang, t(lang, "hub.est.menu"), o.wall, body, toast(lang) + script + (o.ai ? aiPanelScript(o.nonce) : ""));
 }
 
 // ---------------------------------------------------------------- one estimate
+// "Ask subs" (0030 fields; the AI takeoff fills them, 0044): lines to get a sub's price on, by trade, with the question.
+// The takeoff session leaves a Gmail draft per trade for Nicole / the estimator to check and send; nothing is sent.
+function askSubs(lang: Lang, live: Line[], fromAi: boolean) {
+  const ask = live.filter((l) => l.ask_sub);
+  if (!ask.length) return "";
+  const by = new Map<string, Line[]>();
+  for (const l of ask) { const k = (l.ask_sub_trade ?? "").trim() || "—"; by.set(k, [...(by.get(k) ?? []), l]); }
+  const groups = [...by.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([trade, ls]) =>
+    `<li><b>${escHtml(trade)}</b><ul>${ls.map((l) => `<li><b>${escHtml(l.line_id)}</b> · ${escHtml(l.description)}${l.ask_sub_question ? `<div class="faint">${escHtml(l.ask_sub_question)}</div>` : ""}</li>`).join("")}</ul></li>`).join("");
+  return `<details class="panel" id="ask-subs" open><summary><b>${L(lang, "est.ai.askSubs", { n: ask.length })}</b></summary>
+<p class="note">${L(lang, fromAi ? "est.ai.askSubsDrafts" : "est.ai.askSubsLead")}</p><ul>${groups}</ul></details>`;
+}
 export function estimatePage(o: { nonce: string; lang: Lang; wall: string; takeoff: Takeoff; lines: Line[]; notes: Note[]; project: { ref: string; name: string; address: string }; manager: boolean; proposals: Proposal[] }) {
   const { lang, takeoff: tk } = o;
   const frozen = FROZEN.includes(tk.status), tt = totals(tk, o.lines), live = o.lines.filter(isLive), removed = o.lines.filter((l) => !isLive(l));
@@ -428,7 +443,8 @@ export function estimatePage(o: { nonce: string; lang: Lang; wall: string; takeo
   const body = `<div class="wrap">
 <p class="faint" style="margin:0"><a href="/hub/estimate?project=${encodeURIComponent(o.project.ref)}">${escHtml(o.project.name)}</a>${o.project.address ? ` · ${escHtml(o.project.address)}` : ""}</p>
 <h1>${escHtml(tk.name)}</h1><p class="sub">${tk.plan_set_label ? escHtml(tk.plan_set_label) + " · " : ""}${L(lang, `est.st.${tk.status}` as Key)}${tk.source === "import" ? ` · ${L(lang, "est.imported")}` : ""}</p>
-${frozen ? `<p class="warn">${L(lang, "est.frozen")}</p>` : ""}
+${tk.source === "takeoff" ? `<p class="warn" id="ai-banner">${L(lang, "est.ai.banner")}</p>` : ""}
+${frozen ? `<p class="warn">${L(lang, "est.frozen")}</p>` : ""}${askSubs(lang, live, tk.source === "takeoff")}
 <div class="row noprint" style="margin:6px 0 2px">${frozen ? "" : `<button class="btn primary" type="button" id="pricecb">${L(lang, "est.tk.priceCb")}</button>`}<a class="btn" href="/hub/costbook">${L(lang, "est.page.costbook")}</a><a class="btn" href="${`/hub/estimate?view=proposals&amp;project=${encodeURIComponent(o.project.ref)}`}">${L(lang, "est.tk.prAll")}</a></div>
 <div class="kpis">${kpi(L(lang, "est.t.direct"), usd(tt.direct))}${kpi(L(lang, "est.t.tax", { rate: pct(tk.tax_rate * 100) }), usd(tt.tax))}${kpi(L(lang, "est.t.hard"), usd(tt.hard))}
 ${kpi(L(lang, "est.t.cont", { pct: pct(tk.contingency_pct) }), usd(tt.contingency))}${kpi(L(lang, "est.t.fee", { pct: pct(tk.fee_pct) }), usd(tt.fee))}${kpi(L(lang, "est.t.total"), usd(tt.total), true)}</div>

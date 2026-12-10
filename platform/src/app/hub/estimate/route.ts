@@ -31,7 +31,8 @@ const PROJ = /^[A-Za-z0-9_.~:@+-]{1,200}$/;
 // /hub/estimate?id=<estimate>   one estimate (grid, markups, notes, exports)
 // /hub/estimate                 the one Estimate / Takeoff page (owner 2026-12-09): project dropdown, New project, Cost Book,
 //                               Takeoff | Estimates & Proposals. ?project=<ref> preselects, ?view=takeoff|proposals picks
-//                               the switch, ?takeoff=<id>&add=1 opens "Add a proposal" linked to that takeoff
+//                               the switch, ?takeoff=<id>&add=1 opens "Add a proposal" linked to that takeoff,
+//                               ?plan=<document> preselects that plan set for "Start takeoff" (AI takeoff, 0044)
 // Money people only: the my_money switch here, and row-level security in the database for every row shown.
 export async function GET(req: NextRequest) {
   const ctx = await getCtx();
@@ -80,6 +81,9 @@ export async function GET(req: NextRequest) {
   const view = v === "proposals" || v === "takeoff" ? v : "";
   const addFor = req.nextUrl.searchParams.get("add") === "1" && tk && UUID.test(tk) && list.some((x) => x.id === tk) ? tk : "";
   const proposals = await proposalsOf(sb, cid, projects);
-  return new NextResponse(estimatesPage({ nonce, lang, wall, projects, list, defaults, pick, view, proposals, addFor,
+  // AI takeoff (0044): ?plan=<document> (from the Hub's Plans tab) preselects that plan set; owner/admin/office start one
+  const plan = req.nextUrl.searchParams.get("plan") ?? "";
+  const ai = { manager: isManager(ctx.active.role), plan: PROJ.test(plan) ? plan : "" };
+  return new NextResponse(estimatesPage({ nonce, lang, wall, projects, list, defaults, pick, view, proposals, addFor, ai,
     cats: HUB_DEFAULT_CATEGORIES, types: HUB_PROJECT_TYPES, selects: { style: SELECTS_STYLE, script: SELECTS_SCRIPT } }), { headers: HTML });
 }

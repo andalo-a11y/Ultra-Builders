@@ -16,9 +16,13 @@ import {
   type Markup, type PlanSet, type Shape, type Sheet, type ToolId,
 } from "@/lib/plans";
 
-type Props = { project: MsgProject; sets: PlanSet[]; startSheet: string | null; startMarkup: string | null };
+// fromHub: opened from the Hub's Plans tab (0044, src/hub/plans.ts): "back" returns there. prepare: right after "Upload
+// plans" there, that PDF's sheets are prepared and saved without a review step (sheet numbers read from the page; anyone
+// on staff can correct them later with "Prepare again").
+type Props = { project: MsgProject; sets: PlanSet[]; startSheet: string | null; startMarkup: string | null; fromHub?: boolean; prepare?: { doc: string; file: string } | null };
+const HUB_BACK = "/hub#plans";
 
-export default function Plans({ project, sets, startSheet, startMarkup }: Props) {
+export default function Plans({ project, sets, startSheet, startMarkup, fromHub = false, prepare = null }: Props) {
   const t = useT();
   const [sb] = useState(supabaseBrowser);
   const [sheets, setSheets] = useState<Sheet[] | null>(null);
@@ -55,12 +59,15 @@ export default function Plans({ project, sets, startSheet, startMarkup }: Props)
   return (
     <div className="pl-page">
       <div className="pl-head">
-        <Link href="/plans" className="btn sm ghost">←</Link>
+        {fromHub ? <a href={HUB_BACK} className="btn sm ghost" aria-label={t("plan.backHub")}>←</a> : <Link href="/plans" className="btn sm ghost">←</Link>}
         <h1 className="grow">{project.name}</h1>
+        {!fromHub && project.hubRef && (
+          <a href={HUB_BACK} className="btn sm" onClick={() => { try { localStorage.setItem("ubp-project", project.hubRef!); } catch { /* private mode: the Hub opens its default project */ } }}>{t("plan.inHub")}</a>
+        )}
         <Link href={`/messages/new?project=${project.id}`} className="btn sm">{t("nav.messages")}</Link>
       </div>
       {msg && <p className="mg-error" role="alert">{t(msg)}</p>}
-      {project.staff && sets.length > 0 && <Prepare project={project} sets={sets} sheets={sheets ?? []} onDone={load} />}
+      {project.staff && sets.length > 0 && sheets !== null && <Prepare project={project} sets={sets} sheets={sheets} onDone={load} auto={prepare} fromHub={fromHub} />}
       {sheets === null ? <p className="faint">{t("msg.loading")}</p> : sheets.length === 0 ? (
         <p className="faint">{project.staff ? (project.hubRef ? t("plan.noSheetsStaff") : t("plan.noHub")) : t("plan.noSheets")}</p>
       ) : groups.map(([doc, list]) => (
@@ -83,7 +90,7 @@ export default function Plans({ project, sets, startSheet, startMarkup }: Props)
       ))}
       {open !== null && sheets && sheets[open] && (
         <Viewer key={project.id} project={project} sheets={sheets} index={open} setIndex={setOpen} focus={focusMarkup}
-          onClose={() => { setOpen(null); setFocusMarkup(null); }} />
+          onClose={() => { if (fromHub && startSheet) { location.assign(HUB_BACK); return; } setOpen(null); setFocusMarkup(null); }} />
       )}
     </div>
   );
@@ -91,15 +98,16 @@ export default function Plans({ project, sets, startSheet, startMarkup }: Props)
 
 // ======================================================================= preparing a plan set (our staff)
 type Prepped = { page: number; sheetNo: string; title: string; width: number; height: number; rotation: number; thumb: string; preview: string };
-function Prepare({ project, sets, sheets, onDone }: { project: MsgProject; sets: PlanSet[]; sheets: Sheet[]; onDone: () => void }) {
+function Prepare({ project, sets, sheets, onDone, auto = null, fromHub = false }: { project: MsgProject; sets: PlanSet[]; sheets: Sheet[]; onDone: () => void; auto?: { doc: string; file: string } | null; fromHub?: boolean }) {
   const t = useT();
   const [sb] = useState(supabaseBrowser);
   const [busy, setBusy] = useState<{ doc: string; file: string; n: number; of: number } | null>(null);
   const [review, setReview] = useState<{ doc: string; file: string; pages: Prepped[] } | null>(null);
   const [err, setErr] = useState<Key | null>(null);
+  const [doneAuto, setDoneAuto] = useState(false);
   const done = new Set(sheets.map((s) => s.file));
 
-  async function run(doc: string, file: string) {
+  async function run(doc: string, file: string, direct = false) {
     setErr(null);
     try {
       const pdf = await openPdf(file, project.id);
@@ -128,16 +136,27 @@ function Prepare({ project, sets, sheets, onDone }: { project: MsgProject; sets:
                    rotation: page.rotate || 0, thumb, preview });
         page.cleanup();
       }
-      setReview({ doc, file, pages: out });
+      if (direct) await save({ doc, file, pages: out }); else setReview({ doc, file, pages: out });
     } catch { setErr("plan.err.prepare"); } finally { setBusy(null); }
   }
-  async function save() {
-    if (!review) return;
-    if (review.pages.some((p) => looksLikeC3(p.title) || looksLikeC3(p.sheetNo))) { setErr("msg.err.c3"); return; }
-    const r = await rpc<number>(sb, "plan_sheets_save", { p_project: project.id, p_doc: review.doc, p_file: review.file,
-      p_sheets: review.pages.map((p) => ({ ...p, sheetNo: p.sheetNo.trim().slice(0, 40), title: p.title.trim().slice(0, 200) })) });
+  // "Upload plans" in the Hub: prepare that PDF straight away (once), save, then go back to the Hub's Plans tab
+  const autoRan = useRef(false);
+  useEffect(() => {
+    if (!auto || autoRan.current) return;
+    autoRan.current = true;
+    if (!sets.some((s) => s.doc === auto.doc && s.pdfs.some((f) => f.id === auto.file))) { setErr("plan.err.prepare"); return; }
+    void run(auto.doc, auto.file, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto]);
+  async function save(given?: { doc: string; file: string; pages: Prepped[] }) {
+    const rv = given ?? review;
+    if (!rv) return;
+    if (rv.pages.some((p) => looksLikeC3(p.title) || looksLikeC3(p.sheetNo))) { setErr("msg.err.c3"); return; }
+    const r = await rpc<number>(sb, "plan_sheets_save", { p_project: project.id, p_doc: rv.doc, p_file: rv.file,
+      p_sheets: rv.pages.map((p) => ({ ...p, sheetNo: p.sheetNo.trim().slice(0, 40), title: p.title.trim().slice(0, 200) })) });
     if (r.error) { setErr(errKey(r.error)); return; }
     setReview(null); onDone();
+    if (given && fromHub) { setDoneAuto(true); setTimeout(() => location.assign(HUB_BACK), 700); }
   }
   const edit = (i: number, k: "sheetNo" | "title", v: string) => setReview((r) => r && { ...r, pages: r.pages.map((p, j) => (j === i ? { ...p, [k]: v } : p)) });
 
@@ -166,9 +185,16 @@ function Prepare({ project, sets, sheets, onDone }: { project: MsgProject; sets:
               </div>
             ))}
           </div>
-          <div className="row"><button type="button" className="btn primary" onClick={save}>{t("plan.prepare.save")}</button><button type="button" className="btn ghost" onClick={() => setReview(null)}>{t("msg.cancel")}</button></div>
+          <div className="row"><button type="button" className="btn primary" onClick={() => save()}>{t("plan.prepare.save")}</button><button type="button" className="btn ghost" onClick={() => setReview(null)}>{t("msg.cancel")}</button></div>
         </div>
       )}
+      {busy && auto?.file === busy.file && (
+        <div className="pl-autoprep" role="status">
+          <p>{t("plan.prepare.auto", { n: busy.n, of: busy.of })}</p>
+          <div className="pl-bar"><i style={{ width: `${Math.round((busy.n / Math.max(1, busy.of)) * 100)}%` }} /></div>
+        </div>
+      )}
+      {doneAuto && <p className="pl-autoprep" role="status">{t("plan.prepare.autoDone")}</p>}
       {err && <p className="mg-error" role="alert">{t(err)}</p>}
     </section>
   );

@@ -71,8 +71,17 @@ export function message(d: DueMsg) {
   return { title: (d.title || (d.lang === "en" ? "New message" : "Mensaje nuevo")).slice(0, 80), body: (d.body || "").slice(0, 200), kind: "msg", c, tag: `msg-${c}` };
 }
 
-export async function sendOne(d: DueMsg, pub: string, priv: string, subject: string, f: typeof fetch = fetch) {
-  const body = await encrypt(enc.encode(JSON.stringify(message(d))), d.p256dh, d.auth);
+// One row from public.takeoff_push_claim (0044): an AI takeoff this person started is done (or failed). Title/body
+// were made by the database (estimate name only, no amounts). The service worker opens /hub/estimate?id=<takeoff>.
+export type DueTakeoff = { user_id: string; endpoint: string; p256dh: string; auth: string; takeoff_id: string | null; title: string; body: string; lang: string };
+export function takeoffMessage(d: DueTakeoff) {
+  const k = d.takeoff_id && UUID.test(d.takeoff_id) ? d.takeoff_id : "";
+  return { title: (d.title || (d.lang === "es" ? "Cuantificación lista" : "Takeoff ready")).slice(0, 80), body: (d.body || "").slice(0, 200), kind: "takeoff", k, tag: `takeoff-${k || "x"}` };
+}
+
+export async function sendOne(d: DueMsg | DueTakeoff, pub: string, priv: string, subject: string, f: typeof fetch = fetch) {
+  const msg = "conversation_id" in d ? message(d) : takeoffMessage(d);
+  const body = await encrypt(enc.encode(JSON.stringify(msg)), d.p256dh, d.auth);
   const r = await f(d.endpoint, {
     method: "POST", body,
     headers: { Authorization: await vapidAuth(d.endpoint, pub, priv, subject), "Content-Encoding": "aes128gcm",
@@ -97,7 +106,10 @@ if (typeof Deno !== "undefined") {
       if (!r.ok) throw new Error(`${fn} ${r.status}`);
       return r.json();
     };
-    const due = (await rpc("msg_push_claim", {})) as DueMsg[];
+    const due: (DueMsg | DueTakeoff)[] = (await rpc("msg_push_claim", {})) as DueMsg[];
+    // AI takeoffs that finished (0044); before that migration runs the function isn't there and nothing changes
+    let takeoffs = 0;
+    try { const t = (await rpc("takeoff_push_claim", {})) as DueTakeoff[]; takeoffs = t.length; due.push(...t); } catch { /* 0044 not applied yet */ }
     const subject = env("VAPID_SUBJECT") || "https://ultra-builders-app.netlify.app";
     const gone: string[] = []; let sent = 0, failed = 0;
     // a few at a time, so a busy minute doesn't open hundreds of connections at once
@@ -111,7 +123,7 @@ if (typeof Deno !== "undefined") {
     }
     if (gone.length) await rpc("push_drop", { p_endpoints: gone });
     // counts only: no endpoints, names, chats or message text in the logs
-    console.log(JSON.stringify({ kind: "msg", due: due.length, sent, failed, gone: gone.length }));
+    console.log(JSON.stringify({ kind: "msg", due: due.length, takeoffs, sent, failed, gone: gone.length }));
     return Response.json({ due: due.length, sent, failed, gone: gone.length });
   });
 }

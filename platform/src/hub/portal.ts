@@ -149,7 +149,7 @@ var ICON={
  overview:'<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v8.5h11V10"/>',calendar:'<rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/>',
  schedule:'<path d="M4 6.5h9M7 12h11M5 17.5h7"/>',punch:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8 12 2.5 2.5L16 9"/>',
  rfis:'<circle cx="12" cy="12" r="8"/><path d="M9.6 9.5a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2-2.4 3.5M12 17h0"/>',photos:'<path d="M4 8.5a2 2 0 0 1 2-2h2l1.5-2h5L16 6.5h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/>',
- documents:'<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',closeout:'<path d="M6 21V4"/><path d="M6 4.5h11l-2 3.5 2 3.5H6"/>',
+ plans:'<path d="M4 5.5h11l5 5v8a2 2 0 0 1-2 2H4z"/><path d="M4 10h7v10.5M11 14h9"/>',documents:'<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',closeout:'<path d="M6 21V4"/><path d="M6 4.5h11l-2 3.5 2 3.5H6"/>',
  changes:'<path d="M7 7.5h11l-3-3M17 16.5H6l3 3"/>',cofield:'<path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4"/><path d="m9.5 14 2 2 3.5-4"/>',draws:'<path d="M4 9.5 12 5l8 4.5"/><path d="M5.5 10v7M9.5 10v7M14.5 10v7M18.5 10v7"/>',
  invoices:'<path d="M7 3.5h10v17l-2.5-1.6L12 20.5l-2.5-1.6L7 20.5z"/>',estimates:'<rect x="5.5" y="4.5" width="13" height="16" rx="2.5"/><path d="m9 12 2 2 4-4.5"/>',
  budget:'<path d="M5 19.5V11M10 19.5V6M15 19.5v-6M20 19.5V9"/>',plus:'<path d="M12 5v14M5 12h14"/>',note:'<path d="M5 4.5h14v15H5z"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4"/>'};
@@ -158,7 +158,9 @@ var GUEST=!CFG.viewAs, SUB=CFG.me.kind==="sub", CO=CFG.company.name;
 var H=function(){return window.__hubAPI||{};};
 function proj(){var pid=H().pid;return CFG.projects.filter(function(p){return p.ref===pid;})[0]||CFG.projects[0]||{menu:[]};}
 function menu(){return proj().menu||[];}
-function screens(){return menu().map(function(m){return m.screen;});}
+// "Plans" (0044, src/hub/plans.ts): with Documents on, guests also get Plans (only the sheets the database shares with
+// them; the tab hides itself when there are none). Not in "Open as them".
+function screens(){var s=menu().map(function(m){return m.screen;});if(!CFG.viewAs&&s.indexOf("documents")>=0&&s.indexOf("plans")<0)s.splice(s.indexOf("documents")+1,0,"plans");return s;}
 function fieldsOf(s){var m=menu().filter(function(x){return x.screen===s;})[0];return m?m.fields:[];}
 var db=null;window.claude.use("db").then(function(d){db=d;});
 function col(name){var p=proj();return db&&p.ref?db.collection("projects/"+p.ref+"/"+name).get().then(function(s){return s.docs.map(function(x){var o=x.data()||{};o.id=x.id;return o;});}):Promise.resolve([]);}
@@ -167,6 +169,7 @@ function post(url,body){return fetch(url,{method:"POST",credentials:"same-origin
 function toast(m){try{H().toast(m);}catch(e){}}
 document.body.classList.add("ubg");
 // "Changes" (0041, src/hub/cofield.ts): subs only; the database decides which signed change orders they get
+window.__ubPlansQ=CFG.viewAs?null:{c:CFG.company.id};if(window.__ubPlansKick)window.__ubPlansKick();
 if(SUB){window.__ubCoQ=CFG.viewAs?{as:CFG.viewAs.portal}:{c:CFG.company.id};if(window.__ubCoFieldKick)window.__ubCoFieldKick();}
 
 // ---------- "Open as them" bar ----------
@@ -179,7 +182,7 @@ function applyMenu(){
   var on=screens(),tabs=document.querySelectorAll(".side-btn[data-tab]");
   tabs.forEach(function(b){b.classList.toggle("ubg-off",on.indexOf(b.dataset.tab)<0);});
   // phones: up to five screens sit in the bottom bar; more than five → four + More
-  var vis=Array.prototype.filter.call(tabs,function(b){return on.indexOf(b.dataset.tab)>=0;});
+  var vis=Array.prototype.filter.call(tabs,function(b){return on.indexOf(b.dataset.tab)>=0&&!b.classList.contains("ub-pl-off");});
   var key=vis.map(function(b){return b.dataset.tab;}).join(",");
   if(key!==lastMain){lastMain=key;tabs.forEach(function(b){b.classList.remove("ub-main");});
     vis.slice(0,vis.length<=5?5:4).forEach(function(b){b.classList.add("ub-main");});
@@ -230,7 +233,7 @@ function renderOv(){
     if(f.indexOf("progress")>=0&&ph.length){var done=ph.filter(function(x){return x.status==="done"||x.status==="complete"||x.status==="completed"||x.pct===100;}).length,
       pct=Math.round(ph.reduce(function(a,x){return a+(typeof x.pct==="number"?x.pct:(x.status==="done"||x.status==="complete"||x.status==="completed")?100:0);},0)/ph.length);
       html+='<div class="ubg-bar" role="progressbar" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i></div><div class="ubg-sub" style="margin-top:8px">'+esc(L("progress",{done:done,total:ph.length,pct:pct}))+'</div>';}
-    html+='<div class="ubg-grid">'+on.filter(function(s){return s!=="overview";}).map(function(s){var b=$('.side-btn[data-tab="'+s+'"] .side-lbl');var t=b?b.firstChild&&b.firstChild.nodeValue||b.textContent:s;
+    html+='<div class="ubg-grid">'+on.filter(function(s){return s!=="overview"&&!$('.side-btn.ub-pl-off[data-tab="'+s+'"]');}).map(function(s){var b=$('.side-btn[data-tab="'+s+'"] .side-lbl');var t=b?b.firstChild&&b.firstChild.nodeValue||b.textContent:s;
       return '<button type="button" class="ubg-tile" data-ubg-go="'+esc(s)+'">'+ic(s)+'<span>'+esc(t)+'</span></button>';}).join("")+'</div></div>';
     if(f.indexOf("comingup")>=0){var up=[];
       ev.forEach(function(x){if(x.date&&x.date>=today&&x.date<=until)up.push({d:x.date,t:x.title,k:L("event")});});

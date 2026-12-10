@@ -1,7 +1,7 @@
 // Offline checks for message-push (no keys, no database): node --experimental-strip-types push.test.mjs
 // Who gets a push, when, and whether the text is shown is decided in SQL (private.msg_push_claim) and checked by
 // supabase/tests/messaging.sql. Here: the payload the service worker gets, and that it decrypts.
-import { message, encrypt, b64u } from "./index.ts";
+import { message, takeoffMessage, encrypt, b64u } from "./index.ts";
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log("FAIL", m); } };
 const row = { user_id: "u", endpoint: "https://push.example/x", p256dh: "k", auth: "a", conversation_id: "29000000-0000-0000-0000-0000000000c1",
   project_id: "p", title: "Kitchen", body: "Sam: are you on site?", lang: "en" };
@@ -13,6 +13,10 @@ const bad = message({ ...row, conversation_id: "../../evil" });
 ok(bad.c === "" && bad.tag === "msg-", "a chat id that isn't an id is dropped");
 ok(message({ ...row, title: "", lang: "es" }).title === "Mensaje nuevo" && message({ ...row, title: "" }).title === "New message", "fallback title per language");
 ok(message({ ...row, body: "x".repeat(500) }).body.length === 200, "body capped at 200");
+// AI takeoff done (0044): the estimate id only, no URL; an id that isn't an id is dropped
+const tk = takeoffMessage({ user_id: "u", endpoint: "https://push.example/x", p256dh: "k", auth: "a", takeoff_id: "44000000-0000-0000-0000-0000000000e1", title: "Takeoff ready", body: "Job One AI takeoff", lang: "en" });
+ok(tk.kind === "takeoff" && tk.k === "44000000-0000-0000-0000-0000000000e1" && !("url" in tk), "takeoff payload carries the estimate id only");
+ok(takeoffMessage({ ...tk, takeoff_id: "../x", title: "", lang: "es" }).k === "" && takeoffMessage({ takeoff_id: null, title: "", lang: "es" }).title === "Cuantificación lista", "takeoff: bad id dropped, Spanish fallback");
 
 // round trip: encrypt for a browser key pair, decrypt the way a browser would (RFC 8291)
 const ua = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
