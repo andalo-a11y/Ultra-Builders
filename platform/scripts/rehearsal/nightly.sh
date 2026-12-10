@@ -98,6 +98,7 @@ suite selections node scripts/rehearsal/selections.cjs
 suite draws node scripts/rehearsal/draws.cjs
 # owner 2026-12-09: Prepare next draw (a draft for Nicole; never sent)
 suite draw-draft node scripts/rehearsal/draw-draft.cjs
+suite draw-package node scripts/rehearsal/draw-package.cjs
 suite supplier-materials node scripts/rehearsal/supplier-materials.cjs
 suite estimates node scripts/rehearsal/estimates.cjs
 suite schedule node scripts/rehearsal/schedule.cjs

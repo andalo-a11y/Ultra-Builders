@@ -535,6 +535,7 @@ ${PREP_JS}
     // Every file goes through ubPrep first: allowed types only, up to 500 MB, photos redrawn so GPS/camera data never leaves the device.
     // A file is a money file (office only) when it goes on an invoice, estimate, change order, draw or budget, or is
     // added on a money tab, or is a change-order or contract document; everything else (punch, RFIs, schedule, photos, documents) every staff member can open.
+    // opts.office: an office-only file (0050; the draw package with LABOR SUPPORT): only owner/admin/office can open it.
     upload: function(file, opts){
       if (GUEST) return Promise.reject(new Error(GUEST.words.viewOnly));
       var money = opts && typeof opts.money === 'boolean' ? opts.money
@@ -542,7 +543,7 @@ ${PREP_JS}
           || /^(co|contract)$/.test((document.querySelector('#modal #x-type') || {}).value || '')   // change-order and contract documents
           || /^(invoices|estimates|jobcost|budget|draws|changes|changeOrders)$/.test((document.querySelector('.tab[aria-selected="true"]') || {dataset:{}}).dataset.tab || '');
       return ubPrep(file).then(function(p){
-        return fetch('/api/hub/upload', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({name: p.name, type: p.type, size: p.blob.size, money: money})})
+        return fetch('/api/hub/upload', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify(opts && opts.office === true ? {name: p.name, type: p.type, size: p.blob.size, money: true, office: true} : {name: p.name, type: p.type, size: p.blob.size, money: money})})
           .then(function(r){ return okJson(r); })
           .then(function(j){
             // XMLHttpRequest rather than fetch so a big plan set or video can show how far along it is
