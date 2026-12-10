@@ -52,6 +52,12 @@ create function pg_temp.back(uid uuid, i interval) returns void language sql as 
   update public.time_entries set clock_in = clock_in - i where user_id = uid and clock_out is null;
 $$;
 
+-- This file moves entries back by hours from now(); run after 6 pm Denver, the daily 6 pm cutoff would auto-close
+-- the open entry mid-test ("You're not clocked in"). The cutoff itself is tested in time.sql: here it is 12 h after
+-- clock-in for the whole file, and the real definition is put back at the end.
+create or replace function private.cutoff_of(t timestamptz)
+returns timestamptz language sql stable set search_path = '' as $$ select t + interval '12 hours' $$;
+
 -- ===== the table itself refuses bad shapes (even for the database owner) =====
 select pg_temp.blocked($q$insert into public.time_entries (company_id, user_id, project_ref, clock_in) values ('32c00000-0000-0000-0000-000000000001','32000000-0000-0000-0000-0000000000a3','_other',now() - interval '30 days')$q$, 'table: _other without a place');
 select pg_temp.blocked($q$insert into public.time_entries (company_id, user_id, project_ref, other_place, clock_in, clock_out) values ('32c00000-0000-0000-0000-000000000001','32000000-0000-0000-0000-0000000000a3','willow','Shop',now() - interval '30 days',now() - interval '29 days')$q$, 'table: place on a real project');
@@ -174,6 +180,11 @@ reset role;
 -- '_other' is never a Hub project name, even with a record using that id
 select pg_temp.check(private.hub_project_name('32c00000-0000-0000-0000-000000000001', '_other') is null, '_other resolved to a Hub project');
 
+reset role;
+create or replace function private.cutoff_of(t timestamptz)
+returns timestamptz language sql stable set search_path = '' as $$
+  select ((t at time zone 'America/Denver')::date + time '18:00') at time zone 'America/Denver'
+$$;
 \o
 select case when count(*) = 0 then 'ALL TIME OTHER-LOCATION TESTS PASSED' else 'FAILED: ' || string_agg(why, '; ') end from pg_temp.failures;
 do $$ begin if exists (select 1 from pg_temp.failures) then raise exception 'time other-location tests failed'; end if; end $$;
