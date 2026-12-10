@@ -13,7 +13,9 @@ const DOC = /^[A-Za-z0-9_.~:@+-]{1,200}$/, FILE = /^[0-9a-f]{32}$/;
 // 2026-12-09). Sheets come from plan_sheets (the database shows each person only what they may see). Our staff also get
 // the project's Hub documents with a PDF attached, to prepare a plan set's sheets.
 // from=hub (the Hub's Plans tab, 0044): back goes to the Hub; prepare=<file>&doc=<doc>: prepare that PDF straight away.
-export default async function ProjectPlans({ p, sheet, markup, from, prepare, doc }: { p: MsgProject; sheet?: string; markup?: string; from?: string; prepare?: string; doc?: string }) {
+// back=documents|plans: the Hub tab "Back to <project>" returns to (owner 2026-12-10: Documents → "View & mark up");
+// open=1 with prepare: once the sheets are ready, open the first one in the viewer instead of going back to the Hub.
+export default async function ProjectPlans({ p, sheet, markup, from, prepare, doc, back, open }: { p: MsgProject; sheet?: string; markup?: string; from?: string; prepare?: string; doc?: string; back?: string; open?: string }) {
   const sets: PlanSet[] = [];
   if (p.staff && p.hubRef) {
     const sb = await supabaseServer();
@@ -28,5 +30,6 @@ export default async function ProjectPlans({ p, sheet, markup, from, prepare, do
     }
   }
   const auto = p.staff && prepare && FILE.test(prepare) && doc && DOC.test(doc) ? { doc, file: prepare } : null;
-  return <Plans project={p} sets={sets} startSheet={uuid(sheet)} startMarkup={uuid(markup)} fromHub={from === "hub"} prepare={auto} />;
+  const hubTab = back === "documents" ? "documents" : "plans";
+  return <Plans project={p} sets={sets} startSheet={uuid(sheet)} startMarkup={uuid(markup)} fromHub={from === "hub"} prepare={auto} hubTab={hubTab} openAfter={open === "1"} />;
 }
