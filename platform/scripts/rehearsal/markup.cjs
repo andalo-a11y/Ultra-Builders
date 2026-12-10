@@ -5,7 +5,7 @@
 //   - desktop viewer: wheel zoom draws the visible part again from the PDF (sharp lines), arrow keys change sheet;
 //   - Sam's Electric (a sub with a Portal that has Plans & Documents) on a 390 px phone: swipe between sheets, pinch to
 //     zoom, mark up (cloud, arrow, text), a bank number in the note is refused, save → the marked-up picture is stored;
-//     "Ask as RFI" arrives in the Hub as Submitted with an "RFI: …" chat; "Send to…" Fiona → her chat's link card opens
+//     "Ask as RFI" arrives in the Hub as Submitted with an "RFI: …" chat; "Send as message" to Fiona → her chat's link card opens
 //     the markup;
 //   - Volt Plumbing (a guest with no Portal documents) sees no sheets, can't locate the markup or open its picture;
 //     an outsider gets 404.
@@ -255,11 +255,14 @@ function cleanup() {
     check("Sam: the marked-up picture is stored", sql(`select count(*) from plan_markups m join hub_files f on f.company_id = m.company_id and f.id = m.snapshot_id where m.id = '${MK}' and f.stored and not f.money`) === "1"
       && sql(`select count(*) from storage.objects o join plan_markups m on o.name = m.company_id || '/' || m.snapshot_id where m.id = '${MK}'`) === "1");
     check("Sam: shapes are stored as numbers only", sql(`select jsonb_array_length(shapes) from plan_markups where id = '${MK}'`) === "3");
-    await waitFor(async () => (await sam.locator(`li[data-markup="${MK}"]`).count()) === 1);
+    // after Save (owner 2026-12-10): the saved markup under the sheet with "Ask as RFI" and "Send as message"
+    await waitFor(async () => (await sam.locator(`.pl-saved[data-markup-saved="${MK}"]`).count()) === 1);
+    check("Sam: after Save the markup shows with Ask as RFI and Send as message", (await sam.locator(`.pl-saved[data-markup-saved="${MK}"] [data-act="rfi"]`).count()) === 1
+      && /Send as message/.test(await sam.locator(`.pl-saved [data-act="send"]`).innerText().catch(() => "")));
     await shot(sam, "plans-phone-saved");
 
     // Ask as RFI → Submitted in the Hub, "RFI: …" chat
-    await sam.click(`li[data-markup="${MK}"] [data-act="rfi"]`);
+    await sam.click(`.pl-saved [data-act="rfi"]`);
     await sam.click('[data-act="rfi-go"]');
     await waitFor(async () => (await text(sam)).includes("Sent to the office"), 15000);
     const rfi = sql(`select coalesce((select data->>'status' || '|' || (data->'markup'->>'id') from hub_docs where company_id = '${CO}' and path like 'projects/${REF}/rfis/rfi_m%' limit 1), '')`);
@@ -268,15 +271,14 @@ function cleanup() {
     check("Ask as RFI: an \"RFI: …\" chat for the answer", sql(`select count(*) from conversations where project_id = '${P}' and title like 'RFI: Conduit clashes%'`) === "1");
     check("Ask as RFI: the page says where the answer comes", (await text(sam)).includes("Messages"));
 
-    // Send to… Fiona
-    if (await sam.locator(`li[data-markup="${MK}"] [data-act="send"]`).count() === 0) await sam.click(`li[data-markup="${MK}"] .pl-mrow`);
-    await sam.click(`li[data-markup="${MK}"] [data-act="send"]`);
+    // Send as message → Fiona (still on the saved markup's card after the RFI)
+    await sam.click(`.pl-saved [data-act="send"]`);
     await sam.locator(".mg-people label", { hasText: "Fiona" }).click();
     await sam.click('[data-act="send-go"]');
     await sam.waitForURL(/\/messages\/[0-9a-f-]{36}$/, { timeout: 15000 }).catch(() => {});
     const conv = (sam.url().match(/[0-9a-f-]{36}$/) || [""])[0];
-    check("Send to…: Sam lands in his chat with Fiona", !!conv && sql(`select kind from conversations where id = '${conv}'`) === "direct");
-    check("Send to…: the message carries the markup link", sql(`select count(*) from messages where conversation_id = '${conv}' and link->>'type' = 'markup' and link->>'ref' = '${MK}'`) === "1");
+    check("Send as message: Sam lands in his chat with Fiona", !!conv && sql(`select kind from conversations where id = '${conv}'`) === "direct");
+    check("Send as message: the message carries the markup link", sql(`select count(*) from messages where conversation_id = '${conv}' and link->>'type' = 'markup' and link->>'ref' = '${MK}'`) === "1");
 
     // Fiona opens the link card
     const fiona = await login(b, "field", true);

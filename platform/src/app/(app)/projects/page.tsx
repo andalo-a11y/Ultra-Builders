@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { shortAddress } from "@/lib/short-address";
 import { getCtx } from "@/lib/context";
 import { supabaseServer } from "@/lib/supabase/server";
 import { isManager } from "@/lib/roles";
@@ -54,7 +55,7 @@ export default async function Projects({ searchParams }: { searchParams: Promise
       <div style={{ position: "relative" }}>
       <Link href={`/projects/${p.id}`} className="card pcard">
         <div className="row" style={{ paddingRight: p.company_id === ctx.active?.id ? 36 : 0 }}><h3 className="grow">{p.name}</h3><span className="chip">{STATUS_LABEL[p.status] ? t(`projects.st.${p.status}`) : p.status}</span></div>
-        <div className="faint">{sub ?? ([p.client_name, p.address].filter(Boolean).join(" · ") || t("projects.noClient"))}</div>
+        <div className="faint">{sub ?? ([p.client_name, shortAddress(p.address)].filter(Boolean).join(" · ") || t("projects.noClient"))}</div>
         <div className="meter"><i style={{ width: `${pct}%` }} /></div>
         <div className="faint">{t("projects.openDone", { open: c.open, done: c.total - c.open })}</div>
       </Link>

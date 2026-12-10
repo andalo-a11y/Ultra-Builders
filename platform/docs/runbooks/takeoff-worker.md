@@ -13,7 +13,7 @@ the drop zone look exactly like any other job here: `plan` (and `spec`) point at
 "PM review") with its lines and notes, leaves "Ask subs" e-mails as **Gmail drafts**, and marks the job done. The person
 who started it gets a phone notification (the message-push function, every minute).
 
-Since 0051 (owner OK 2026-12-10, "Upload a completed takeoff", DATA-MAP §8aj) there is a second kind of job: **"Read it
+Since 0051 (owner OK 2026-12-10, "Upload a completed takeoff", DATA-MAP §8al) there is a second kind of job: **"Read it
 with AI"**. Someone uploads a finished takeoff or a supplier's quote that is a **PDF or a picture** (a spreadsheet is
 imported directly by the website and never comes here) and picks "Read it with AI". The job (`kind: "extract"`) shares this
 queue and its spend guard. This session reads the lines off the pages, **never inventing anything**, and writes a NEW

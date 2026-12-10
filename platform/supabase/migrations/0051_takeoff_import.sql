@@ -1,5 +1,5 @@
 -- 0051: "Upload a completed takeoff" on Estimate / Takeoff (owner approval 2026-12-10, "yes to all and build";
--- DATA-MAP §8aj; plan docs/plans/estimator.md "Upload a completed takeoff"; runbook docs/runbooks/takeoff-worker.md).
+-- DATA-MAP §8al; plan docs/plans/estimator.md "Upload a completed takeoff"; runbook docs/runbooks/takeoff-worker.md).
 -- NOT APPLIED to production by Claude: the owner runs this file in the Supabase SQL editor after 0044 and 0045 (it needs
 -- the 0030 estimates, the 0044 takeoff queue and the 0045 file rule). It changes no existing data. Until it runs, the
 -- website answers {off: true} and hides the upload (src/app/api/estimator/import/route.ts).
@@ -72,7 +72,7 @@ create table public.takeoff_import_maps (
   used_at     timestamptz,
   unique (company_id, signature, label)
 );
-comment on table public.takeoff_import_maps is 'DATA-MAP §8aj. Column mappings for uploaded takeoffs / quotes, remembered per source (header signature + label). Money people read; owner/admin/office save and delete through functions.';
+comment on table public.takeoff_import_maps is 'DATA-MAP §8al. Column mappings for uploaded takeoffs / quotes, remembered per source (header signature + label). Money people read; owner/admin/office save and delete through functions.';
 alter table public.takeoff_import_maps enable row level security;
 revoke all on public.takeoff_import_maps from public, anon, authenticated;
 grant select on public.takeoff_import_maps to authenticated;
@@ -314,7 +314,7 @@ grant execute on function public.takeoff_import_map_save(uuid, text, text, jsonb
 -- checked ('text': the quantity, price and total were found in the page's own text; 'scan': a scan or a photo, always
 -- low confidence). takeoff_sync_finish refuses these jobs, and takeoff_sync_finish_extract refuses plan-set jobs.
 alter table public.takeoff_jobs add column if not exists kind text not null default 'plans' check (kind in ('plans', 'extract'));
-comment on column public.takeoff_jobs.kind is 'DATA-MAP §8aj (0051). plans: AI takeoff of a plan set (plan_doc = documents/<id>); extract: read a finished takeoff / quote (plan_doc = estimates/<id>, a money file).';
+comment on column public.takeoff_jobs.kind is 'DATA-MAP §8al (0051). plans: AI takeoff of a plan set (plan_doc = documents/<id>); extract: read a finished takeoff / quote (plan_doc = estimates/<id>, a money file).';
 
 -- A stored money PDF or picture on that very Estimates & Proposals record of that project.
 create or replace function private.takeoff_src_ok(p_company uuid, p_ref text, p_doc text, p_file text)

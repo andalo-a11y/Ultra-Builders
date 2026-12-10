@@ -48,7 +48,14 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth - 
   put(FOX, "documents", "allp_doc1", { title: `${TAG} plan set`, type: "plans", date: today, status: "current", coAmount: 7777, attachments: [] });
   put(FOX, "punch", "allp_p1", { title: `${TAG} touch-up paint`, status: "todo", createdAt: today });
   put(PROJ, "estimates", "allp_est1", { vendor: `${TAG} Roofing`, type: "Proposal", date: today, amount: 15500, status: "open", attachments: [] });
+  // signed change orders for Field › Changes in All Projects (0041 read, never a price)
+  put(FOX, "changeOrders", "allp_co3", { number: "9", description: `${TAG} signed porch rail`, status: "approved", approvedOn: today, amount: 6543 });
+  put(PROJ, "changeOrders", "allp_co4", { number: "10", description: `${TAG} signed attic hatch`, status: "approved", approvedOn: today, amount: 432 });
   put(FOX, "estimates", "allp_est2", { vendor: `${TAG} Drywall`, type: "Bid", date: today, amount: 8800, status: "open", attachments: [] });
+  // inspections (0046): one failed with an open correction here, one scheduled in two days at Fox Farm
+  const in2 = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10);
+  put(PROJ, "events", "allp_insp1", { type: "inspection", title: `${TAG} framing inspection`, date: today, status: "failed", stage: "failed", resultDate: today, corrections: [{ t: "Add hold-down", done: false }] });
+  put(FOX, "events", "allp_insp2", { type: "inspection", title: `${TAG} footing inspection`, date: in2, status: "scheduled", stage: "scheduled", agency: "Example County" });
   const b = await H.chromium.launch();
   try {
     // ---------------- 1. All Projects, every section, no picker ----------------
@@ -93,6 +100,19 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth - 
     const opened = await H.waitFor(() => o.evaluate(() => !!document.querySelector("#overlay:not([hidden])") && [...document.querySelectorAll("#overlay input, #overlay textarea")].some((i) => /extra footing/.test(i.value))), 8000);
     check("tapping a row opens that project on that section, at that item", !!opened && await o.evaluate((f) => window.__hubAPI.pid === f, FOX));
     await o.keyboard.press("Escape"); await sleep(300);
+    // Inspections (0046): one list across jobs with its own filters; a row opens that inspection
+    await toCompany(o);
+    await o.locator('nav.side .side-btn[data-tab="inspections"]').click(); await sleep(1200);
+    const inRows = await o.evaluate(() => [...document.querySelectorAll("#v-all .ub-all-row[data-insp-row]")].map((r) => r.getAttribute("data-all-p") + ":" + r.textContent));
+    check("Inspections: one list with rows from more than one project, each with its job", inRows.some((x) => x.startsWith("103-granite-ridge:") && /framing inspection/.test(x)) && inRows.some((x) => x.startsWith(FOX + ":") && /footing inspection/.test(x) && /Fox Farm/.test(x)), JSON.stringify(inRows).slice(0, 300));
+    const fRows = async (f) => { await o.locator(`#v-all [data-insp-f="${f}"]`).click(); await sleep(400); return o.evaluate(() => [...document.querySelectorAll("#v-all .ub-all-row[data-insp-row]")].map((r) => r.textContent).join(" | ")); };
+    const fFail = await fRows("failed"), fWeek = await fRows("week");
+    check("…filter Failed with open corrections: the failed one only", /framing inspection/.test(fFail) && !/footing inspection/.test(fFail), fFail.slice(0, 200));
+    check("…filter This week: the scheduled one only", /footing inspection/.test(fWeek) && !/framing inspection/.test(fWeek), fWeek.slice(0, 200));
+    await o.locator("#v-all .ub-all-row", { hasText: "footing inspection" }).click();
+    const inOpen = await H.waitFor(() => o.evaluate(() => { const h = document.querySelector("#ub-in-sheet h2"); return h ? h.textContent : ""; }), 8000);
+    check("…tapping a row opens that job's Inspections tab at that inspection", /footing inspection/.test(inOpen || "") && await o.evaluate((f) => window.__hubAPI.pid === f && !document.getElementById("v-inspections").hidden, FOX), inOpen);
+    await o.keyboard.press("Escape"); await sleep(400);
     // ---- 390 px (iPhone): readable rows, no sideways scrolling; screenshots
     const ph = await H.login(b, "owner", { viewport: PHONE, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
     await toCompany(ph);
@@ -133,6 +153,20 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth - 
     check("field: combined lists show records (documents from Fox Farm) but no amounts anywhere", leaked.length === 0 && /Rehearsal AllP plan set/.test(docTxt) && !/7,?777/.test(docTxt), leaked.join(","));
     const forced = await f.evaluate(() => { window.__ubAll("invoices"); return document.getElementById("v-all").innerText; });
     check("field: even a forced money section shows no amounts", !/\$\s?\d/.test(forced) && !/Rehearsal AllP Lumber/.test(forced), forced.slice(0, 120));
+    // Project facts (0047): one-line project rows (facts line or the street, ≤ 70, no fee % for field)
+    const oneLines = async (p) => { const out = []; for (const t of ["budget", "jobcost", "dailylog", "selections", "plans"]) { await p.evaluate((x) => { try { window.__ubAll(x); } catch (e) {} }, t); await sleep(500); out.push(...await p.locator("#v-all [data-ub-line]").evaluateAll((els) => els.map((e) => e.textContent || ""))); } return out; };
+    const fl = await oneLines(f);
+    check("field: project rows are one short line (≤ 70), never the old paragraph or the fee %", fl.length >= 2 && fl.every((t) => t.length <= 70) && fl.some((t) => /Owner: Robin Example/.test(t)) && !fl.some((t) => /Pat Example|%/.test(t)), fl.slice(0, 6).join(" / "));
+    await toCompany(o); const ol = await oneLines(o);
+    check("office: the same rows add the fee % (from Project facts)", ol.some((t) => /T&M \+ 18%/.test(t)) && ol.every((t) => t.length <= 70), ol.slice(0, 6).join(" / "));
+    // Field › Changes in All Projects: one combined list of signed change orders, no prices
+    await toCompany(f);
+    const cofBtn = await H.waitFor(() => f.locator(`nav.side .side-btn[data-tab="cofield"]`).isVisible().catch(() => false), 8000);
+    check("field: Changes is in the menu in All Projects too", !!cofBtn);
+    if (cofBtn) await f.locator(`nav.side .side-btn[data-tab="cofield"]`).click(); else await f.evaluate(() => window.__ubAll("cofield"));
+    const cofTxt = await H.waitFor(async () => { const t = await f.locator("#v-all").innerText(); return /signed porch rail/.test(t) && /signed attic hatch/.test(t) ? t : ""; }, 10000);
+    const cofOff = /aren't switched on/.test(await f.locator("#v-all").innerText());
+    check(`field: Changes in All Projects lists signed change orders from every project, no prices${cofOff ? " (0041 not run: says so)" : ""}`, cofOff || (!!cofTxt && !/\$|6,?543|432\b/.test(cofTxt) && !/extra footing|window swap/.test(cofTxt)), String(cofTxt || "").slice(0, 200));
     const fe = await f.request.get(BASE + "/hub/estimate");
     check("field without the switch: /hub/estimate refused (403)", fe.status() === 403, fe.status());
 

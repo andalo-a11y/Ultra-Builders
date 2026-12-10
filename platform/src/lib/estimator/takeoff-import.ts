@@ -1,4 +1,4 @@
-// "Upload a completed takeoff" (owner OK 2026-12-10, "yes to all and build"; DATA-MAP §8aj; migration 0051): a supplier
+// "Upload a completed takeoff" (owner OK 2026-12-10, "yes to all and build"; DATA-MAP §8al; migration 0051): a supplier
 // quote, a sub's takeoff, a window quote, our own budget estimate or our own estimate workbook becomes a NEW estimate
 // (status PM review, source "upload") on Estimate / Takeoff. This file is the pure part (no database, no network):
 //   * findHeader / guessMapping: which row holds the column names and which column is what (item / description, qty,

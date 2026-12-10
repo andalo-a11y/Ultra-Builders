@@ -1451,6 +1451,29 @@ html.ub-big .gs-a .gbadge { position: static; margin-left: auto; }
 .pl-scope { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
 .pl-scope legend { font-size: 12.5px; font-weight: 600; color: var(--ink-2); margin-bottom: 6px; }
 .pl-scope label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+/* owner 2026-12-10: "← Back to <project>", the big Mark up button with its one-time hint, the saved markup's actions */
+/* the viewer's top bar shares its class with the preparing progress bar (8 px, clipped): give the top bar its height back */
+.pl-viewer > .pl-bar { height: auto; min-height: 52px; border-radius: 0; overflow: visible; flex: none; }
+.pl-back { max-width: 46vw; overflow: hidden; text-overflow: ellipsis; }
+.pl-back > span { overflow: hidden; text-overflow: ellipsis; }
+.pl-big { height: 48px; padding: 0 18px; font-size: 15px; border-radius: 12px; gap: 8px; }
+.pl-markup { justify-self: start; min-width: 200px; }
+.pl-pencil { flex: none; }
+.pl-hint { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(106, 168, 255, .14); border: 1px solid rgba(106, 168, 255, .4); color: #dbe8ff; font-size: 14px; line-height: 1.35; }
+.pl-saved-head { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.pl-saved-head b { color: #9be3b8; }
+.pl-saved .pl-note { margin: 0; color: rgba(255, 255, 255, .85); max-height: 3.2em; overflow: hidden; }
+.pl-saved-help, .pl-saved-msg { margin: 0; font-size: 13.5px; }
+.pl-saved-msg { color: #9be3b8; }
+.pl-saved-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 760px) {
+  .pl-back { max-width: 40vw; }
+  .pl-markup { justify-self: stretch; }
+  .pl-saved-acts .pl-big { flex: 1 1 140px; }
+  .pl-tool { height: 44px; padding: 0 14px; font-size: 14px; }
+  .pl-swatch { width: 34px; height: 34px; }
+  .pl-width { width: 40px; height: 40px; }
+}
 @media (max-width: 760px) {
   .pl-panel { top: auto; height: 55%; width: 100%; border-left: 0; border-top: 1px solid rgba(255, 255, 255, .1); border-radius: 20px 20px 0 0; animation-name: mg-up; background: #161517; }
   .pl-bar { flex-wrap: nowrap; }   /* one line on a phone: the sheet keeps the height */

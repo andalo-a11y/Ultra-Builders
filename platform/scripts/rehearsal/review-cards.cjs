@@ -8,6 +8,7 @@
 //  - Phones (390 px): long sections fold behind "Show more"; computers show everything.
 //  - Record notes in the lists (draws, closeout, calendar) with labelled lines: one per line, labels bold.
 //  - Display only: the stored records are unchanged.
+//  - Each card carries the Needs Your Call buttons (2026-12-10; the buttons themselves: needs-buttons.cjs).
 // Made-up data only (rv_rc*, *_rc1 records), removed at the end. SHOT_PREFIX=<name> names the screenshots.
 const H = require("./hub-helpers.cjs");
 const { PROJ, sleep, waitFor, openTab, login } = H;
@@ -99,6 +100,18 @@ const card = (p, id) => p.locator(`#v-overview [data-rv="projects/${PROJ}/review
   check("…facts from the facts[] field, labels bold", f3.length === 2 && (await c3.locator(".ubn-facts li > b").first().innerText()) === "Stone Ridge App 7:", JSON.stringify(f3));
   check("…the summary is not repeated from the detail text", (await c3.locator(".rv-d").innerText()).split(NEW.summary).length === 2);
 
+  // ---------- the Needs Your Call buttons (owner 2026-12-10, src/hub/needs.ts; driven in needs-buttons.cjs) ----------
+  await waitFor(async () => (await c3.locator("[data-ubnd]").count()) > 0, 6000);
+  for (const [n, c] of [["RFI", c1], ["Bruin", c2], ["structured", c3]]) {
+    const bl = (await c.locator(".rv-act button").allInnerTexts()).map((x) => x.trim());
+    check(`Buttons on the ${n} card: Done – I fixed it, Update…, Ignore, Snooze until…`, ["Done – I fixed it", "Update…", "Ignore", "Snooze until…"].every((l) => bl.includes(l)), bl.join(" | "));
+  }
+  check("…the buttons come after the details (question first stays)", await c1.evaluate((el) => { const a = el.querySelector(".rv-act"), q = el.querySelector(".rv-q"); return !!a && !!q && !!(q.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING); }));
+  await c2.locator('[data-ubnd="update"]').click(); await sleep(300);
+  check("Update… opens an answer box under the Bruin card (question text kept as text)", (await c2.locator(".ubnd-panel .ubnd-ans").count()) >= 1 && (await c2.locator(".ubnd-panel img").count()) === 0);
+  await c2.locator('[data-ubnd="close"]').click(); await sleep(200);
+  check("…Cancel closes it, nothing stored", (await c2.locator(".ubnd-panel").count()) === 0 && H.row(`projects/${PROJ}/review/rv_rc2`).status === "open");
+
   // ---------- desktop: everything shown ----------
   check("Computer: every bullet visible, no 'Show more'", (await c1.locator(".ubn-x:visible").count()) === (await c1.locator(".ubn-x").count()) && !(await c1.locator(".ubn-more").isVisible().catch(() => false)));
 
@@ -131,6 +144,7 @@ const card = (p, id) => p.locator(`#v-overview [data-rv="projects/${PROJ}/review
   check("…'Show more' opens every bullet, then reads 'Show less'", (await p1.locator(".ubn-facts > ul > li:visible").count()) === 7 && /Show less/.test(await p1.locator(".ubn-more").innerText()));
   await ph.mouse.click(5, 5).catch(() => {}); await sleep(800);
   await p1.screenshot({ path: H.SH + SHOT + "phone-card-rfi-open.png" }).catch(() => {});
+  check("Phone: the card's buttons wrap inside 390 px", await p1.evaluate((c) => { const r = c.getBoundingClientRect(); return [...c.querySelectorAll(".rv-act button")].length >= 4 && [...c.querySelectorAll(".rv-act button")].every((x) => x.getBoundingClientRect().right <= r.right + 1); }));
   check("Phone: the question stays first and bold", /What we need from you/.test(await p1.locator(".rv-q").textContent().catch(() => "")));
 
   check("No page errors", !o.errs.length && !ph.errs.length, [...o.errs, ...ph.errs].join(" | ").slice(0, 300));

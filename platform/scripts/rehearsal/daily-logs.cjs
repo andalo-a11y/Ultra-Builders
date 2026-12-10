@@ -61,6 +61,7 @@ function wipeOwn() {
        delete from daily_log_reminders where company_id = '${CO_ID}';`);
   sql(`delete from time_entries where company_id = '${CO_ID}' and notes like '${TAG}%'`);
   sql(`delete from hub_docs where company_id = '${CO_ID}' and parent = 'projects/${PROJ}/changeOrders' and data->>'source' like 'Daily log %'`);
+  sql(`delete from hub_docs where company_id = '${CO_ID}' and path = 'projects/${PROJ}/events/dlreh_insp'`);
 }
 function cleanup() {
   wipeOwn();
@@ -128,6 +129,11 @@ function makePortal(email, name, org, kind, screens) {
        '{"cond":"Light snow","hi":31,"lo":18,"precip":0.4,"wind":12,"station":"KTEX","stationName":"Telluride Regional"}')`);
   portal.client = makePortal("client@rehearsal.test", "Carla Client", null, "client", ["overview", "updates"]);
   portal.sam = makePortal("sub@rehearsal.test", "Sam Sub", "Sam's Electric", "sub", ["overview"]);
+  // today's calendar inspection with the Inspections tab's details (0046): the log lists it; its result goes back to the
+  // calendar status and the details stay
+  H.seed("events", "dlreh_insp", { type: "inspection", title: "Rehearsal DL Plumbing Inspection", date: TODAY, status: "scheduled", stage: "scheduled",
+    inspType: "Rough Plumbing", permitNo: "B-DL-7", agency: "Example County", window: "8 am – noon", inspector: { name: "Rehearsal Inspector", phone: "", email: "" },
+    steps: [{ kind: "schedule", date: TODAY, by: "Rehearsal" }] });
 
   const b = await H.chromium.launch();
   const all = [];
@@ -157,6 +163,8 @@ function makePortal(email, name, org, kind, screens) {
   await f.getByText("Any delays or problems today?").click(); taps++;
   await f.locator("#v-dailylog select:has(option[value='weather'])").selectOption("inspection"); taps++;
   await f.getByText("This could cost us time or money").click(); taps++;
+  // (not one of the 60-second taps: the extra calendar inspection this suite added)
+  await f.locator("#v-dailylog .ub-dl-row", { hasText: "Rehearsal DL Plumbing" }).locator("select").selectOption("failed").catch(() => {});
   // signal drops: Save keeps it on the phone with a "Not sent yet" banner
   await f.context().setOffline(true);
   await f.locator("#ub-dl-sendbar").getByRole("button", { name: "Save draft" }).click(); await sleep(800);
@@ -181,6 +189,9 @@ function makePortal(email, name, org, kind, screens) {
   const secs = (Date.now() - t0) / 1000;
   check(`Foreman sends the log in under a minute (${taps} taps, ${secs.toFixed(0)} s)`, !!sentRow && secs < 60 && taps <= 14, secs);
   check("…saved as sent with the work, inspection, sub and the delay", !!sentRow && sentRow.work_text === WORK && JSON.stringify(sentRow.events).includes("Framing inspection") && JSON.stringify(sentRow.subs).includes("Sam's Electric") && sentRow.issue && sentRow.issue.costs === true, JSON.stringify(sentRow || {}).slice(0, 300));
+  const ie = await waitFor(() => { const x = H.row(`projects/${PROJ}/events/dlreh_insp`); return x && x.status === "failed" ? x : null; }, 8000);
+  check("Inspections (0046): the log's result reaches the calendar inspection and its details stay", !!ie && ie.permitNo === "B-DL-7" && ie.window === "8 am – noon"
+    && ie.inspector && ie.inspector.name === "Rehearsal Inspector" && (ie.steps || []).length === 1, JSON.stringify(ie || H.row(`projects/${PROJ}/events/dlreh_insp`) || {}).slice(0, 200));
   check("…and the copy on the phone is cleared", !(await f.evaluate((k) => localStorage.getItem(k), `ubh-dl:${PROJ}:${TODAY}`)));
   await waitFor(async () => /Sent by/.test(await text(f, "#v-dailylog")), 8000); await shot(f, "03-foreman-phone-sent", true);
   // EAS Framing is our own crew (on payroll), never a sub

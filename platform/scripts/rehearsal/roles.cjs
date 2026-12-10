@@ -69,6 +69,14 @@ async function openHub(p, tab) {
   const fProj = await hubCall(field, async (db, P) => (await db.doc(`projects/${P}`).get()).data(), PROJ);
   check("Field worker's project record has no loan/budget fields", fProj.ok && fProj.v && !("loanNumber" in fProj.v) && !("budget" in fProj.v), fProj.ok ? Object.keys(fProj.v || {}).join(",").slice(0, 120) : fProj.err);
 
+  // Project facts (0047): field gets facts, never factsMoney / notesArchive; office gets all three
+  const fFox = await hubCall(field, async (db) => (await db.doc("projects/150-fox-farm").get()).data(), null);
+  const oFox = await hubCall(office, async (db) => (await db.doc("projects/150-fox-farm").get()).data(), null);
+  check("Field: Project facts yes, money facts and Older notes no; office gets all", fFox.ok && fFox.v && !!fFox.v.facts && !("factsMoney" in fFox.v) && !("notesArchive" in fFox.v) && oFox.ok && oFox.v && !!oFox.v.factsMoney && !!oFox.v.notesArchive,
+    `field ${fFox.ok ? Object.keys(fFox.v || {}).join(",") : fFox.err} office ${oFox.ok ? Object.keys(oFox.v || {}).join(",") : oFox.err}`);
+  const outFox = await outsider.evaluate(async () => { const r = await fetch("/api/hub/read?parent=projects"); const t = await r.text(); return /Robin Example|factsMoney|notesArchive/.test(t); });
+  check("Other company: none of our Project facts", !outFox);
+
   // 5. field adds a punch item; others see it live
   const title = "Rehearsal: touch up trim at front door " + Date.now();
   const add = await hubCall(field, async (db, a) => { const r = await db.collection(`projects/${a.P}/punch`).add({ title: a.title, status: "todo", location: "Front door", createdAt: new Date().toISOString(), comments: [], assignees: [], attachments: [] }); return r.id; }, { P: PROJ, title });

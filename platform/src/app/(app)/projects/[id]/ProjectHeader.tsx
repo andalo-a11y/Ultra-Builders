@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { shortAddress } from "@/lib/short-address";
 import type { GuestRole, Project } from "@/lib/types";
 import { guestL } from "@/lib/roles";
 import { getT } from "@/lib/i18n/server";
@@ -17,7 +18,7 @@ export default async function ProjectHeader({ project, tab, manager, guestRole }
         <Link href="/projects" className="btn ghost sm" aria-label={t("off.ph.all")}>←</Link>
         <div className="grow" style={{ minWidth: 0 }}>
           <h1 style={{ fontSize: 18, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{project.name}</h1>
-          <div className="faint">{[project.client_name, project.address].filter(Boolean).join(" · ")}</div>
+          <div className="faint">{[project.client_name, shortAddress(project.address)].filter(Boolean).join(" · ")}</div>
         </div>
         {!guestRole && project.hub_ref && <HubLink projectId={project.hub_ref} className="btn sm">{t("off.ph.openHub")}</HubLink>}
         {guestRole && <span className="chip">{t("off.ph.viewingAs", { role: guestL(t, guestRole) })}</span>}

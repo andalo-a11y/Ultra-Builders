@@ -1,6 +1,7 @@
 "use client";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { shortAddress } from "@/lib/short-address";
 import { useToast } from "@/components/Toast";
 import { getLocation } from "../TimeClock";
 import { setSite } from "../actions";
@@ -42,7 +43,7 @@ export default function Sites({ projects, pins }: { projects: { id: string; name
             return (
               <li key={p.id}>
                 <div className="t-l1"><b>{p.name}</b><span className="t-sp" />{pin ? <span className="h-pill p-green">{tr("off.si.pinned", { m: pin.radius })}</span> : <span className="h-pill p-amber">{tr("off.si.noPin")}</span>}</div>
-                <div className="faint">{p.address.split(/[—(]/)[0]}{pin && ` · ${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}`}</div>
+                <div className="faint">{shortAddress(p.address)}{pin && ` · ${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}`}</div>
                 <div className="t-row">
                   <button className="btn sm" disabled={pending} onClick={() => here(p.id)}>{tr("off.si.here")}</button>
                   <input className="input t-coord" placeholder="37.93750, -107.81230" value={t} onChange={(e) => setTyped((x) => ({ ...x, [p.id]: e.target.value }))} aria-label={tr("off.si.coords", { name: p.name })} />

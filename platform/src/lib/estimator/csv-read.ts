@@ -1,4 +1,4 @@
-// CSV / text takeoffs for "Upload a completed takeoff" (0051, DATA-MAP §8aj). Pure; tested in takeoff-import.test.mjs.
+// CSV / text takeoffs for "Upload a completed takeoff" (0051, DATA-MAP §8al). Pure; tested in takeoff-import.test.mjs.
 //   * a UTF-8 byte-order mark is dropped; Windows-1252 bytes that aren't valid UTF-8 are read as Latin-1;
 //   * the separator is guessed from the first lines: comma, semicolon or tab;
 //   * "quoted" fields may hold the separator, line breaks and doubled quotes ("");

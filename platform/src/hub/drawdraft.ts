@@ -10,8 +10,10 @@
 //     sheets), with their invoice pages in the supporting-invoices PDF under a "FRAMING / GC LABOR" divider and a
 //     "LABOR - EAS FRAMING" divider; they stay Ultra payroll everywhere else (A/P, audits);
 //   - our crew's labor comes from the time clock (approved hours of THIS project, cutoff → billing date), one line per
-//     person in the same section, at the project's hourly rate for the trade Nicole picks (company defaults framing
-//     $40, general $50, trim $60), with a LABOR SUPPORT page listing the time entries in the backup PDF;
+//     person in the same section, at the project's billing rate for the trade Nicole picks (per-project contract rates,
+//     no default: blank = Needs input; owner 2026-12-10), with a LABOR SUPPORT page listing the time entries in the
+//     backup PDF. On the sheet the crew is one line per trade, and the materials one line per draw (draw package
+//     builder, src/hub/drawpackage.ts);
 //   - per-person crew lines and hours are office-only (owner, admin, office): they come live from /api/hub/draw-labor
 //     (403 for anyone else) and are never stored on the draft, which keeps only totals (laborTotal, laborHours,
 //     laborPeople, laborOpen). Field staff with the money switch see one "Crew labor (office only)" total line and no
@@ -22,6 +24,8 @@
 // Panel words in English and Spanish (DD.WORDS); the sheet and backup stay in English (they go to the client).
 // Rules: src/hub/drawdraft-core.ts. Format and sources: docs/plans/draw-history-map.md.
 import { DRAW_CORE_JS } from "./drawdraft-core";
+import { PKG_CORE_JS } from "./drawpackage-core";
+import { PKG_UI_JS } from "./drawpackage";
 
 // pdf-lib 1.17.1 (MIT), served from this site (public/vendor) and loaded only when a PDF is made; checked by hash.
 export const PDF_LIB_URL = "/vendor/pdf-lib-1.17.1.min.js";
@@ -73,7 +77,7 @@ export function withDrawDraft(html: string | null) {
   return html;
 }
 
-export const DRAWDRAFT_SCRIPT = DRAW_CORE_JS + String.raw`
+export const DRAWDRAFT_SCRIPT = DRAW_CORE_JS + PKG_CORE_JS + String.raw`
 (function(){
 "use strict";
 var LANG = window.UB_LANG === "es" ? "es" : "en";
@@ -115,16 +119,17 @@ function link(invId, drawId){ return db.doc(base() + "invoices/" + invId).update
 function watch(pid){
   unsub.splice(0).forEach(function(u){ try { u(); } catch(e){} });
   data = {project:null, draws:[], invoices:[]}; cur = pid; crew = {};
-  var col = function(n, f){ unsub.push(db.collection(base() + n).onSnapshot(function(s){ if (cur !== pid) return; f(s.docs.map(function(d){ var x = d.data() || {}; x.id = d.id; return x; })); if (openId || preview) paint(); }, function(){})); };
+  var col = function(n, f){ unsub.push(db.collection(base() + n).onSnapshot(function(s){ if (cur !== pid) return; f(s.docs.map(function(d){ var x = d.data() || {}; x.id = d.id; return x; })); if (openId || preview) paint(); pkDrawsPut(); }, function(){})); };
   unsub.push(db.collection("projects").doc(pid).onSnapshot(function(s){ if (cur !== pid) return; data.project = s.exists ? s.data() : null; if (openId) paint(); }, function(){}));
   col("draws", function(x){ data.draws = x; });
   col("invoices", function(x){ data.invoices = x; });
 }
 window.__ubDrawDraft = function(pid, view){
   var b = document.getElementById("btn-prep-draw");
-  var on = view === "invoices" && pid && pid.indexOf("__") !== 0;
+  var real = pid && pid.indexOf("__") !== 0, on = view === "invoices" && real;
   if (b) { b.hidden = !on; b.textContent = W("ui.btn"); }
-  if (!on) return;
+  pkDrawsButton(pid, view);
+  if (!(on || (view === "draws" && real && office))) return;
   if (pid === cur) return;
   if (!db) { Promise.all([window.claude.use("db"), window.claude.use("downloads")]).then(function(r){ db = r[0]; downloads = r[1]; window.__ubDrawDraft(pid, view); }); return; }
   close(); watch(pid);
@@ -174,6 +179,7 @@ function notProject(d){
 // ---- the button: open the app's draft, or show what the next draft would hold ----
 function start(){
   if (!db || !cur) return;
+  pick = {}; pickAdd = {}; pkWarn = [];
   var d = appDraft();
   if (d) { openId = d.id; preview = null; paint(); return; }
   preview = DD.plan({draws:data.draws, invoices:data.invoices, project:proj(), company:company});
@@ -181,14 +187,15 @@ function start(){
 }
 function create(){
   if (busy || !preview) return;
+  if (!office) { toast(PW("pk.createOffice")); return; }
   if (appDraft()) { start(); return; }        // someone (or another tab) made one meanwhile
   busy = true;
-  var p = preview, id = uid(), prevApp = data.draws.filter(function(d){ return d.prepared; }).sort(function(a, b){ return String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")); })[0] || {};
+  var p = Object.assign({}, preview, {lines:pickedLines()}), id = uid(), prevApp = data.draws.filter(function(d){ return d.prepared; }).sort(function(a, b){ return String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")); })[0] || {};
   var rec = {number:p.number, requestedDate:"", requestedAmount:"",
     notes:"Prepared by the app " + today() + (me ? " for " + me : "") + ": bills after " + (p.last ? p.last.label + " (sent " + fdate(p.cutoff) + ")" : "the start of the job") + ". Draft — for Nicole to check. Not sent.",
     prepared:{by:"app", byName:me, at:new Date().toISOString(), label:"Draft — for Nicole"}, review:"draft",
     basedOn:p.last ? {drawId:p.last.id, number:p.last.number, sentDate:p.last.sentDate} : null, cutoff:p.cutoff,
-    lines:p.lines, extra:[], removed:[], laborState:"", billingDate:today(), cumulative:true,
+    lines:p.lines, extra:[], removed:preview.lines.filter(function(l){ return pick[l.invoiceId] === false; }).map(function(l){ return l.invoiceId; }), laborState:"", billingDate:today(), cumulative:true,
     // the fee % is the project's (or 12%); a one-off % is set on the draft by Nicole. Her own entries on the last app
     // draft of this job (client block, scope, terms) are offered again for her to check; nothing else is pre-filled.
     feePct:null, client:prevApp.client || "", scope:prevApp.scope || "", terms:prevApp.terms || ""};
@@ -222,12 +229,12 @@ function noteHtml(l){
   return n ? '<div class="dd-note">' + esc(n) + '</div>' : '';
 }
 function reasonOf(s){ return s.code ? DD.say(LANG, s.code) : s.reason; }
-function skippedHtml(list, addable){
+function skippedHtml(list, addable, attr){
   if (!list.length) return "";
   return '<details class="dd-skip"><summary>' + esc(W("ui.leftOff", {n:list.length})) + '</summary><table class="dd-t"><tbody>' + list.map(function(s){
     var k = s.code && s.code.k;
     return '<tr><td>' + esc(s.vendor) + (s.invoiceNo ? ' <span class="faint">#' + esc(s.invoiceNo) + '</span>' : '') + '<div class="faint">' + esc(fdate(s.invoiceDate)) + '</div></td><td class="r">' + money(s.amount) + '</td><td class="dd-why">' + esc(reasonOf(s)) + '</td><td>' +
-      (addable && k !== "r.statement" && k !== "r.onDraft" ? '<button class="btn btn-sm" type="button" data-dd-add="' + esc(s.invoiceId) + '">' + esc(W("ui.addAnyway")) + '</button>' : '') + '</td></tr>';
+      (addable && k !== "r.statement" && k !== "r.onDraft" ? '<button class="btn btn-sm" type="button" ' + (attr || "data-dd-add") + '="' + esc(s.invoiceId) + '">' + esc(W("ui.addAnyway")) + '</button>' : '') + '</td></tr>';
   }).join("") + '</tbody></table></details>';
 }
 function liveLines(d){
@@ -254,7 +261,9 @@ function paint(){
   var arrived = fresh.lines.filter(function(l){ return !onIds[l.invoiceId]; });
   var ready = d.review === "ready", dis = ready ? " disabled" : "";
   var rows = groups.map(function(g){
-    return '<tr class="dd-sec"><td colspan="5">' + esc(g.name) + '</td></tr>' + g.items.map(function(it){
+    var own = g.items.filter(function(it){ return it.kind === "extra"; });
+    if (!own.length) return "";
+    return '<tr class="dd-sec"><td colspan="5">' + esc(g.name) + '</td></tr>' + own.map(function(it){
       var l = it.line;
       if (it.kind === "extra") return '<tr><td><span class="dd-ind">' + esc(l.label) + '</span> <span class="faint">' + esc(W("ui.entered")) + '</span></td><td></td><td class="r">' + money(l.amount) + '</td><td><select class="input dd-sel" data-dd-xsec="' + esc(l.id) + '" aria-label="' + esc(W("ui.section")) + '"' + dis + '>' + secOptions(l.section) + '</select></td><td><button class="btn btn-sm" type="button" data-dd-xdel="' + esc(l.id) + '"' + dis + '>' + esc(W("ui.remove")) + '</button></td></tr>';
       return '<tr class="' + (l.gone ? "dd-gone" : "") + '"><td><span class="dd-ind">' + esc(DD.lineLabel(l)) + '</span>' + (l.flag === "earlier" ? ' <span class="pill partial">' + esc(W("ui.earlier")) + '</span>' : '') +
@@ -269,7 +278,7 @@ function paint(){
     (lab.length ? '<table class="dd-t" id="dd-crew-t"><thead><tr><th>' + esc(W("ui.person")) + '</th><th class="r">' + esc(W("ui.hours")) + '</th><th>' + esc(W("ui.trade")) + '</th><th class="r">' + esc(W("ui.rate")) + '</th><th class="r">' + esc(W("ui.amount")) + '</th></tr></thead><tbody>' +
       lab.map(function(p){ return '<tr><td>' + esc(p.name) + '</td><td class="r">' + esc(p.hours.toFixed(2)) + '</td><td><select class="input dd-sel" data-dd-trade="' + esc(p.userId) + '" aria-label="' + esc(W("ui.trade")) + '"' + dis + '>' + tradeOptions(p.trade) + '</select></td><td class="r">' + (p.rate === null ? '' : money(p.rate)) + '</td><td class="r">' + (p.amount === null ? '<span class="dd-needs">' + esc(W("ui.needs")) + '</span>' : money(p.amount)) + '</td></tr>'; }).join("") +
       '</tbody></table>' : (d.laborState === "loaded" ? '<div class="faint">' + esc(W("ui.noCrew")) + '</div>' : '')) + notProject(d) +
-    '<div class="dd-rates"><span>' + esc(W("ui.rates")) + ':</span>' + DD.TRADES.map(function(tr){ return '<label>' + esc(W("t." + tr)) + ' $<input class="input num" id="dd-rate-' + tr + '" inputmode="decimal" value="' + esc(st.rates[tr]) + '"' + dis + '></label>'; }).join("") + '</div></div>';
+    ratesHtml(dis) + '</div>';
   shell(
     '<div class="dd-head"><div><h2>' + esc(DD.drawLabel(d)) + ' <span class="pill draw">' + esc(W(ready ? "ui.ready" : "ui.draft")) + '</span></h2>' +
       '<div class="muted">' + esc(d.basedOn ? W("ui.basis", {draw:DD.drawLabel(d.basedOn), date:fdate(d.cutoff)}) : W("ui.basisNone")) + ' ' + esc(W("ui.preparedOn", {date:fdate((d.prepared && d.prepared.at || "").slice(0, 10))})) + (d.prepared && d.prepared.byName ? ' ' + esc(W("ui.by", {name:d.prepared.byName})) : '') + '.</div></div>' + X + '</div>' +
@@ -288,7 +297,8 @@ function paint(){
       '<label class="field dd-wide"><span>' + esc(W("ui.terms")) + '</span><input class="input" id="dd-terms" placeholder="' + esc(W("ui.termsPh")) + '" value="' + esc(d.terms || "") + '"' + dis + '></label>' +
       '<label class="dd-check dd-wide"><input type="checkbox" id="dd-cum"' + (d.cumulative !== false ? " checked" : "") + dis + '> ' + esc(W("ui.cumulative")) + '</label>' +
     '</div>' +
-    '<div class="table-wrap"><table class="dd-t"><thead><tr><th>' + esc(W("ui.service")) + '</th><th>' + esc(W("ui.invNo")) + '</th><th class="r">' + esc(DD.drawLabel(d)) + '</th><th>' + esc(W("ui.section")) + '</th><th></th></tr></thead><tbody>' + (rows || '<tr><td colspan="5" class="muted">' + esc(W("ui.noLines")) + '</td></tr>') + '</tbody></table></div>' +
+    (lines.length ? pkTable(blocksHtml(lines, "draft", dis), "draft") : '<p class="muted">' + esc(W("ui.noLines")) + '</p>') +
+    (rows ? '<div class="table-wrap"><table class="dd-t"><thead><tr><th>' + esc(W("ui.entered")) + '</th><th></th><th class="r">' + esc(DD.drawLabel(d)) + '</th><th>' + esc(W("ui.section")) + '</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '') +
     crewHtml +
     (ready ? '' : '<div class="dd-add"><b>' + esc(W("ui.addLine")) + '</b> <span class="faint">' + esc(W("ui.addLineHint")) + '</span>' +
       '<div class="dd-addrow"><select class="input" id="dd-xsec" aria-label="' + esc(W("ui.section")) + '">' + secOptions("") + '</select><input class="input" id="dd-xlbl" placeholder="' + esc(W("ui.addLinePh")) + '" aria-label="' + esc(W("ui.desc")) + '"><input class="input num" id="dd-xamt" inputmode="decimal" placeholder="0.00" aria-label="' + esc(W("ui.amount")) + '"><button class="btn" type="button" data-dd-xadd>' + esc(W("ui.addBtn")) + '</button></div></div>') +
@@ -297,6 +307,7 @@ function paint(){
     (arrived.length && !ready ? '<div class="dd-new"><b>' + esc(W("ui.arrived", {n:arrived.length})) + '</b> <span class="faint">' + esc(W("ui.arrivedHint")) + '</span><table class="dd-t"><tbody>' + arrived.map(function(l){
       return '<tr><td>' + esc(DD.lineLabel(l)) + (removed[l.invoiceId] ? ' <span class="faint">' + esc(W("ui.youRemoved")) + '</span>' : '') + noteHtml(l) + '</td><td class="faint">' + esc(l.invoiceNo ? "#" + l.invoiceNo : "") + '</td><td class="r">' + money(l.amount) + '</td><td><button class="btn btn-sm" type="button" data-dd-add="' + esc(l.invoiceId) + '">' + esc(W("ui.add")) + '</button></td></tr>'; }).join("") + '</tbody></table></div>' : '') +
     skippedHtml(fresh.skipped.filter(function(s){ return !onIds[s.invoiceId] && !removed[s.invoiceId]; }), !ready) +
+    pkHtml(d) +
     '<div class="dd-foot">' +
       '<button class="btn" type="button" data-dd-xlsx>' + esc(W("ui.xlsx")) + '</button>' +
       '<button class="btn" type="button" data-dd-pdf>' + esc(W("ui.pdf")) + '</button>' +
@@ -304,6 +315,7 @@ function paint(){
       '<span class="dd-sp"></span>' +
       (ready ? '<button class="btn" type="button" data-dd-unready>' + esc(W("ui.unready")) + '</button>' : '<button class="btn btn-danger" type="button" data-dd-del>' + esc(W("ui.delete")) + '</button><button class="btn btn-primary" type="button" data-dd-ready' + (need.length ? ' disabled title="' + esc(W("ui.fillFirst")) + '"' : '') + '>' + esc(W("ui.markReady")) + '</button>') +
     '</div>');
+  pkSortable();
 }
 function paintPreview(){
   var p = preview;
@@ -311,10 +323,11 @@ function paintPreview(){
       esc(p.last ? W("ui.lastIs", {draw:p.last.label, date:fdate(p.cutoff)}) : W("ui.noneYet")) + '</div></div>' +
       '<button class="btn btn-ghost" type="button" data-dd-close aria-label="' + esc(W("ui.close")) + '">✕</button></div>' +
     (p.warnCodes.length ? '<div class="dd-warn">' + p.warnCodes.map(function(c){ return esc(DD.say(LANG, c)); }).join("<br>") + '</div>' : '') +
-    '<table class="dd-t"><tbody>' + (p.lines.map(function(l){ return '<tr><td>' + esc(DD.lineLabel(l)) + (l.flag === "earlier" ? ' <span class="pill partial">' + esc(W("ui.earlier")) + '</span>' : '') + noteHtml(l) + '</td><td class="faint">' + esc(l.invoiceNo ? "#" + l.invoiceNo : "") + '</td><td class="r">' + money(l.amount) + '</td></tr>'; }).join("") || '<tr><td class="muted">' + esc(W("ui.noNew")) + '</td></tr>') + '</tbody></table>' +
-    skippedHtml(p.skipped, false) +
+    previewHtml() +
+    skippedHtml(p.skipped.filter(function(s){ return !pickAdd[s.invoiceId]; }), office, "data-pk-addany") +
     '<div class="dd-banner">' + esc(W("ui.createBanner")) + '</div>' +
-    '<div class="dd-foot"><span class="dd-sp"></span><button class="btn" type="button" data-dd-close>' + esc(W("ui.cancel")) + '</button><button class="btn btn-primary" type="button" data-dd-create' + (busy ? " disabled" : "") + '>' + esc(W("ui.create")) + '</button></div>');
+    (office ? '' : '<div class="dd-warn">' + esc(PW("pk.createOffice")) + '</div>') +
+    '<div class="dd-foot"><span class="dd-sp"></span><button class="btn" type="button" data-dd-close>' + esc(W("ui.cancel")) + '</button><button class="btn btn-primary" type="button" data-dd-create' + (busy || !office ? " disabled" : "") + '>' + esc(W("ui.create")) + '</button></div>');
 }
 
 // ---- edits ----
@@ -325,7 +338,9 @@ function onClick(e){
   var d = cur$(), ds = t.dataset;
   if (ds.ddClose !== undefined) { close(); return; }
   if (ds.ddCreate !== undefined) { create(); return; }
+  if (ds.pkAddany && preview) { pickAdd[ds.pkAddany] = true; delete pick[ds.pkAddany]; paint(); return; }
   if (!d) return;
+  if (pkClick(t, d)) return;
   if (ds.ddRm) {
     var id = ds.ddRm;
     setLines(function(ls, rm){ return [ls.filter(function(l){ return l.invoiceId !== id; }), rm.indexOf(id) < 0 ? rm.concat([id]) : rm]; })
@@ -358,7 +373,8 @@ function onClick(e){
     if (DD.needCodes(Object.assign({}, d, {lines:lines}), proj(), laborForNeeds(d)).length || tt.total === null) return;
     // Nicole's own press: the requested amount and date are filled from her sheet. The status stays Draft.
     // The crew stays totals only (office: the live lines' totals; others: the totals already on the draft).
-    var rp = Object.assign({review:"ready", readyAt:new Date().toISOString(), readyBy:me, lines:lines, labor:null, feePctUsed:fee, requestedAmount:tt.total, requestedDate:d.billingDate, totals:tt},
+    var used = {}, rr = DP.rates(proj()); Object.keys(rr).forEach(function(k){ if (rr[k] !== null) used[k] = rr[k]; });
+    var rp = Object.assign({review:"ready", readyAt:new Date().toISOString(), readyBy:me, lines:lines, labor:null, feePctUsed:fee, requestedAmount:tt.total, requestedDate:d.billingDate, totals:tt, laborRatesUsed:used},
       office && crew[d.id] ? DD.laborSummary(lab) : {});
     saveDraft(d.id, rp).then(function(){ toast(W("toast.ready")); });
     return;
@@ -378,7 +394,9 @@ function onClick(e){
 }
 function numIn(s){ s = String(s).replace(/[$,%\s]/g, ""); return s === "" || !isFinite(Number(s)) ? null : Number(s); }
 function onChange(e){
-  var t = e.target, d = cur$(); if (!d) return;
+  var t = e.target, d = cur$();
+  if (pkChange(t, d)) return;
+  if (!d) return;
   if (t.dataset.ddSec) { var id = t.dataset.ddSec, v = t.value; setLines(function(ls, rm){ return [ls.map(function(l){ return l.invoiceId === id ? Object.assign({}, l, {section:v}) : l; }), rm]; }); return; }
   if (t.dataset.ddXsec) { var xid = t.dataset.ddXsec, xv = t.value; saveDraft(d.id, {extra:(d.extra || []).map(function(x){ return x.id === xid ? Object.assign({}, x, {section:xv}) : x; })}); return; }
   if (t.dataset.ddTrade) {
@@ -392,7 +410,8 @@ function onChange(e){
   }
   var rm = /^dd-rate-(\w+)$/.exec(t.id || "");
   if (rm) {
-    var r = numIn(t.value); if (r === null || r < 0) { paint(); return; }
+    // a billing rate (per project, no default); blank clears it (Needs input again)
+    var r = numIn(t.value); if (String(t.value).trim() !== "" && (r === null || r < 0)) { paint(); return; }
     var rates = Object.assign({}, DD.settings(proj()).rates); rates[rm[1]] = r;
     if (!office) { paint(); return; }
     saveSettings({laborRates:rates}).then(function(){ var d2 = cur$(); if (d2 && crew[d2.id]) return crewSummary(d2.id, crewPeople(d2, Object.assign({}, proj(), {drawSettings:Object.assign({}, proj().drawSettings || {}, {laborRates:rates})}))); });
@@ -420,7 +439,13 @@ function sheet(d){
   var lines = (d.lines || []).filter(function(l){ var i = invById(l.invoiceId); return i && i.drawId === d.id; }).map(function(l){ var i = invById(l.invoiceId); return Object.assign({}, l, {amount:DD.cents(i.amount) / 100, vendor:i.vendor || l.vendor, invoiceDate:i.invoiceDate || l.invoiceDate}); });
   var lab = labor(d).filter(function(p){ return p.amount !== null; }), fee = DD.feeOf(d, proj());
   var past = d.cumulative !== false ? DD.history({draws:data.draws, invoices:data.invoices, project:proj(), draftId:d.id, current:lines}) : [];
-  var groups = DD.group(lines, d.extra || [], proj(), past, lab), t = DD.totals(lines, d.extra, fee, d.retainerCredit, lab);
+  // the materials invoices roll up to ONE line ("Materials — Draw 9"); the crew is one line per trade
+  var roll = DP.rollMaterials(lines, invById, proj(), d), trades = DP.tradeLines(lab);
+  var extra = (d.extra || []).concat(roll.roll ? [{id:roll.roll.id, section:roll.roll.section, label:roll.roll.label, amount:roll.roll.amount, roll:roll.roll.ids.length}] : []);
+  var groups = DD.group(roll.lines, extra, proj(), past, trades), t = DD.totals(lines, d.extra, fee, d.retainerCredit, lab);
+  var crewTotal = lab.reduce(function(a, p){ return a + DD.cents(p.amount); }, 0) / 100;
+  // for the billed-to-date sheet: materials without a section count under the Materials section of the roll-up line
+  var sumLines = lines.map(function(l){ return roll.roll && !l.section && roll.roll.ids.indexOf(l.invoiceId) >= 0 ? Object.assign({}, l, {section:roll.roll.section}) : l; });
   var rows = [];
   groups.forEach(function(g){
     rows.push({kind:"section", text:g.name});
@@ -428,13 +453,13 @@ function sheet(d){
       var l = it.line;
       if (it.kind === "past") rows.push({kind:"line", text:l.label || DD.lineLabel(l), amount:null, comment:l.draw});
       else if (it.kind === "bill") rows.push({kind:"line", text:DD.lineLabel(l), amount:l.amount, comment:l.eas ? "Labor (EAS Framing)" : l.flag === "earlier" ? "Earlier bill" : ""});
-      else if (it.kind === "labor") rows.push({kind:"line", text:l.total ? l.name : DD.laborLabel(l), amount:l.amount, comment:"Time clock"});
-      else rows.push({kind:"line", text:l.label, amount:l.amount, comment:""});
+      else if (it.kind === "labor") rows.push({kind:"line", text:l.total ? l.name : (l.label || DD.laborLabel(l)), amount:l.amount, comment:"Time clock"});
+      else rows.push({kind:"line", text:l.label, amount:l.amount, comment:l.roll ? l.roll + " supplier invoice" + (l.roll === 1 ? "" : "s") : ""});
     });
   });
   var bd = d.billingDate || today(), m = /^(\d{4})-(\d{2})-(\d{2})/.exec(bd);
   var month = m ? ["January","February","March","April","May","June","July","August","September","October","November","December"][+m[2] - 1] + " " + m[1] : "";
-  return {lines:lines, labor:lab, fee:fee, groups:groups, rows:rows, totals:t, label:DD.drawLabel(d), month:month, date:m ? m[2] + "/" + m[3] + "/" + m[1].slice(2) : "", projectName:(data.project && data.project.name) || ""};
+  return {lines:roll.lines, allLines:lines, sumLines:sumLines, labor:lab, trades:trades, crewTotal:crewTotal, fee:fee, groups:groups, rows:rows, totals:t, label:DD.drawLabel(d), month:month, date:m ? m[2] + "/" + m[3] + "/" + m[1].slice(2) : "", projectName:(data.project && data.project.name) || ""};
 }
 function fileName(d, suffix, ext){ return DD.fileBase(company, (data.project && data.project.name) || "Project", d.number, d.billingDate || today(), suffix) + "." + ext; }
 function save(name, blob){ return downloads.save({filename:name, data:blob}).then(function(){ toast(W("toast.saved", {name:name})); }, function(err){ if (!(err && err.code === "declined")) toast(W("toast.saveFail", {msg:errMsg(err)})); }); }
@@ -511,7 +536,12 @@ function textPage(doc, L, font, bold, lines){
 }
 function downloadCoverPdf(d, btn){
   btn.disabled = true;
-  pdfLib().then(function(L){
+  pdfLib().then(function(L){ return coverDoc(L, d); }).then(function(doc){ return doc.save(); })
+    .then(function(bytes){ return save(fileName(d, "", "pdf"), new Blob([bytes], {type:"application/pdf"})); })
+    .catch(function(err){ toast(W("toast.pdfFail", {msg:errMsg(err)})); })
+    .then(function(){ btn.disabled = false; });
+}
+function coverDoc(L, d){
     return L.PDFDocument.create().then(function(doc){
       return Promise.all([doc.embedFont(L.StandardFonts.Helvetica), doc.embedFont(L.StandardFonts.HelveticaBold)]).then(function(f){
         var font = f[0], bold = f[1], s = sheet(d), pages = [], page = null, y = 0, black = L.rgb(0, 0, 0), grey = L.rgb(0.4, 0.4, 0.4);
@@ -543,15 +573,12 @@ function downloadCoverPdf(d, btn){
         });
         pages.forEach(function(p, k){
           if (d.terms) p.drawText(latin(d.terms).slice(0, 110), {x:40, y:52, size:8, font:bold});
-          p.drawText("DRAFT - prepared by the app for Nicole to check. Not sent.", {x:40, y:38, size:8, font:font, color:grey});
+          if (d.review !== "ready") p.drawText("DRAFT - prepared by the app for Nicole to check. Not sent.", {x:40, y:38, size:8, font:font, color:grey});
           right(p, (k + 1) + " of " + pages.length, 572, 38, font, 8);
         });
-        return doc.save();
+        return doc;
       });
     });
-  }).then(function(bytes){ return save(fileName(d, "", "pdf"), new Blob([bytes], {type:"application/pdf"})); })
-    .catch(function(err){ toast(W("toast.pdfFail", {msg:errMsg(err)})); })
-    .then(function(){ btn.disabled = false; });
 }
 // Supporting invoices: cover page; in sheet order, a "FRAMING / GC LABOR" divider, then (office only) a LABOR
 // SUPPORT page for our crew (time entries), then a "LABOR - EAS FRAMING" divider before EAS Framing's invoices;
@@ -563,8 +590,10 @@ function laborSupport(doc, L, font, bold, d, s){
   var rows = [];
   if (!c) rows.push({t:"Crew hours were not loaded (owner, admin or office can load them).", b:false});
   else {
+    DP.tradeLines(lab).forEach(function(x){ if (!x.total) rows.push({t:x.name + ": " + x.hours.toFixed(2) + " h x $" + Number(x.rate).toFixed(2) + "/h = " + USD.format(x.amount), b:true}); });
+    if (lab.length) rows.push({t:"", b:false});
     lab.forEach(function(p){
-      rows.push({t:p.name + " - " + W("t." + p.trade) + " - $" + Number(p.rate).toFixed(2) + "/h", b:true});
+      rows.push({t:p.name + " - " + DP.tradeName(p.trade) + " - $" + Number(p.rate).toFixed(2) + "/h", b:true});
       c.entries.filter(function(e){ return e.approved && e.userId === p.userId; }).forEach(function(e){
         rows.push({t:"    " + fdate(e.day) + "    " + (e.minutes / 60).toFixed(2) + " h" + (e.work && e.work.length ? "    " + e.work.join(", ") : ""), b:false});
       });
@@ -578,58 +607,18 @@ function laborSupport(doc, L, font, bold, d, s){
   rows.forEach(function(r){ if (y < 60) head(); page.drawText(latin(r.t).slice(0, 95), {x:56, y:y, size:10, font:r.b ? bold : font}); y -= 14; });
 }
 function downloadBackup(d, btn){
-  btn.disabled = true; var orig = btn.textContent, missing = [];
+  btn.disabled = true; var orig = btn.textContent;
   var ready = office && !crew[d.id] && d.laborState === "loaded" ? fetchCrew(d).catch(function(){ return null; }) : Promise.resolve();
   ready.then(function(){ return pdfLib(); }).then(function(L){
-    var s = sheet(d);
-    return L.PDFDocument.create().then(function(doc){
-      return Promise.all([doc.embedFont(L.StandardFonts.Helvetica), doc.embedFont(L.StandardFonts.HelveticaBold)]).then(function(f){
-        var font = f[0], bold = f[1];
-        textPage(doc, L, font, bold, [{t:"PROJECT: " + String(s.projectName).toUpperCase(), bold:true, size:20}, {t:"DRAW # " + String(d.number).toUpperCase(), bold:true, size:20},
-          {t:"BILLING DATE: " + fdate(d.billingDate || today()), bold:true, size:20}, {t:"RE: SUPPORTING INVOICES", bold:true, size:20}]);
-        var order = [];
-        s.groups.forEach(function(g){
-          if (g.labor) order.push({divider:"FRAMING / GC LABOR"});
-          if (g.crew && office && s.labor.length) order.push({labor:true});
-          g.items.forEach(function(it){ if (it.kind === "bill") order.push({line:it.line, materials:g.materials, eas:g.labor && DD.isEas(it.line.vendor)}); });
-        });
-        var mat = false, eas = false, k = 0;
-        function next(){
-          if (k >= order.length) return Promise.resolve();
-          var o = order[k++];
-          btn.textContent = W("toast.adding", {k:k, n:order.length});
-          if (o.divider) { textPage(doc, L, font, bold, [{t:o.divider, bold:true, size:28}]); return next(); }
-          if (o.labor) { laborSupport(doc, L, font, bold, d, s); return next(); }
-          if (o.eas && !eas) { eas = true; textPage(doc, L, font, bold, [{t:"LABOR - EAS FRAMING", bold:true, size:28}]); }
-          if (o.materials && !mat) { mat = true; textPage(doc, L, font, bold, [{t:"MATERIALS", bold:true, size:28}]); }
-          var i = invById(o.line.invoiceId), files = i ? DD.invoiceFiles(i) : [], label = DD.lineLabel(o.line) + (o.line.invoiceNo ? " #" + o.line.invoiceNo : "") + " " + USD.format(o.line.amount);
-          if (!files.length) { missing.push(label); textPage(doc, L, font, bold, [{t:"No invoice file in the Hub for:", bold:true}, {t:label}, {t:"Attach it to the bill, then download the backup again."}]); return next(); }
-          var fk = 0;
-          // every page of the invoice (a supplier invoice can be several page pictures), in order
-          function onePage(){ if (fk >= files.length) return Promise.resolve(); var file = files[fk++];
-          return fetch(file.url, {credentials:"same-origin"}).then(function(r){ if (!r.ok) throw new Error("the file store answered " + r.status); return r.arrayBuffer(); })
-            .then(function(b){
-              var head = new Uint8Array(b.slice(0, 8)), isPdf = head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46;
-              var isPng = head[0] === 0x89 && head[1] === 0x50, isJpg = head[0] === 0xFF && head[1] === 0xD8;
-              if (isPdf) return L.PDFDocument.load(b, {ignoreEncryption:true}).then(function(src){ return doc.copyPages(src, src.getPageIndices()).then(function(ps){ ps.forEach(function(p){ doc.addPage(p); }); }); });
-              if (isPng || isJpg) return (isPng ? doc.embedPng(b) : doc.embedJpg(b)).then(function(img){
-                var p = doc.addPage([612, 792]), sc = Math.min(552 / img.width, 732 / img.height, 1), w = img.width * sc, h = img.height * sc;
-                p.drawImage(img, {x:(612 - w) / 2, y:(792 - h) / 2, width:w, height:h});
-              });
-              throw new Error("this file type can't go in a PDF");
-            })
-            .catch(function(err){ missing.push(label); textPage(doc, L, font, bold, [{t:"Couldn't add the invoice file for:", bold:true}, {t:label}, {t:String(file.name || "")}, {t:(err && err.message) || ""}]); })
-            .then(onePage); }
-          return onePage().then(next);
-        }
-        return next().then(function(){ return doc.save(); });
-      });
+    return buildPackage(L, d, d.pkg || {}, function(t){ btn.textContent = t; }).then(function(pk){
+      return pk.parts.reduce(function(q, p, k){ return q.then(function(){ return p.doc.save().then(function(bytes){
+        return save(fileName(d, k === 0 ? "Supporting Invoices" : "Supporting Invoices - Materials", "pdf"), new Blob([bytes], {type:"application/pdf"})); }); }); }, Promise.resolve())
+        .then(function(){ if (pk.missing.length) toast(W("toast.missing", {n:pk.missing.length})); });
     });
-  }).then(function(bytes){ return save(fileName(d, "Supporting Invoices", "pdf"), new Blob([bytes], {type:"application/pdf"})); })
-    .then(function(){ if (missing.length) toast(W("toast.missing", {n:missing.length})); })
-    .catch(function(err){ toast(W("toast.pdfFail", {msg:errMsg(err)})); })
+  }).catch(function(err){ toast(W("toast.pdfFail", {msg:errMsg(err)})); })
     .then(function(){ btn.disabled = false; btn.textContent = orig; });
 }
+${PKG_UI_JS}
 })();`;
 
 export const DRAWDRAFT_STYLE = `<style>
@@ -655,6 +644,18 @@ export const DRAWDRAFT_STYLE = `<style>
 .dd-new{background:var(--good-soft,#e1f1e7);border-radius:10px;padding:8px 12px;font-size:13px}
 .dd-skip summary{cursor:pointer;font-weight:600;font-size:13px}
 .dd-foot{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.dd-sp{flex:1}
+.pk-t .pk-tick{width:28px}.pk-bh td{font-size:13.5px}.pk-sup td{background:var(--surface-2,#ebeff4);font-size:12.5px}
+.pk-warn{display:flex;gap:4px;flex-wrap:wrap;padding-left:10px}.pk-chip{font-size:11px}
+.pk-bsel{min-width:130px;font-size:12.5px;margin-top:4px}.pk-move{white-space:nowrap}
+.pk-handle{cursor:grab;color:var(--ink-2,#475669);padding:0 4px;user-select:none}
+.pk-r{transition:background-color var(--dur-move,220ms) var(--ease-in-out,cubic-bezier(0.77,0,0.175,1))}.pk-r.sortable-ghost{background:var(--accent-soft,#e2ebf8)}
+.pk-box{border:1px solid var(--line,#d9e0e8);border-radius:10px;padding:12px 14px;display:grid;gap:10px;font-size:13px}.pk-box h3{margin:0;font-size:16px}
+.pk-fs{border:1px solid var(--line,#d9e0e8);border-radius:8px;padding:8px 10px;display:grid;gap:6px}.pk-fs legend{font-weight:600;padding:0 4px}
+.pk-loose ul,.pk-files ul{margin:4px 0 0;padding-left:18px}.pk-at{width:auto;display:inline-block;font-size:12px}
+.pk-rates{display:grid;gap:4px;margin-top:6px}
+.pk-files li,.pk-loose li,.dd-note,.dd-ind{overflow-wrap:anywhere}#dd-overlay .dd-box{grid-template-columns:minmax(0,1fr)}#dd-overlay .dd-box>*{min-width:0}.dd-crew{grid-template-columns:minmax(0,1fr)}.dd-crew>*{min-width:0}@media (max-width:760px){#dd-overlay :not(.table-wrap)>.dd-t{display:block;overflow-x:auto;min-width:0;max-width:100%}}.pk-fs{min-width:0;min-inline-size:0}.dd-warn,.dd-need,.pk-files{overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce){.pk-r{transition:none}}
+@media (max-width:760px){.pk-t th:nth-child(3),.pk-t td:nth-child(3){display:none}.pk-bsel,.dd-sel{min-width:0;width:100%}}
 #dd-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:70;background:rgba(14,14,16,.92);color:#fff;padding:10px 16px;border-radius:999px;font-size:14px}
 @media (max-width:760px){.dd-grid{grid-template-columns:1fr 1fr}.dd-addrow{grid-template-columns:1fr}.dd-tot{min-width:0;justify-self:stretch}}
 </style>`;

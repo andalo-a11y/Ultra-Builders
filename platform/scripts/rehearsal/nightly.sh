@@ -20,7 +20,7 @@ suite() { local name=$1; shift; if [ -n "${NIGHTLY_ONLY:-}" ] && [[ " $NIGHTLY_O
 suite database bash scripts/test-db.sh
 suite units bash -c 'node src/lib/file-sniff.test.mjs && node src/lib/safe-next.test.mjs && node --no-warnings --experimental-strip-types src/lib/views.test.mjs && node --no-warnings --experimental-strip-types src/lib/menu-def.test.mjs && node --no-warnings --experimental-strip-types src/lib/translate-detect.test.mjs && (cd supabase/functions/assistant && node --no-warnings --experimental-strip-types agent.test.mjs && node --no-warnings --experimental-strip-types update.test.mjs) && (cd supabase/functions/daily-log-weather && node --no-warnings --experimental-strip-types summary.test.mjs) && (cd supabase/functions/translate && node --no-warnings --experimental-strip-types translate.test.mjs) && (cd supabase/functions/walkthrough && node --no-warnings --experimental-strip-types walkthrough.test.mjs) && (cd supabase/functions/clock-out-reminders && node --no-warnings --experimental-strip-types reminders.test.mjs) && (cd supabase/functions/message-push && node --no-warnings --experimental-strip-types push.test.mjs)'
 # the Claude scripts' own rules (owner 2026-12-08): sync decisions + file references, note-rewrite guards
-suite script-units bash -c 'node scripts/hub-twoway.test.mjs && node scripts/hub-notes.test.mjs && node --no-warnings scripts/notefmt.test.mjs && node --no-warnings scripts/review-tidy.test.mjs && node scripts/ap-import.test.mjs && node --no-warnings scripts/drawdraft.test.mjs && node --no-warnings scripts/subs-import.test.mjs && node --no-warnings scripts/supplier-import.test.mjs && node --no-warnings scripts/costbook-import.test.mjs && node --no-warnings scripts/costbook-daily.test.mjs && node --no-warnings scripts/takeoff-worker.test.mjs && node --no-warnings --experimental-strip-types src/lib/estimator/book.test.mjs && node --no-warnings --experimental-strip-types src/lib/estimator/book-query.test.mjs && node --no-warnings --experimental-strip-types src/lib/estimator/xlsx-read.test.mjs && node --no-warnings --experimental-transform-types src/lib/estimator/takeoff-import.test.mjs'
+suite script-units bash -c 'node scripts/hub-twoway.test.mjs && node scripts/hub-notes.test.mjs && node --no-warnings scripts/facts.test.mjs && node --no-warnings scripts/notefmt.test.mjs && node --no-warnings scripts/review-tidy.test.mjs && node scripts/ap-import.test.mjs && node --no-warnings scripts/drawdraft.test.mjs && node --no-warnings scripts/subs-import.test.mjs && node --no-warnings scripts/supplier-import.test.mjs && node --no-warnings scripts/costbook-import.test.mjs && node --no-warnings scripts/costbook-daily.test.mjs && node --no-warnings scripts/takeoff-worker.test.mjs && node --no-warnings --experimental-strip-types src/lib/estimator/book.test.mjs && node --no-warnings --experimental-strip-types src/lib/estimator/book-query.test.mjs && node --no-warnings --experimental-strip-types src/lib/estimator/xlsx-read.test.mjs && node --no-warnings --experimental-transform-types src/lib/estimator/takeoff-import.test.mjs'
 suite playbooks bash -c 'node --no-warnings --experimental-strip-types --test supabase/functions/_shared/playbooks/*.test.ts supabase/functions/_shared/connectors/*/*.test.ts'
 # made-up data + one event dated today (the calendar test looks for something this month)
 rm -rf "$WORK/export" && mkdir -p "$WORK" && cp -r "$REPO/scripts/rehearsal/fake-export" "$WORK/export"
@@ -93,11 +93,14 @@ suite uploads node scripts/rehearsal/uploads.cjs
 suite invoices node scripts/rehearsal/invoices.cjs
 suite change-orders node scripts/rehearsal/change-orders.cjs
 suite daily-logs node scripts/rehearsal/daily-logs.cjs
+# Inspections tab (0046, owner OK 2026-12-10): full chain, files per step, punch items, All Projects filters, portals see nothing new
+suite inspections node scripts/rehearsal/inspections.cjs
 # client selections (0043): every role, phone and desktop, portal client / sub / architect (made-up data)
 suite selections node scripts/rehearsal/selections.cjs
 suite draws node scripts/rehearsal/draws.cjs
 # owner 2026-12-09: Prepare next draw (a draft for Nicole; never sent)
 suite draw-draft node scripts/rehearsal/draw-draft.cjs
+suite draw-package node scripts/rehearsal/draw-package.cjs
 suite supplier-materials node scripts/rehearsal/supplier-materials.cjs
 suite estimates node scripts/rehearsal/estimates.cjs
 suite schedule node scripts/rehearsal/schedule.cjs
@@ -120,6 +123,8 @@ done
 suite matrix-gaps node scripts/rehearsal/matrix-gaps.cjs
 # owner 2026-12-09: Needs Your Call cards and record notes laid out as question / summary / Facts / Assumptions / Opinion
 suite review-cards node scripts/rehearsal/review-cards.cjs
+# owner 2026-12-10: Needs Your Call buttons (Done / Update… / Ignore / Snooze / Resolved / Undo), suppliers out of Needs Attention
+suite needs-buttons node scripts/rehearsal/needs-buttons.cjs
 # Unpaid Bills in the app (owner 2026-12-09): import, tiles open it in-app, the sheet's rules, money-gating
 suite unpaid-bills node scripts/rehearsal/unpaid-bills.cjs
 # the estimator, then the Cost Book page like the Master Cost Book artifact on a production-size made-up book; all staff

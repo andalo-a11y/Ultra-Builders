@@ -32,6 +32,8 @@ async function editDraw(p, id) { if (await p.locator("#overlay").isVisible()) { 
   const o = await login(b, "owner");
   await openTab(o, "draws");
   check("Empty project offers to create Draw 1", (await o.getByText("No Draws Yet").count()) === 1);
+  // the draw package builder (2026-12-10): "Create draw" beside the editor's own button, for owner/admin/office
+  check("Owner: 'Create draw' (the draw package builder) is in the Loan Draws toolbar", await waitFor(() => o.locator("#v-draws .toolbar #btn-create-draw").isVisible(), 8000));
 
   // ---- create ----
   await o.locator("#btn-add-draw").click(); await sleep(300);
@@ -120,6 +122,7 @@ async function editDraw(p, id) { if (await p.locator("#overlay").isVisible()) { 
   // ---- field staff, sub, other company ----
   const f = await login(b, "field");
   await f.goto(H.BASE + "/hub#draws"); await sleep(2500);
+  check("Field: no 'Create draw' button", (await f.locator("#btn-create-draw").count()) === 0);
   check("Field: no Loan Draws tab; #draws sends them to Overview", !(await f.locator('.tab[data-tab="draws"]').isVisible()) && /#overview/.test(f.url()), f.url());
   const fr = await H.apiRead(f, `projects/${PROJ}/draws`);
   check("Field: reading draws returns nothing", fr.status === 200 && fr.rows && fr.rows.length === 0, fr.body);

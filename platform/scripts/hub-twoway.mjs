@@ -8,6 +8,13 @@
 //   only a changed    → copy artifact → website.
 //   both changed      → "Needs your call": nothing is overwritten.
 //   one side deleted  → "Needs your call" (records are never deleted automatically).
+// Except (owner 2026-12-10, with the Needs Your Call buttons; tested in scripts/hub-twoway.test.mjs):
+//   review items (review/*, projects/<id>/review/*) changed on both sides → merged, never asked: the newest human
+//                     answer wins (status, answers, resolved… fields), the run's facts are kept (mergeReview);
+//   a record deleted in the Projects app because Nick said Yes to a review item that removes it (status "applied",
+//                     proposed.remove names the record) → deleted on the website too, without asking;
+//   supplier records (RULES §10: Builders FirstSource, Ace, Viking, England, Bruin, Fuel Express, or a supplierGroup)
+//                     changed on both sides → the website version is kept and the run log says so; never asked.
 // Writes on both sides carry version checks, so a change made while the sync runs is never lost.
 //
 //   node scripts/hub-twoway.mjs feed  <W>            website changes since the last run → <W>/feed.json,
@@ -29,6 +36,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { NL } from "../src/lib/needs-rules.ts";
 
 export const STATE_PATH = "ops/hubsync";
 const SEG = /^[A-Za-z0-9_.~:@+-]{1,200}$/;
@@ -72,6 +80,51 @@ export function decide(path, art, web, known) {
   return { path, act: "ask", why: "Changed in both the Projects app and on the website since the last sync", a, w };
 }
 
+
+// ---- review items: merge instead of asking (owner 2026-12-10) ----
+export const isReviewPath = (p) => typeof p === "string" && (/^review\/[^/]+$/.test(p) || /^projects\/[^/]+\/review\/[^/]+$/.test(p));
+// what a person (or the run applying a person's answer) sets on an item; the rest (title, facts, detail…) is the run's
+export const HUMAN = ["status", "answerNote", "answeredAt", "answers", "resolvedAt", "resolvedBy", "resolvedByName", "resolution", "snoozeUntil",
+  "snoozedAt", "snoozedByName", "links", "resolvedRecord", "dismissKey", "ignoreReason", "ignoreRule", "reopenedAt", "reopenedByName", "appliedAt"];
+const stamp = (d) => [d && d.answeredAt, d && d.resolvedAt, d && d.appliedAt, d && d.snoozedAt, d && d.reopenedAt].map((t) => (typeof t === "string" ? t : "")).sort().pop() || "";
+// art/web: the two copies' data. The copy with the newest human stamp (answered / resolved / applied / snoozed /
+// reopened) wins every HUMAN field it has; facts and the rest come from the Projects app (the run writes them there);
+// anything only one side has is kept; history[] lines from both sides are kept (each once).
+export function mergeReview(art, web) {
+  if (!art || !web) return art || web || null;
+  const out = { ...web, ...art };
+  const win = stamp(web) > stamp(art) ? web : art;
+  for (const k of HUMAN) if (k in win) out[k] = win[k];
+  const h = [...(Array.isArray(art.history) ? art.history : []), ...(Array.isArray(web.history) ? web.history : [])];
+  if (h.length) out.history = [...new Map(h.map((x) => [canon(x), x])).values()];
+  return out;
+}
+// records that a review item Nick said Yes to removes (proposed.remove: a record path or a list of them; a path
+// without "projects/<id>/" is under the item's own project; proposed {op:"delete", path} works too)
+export function appliedRemoves(items) {
+  const out = new Set();
+  for (const [path, d] of items) {
+    if (!d || d.status !== "applied" || !d.proposed || typeof d.proposed !== "object") continue;
+    const base = /^projects\/[^/]+\//.test(path) ? path.split("/").slice(0, 2).join("/") + "/" : "";
+    const rm = d.proposed.remove ?? (d.proposed.op === "delete" ? d.proposed.path : undefined);
+    for (const r of Array.isArray(rm) ? rm : rm ? [rm] : []) {
+      if (typeof r !== "string") continue;
+      const p = /^(projects|review|ops)\//.test(r) ? r : base + r;
+      if (okPath(p)) out.add(p);
+    }
+  }
+  return out;
+}
+export const isSupplierRecord = (art, web) => [art, web].some((d) => !!d && NL.isSupplier(d));
+// What the sync does instead of asking, for a record decide() would ask about (a/w: {data, version} or null; removes:
+// appliedRemoves(...)): "merge" (review items on both sides), "mirrorDelete" (removed by an applied item),
+// "keepWeb" (supplier record changed on both sides), else "ask" (noAsk: "supplier" = logged, never asked).
+export function instead(path, a, w, removes) {
+  if (isReviewPath(path) && a && w) return { act: "merge", data: mergeReview(a.data, w.data) };
+  if (!a && w && removes && removes.has(path)) return { act: "mirrorDelete" };
+  if (a && w && isSupplierRecord(a.data, w.data)) return { act: "keepWeb" };
+  return isSupplierRecord(a?.data, w?.data) ? { act: "ask", noAsk: "supplier" } : { act: "ask" };
+}
 
 // Which change-log rows the next run must look at. People's changes (source "web"), plus writes through the sync door
 // (source "sync") whose data isn't what this sync last agreed on: other scripts (photo audit, inspection proof, hub-attach,
@@ -282,7 +335,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     for (const [p, v] of art) if (p.startsWith("review/sync-") && v.data.syncPath) asks.set(v.data.syncPath, { id: p });
     const web = await webGet([...new Set([...scope, ...[...asks.values()].map((x) => x.id), ...[...scope].map(askId)])]);
     for (const [p, v] of web) if (v && p.startsWith("review/sync-") && v.data.syncPath && !asks.has(v.data.syncPath)) asks.set(v.data.syncPath, { id: p });
-    const toArt = [], needs = [], agreed = {}, log = { toWeb: [], toArt: [], same: 0, ask: [], answered: [] };
+    const toArt = [], needs = [], agreed = {}, log = { toWeb: [], toArt: [], same: 0, ask: [], answered: [], merged: [], mirrored: [], supplierKept: [] };
+    // records Nick's applied removal items took out of the Projects app (mirrored on the website without asking)
+    const removes = appliedRemoves([...art].filter(([p]) => isReviewPath(p)).map(([p, v]) => [p, v.data]));
     const now = new Date().toISOString();
     const projName = (p) => { const k = p.split("/").slice(0, 2).join("/"); return (art.get(k)?.data || web.get(k)?.data || {}).name; };
     // write the same record on both sides (used for sync questions themselves, so they never conflict)
@@ -305,12 +360,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const handled = new Set();
     for (const [path, x] of asks) {
       const qa = art.get(x.id)?.data, qw = web.get(x.id)?.data;
-      const q = [qa, qw].filter((d) => d && (d.status === "accepted" || d.status === "ignored")).sort((m, n) => String(n.answeredAt).localeCompare(String(m.answeredAt)))[0];
+      // "Done – I fixed it" (website buttons, 2026-12-10): on a "changed in two places" question the website version is
+      // kept (the person fixed it there); on a delete question nothing is deleted (as "Put It Back")
+      const q = [qa, qw].filter((d) => d && (d.status === "accepted" || d.status === "ignored" || d.status === "done"))
+        .sort((m, n) => String(n.answeredAt || n.resolvedAt).localeCompare(String(m.answeredAt || m.resolvedAt)))[0];
       handled.add(x.id);
       if (!q) { if (qa && qw && fp(qa) === fp(qw)) agreed[x.id] = fp(qa); continue; }
       if (!listed.has(collOf(path))) { scope.delete(path); continue; }   // hourly run without that collection: next full run
       const a = art.get(path) ?? null, w = (web.has(path) ? web.get(path) : (await webGet([path])).get(path)) ?? null;
-      const yes = q.status === "accepted", why = q.syncWhy || "";
+      const why = q.syncWhy || "", yes = q.status === "accepted" || (q.status === "done" && !/^Deleted /.test(why));
       try {
         if (/^Deleted on the website/.test(why)) {
           if (yes) { if (a) toArt.push({ op: "delete", path, ifVersion: a.version }); agreed[path] = null; }
@@ -343,22 +401,46 @@ if (import.meta.url === `file://${process.argv[1]}`) {
           if (conflict(e)) needs.push({ path: d.path, why: "Changed on the website while the sync ran; will retry next run", transient: true });
           else needs.push({ path: d.path, why: `Website refused the copy: ${e.message.slice(0, 160)}` });
         }
-      } else { needs.push({ path: d.path, why: d.why, artifact: art.get(d.path)?.data ?? null, website: web.get(d.path)?.data ?? null }); }
+      } else {
+        const a = art.get(d.path), w = web.get(d.path), x = instead(d.path, a, w, removes);
+        try {
+          if (x.act === "merge") {          // review items: merged, never asked (owner 2026-12-10)
+            await rpc("hub_sync_write", { p_path: d.path, p_op: "set", p_data: x.data, p_base: w.version });
+            toArt.push({ op: "set", path: d.path, data: x.data, ifVersion: a.version });
+            agreed[d.path] = fp(x.data); log.merged.push(d.path); continue;
+          }
+          if (x.act === "mirrorDelete") {   // deleted in the Projects app by Nick's own Yes on a removal item
+            await rpc("hub_sync_write", { p_path: d.path, p_op: "delete", p_data: null, p_base: w.version });
+            agreed[d.path] = null; log.mirrored.push(d.path); continue;
+          }
+          if (x.act === "keepWeb") {        // supplier record changed on both sides: the website version stays (RULES §10)
+            toArt.push({ op: "set", path: d.path, data: w.data, ifVersion: a.version });
+            agreed[d.path] = fp(w.data); log.supplierKept.push(d.path); continue;
+          }
+        } catch (e) {
+          needs.push(conflict(e) ? { path: d.path, why: "Changed on the website while the sync ran; will retry next run", transient: true }
+            : { path: d.path, why: `Website refused the copy: ${e.message.slice(0, 160)}` });
+          continue;
+        }
+        // other supplier questions (one side deleted) are logged in log.json, never asked (RULES §10)
+        needs.push({ path: d.path, why: d.why, artifact: a?.data ?? null, website: w?.data ?? null, ...(x.noAsk ? { noAsk: x.noAsk } : {}) });
+      }
     }
     // 2. new questions: one per record, on both sides; an open one is left alone
     for (const n of needs) {
-      if (n.transient || !n.why || !okPath(n.path) || /^Website refused/.test(n.why)) continue;
+      if (n.transient || n.noAsk || !n.why || !okPath(n.path) || /^Website refused/.test(n.why)) continue;
       const id = askId(n.path), cur = art.get(id)?.data || web.get(id)?.data;
       if (cur && cur.status !== "applied") continue;
       try { await both(id, askDoc(n, projName(n.path), now)); log.ask.push(n.path); if (process.env.SYNC_DEBUG) console.log("asked", n.path, n.why); } catch (e) { n.why += ` (question not posted: ${e.message.slice(0, 80)})`; }
     }
-    log.same = Object.keys(agreed).length - log.toArt.length - log.toWeb.length - log.ask.length - log.answered.length;
+    log.same = Object.keys(agreed).length - log.toArt.length - log.toWeb.length - log.ask.length - log.answered.length - log.merged.length - log.mirrored.length - log.supplierKept.length;
+    write("log.json", { merged: log.merged, mirrored: log.mirrored, supplierKept: log.supplierKept, supplierNotAsked: needs.filter((n) => n.noAsk).map((n) => ({ path: n.path, why: n.why })) });
     for (const p of tooLarge) needs.push({ path: p, why: "Too large to read from the Projects app; not synced" });
     const batches = []; for (let i = 0; i < toArt.length; i += 25) batches.push(toArt.slice(i, i + 25));
     write("to-artifact.json", batches);
     write("needs.json", needs);
     write("agreed.json", { from: state.seq, to: feed.to, agreed, pending: needs.map((n) => n.path).filter(okPath) });
-    console.log(`plan${full ? " (full)" : ""}: ${log.toWeb.length} copied to the website, ${log.toArt.length} to copy to the Projects app (${batches.length} db_write calls), ${log.answered.length} answers applied, ${log.ask.length} new questions, ${needs.length} need a call, ${Math.max(0, log.same)} already in step; ${need.length} file(s) to copy (files-needed.json)`);
+    console.log(`plan${full ? " (full)" : ""}: ${log.toWeb.length} copied to the website, ${log.toArt.length} to copy to the Projects app (${batches.length} db_write calls), ${log.answered.length} answers applied, ${log.merged.length} Needs Your Call items merged, ${log.mirrored.length} removals mirrored, ${log.supplierKept.length} supplier records kept as on the website (log.json), ${log.ask.length} new questions, ${needs.length} need a call, ${Math.max(0, log.same)} already in step; ${need.length} file(s) to copy (files-needed.json)`);
     process.exit(0);
   }
 

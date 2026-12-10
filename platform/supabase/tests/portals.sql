@@ -66,7 +66,7 @@ insert into public.project_guests (project_id, user_id, company_id, role, org_na
  ('e3000000-0000-0000-0000-000000000003','e1000000-0000-0000-0000-0000000000b1','e2000000-0000-0000-0000-000000000002','client', null);
 
 insert into public.hub_docs (company_id, path, parent, doc_id, data, money) values
- ('e2000000-0000-0000-0000-000000000001','projects/j1','projects','j1','{"name":"J","address":"1 Main St","loanNumber":"LN-555","lender":"Big Bank","team":[{"name":"Bob Crew"}],"categories":[{"id":"plumb","name":"Plumbing","budget":20000},{"id":"gc","name":"General Conditions & GC Fee","budget":9000}]}', false),
+ ('e2000000-0000-0000-0000-000000000001','projects/j1','projects','j1','{"name":"J","address":"1 Main St","loanNumber":"LN-555","lender":"Big Bank","team":[{"name":"Bob Crew"}],"facts":{"owner":{"name":"FACTOWNER"},"contract":{"type":"FACTTYPE"}},"factsMoney":{"feePct":19,"draws":{"text":"FACTMONEY"}},"notesArchive":{"text":"FACTARCHIVE"},"categories":[{"id":"plumb","name":"Plumbing","budget":20000},{"id":"gc","name":"General Conditions & GC Fee","budget":9000}]}', false),
  ('e2000000-0000-0000-0000-000000000001','projects/k1','projects','k1','{"name":"K","address":"2 Oak St"}', false),
  ('e2000000-0000-0000-0000-000000000001','projects/j1/punch/p1','projects/j1/punch','p1','{"title":"Client item","status":"todo","location":"Kitchen","assignees":["Bob Crew"],"comments":[{"who":"Bob Crew","text":"secret note"}],"createdBy":"Bob Crew","activity":[{"who":"Bob Crew","what":"made it"}],"attachments":[{"id":"aaaa0000aaaa0000aaaa0000aaaa0000","url":"/_blob/aaaa0000aaaa0000aaaa0000aaaa0000","name":"a.jpg","contentType":"image/jpeg"},{"url":"https://www.dropbox.com/s/xyz/secret.jpg","name":"dbx.jpg"}]}', false),
  ('e2000000-0000-0000-0000-000000000001','projects/j1/punch/p2','projects/j1/punch','p2','{"title":"Peak item","status":"todo","location":"Bath","assignees":["Bob Crew"],"priority":"high"}', false),
@@ -246,6 +246,7 @@ select pg_temp.check((select role::text || '/' || org_name from public.project_g
 set role authenticated; select pg_temp.login('e1000000-0000-0000-0000-0000000000a4');
 select pg_temp.check(pg_temp.ids('projects') = 'j1,k1', 'client projects list wrong');
 select pg_temp.check(pg_temp.coll('projects') like '%1 Main St%' and pg_temp.coll('projects') not like '%LN-555%' and pg_temp.coll('projects') not like '%Big Bank%' and pg_temp.coll('projects') not like '%Bob Crew%', 'project record leaked the lender / loan / crew');
+select pg_temp.check(pg_temp.coll('projects') !~ 'FACT(OWNER|TYPE|MONEY|ARCHIVE)|factsMoney|notesArchive|"facts"', 'client portal gets project facts (0047)');
 select pg_temp.check(pg_temp.ids('projects/j1/punch') = 'p1', 'client punch: not just their item');
 select pg_temp.check(pg_temp.coll('projects/j1/punch') not like '%Bob Crew%' and pg_temp.coll('projects/j1/punch') not like '%secret note%' and pg_temp.coll('projects/j1/punch') not like '%dropbox%', 'client punch leaked crew / comments / Dropbox');
 select pg_temp.check(pg_temp.coll('projects/j1/punch') like '%/_blob/aaaa0000aaaa0000aaaa0000aaaa0000%', 'client punch photo missing');
@@ -324,6 +325,8 @@ reset role;
 -- ---------- subs: only their own items; no draws, estimates, budget ----------
 set role authenticated; select pg_temp.login('e1000000-0000-0000-0000-0000000000a6');   -- Peak
 select pg_temp.check(pg_temp.ids('projects') = 'j1', 'sub projects list wrong');
+select pg_temp.check(pg_temp.coll('projects') !~ 'FACT(OWNER|TYPE|MONEY|ARCHIVE)', 'sub portal gets project facts (0047)');
+select pg_temp.check(coalesce(public.portal_context('e2000000-0000-0000-0000-000000000001')::text, '') !~ 'FACT(OWNER|TYPE|MONEY|ARCHIVE)', 'sub portal context carries project facts (0047)');
 select pg_temp.check(pg_temp.ids('projects/j1/punch') = 'p2', 'Peak punch: not only its item');
 select pg_temp.check(pg_temp.coll('projects/j1/punch') not like '%Bob Crew%', 'Peak punch leaked crew names');
 select pg_temp.check(pg_temp.ids('projects/j1/rfis') = 'r1', 'Peak RFIs wrong (draft or none)');
@@ -397,6 +400,7 @@ select pg_temp.check(pg_temp.as_ids((select id from ids where k = 'psa'), 'proje
 select pg_temp.check(pg_temp.as_ids((select id from ids where k = 'psa'), 'projects/j1/draws') = '', 'open as Peak shows draws');
 select pg_temp.check(pg_temp.as_ids((select id from ids where k = 'pc'), 'projects/j1/punch') = 'p1', 'open as client: punch wrong');
 select pg_temp.check((select string_agg(doc_id, ',') from public.portal_hub_read_as((select id from ids where k = 'pc'), 'projects/j1/punch') where data::text like '%Bob Crew%') is null, 'open as them leaked crew names');
+select pg_temp.check(coalesce((select string_agg(data::text, ',') from public.portal_hub_read_as((select id from ids where k = 'pc'), 'projects')), '') !~ 'FACT(OWNER|TYPE|MONEY|ARCHIVE)', 'open as them shows project facts (0047)');
 select pg_temp.check(public.portal_preview((select id from ids where k = 'pc'), 'e3000000-0000-0000-0000-000000000001')->'rows'->'punch'->0->>'id' = 'p1', 'preview punch wrong');
 select pg_temp.check((public.portal_preview((select id from ids where k = 'pc'), 'e3000000-0000-0000-0000-000000000001'))::text not like '%LN-555%', 'preview leaked the loan number');
 -- changing the email removes whoever signed in with the old one

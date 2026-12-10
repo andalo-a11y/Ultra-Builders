@@ -101,6 +101,126 @@ async function upload(p, rev, replace) {
   return { toViewer, back };
 }
 
+// ---------- the owner's own path (owner 2026-12-10: "when I press Open, it just takes me to another browser tab. I need
+// it to be within the project"): Plans & Documents → a plan document → "View & mark up" → (sheets prepared) → draw a
+// cloud → Save → "Ask as RFI" → the RFI exists; → "Send as message" → the message exists; "← Back to <project>" returns to
+// Documents; the Plans tab's set opens its first sheet. No new browser tab anywhere (context "page" events).
+// Screenshots (deviceScaleFactor 2): PLAN_MARKUP_SHOTS=<dir>, named step by step.
+const MK_SH = process.env.PLAN_MARKUP_SHOTS ? process.env.PLAN_MARKUP_SHOTS.replace(/\/?$/, "/") : null;
+if (MK_SH) fs.mkdirSync(MK_SH, { recursive: true });
+async function ownerPath(b, phone) {
+  const dev = phone ? "phone" : "desktop", tag = phone ? "P" : "D";
+  const c = await b.newContext(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
+    : { viewport: { width: 1300, height: 900 }, deviceScaleFactor: 2 });
+  let pages = 0; c.on("page", () => { pages++; });
+  const p = await c.newPage(); p.errs = [];
+  p.on("pageerror", (e) => p.errs.push(e.message));
+  const step = (n, name) => (MK_SH ? p.screenshot({ path: `${MK_SH}${n}-${dev}-${name}.png` }).catch(() => {}) : null);
+  await p.goto(BASE + "/login"); await p.fill("input[type=email]", "owner@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', PASS);
+  await Promise.all([p.waitForURL(/home|hub/, { timeout: 25000 }).catch(() => {}), p.click("form button.btn.primary")]);
+  await p.evaluate((ref) => { try { localStorage.setItem("ubp-project", ref); localStorage.removeItem("ubp-pl-hint"); } catch (e) {} }, REF);
+  await p.goto(BASE + "/hub#documents"); await p.waitForLoadState("networkidle").catch(() => {});
+  // a plan set PDF added to Plans & Documents the way the Hub's own forms save one (not prepared yet)
+  const title = `Owner path set (rehearsal ${tag})`;
+  await waitFor(async () => p.evaluate(() => !!(window.claude && window.claude.use)), 15000);
+  const doc = await p.evaluate(async ({ b64, title, ref }) => {
+    const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+    const [assets, db] = await Promise.all([window.claude.use("assets"), window.claude.use("db")]);
+    const a = await assets.upload(new File([bytes], "owner-path-made-up.pdf", { type: "application/pdf" }), { money: false });
+    const now = new Date().toISOString();
+    const r = await db.collection("projects/" + ref + "/documents").add({ title, type: "plans", discipline: "Architectural", status: "current", date: now.slice(0, 10), rev: "M",
+      from: "", coNumber: "", coAmount: 0, category: "", estimateId: "", notes: "", attachments: [{ id: a.id, url: a.url, name: a.name, contentType: a.contentType, sizeBytes: a.sizeBytes }], createdAt: now, updatedAt: now });
+    return r.id;
+  }, { b64: planPdf("M").toString("base64"), title, ref: REF });
+  await waitFor(async () => sql(`select count(*) from hub_docs where company_id = '${CO}' and doc_id = ${lit(doc)}`) === "1", 20000);
+  await p.goto(BASE + "/hub#documents"); await p.waitForLoadState("networkidle").catch(() => {});
+  const rowBtn = p.locator(`#doc-body [data-ub-pv="${doc}"]`);
+  await waitFor(async () => (await rowBtn.count()) === 1 && (await p.locator("#v-documents").isVisible()), 20000);
+  check(`${dev}: /hub#documents opens Plans & Documents`, await p.locator("#v-documents").isVisible());
+  check(`${dev}: the plan document's row has "View & mark up"`, (await rowBtn.count()) === 1 && /View & mark up/.test(await rowBtn.innerText().catch(() => "")));
+  const row = p.locator(`#doc-body tr[data-open-doc="${doc}"]`);
+  check(`${dev}: its PDF on the row is "Download" (no new-tab Open)`, (await row.locator("a.ub-pv-dl[download]").count()) === 1 && (await row.locator('a[target="_blank"]').count()) === 0);
+  await rowBtn.scrollIntoViewIfNeeded().catch(() => {});
+  await step("01", "documents-row-view-and-mark-up");
+  // the form: View & mark up at the top; the PDF's Open stays in this tab
+  await row.locator("td").first().click(); await p.waitForSelector("#modal .ub-pv-top", { timeout: 8000 }).catch(() => {});
+  check(`${dev}: the document form has "View & mark up" at the top`, (await p.locator("#modal .m-body > .ub-pv-top [data-ub-pv]").count()) === 1);
+  check(`${dev}: the form's PDF links open in this tab (+ Download)`, (await p.locator('#x-slots a[target="_blank"]').count()) === 0
+    && (await p.locator("#x-slots a[data-ub-pv-file]").count()) >= 1 && (await p.locator("#x-slots a.ub-pv-dl[download]").count()) === 1);
+  await step("02", "document-form-view-and-mark-up");
+  await p.locator("#x-slots a[data-ub-pv-file]").first().click();   // the owner's "Open"
+  const toPrep = await waitFor(async () => /\/plans\/.+prepare=.+open=1.+back=documents/.test(p.url()), 20000);
+  check(`${dev}: Open on the plan PDF goes to the in-app viewer in this tab (preparing first)`, toPrep && pages === 1, p.url());
+  if (await waitFor(async () => (await p.locator(".pl-autoprep").count()) > 0, 15000)) await step("03", "preparing-sheets");
+  const inViewer = await waitFor(async () => /\?sheet=[0-9a-f-]{36}&from=hub&back=documents/.test(p.url()) && (await p.locator(".pl-viewer").count()) === 1, 90000);
+  check(`${dev}: once prepared, its first sheet opens in the viewer`, inViewer && sql(`select count(*) from plan_sheets where project_id = '${P}' and doc_id = ${lit(doc)}`) === "2", p.url());
+  await sleep(900);
+  const back = p.locator('.pl-viewer [data-act="back"]');
+  check(`${dev}: "← Back to <project>" in the viewer`, (await back.count()) === 1 && /Back to/.test(await back.innerText().catch(() => "")));
+  const mu = await p.locator('.pl-viewer [data-act="markup"]').boundingBox();
+  check(`${dev}: a big Mark up button on screen, with the one-time hint`, !!mu && mu.height >= 44 && mu.y + mu.height <= (phone ? 844 : 900) && mu.x + mu.width <= (phone ? 390 : 1300)
+    && /Draw on the sheet, Save, then Ask as RFI or Send as message/.test(await p.locator(".pl-hint").innerText().catch(() => "")), JSON.stringify(mu));
+  await step("04", "viewer-mark-up-button-and-hint");
+  await p.click('.pl-viewer [data-act="markup"]'); await sleep(300);
+  const tool = await p.locator('.pl-tool[data-tool="cloud"]').boundingBox();
+  check(`${dev}: the markup toolbar shows (tools at least ${phone ? 44 : 36} px tall)`, !!tool && tool.height >= (phone ? 44 : 36), JSON.stringify(tool));
+  const sb = await p.locator(".pl-sheet").boundingBox();
+  const pt = (f) => [sb.x + sb.width * f[0], sb.y + sb.height * f[1]];
+  const [x0, y0] = pt([0.25, 0.35]), [x1, y1] = pt([0.5, 0.6]);
+  await p.mouse.move(x0, y0); await p.mouse.down();
+  for (let i = 1; i <= 8; i++) await p.mouse.move(x0 + ((x1 - x0) * i) / 8, y0 + ((y1 - y0) * i) / 8);
+  await p.mouse.up(); await sleep(300);
+  check(`${dev}: a cloud is drawn on the sheet`, (await p.locator(".pl-ink path").count()) >= 1);
+  await step("05", "cloud-drawn");
+  await p.click('[data-act="done"]');
+  await p.fill(".mg-modal textarea", `Beam pocket at grid C? ${title}`);
+  await p.click('[data-act="save"]');
+  const savedOk = await waitFor(async () => (await p.locator('.pl-saved [data-act="rfi"]').count()) === 1 && (await p.locator('.pl-saved [data-act="send"]').count()) === 1, 20000);
+  const MK = sql(`select coalesce((select id::text from plan_markups where project_id = '${P}' and note like ${lit("%" + title)} limit 1), '')`);
+  check(`${dev}: after Save the markup shows with "Ask as RFI" and "Send as message"`, savedOk && !!MK
+    && /Send as message/.test(await p.locator('.pl-saved [data-act="send"]').innerText().catch(() => "")), MK);
+  await step("06", "saved-ask-rfi-or-send-as-message");
+  await p.click('.pl-saved [data-act="rfi"]'); await p.click('[data-act="rfi-go"]');
+  await waitFor(async () => /Draft RFI created/.test(await text(p)), 15000);
+  const rfi = sql(`select coalesce((select doc_id from hub_docs where company_id = '${CO}' and path like 'projects/${REF}/rfis/rfi_m%' and data->'markup'->>'id' = '${MK}' limit 1), '')`);
+  check(`${dev}: Ask as RFI → the RFI is in the Hub's RFIs with the markup`, !!rfi, rfi);
+  await step("07", "rfi-asked");
+  await p.click('.pl-saved [data-act="send"]');
+  await waitFor(async () => (await p.locator(".mg-people label").count()) > 0, 10000);
+  const fiona = p.locator(".mg-people label", { hasText: "Fiona" });
+  await ((await fiona.count()) ? fiona.first() : p.locator(".mg-people label").first()).click();
+  check(`${dev}: the send dialog is "Send as message"`, /Send as message/.test(await p.locator(".mg-modal h2").innerText().catch(() => "")));
+  await p.click('[data-act="send-go"]');
+  await p.waitForURL(/\/messages\/[0-9a-f-]{36}$/, { timeout: 15000 }).catch(() => {});
+  const conv = (p.url().match(/[0-9a-f-]{36}$/) || [""])[0];
+  check(`${dev}: Send as message → the message exists with the markup`, !!conv && sql(`select count(*) from messages where conversation_id = '${conv}' and link->>'type' = 'markup' and link->>'ref' = '${MK}'`) === "1", p.url());
+  await sleep(800); await step("08", "message-sent");
+  // the created RFI in the Hub
+  await p.goto(BASE + "/hub#rfis"); await p.waitForLoadState("networkidle").catch(() => {});
+  await waitFor(async () => p.locator("#v-rfis").isVisible(), 15000); await sleep(800);
+  check(`${dev}: /hub#rfis shows the RFI`, (await p.locator("#v-rfis").isVisible()) && (await text(p)).includes("Beam pocket at grid C?"));
+  await step("09", "rfi-in-the-hub");
+  // prepared now: the row opens the viewer straight away; Back returns to Documents
+  await p.goto(BASE + "/hub#documents"); await p.waitForLoadState("networkidle").catch(() => {});
+  await waitFor(async () => (await rowBtn.count()) === 1, 15000);
+  await rowBtn.click();
+  check(`${dev}: a prepared set opens its sheet straight away`, await waitFor(async () => /\?sheet=.+back=documents/.test(p.url()) && (await p.locator(".pl-viewer").count()) === 1, 20000), p.url());
+  await sleep(600); await p.click('.pl-viewer [data-act="back"]');
+  check(`${dev}: "← Back to <project>" returns to Plans & Documents`, await waitFor(async () => /\/hub#documents$/.test(p.url()) && (await p.locator("#v-documents").isVisible()), 20000), p.url());
+  // the Plans tab: the set opens its first sheet
+  await p.goto(BASE + "/hub#plans"); await p.waitForLoadState("networkidle").catch(() => {});
+  const setBtn = p.locator(`#v-plans [data-ub-pv-set="${doc}"]`);
+  await waitFor(async () => (await setBtn.count()) === 1, 20000);
+  await step("10", "plans-tab-set-view-and-mark-up");
+  await setBtn.click();
+  check(`${dev}: Plans tab → the set opens its first sheet`, await waitFor(async () => /\?sheet=[0-9a-f-]{36}&from=hub$/.test(p.url()) && (await p.locator(".pl-viewer").count()) === 1, 20000), p.url());
+  await sleep(600); await p.click('.pl-viewer [data-act="back"]');
+  check(`${dev}: Back returns to the Plans tab`, await waitFor(async () => /\/hub#plans$/.test(p.url()) && (await p.locator("#v-plans").isVisible()), 20000), p.url());
+  check(`${dev}: no new browser tab or window anywhere on the path`, pages === 1, pages);
+  check(`${dev}: no page errors on the path`, p.errs.length === 0, p.errs.join(" | "));
+  await c.close();
+}
+
 let saved = null; const madeDocs = [], madeBids = [];
 function cleanup() {
   const run = (q) => { try { sql(q); } catch (e) { console.log("cleanup:", e.message.split("\n")[0].slice(0, 200)); } };
@@ -122,11 +242,18 @@ function cleanup() {
   try {
     files = JSON.parse(sql(`select coalesce(json_agg(distinct f), '[]') from (
       select unnest(array[file_id, thumb_id, preview_id]) f from plan_sheets where project_id = '${P}'
+      union all select snapshot_id from plan_markups where project_id = '${P}'
       union all select a->>'id' from hub_docs d, jsonb_array_elements(d.data->'attachments') a where d.company_id = '${CO}' and d.path like 'projects/${REF}/documents/%' and d.data->>'title' like '%(rehearsal %') x where f is not null`));
   } catch (e) {}
   files = [...new Set(files.filter((f) => /^[0-9a-f]{32}$/.test(f)))];
   run(`delete from takeoff_jobs where company_id = '${CO}' and project_ref = '${REF}'`);
   run(`delete from takeoffs where company_id = '${CO}' and project_ref = '${REF}' and source = 'takeoff'`);
+  // the owner's path (Ask as RFI / Send as message): its chats, RFIs and markup pictures
+  run(`delete from conversations where project_id = '${P}'`);
+  run(`delete from message_access_log where project_id = '${P}'`);
+  run(`delete from hub_item_tags where company_id = '${CO}' and doc_id like 'rfi_m%'`);
+  run(`delete from hub_changes where company_id = '${CO}' and doc_id like 'rfi_m%'`);
+  run(`delete from hub_docs where company_id = '${CO}' and path like 'projects/${REF}/rfis/rfi_m%'`);
   run(`delete from plan_markups where project_id = '${P}'`);
   run(`delete from plan_sheets where project_id = '${P}'`);
   run(`delete from hub_changes where company_id = '${CO}' and doc_id in (select doc_id from hub_docs where company_id = '${CO}' and path like 'projects/${REF}/documents/%' and data->>'title' like '%(rehearsal %')`);
@@ -208,6 +335,11 @@ function cleanup() {
     // /plans keeps working and links into the Hub
     await owner.goto(BASE + `/plans/${P}`); await owner.waitForLoadState("networkidle").catch(() => {});
     check("/plans still works and links to the Hub's Plans tab", await owner.locator('a[href="/hub#plans"]').count() >= 1 && await owner.locator(".pl-thumb").count() >= 4);
+
+    // ---------- the owner's path: Documents → View & mark up → draw → Save → Ask as RFI / Send as message ----------
+    for (const phone of [false, true]) {
+      try { await ownerPath(b, phone); } catch (e) { check(`Owner's markup path (${phone ? "phone" : "desktop"}) ran to the end`, false, e && e.stack); }
+    }
 
     // ---------- field crew: on the project (phone) / not on it ----------
     const fiona = await login(b, "field", true);

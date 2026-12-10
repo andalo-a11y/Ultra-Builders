@@ -6,6 +6,9 @@
 // - Arrow keys / Enter / Esc; on a phone it opens as a sheet from the bottom.
 // - Addresses come from /api/hub/read (the same project records the Hub already loads). Recent projects are kept
 //   only in this browser (localStorage "ub-recent-projects", ids only).
+// - Under each name: one short line (owner OK 2026-12-10, src/hub/factline.ts): "Owner: X · T&M · Permit Y" (fee % for
+//   money people), or the street address until the project has facts; never the old long paragraph. Search still
+//   matches the street address and that line.
 // Motion follows docs/design/MOTION.md: grows from 96% out of the button, 180 ms in / 120 ms out, ease-out; none
 // with reduced motion. The values match the --dur-pop / --dur-out / --ease-out tokens in globals.css.
 export const PICKER_STYLE = `<style>
@@ -60,6 +63,8 @@ export const PICKER_STYLE = `<style>
 @media print{.ubp-btn,.ubp-pop{display:none}}
 </style>`;
 
+import { FACT_LINE_JS } from "@/hub/factline";
+
 export const PICKER_SCRIPT = `(function(){
 "use strict";
 var sel = document.getElementById("proj-sel"), wrap = document.getElementById("top-proj");
@@ -72,6 +77,7 @@ var ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wi
 var GRID = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>';
 var CHECK = '<svg class="ubp-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 var RK = "ub-recent-projects";
+${FACT_LINE_JS}
 
 // our button, in the same place as the Hub's
 var btn = document.createElement("button");
@@ -91,12 +97,12 @@ document.body.appendChild(pop);
 var scrim = document.createElement("div"); scrim.className = "ubp-scrim"; scrim.hidden = true; document.body.appendChild(scrim);
 var q = pop.querySelector("#ubp-q"), list = pop.querySelector("#ubp-list"), addBtn = pop.querySelector(".ubp-add");
 
-var info = {};   // id -> {address}
+var info = {};   // id -> {address (street part), line (the one-liner)}
 var infoLoaded = false;
 function loadInfo(){
   if (infoLoaded) return; infoLoaded = true;
   fetch("/api/hub/read?parent=projects", {credentials:"same-origin"}).then(function(r){ return r.ok ? r.json() : []; }).then(function(rows){
-    (Array.isArray(rows) ? rows : []).forEach(function(r){ var d = r && r.data || {}; info[r.id] = {address: typeof d.address === "string" ? d.address : ""}; });
+    (Array.isArray(rows) ? rows : []).forEach(function(r){ var d = r && r.data || {}; info[r.id] = {address: ubShortAddr(typeof d.address === "string" ? d.address : ""), line: ubFactLine(d, window.__ubMoney === true)}; });
     if (!pop.hidden) paint();
   }).catch(function(){});
 }
@@ -125,7 +131,7 @@ function hi(text, term){
 }
 var rows = [], act = 0;
 function row(o, kind, term){
-  var addr = (info[o.v] || {}).address || "";
+  var addr = (info[o.v] || {}).line || "";
   var cur = sel.value === o.v;
   return '<button type="button" class="ubp-o" role="option" id="ubp-' + rows.length + '" data-v="' + esc(o.v) + '" aria-selected="' + cur + '" tabindex="-1">'
     + '<span class="ubp-ic">' + (kind === "company" ? GRID : esc(initials(o.t))) + '</span>'
@@ -134,7 +140,7 @@ function row(o, kind, term){
 function paint(){
   var O = opts(), term = q.value.trim().toLowerCase(), h = "";
   rows = [];
-  var match = function(o){ return !term || o.t.toLowerCase().indexOf(term) >= 0 || ((info[o.v] || {}).address || "").toLowerCase().indexOf(term) >= 0; };
+  var match = function(o){ var i = info[o.v] || {}; return !term || o.t.toLowerCase().indexOf(term) >= 0 || (i.address || "").toLowerCase().indexOf(term) >= 0 || (i.line || "").toLowerCase().indexOf(term) >= 0; };
   var push = function(o, kind){ h += row(o, kind, term); rows.push(o.v); };
   if (!term && O.company) push(O.company, "company");
   var found = O.projects.filter(match);

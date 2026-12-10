@@ -11,6 +11,8 @@ import { withCoField } from "@/hub/cofield";
 import { withDailyLog, withUpdates } from "@/hub/dailylog";
 import { withSelections } from "@/hub/selections";
 import { withPlans } from "@/hub/plans";
+import { withInspections } from "@/hub/inspections";
+import { withFacts, withFactsHeader } from "@/hub/facts";
 import { ATTACH_SCRIPT, withAttachments } from "@/hub/attach";
 import { withGuests } from "@/hub/guests";
 import { SHARE_BUTTON_SCRIPT } from "@/hub/share";
@@ -23,6 +25,7 @@ import { ESTIMATOR_TAB_SCRIPT, withEstimator } from "@/hub/estimator";
 import { HUB_I18N_SCRIPT } from "@/hub/i18n";
 import { ASSISTANT_SCRIPT } from "@/hub/assistant";
 import { NOTES_SCRIPT, withNotes } from "@/hub/notes";
+import { NEEDS_SCRIPT, withNeeds } from "@/hub/needs";
 import { BILLS_LINK_SCRIPT, withBillsLink } from "@/hub/bills";
 import { DRAWDRAFT_SCRIPT, withDrawDraft } from "@/hub/drawdraft";
 import { TOPBAR_SCRIPT } from "@/hub/topbar";
@@ -41,8 +44,11 @@ export const HUB_WITH_GUESTS = withGuests(HUB_WITH_RFIS);
 // "Changes" (signed change orders without prices, field + subs; src/hub/cofield.ts, 0041): unchanged page if its text moved.
 // "Daily Log" (0042, src/hub/dailylog.ts): per project, Field group; unchanged page if its text moved.
 // "Selections" (client selections, src/hub/selections.ts, 0043): unchanged page if its text moved; hidden until 0043 runs.
+// "Project facts" (0047, src/hub/facts.ts): Overview card, Settings fields, short header; guests get the header part only.
 // "Plans" (sheet pictures by plan set, staff + shared sets for guests; src/hub/plans.ts, 0044): unchanged page if its text moved.
-const HUB_BASE = withPlans(withSelections(withDailyLog(withCoField(withBillsLink(withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE)))))));
+// Needs Your Call buttons + suppliers out of Needs Attention (src/hub/needs.ts, owner 2026-12-10; staff pages only).
+// "Inspections" (0046, src/hub/inspections.ts): staff only, Field group after Daily Log; unchanged page if its text moved.
+const HUB_BASE = withFacts(withPlans(withSelections(withInspections(withDailyLog(withCoField(withBillsLink(withNeeds(withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE))))))))));
 const HUB_WITH_JOBCOST = withJobCost(HUB_BASE);
 // The Estimate tab (src/hub/estimator.ts; money people only), on top of the Job Cost tab; null = the Hub loads without it.
 const HUB_WITH_ESTIMATOR = withEstimator(HUB_WITH_JOBCOST);
@@ -53,7 +59,7 @@ const HUB_DD_ESTIMATOR = withDrawDraft(HUB_WITH_ESTIMATOR);
 // Portals (0024): clients, subs and architects open the same page without staff tools.
 // "Updates" (0042): published client updates for client / architect portals with the screen on.
 // "Selections" (0043): what each portal gets is decided by the database.
-const HUB_GUEST = withPlans(withSelections(withUpdates(withCoField(withNotes(withAttachments(HUB_WITH_RFIS ?? HUB_PAGE))))));
+const HUB_GUEST = withFactsHeader(withPlans(withSelections(withUpdates(withCoField(withNotes(withAttachments(HUB_WITH_RFIS ?? HUB_PAGE)))))));
 
 // A page variant: `shell` holds MAIN_MARK where its code was and `main` is that code as a file; if the page couldn't be
 // split (the artifact changed shape), `shell` is the whole page and `main` is null (the page then loads as before).
@@ -97,6 +103,8 @@ export const JS = {
   all: asset("allprojects", ALL_SCRIPT),
   attach: asset("attach", ATTACH_SCRIPT),
   notes: asset("notes", NOTES_SCRIPT),
+  // Needs Your Call buttons: Done / Update… / Ignore / Snooze / Ignore everything from…, Resolved list, Undo (src/hub/needs.ts, 2026-12-10)
+  needs: asset("needs", NEEDS_SCRIPT),
   share: asset("share", SHARE_BUTTON_SCRIPT),
   assistant: asset("assistant", ASSISTANT_SCRIPT),
   // translation of typed text (src/hub/translate.ts, 0033; staff pages)
@@ -133,7 +141,7 @@ export function staffBundle(v: HubVariant, f: BundleFlags): HubAsset {
   let a = built.get(key);
   if (!a) {
     a = joined(key, [i >= 0 && v.main, JS.bills, JS.i18n, f.jobCost && JS.jobcost, f.estimator && JS.estimator, f.drawDraft && JS.drawDraft, "@book",
-      JS.nav, "@nav", JS.sortable, JS.layout, JS.board, JS.addProject, "@clock", JS.picker, JS.selects, JS.invlist, JS.all, JS.attach, JS.notes,
+      JS.nav, "@nav", JS.sortable, JS.layout, JS.board, JS.addProject, "@clock", JS.picker, JS.selects, JS.invlist, JS.all, JS.attach, JS.notes, JS.needs,
       JS.translate, JS.guards, "@people", f.share && JS.share, JS.topbar, f.assistant && JS.assistant]);
     built.set(key, a);
   }

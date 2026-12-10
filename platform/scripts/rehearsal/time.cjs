@@ -43,11 +43,24 @@ const pickJob = async (p, name) => {
   await owner.goto(BASE + "/time/sites");
   await owner.locator("li", { hasText: "103 Granite Ridge" }).first().getByRole("button", { name: "I’m here" }).click(); await sleep(2000);
   check("Office pins a job with “I’m here”", sql("select count(*) from job_sites") === "1");
+  // Project facts (0047): a website project whose address is still the old long paragraph shows only the street
+  const addr0 = sql("select coalesce(address, '') from projects where hub_ref = '103-granite-ridge' limit 1");
+  sql("update projects set address = '1 Example Rd, Telluride, CO 81435 · Owner: Pat Example (pat.example@example.com) · T&M 20% fee · Permit EX-26-001' where hub_ref = '103-granite-ridge'");
+  process.on("exit", () => { try { sql(`update projects set address = '${addr0.replace(/'/g, "''")}' where hub_ref = '103-granite-ridge'`); } catch {} });
+  await owner.reload(); await sleep(1200);
+  const siteLine = await owner.locator("li", { hasText: "103 Granite Ridge" }).first().locator(".faint").first().innerText();
+  check("Job sites: an old long project address shows the street only", siteLine.startsWith("1 Example Rd, Telluride, CO 81435") && !/Pat Example|@/.test(siteLine), siteLine);
 
   // ---- worker 1, phone in Spanish ----
   const field = await login(b, "field", NEAR, PHONE, "es-MX");
   await field.goto(BASE + "/time"); await sleep(800);
   check("Spanish phone opens in Spanish", (await field.locator("body").innerText()).includes("Antes de empezar"));
+  if (await field.locator(".tz-card .ubs-btn:visible").count()) {
+    await field.locator(".tz-card .ubs-btn:visible").first().click(); await sleep(350);
+    const jobRow = await field.locator(".ubs-pop.on .ubs-o", { hasText: "103 Granite Ridge" }).first().innerText().catch(() => "");
+    check("Clock-in job list: the street under the job name, not the old paragraph", jobRow.includes("1 Example Rd") && !/Pat Example|@/.test(jobRow), jobRow.replace(/\n/g, " / "));
+    await field.keyboard.press("Escape"); await sleep(300);
+  }
   await field.screenshot({ path: SH + "t2-notice-es.png" });
   await tap(field, "ENTENDIDO");
   check("Notice accepted in Spanish (stored)", sql(`select notice like 'Ultra Builders guarda%' from time_consents where user_id='${F}'`) === "t");

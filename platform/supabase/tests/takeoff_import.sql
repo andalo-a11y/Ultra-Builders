@@ -1,4 +1,4 @@
--- "Upload a completed takeoff" (0051, owner approval 2026-12-10; DATA-MAP §8aj). Attack cases first.
+-- "Upload a completed takeoff" (0051, owner approval 2026-12-10; DATA-MAP §8al). Attack cases first.
 -- Cast on company A, project J (hub ref pj1): owner o, admin n, office f, field d (no money switch), field m (money
 -- switch on), client c and sub s (project guests). Company B: owner z with its own project, record and file.
 -- Records on J: est1 (Estimates & Proposals, money) with the uploaded sheet; est2 (money) with a quote PDF; est3 (money)

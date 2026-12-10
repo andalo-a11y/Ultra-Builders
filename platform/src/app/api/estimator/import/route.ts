@@ -19,7 +19,7 @@ const bad = (error = "Bad request.") => NextResponse.json({ error }, { status: 4
 // {off: true} while the database doesn't have 0051 yet (the page then hides "Upload a completed takeoff")
 const off = (e: { code?: string }) => e.code === "PGRST202" || e.code === "42883" || e.code === "42P01" || e.code === "PGRST205";
 
-// "Upload a completed takeoff" (0051; owner OK 2026-12-10; DATA-MAP §8aj). Owner / admin / office only (the database
+// "Upload a completed takeoff" (0051; owner OK 2026-12-10; DATA-MAP §8al). Owner / admin / office only (the database
 // checks private.is_manager again in every function). The browser uploads the file through /api/hub/upload as a money
 // file; everything after that reads the STORED file as the signed-in person — rows the browser sends are never used.
 //   GET                                  → {maps} saved column mappings (or {off: true})

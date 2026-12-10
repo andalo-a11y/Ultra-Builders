@@ -1,4 +1,4 @@
-// Rehearsal: "Upload a completed takeoff" on Estimate / Takeoff (migration 0051; DATA-MAP §8aj; owner OK 2026-12-10).
+// Rehearsal: "Upload a completed takeoff" on Estimate / Takeoff (migration 0051; DATA-MAP §8al; owner OK 2026-12-10).
 // MADE-UP files only (a made-up lumber-yard CSV, our own exported workbook, a made-up quote PDF). Hub project 103-granite-ridge.
 //   - Owner, desktop: the "Upload a completed takeoff" button → the CSV → "Read the file" → the column check (first rows,
 //     every column, remember) → Import → "Open the new estimate": source upload, PM review, every line traced to its row,

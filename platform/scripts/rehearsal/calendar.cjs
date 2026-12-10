@@ -61,6 +61,20 @@ async function openEv(p, id) { await waitFor(async () => !(await p.locator("#ove
   await H.tab(o, "overview"); await sleep(600);
   check("An inspection whose date passed with no result is flagged", /Date passed with no result recorded/.test(await o.locator("#v-overview").innerText()));
   await H.tab(o, "calendar");
+  // the Inspections tab's details (0046, src/hub/inspections.ts) live on the same record: the calendar's form keeps them,
+  // and a status picked on the calendar moves the stage with it
+  const det = { stage: "scheduled", permitNo: "B-REH-1", agency: "Example County", inspector: { name: "Rehearsal Inspector", phone: "970-555-0100", email: "insp@example.test" },
+    corrections: [{ t: "Rehearsal correction", done: false }], steps: [{ kind: "schedule", date: days(-4), by: "Rehearsal" }] };
+  const dw = await H.apiWrite(o, EV(ins), "merge", det);
+  check("Inspection details save on the calendar event", dw.status < 300 && (row(EV(ins)) || {}).permitNo === "B-REH-1", dw.status + " " + dw.body);
+  await waitFor(async () => (await H.hubCall(o, async (db, id) => { const s = await db.collection(id[0]).get(); const d = s.docs.find((x) => x.id === id[1]); return d ? d.data().permitNo : ""; }, [`projects/${PROJ}/events`, ins])).v === "B-REH-1", 8000);
+  await openEv(o, ins); await o.selectOption("#ev-status", "failed"); await o.locator("#ev-save").click();
+  const kept = await waitFor(() => { const x = row(EV(ins)); return x && x.status === "failed" ? x : null; });
+  check("The calendar's form keeps permit, agency, inspector, corrections and steps", !!kept && kept.permitNo === "B-REH-1" && kept.agency === "Example County"
+    && kept.inspector && kept.inspector.name === "Rehearsal Inspector" && (kept.corrections || []).length === 1 && (kept.steps || []).length === 1, JSON.stringify(kept || {}).slice(0, 200));
+  check("…and the stage follows the status picked on the calendar (failed)", !!kept && kept.stage === "failed", kept && kept.stage);
+  await openEv(o, ins); await o.selectOption("#ev-status", "scheduled"); await o.locator("#ev-save").click();
+  check("…back to Scheduled: stage scheduled", !!(await waitFor(() => { const x = row(EV(ins)); return x && x.status === "scheduled" && x.stage === "scheduled"; })));
   // multi-day
   await addEv(o, { type: "work", title: N + "crane on site", date: days(1), end: days(3) });
   const cr = await waitFor(() => idOf(N + "Crane on Site"));

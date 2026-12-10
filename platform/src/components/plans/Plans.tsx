@@ -2,7 +2,11 @@
 // Plans viewer and markup (migration 0029; plan docs/plans/messaging-and-plan-markup.md §6–§8), phone first.
 // Sheets: swipe left/right, pinch or wheel to zoom, double-tap to fit. Markup: cloud, circle, arrow, pen, box, text,
 // highlight in 6 colours and 3 widths, with undo/redo. A saved markup can become an RFI ("Ask as RFI": the Hub's RFIs
-// tab, Submitted for review when a client, sub or architect asks) or be sent into a chat ("Send to…").
+// tab, Submitted for review when a client, sub or architect asks) or be sent into a chat ("Send as message").
+// Owner 2026-12-10 ("I need it to be within the project"): opened from the Hub (Documents → "View & mark up", or a set
+// on the Plans tab) it stays in the same browser tab with "← Back to <project>" to the Hub tab it came from; "Mark up"
+// is a big button under the sheet, a one-time hint says what to do, and a saved markup shows "Ask as RFI" and
+// "Send as message" right away.
 // All reads and writes are database functions called with the person's own login; text is rendered by React only.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -19,10 +23,15 @@ import {
 // fromHub: opened from the Hub's Plans tab (0044, src/hub/plans.ts): "back" returns there. prepare: right after "Upload
 // plans" there, that PDF's sheets are prepared and saved without a review step (sheet numbers read from the page; anyone
 // on staff can correct them later with "Prepare again").
-type Props = { project: MsgProject; sets: PlanSet[]; startSheet: string | null; startMarkup: string | null; fromHub?: boolean; prepare?: { doc: string; file: string } | null };
+type HubTab = "plans" | "documents";
+type Props = { project: MsgProject; sets: PlanSet[]; startSheet: string | null; startMarkup: string | null; fromHub?: boolean; prepare?: { doc: string; file: string } | null;
+  hubTab?: HubTab; openAfter?: boolean };
 const HUB_BACK = "/hub#plans";
+const hubBack = (tab: HubTab) => `/hub#${tab}`;
+// the viewer's own address keeps where "back" goes, so a reload or a copied link still returns to the same Hub tab
+const hubQuery = (fromHub: boolean, tab: HubTab) => (fromHub ? `&from=hub${tab === "plans" ? "" : `&back=${tab}`}` : "");
 
-export default function Plans({ project, sets, startSheet, startMarkup, fromHub = false, prepare = null }: Props) {
+export default function Plans({ project, sets, startSheet, startMarkup, fromHub = false, prepare = null, hubTab = "plans", openAfter = false }: Props) {
   const t = useT();
   const [sb] = useState(supabaseBrowser);
   const [sheets, setSheets] = useState<Sheet[] | null>(null);
@@ -59,7 +68,7 @@ export default function Plans({ project, sets, startSheet, startMarkup, fromHub 
   return (
     <div className="pl-page">
       <div className="pl-head">
-        {fromHub ? <a href={HUB_BACK} className="btn sm ghost" aria-label={t("plan.backHub")}>←</a> : <Link href="/plans" className="btn sm ghost">←</Link>}
+        {fromHub ? <a href={hubBack(hubTab)} className="btn sm ghost pl-back" data-act="back">← {t("plan.backTo", { name: project.name })}</a> : <Link href="/plans" className="btn sm ghost">←</Link>}
         <h1 className="grow">{project.name}</h1>
         {!fromHub && project.hubRef && (
           <a href={HUB_BACK} className="btn sm" onClick={() => { try { localStorage.setItem("ubp-project", project.hubRef!); } catch { /* private mode: the Hub opens its default project */ } }}>{t("plan.inHub")}</a>
@@ -67,7 +76,7 @@ export default function Plans({ project, sets, startSheet, startMarkup, fromHub 
         <Link href={`/messages/new?project=${project.id}`} className="btn sm">{t("nav.messages")}</Link>
       </div>
       {msg && <p className="mg-error" role="alert">{t(msg)}</p>}
-      {project.staff && sets.length > 0 && sheets !== null && <Prepare project={project} sets={sets} sheets={sheets} onDone={load} auto={prepare} fromHub={fromHub} />}
+      {project.staff && sets.length > 0 && sheets !== null && <Prepare project={project} sets={sets} sheets={sheets} onDone={load} auto={prepare} fromHub={fromHub} hubTab={hubTab} openAfter={openAfter} />}
       {sheets === null ? <p className="faint">{t("msg.loading")}</p> : sheets.length === 0 ? (
         <p className="faint">{project.staff ? (project.hubRef ? t("plan.noSheetsStaff") : t("plan.noHub")) : t("plan.noSheets")}</p>
       ) : groups.map(([doc, list]) => (
@@ -89,8 +98,9 @@ export default function Plans({ project, sets, startSheet, startMarkup, fromHub 
         </section>
       ))}
       {open !== null && sheets && sheets[open] && (
-        <Viewer key={project.id} project={project} sheets={sheets} index={open} setIndex={setOpen} focus={focusMarkup}
-          onClose={() => { if (fromHub && startSheet) { location.assign(HUB_BACK); return; } setOpen(null); setFocusMarkup(null); }} />
+        <Viewer key={project.id} project={project} sheets={sheets} index={open} setIndex={setOpen} focus={focusMarkup} query={hubQuery(fromHub, hubTab)}
+          backLabel={fromHub && startSheet ? t("plan.backTo", { name: project.name }) : null}
+          onClose={() => { if (fromHub && startSheet) { location.assign(hubBack(hubTab)); return; } setOpen(null); setFocusMarkup(null); }} />
       )}
     </div>
   );
@@ -98,13 +108,13 @@ export default function Plans({ project, sets, startSheet, startMarkup, fromHub 
 
 // ======================================================================= preparing a plan set (our staff)
 type Prepped = { page: number; sheetNo: string; title: string; width: number; height: number; rotation: number; thumb: string; preview: string };
-function Prepare({ project, sets, sheets, onDone, auto = null, fromHub = false }: { project: MsgProject; sets: PlanSet[]; sheets: Sheet[]; onDone: () => void; auto?: { doc: string; file: string } | null; fromHub?: boolean }) {
+function Prepare({ project, sets, sheets, onDone, auto = null, fromHub = false, hubTab = "plans", openAfter = false }: { project: MsgProject; sets: PlanSet[]; sheets: Sheet[]; onDone: () => Promise<Sheet[]>; auto?: { doc: string; file: string } | null; fromHub?: boolean; hubTab?: HubTab; openAfter?: boolean }) {
   const t = useT();
   const [sb] = useState(supabaseBrowser);
   const [busy, setBusy] = useState<{ doc: string; file: string; n: number; of: number } | null>(null);
   const [review, setReview] = useState<{ doc: string; file: string; pages: Prepped[] } | null>(null);
   const [err, setErr] = useState<Key | null>(null);
-  const [doneAuto, setDoneAuto] = useState(false);
+  const [doneAuto, setDoneAuto] = useState<"back" | "open" | false>(false);
   const done = new Set(sheets.map((s) => s.file));
 
   async function run(doc: string, file: string, direct = false) {
@@ -139,11 +149,17 @@ function Prepare({ project, sets, sheets, onDone, auto = null, fromHub = false }
       if (direct) await save({ doc, file, pages: out }); else setReview({ doc, file, pages: out });
     } catch { setErr("plan.err.prepare"); } finally { setBusy(null); }
   }
-  // "Upload plans" in the Hub: prepare that PDF straight away (once), save, then go back to the Hub's Plans tab
+  // "Upload plans" in the Hub: prepare that PDF straight away (once), save, then go back to the Hub's Plans tab.
+  // "View & mark up" on a set that isn't prepared yet (openAfter): the same, then open its first sheet here. A set that
+  // is already prepared opens straight away (another tab or person may have prepared it meanwhile).
   const autoRan = useRef(false);
   useEffect(() => {
     if (!auto || autoRan.current) return;
     autoRan.current = true;
+    if (openAfter && fromHub) {
+      const first = sheets.filter((s) => s.doc === auto.doc && s.file === auto.file).sort((a, b) => a.page - b.page)[0];
+      if (first) { location.replace(`/plans/${project.id}?sheet=${first.id}${hubQuery(true, hubTab)}`); return; }
+    }
     if (!sets.some((s) => s.doc === auto.doc && s.pdfs.some((f) => f.id === auto.file))) { setErr("plan.err.prepare"); return; }
     void run(auto.doc, auto.file, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -155,8 +171,14 @@ function Prepare({ project, sets, sheets, onDone, auto = null, fromHub = false }
     const r = await rpc<number>(sb, "plan_sheets_save", { p_project: project.id, p_doc: rv.doc, p_file: rv.file,
       p_sheets: rv.pages.map((p) => ({ ...p, sheetNo: p.sheetNo.trim().slice(0, 40), title: p.title.trim().slice(0, 200) })) });
     if (r.error) { setErr(errKey(r.error)); return; }
-    setReview(null); onDone();
-    if (given && fromHub) { setDoneAuto(true); setTimeout(() => location.assign(HUB_BACK), 700); }
+    setReview(null);
+    const fresh = await onDone();
+    if (given && fromHub && openAfter) {
+      // replace: the browser's Back from the sheet goes to the Hub, not to this preparing page
+      const first = fresh.filter((s) => s.doc === rv.doc && s.file === rv.file).sort((a, b) => a.page - b.page)[0];
+      setDoneAuto("open");
+      setTimeout(() => location.replace(first ? `/plans/${project.id}?sheet=${first.id}${hubQuery(true, hubTab)}` : hubBack(hubTab)), 400);
+    } else if (given && fromHub) { setDoneAuto("back"); setTimeout(() => location.assign(HUB_BACK), 700); }
   }
   const edit = (i: number, k: "sheetNo" | "title", v: string) => setReview((r) => r && { ...r, pages: r.pages.map((p, j) => (j === i ? { ...p, [k]: v } : p)) });
 
@@ -194,7 +216,7 @@ function Prepare({ project, sets, sheets, onDone, auto = null, fromHub = false }
           <div className="pl-bar"><i style={{ width: `${Math.round((busy.n / Math.max(1, busy.of)) * 100)}%` }} /></div>
         </div>
       )}
-      {doneAuto && <p className="pl-autoprep" role="status">{t("plan.prepare.autoDone")}</p>}
+      {doneAuto && <p className="pl-autoprep" role="status">{t(doneAuto === "open" ? "plan.prepare.autoOpen" : "plan.prepare.autoDone")}</p>}
       {err && <p className="mg-error" role="alert">{t(err)}</p>}
     </section>
   );
@@ -205,8 +227,10 @@ type View = { s: number; x: number; y: number };
 const MAX_ZOOM = 12;
 const SCOPES = ["mine", "team", "published"] as const;
 
-function Viewer({ project, sheets, index, setIndex, focus, onClose }: {
+const HINT_KEY = "ubp-pl-hint";   // the one-time "Draw on the sheet, Save, then …" hint (this device only)
+function Viewer({ project, sheets, index, setIndex, focus, onClose, query = "", backLabel = null }: {
   project: MsgProject; sheets: Sheet[]; index: number; setIndex: (i: number) => void; focus: string | null; onClose: () => void;
+  query?: string; backLabel?: string | null;
 }) {
   const t = useT();
   const router = useRouter();
@@ -231,6 +255,11 @@ function Viewer({ project, sheets, index, setIndex, focus, onClose }: {
   const [dialog, setDialog] = useState<null | { kind: "save" } | { kind: "rfi"; id: string } | { kind: "send"; id: string }>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Key | null>(null);
+  // the markup just saved: shown under the sheet with "Ask as RFI" and "Send as message" (owner 2026-12-10)
+  const [saved, setSaved] = useState<string | null>(null);
+  const [hint, setHint] = useState(false);
+  useEffect(() => { try { setHint(localStorage.getItem(HINT_KEY) !== "1"); } catch { setHint(true); } }, []);
+  const hintDone = () => { setHint(false); try { localStorage.setItem(HINT_KEY, "1"); } catch { /* private mode: shown again next time */ } };
 
   // fit the page in the stage
   const fit = useCallback(() => {
@@ -247,7 +276,8 @@ function Viewer({ project, sheets, index, setIndex, focus, onClose }: {
   }, [sb, project.id, sheet.id]);
   useEffect(() => { setMarkups([]); loadMarks(); }, [loadMarks]);
   // keep the address in step (a link to this sheet can be copied or sent)
-  useEffect(() => { history.replaceState(null, "", `/plans/${project.id}?sheet=${sheet.id}`); }, [project.id, sheet.id]);
+  useEffect(() => { history.replaceState(null, "", `/plans/${project.id}?sheet=${sheet.id}${query}`); }, [project.id, sheet.id, query]);
+  useEffect(() => { setSaved(null); }, [sheet.id]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (drawing || dialog || (e.target as HTMLElement)?.closest?.("input, textarea, select")) return;
@@ -386,7 +416,7 @@ function Viewer({ project, sheets, index, setIndex, focus, onClose }: {
 
   // ---------- markup actions ----------
   const mine = markups.filter((m) => m.mine);
-  const startDraw = (m?: Markup) => { setDrawing(m ? { id: m.id, shapes: m.shapes, redo: [], note: m.note, scope: m.scope } : { id: null, shapes: [], redo: [], note: "", scope: "mine" }); setPanel(false); setMsg(null); };
+  const startDraw = (m?: Markup) => { setDrawing(m ? { id: m.id, shapes: m.shapes, redo: [], note: m.note, scope: m.scope } : { id: null, shapes: [], redo: [], note: "", scope: "mine" }); setPanel(false); setSaved(null); setMsg(null); };
   const undo = () => drawing && drawing.shapes.length && setDrawing({ ...drawing, shapes: drawing.shapes.slice(0, -1), redo: [...drawing.redo, drawing.shapes[drawing.shapes.length - 1]] });
   const redo = () => drawing && drawing.redo.length && setDrawing({ ...drawing, shapes: [...drawing.shapes, drawing.redo[drawing.redo.length - 1]], redo: drawing.redo.slice(0, -1) });
   function addText() {
@@ -407,7 +437,7 @@ function Viewer({ project, sheets, index, setIndex, focus, onClose }: {
       if (r.error || !r.data) { setMsg(errKey(r.error)); return null; }
       const pic = await snapshot(sheet, project.id, drawing.shapes);
       if (!pic || !(await saveSnapshot(sb, r.data, pic))) setMsg("plan.err.snapshot");
-      setDrawing(null); setDialog(null); setSelected(r.data); setPanel(true);
+      setDrawing(null); setDialog(null); setSelected(r.data); setPanel(false); setSaved(r.data); hintDone();
       await loadMarks();
       return r.data;
     } finally { setBusy(false); }
@@ -420,18 +450,20 @@ function Viewer({ project, sheets, index, setIndex, focus, onClose }: {
 
   const visible = showMarks ? markups.filter((m) => !drawing || m.id !== drawing.id) : [];
   const current = markups.find((m) => m.id === selected) ?? null;
+  const justSaved = saved ? markups.find((m) => m.id === saved) ?? null : null;
   const H = UNITS * ratio;
   const pageStyle = { width: box.pw, height: box.ph, transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})` };
 
   return (
     <div className="pl-viewer" role="dialog" aria-modal="true" aria-label={`${sheetLabel(sheet)} ${sheet.title ?? ""}`}>
       <div className="pl-bar">
-        <button type="button" className="btn sm ghost" onClick={onClose} aria-label={t("msg.back")}>←</button>
+        {backLabel
+          ? <button type="button" className="btn sm ghost pl-back" data-act="back" onClick={onClose} aria-label={backLabel} title={backLabel}>← <span>{backLabel}</span></button>
+          : <button type="button" className="btn sm ghost" onClick={onClose} aria-label={t("msg.back")}>←</button>}
         <div className="pl-bar-title grow"><b>{sheetLabel(sheet)}</b>{sheet.title && <span> · {sheet.title}</span>}<small className="faint"> {index + 1}/{sheets.length}</small></div>
         {!drawing && <>
           <button type="button" className={`btn sm ${showMarks ? "" : "ghost"}`} aria-pressed={showMarks} onClick={() => setShowMarks(!showMarks)}>{t("plan.layer")}{markups.length ? ` (${markups.length})` : ""}</button>
           <button type="button" className="btn sm" onClick={() => setPanel(!panel)} aria-expanded={panel} aria-label={t("plan.markups")}>{t("plan.list")}</button>
-          <button type="button" className="btn sm primary" data-act="markup" onClick={() => startDraw()}>{t("plan.markUp")}</button>
         </>}
       </div>
       <div ref={stageRef} className={`pl-stage${drawing ? " drawing" : ""}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
@@ -461,10 +493,33 @@ function Viewer({ project, sheets, index, setIndex, focus, onClose }: {
             <button type="button" className="btn sm ghost" disabled={!drawing.redo.length} onClick={redo}>{t("plan.redo")}</button>
             <span className="grow" />
             <button type="button" className="btn sm ghost" onClick={() => { setDrawing(null); setLive(null); }}>{t("msg.cancel")}</button>
-            <button type="button" className="btn sm primary" data-act="done" disabled={!drawing.shapes.length} onClick={() => setDialog({ kind: "save" })}>{t("plan.done")}</button>
+            <button type="button" className="btn sm primary" data-act="done" disabled={!drawing.shapes.length} onClick={() => setDialog({ kind: "save" })}>{t("plan.save")}</button>
           </div>
         </div>
       )}
+
+      {/* not drawing: the big "Mark up" button under the sheet (with the one-time hint), or the markup just saved */}
+      {!drawing && !panel && (justSaved ? (
+        <div className="pl-tools pl-saved" role="region" aria-label={t("plan.saved")} data-markup-saved={justSaved.id}>
+          <div className="pl-saved-head">
+            <b className="grow">✓ {t("plan.saved")}</b>
+            <button type="button" className="btn sm ghost" onClick={() => { setSaved(null); setMsg(null); }} aria-label={t("plan.closeSaved")}>×</button>
+          </div>
+          {justSaved.note ? <p className="pl-note">{justSaved.note}</p> : null}
+          {msg ? <p className="pl-saved-msg" role="status">{t(msg)}</p> : !justSaved.rfi && <p className="faint pl-saved-help">{t("plan.savedHelp")}</p>}
+          <div className="pl-saved-acts">
+            {(justSaved.mine || project.staff) && !justSaved.rfi && <button type="button" className="btn primary pl-big" data-act="rfi" onClick={() => { setSelected(justSaved.id); setDialog({ kind: "rfi", id: justSaved.id }); }}>{t("plan.askRfi")}</button>}
+            {justSaved.rfi && project.staff && project.hubRef && <a className="btn pl-big" href="/hub#rfis">{t("plan.openRfi")}</a>}
+            <button type="button" className={`btn pl-big${justSaved.rfi ? " primary" : ""}`} data-act="send" onClick={() => { setSelected(justSaved.id); setDialog({ kind: "send", id: justSaved.id }); }}>{t("plan.sendTo")}</button>
+            <button type="button" className="btn ghost pl-big" onClick={() => startDraw()}><Pencil /> {t("plan.markMore")}</button>
+          </div>
+        </div>
+      ) : (
+        <div className="pl-tools pl-start">
+          {hint && <div className="pl-hint" role="note"><span className="grow">{t("plan.hint")}</span><button type="button" className="btn sm ghost" onClick={hintDone}>{t("plan.hintClose")}</button></div>}
+          <button type="button" className="btn primary pl-big pl-markup" data-act="markup" onClick={() => startDraw()}><Pencil /> {t("plan.markUp")}</button>
+        </div>
+      ))}
 
       {textAt && (
         <div className="mg-modal-scrim"><form className="mg-modal" onSubmit={(e) => { e.preventDefault(); addText(); }}>
@@ -489,7 +544,7 @@ function Viewer({ project, sheets, index, setIndex, focus, onClose }: {
 
       {panel && !drawing && (
         <aside className="pl-panel" aria-label={t("plan.markups")}>
-          <div className="row"><h2 className="grow">{t("plan.markups")}</h2><button type="button" className="btn sm ghost" onClick={() => setPanel(false)} aria-label={t("msg.close")}>×</button></div>
+          <div className="row"><h2 className="grow">{t("plan.markups")}</h2><button type="button" className="btn sm primary" onClick={() => startDraw()}><Pencil /> {t("plan.markUp")}</button><button type="button" className="btn sm ghost" onClick={() => setPanel(false)} aria-label={t("msg.close")}>×</button></div>
           {markups.length === 0 ? <p className="faint">{t("plan.noMarkups")}</p> : (
             <ul className="pl-mlist">
               {markups.map((m) => (
@@ -517,7 +572,7 @@ function Viewer({ project, sheets, index, setIndex, focus, onClose }: {
         </aside>
       )}
 
-      {dialog?.kind === "rfi" && current && <AskRfi project={project} markup={current} sheet={sheet} onClose={() => setDialog(null)} onDone={(staffDraft) => { setDialog(null); loadMarks(); setMsg(staffDraft ? "plan.rfiDraft" : "plan.rfiSent"); setPanel(true); }} />}
+      {dialog?.kind === "rfi" && current && <AskRfi project={project} markup={current} sheet={sheet} onClose={() => setDialog(null)} onDone={(staffDraft) => { setDialog(null); loadMarks(); setMsg(staffDraft ? "plan.rfiDraft" : "plan.rfiSent"); if (!saved) setPanel(true); }} />}
       {dialog?.kind === "send" && current && <SendTo project={project} markup={current} onClose={() => setDialog(null)} onSent={(conv) => router.push(convHref(conv))} />}
     </div>
   );
@@ -533,6 +588,15 @@ function Ink({ shapes, r, dim = false }: { shapes: Shape[]; r: number; dim?: boo
           strokeLinecap={s.t === "highlight" ? "butt" : "round"} strokeLinejoin="round" />;
       })}
     </g>
+  );
+}
+
+// the pencil on "Mark up" (owner 2026-12-10: the markup tools must be obvious)
+function Pencil() {
+  return (
+    <svg className="pl-pencil" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" /><path d="M13.5 6.5l4 4" />
+    </svg>
   );
 }
 

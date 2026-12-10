@@ -66,6 +66,7 @@ Counts at the bottom.
 | Delete (invoices stay, unassigned) | draws | office-draws | ✗ draws | ✗ matrix-gaps | ✗ matrix-gaps |
 | Prepare next draw (2026-12-09): cutoff, EAS Framing billed as labor, statement/hold/retainage/duplicates left off, draft only | draw-draft | draw-draft (Spanish panel) | ✗ draw-draft (no button, writes refused, crew-hours API 403); field + money switch: button, crew-hours API 403, reads crew totals only (no names/hours), no crew table or LABOR SUPPORT page | ✗ draw-draft | — |
 | Draft: remove/add bills, own lines, crew hours from the time clock (this project only; trade, rates, unapproved; office-only per-person lines), fee % project/one-off (default 12%), totals, cumulative Excel/PDF, "Framing / GC Labor" section, backup PDF (FRAMING / GC LABOR divider, LABOR SUPPORT, EAS divider), ready, delete; never submitted/funded | draw-draft | office-draw-draft | n/a | n/a | n/a |
+| Draw package builder (0050, 2026-12-10): Create draw on Loan Draws, block checklist, supplier tick-all, rates (no default, hint, <$40 warning), move/reorder, summary sheets, loose files, Build PDFs (sheet + supporting + combined), rebuild replaces, office-only supporting PDF, another project's file refused, phone, Spanish | draw-package | draw-package (Spanish) | ✗ draw-package (no button, no files); field + money switch: reads the draft and opens the sheet PDF, never the supporting PDF, can't store an office-only file | ✗ draw-package (neither PDF) | — |
 | Supplier materials (2026-12-09): import (dry run, apply twice, person-edited records kept), one row per job per supplier with "N invoices" in All Projects Invoices, project Invoices and Unpaid Bills (statement line replaced), Open shows the picture inline / PDF in a new tab, 390 px, each invoice a draw line with all pages in the backup PDF | supplier-materials | — (strings in es.ts) | n/a | n/a | n/a |
 
 ## Estimates
@@ -146,6 +147,28 @@ Counts at the bottom.
 | No money items on the calendar | n/a | n/a | calendar | n/a | n/a |
 | Read | calendar | office-calendar | calendar | ✗ calendar | ✗ calendar |
 | Delete | calendar | office-calendar | matrix-gaps | ✗ matrix-gaps | ✗ matrix-gaps |
+| Inspection details (0046) kept by the calendar's form; stage follows the calendar status | calendar | office-calendar | — | n/a | n/a |
+
+## Inspections (0046, owner OK 2026-12-10)
+
+The sub and client columns are portal users (calendar screen on, every calendar field ticked).
+
+| Action | owner | office | field | sub | outsider |
+|---|---|---|---|---|---|
+| Open the tab (Field group, after Daily Log); old records show their stage from the status | inspections | inspections | inspections (phone: one column, sticky "+ Inspection") | ✗ inspections (no tab, no code) | ✗ inspections (reads nothing) |
+| Add (Requested → tentative); permit #, agency, inspector | inspections | — | inspections (phone) | ✗ inspections | ✗ inspections |
+| Date → Scheduled; window | inspections | — | — | ✗ inspections | n/a |
+| Files per step (request confirmation, correction notice, photo with Take photo) | inspections | — | inspections (phone camera) | ✗ inspections (can't open the files) | n/a |
+| Failed + corrections; Make punch items (linked both ways) | inspections | — | — | n/a | n/a |
+| Request re-inspection (linked chain, history) | inspections | — | — | n/a | n/a |
+| Passed refused while punch items open, allowed with a reason | inspections | — | — | n/a | n/a |
+| Result date | inspections | inspections | — | n/a | n/a |
+| Bad values refused by the database (stage, javascript: link, step kind, long result, extra inspector keys) | inspections | — | — | n/a | n/a |
+| Portal calendar never carries the details | n/a | n/a | n/a | inspections (client and sub) | n/a |
+| Daily log result reaches the inspection; details kept | n/a | n/a | daily-logs | n/a | n/a |
+| All Projects list + filters (Waiting for a date, This week, Failed with open corrections, No result yet); a row opens it | inspections, allprojects | — | — | n/a | n/a |
+| Hostile text in every detail rendered as text (owner, office, field) | attacks14 | attacks14 | attacks14 | n/a | n/a |
+| Spanish (tab, new inspection sheet) | spanish | — | spanish | n/a | n/a |
 
 ## Overview, Needs Your Call, Update Log
 
