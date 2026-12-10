@@ -1001,13 +1001,13 @@ stored data: it shows the 0029 plan sheets through one read function.
 - **Open redirect after sign-in** (website only, no SQL): `/login?next=/\evil.com` and `/auth/callback` could send
   people to another site. One rule for every `?next=`: `src/lib/safe-next.mjs` (unit test `safe-next.test.mjs`).
 
-## Changed in 0046_draw_names (2026-12-10, owner request; no new data, table or field)
+## Changed in 0049_draw_names (2026-12-10, owner request; no new data, table or field)
 - **A draw can have a name instead of a number** ("Retainer", "Final", "3A"): the Hub's draw box takes text (page fix
   `draw-number-words`). The draw's existing `number` value in `hub_docs` just holds the words; nothing new is stored.
 - **What the client side sees of a sent draw** (the "Money to the client side" row above, share links and Portals):
   the draw's name now goes out as well as a plain number, only when it is a short safe name (letters, digits, spaces,
   `. # & ( ) / + -`, at most 40 characters); anything else still shows as just "Draw". Same people, same sections,
-  same switches as before. Test: `supabase/tests/draw_names.sql` (in `scripts/test-db.sh`). **Owner must run 0046.**
+  same switches as before. Test: `supabase/tests/draw_names.sql` (in `scripts/test-db.sh`). **Owner must run 0049.**
 
 ## Still open
 - **Server-side photo stripping:** stripping happens in the browser. Someone calling the API directly could skip it, but that only exposes their own photo's data. Enforcing it on the server needs an Edge Function.

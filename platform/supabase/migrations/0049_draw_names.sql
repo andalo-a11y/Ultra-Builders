@@ -1,4 +1,4 @@
--- 0046: a draw can be named with words, not only a number (owner 2026-12-10: "For the draw tab I need to be able to save
+-- 0049: a draw can be named with words, not only a number (owner 2026-12-10: "For the draw tab I need to be able to save
 -- draws with words too, not just numbers. For example Peaks 546 has a retainer invoice but it won't let me save without
 -- there being a number in the front."). No new tables, fields or personal data: a draw's "number" was always free JSON
 -- in hub_docs; only the Hub page refused words (fixed in scripts/hub-page-fixes.mjs, "draw-number-words").
