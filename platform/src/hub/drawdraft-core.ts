@@ -17,8 +17,9 @@
 //     per person, in the same "Framing / GC Labor" section. Per-person lines and hours are office-only (owner,
 //     admin, office): they come live from /api/hub/draw-labor and are never stored on the draft, which keeps
 //     only totals (laborTotal, laborHours, laborPeople, laborOpen) that field staff with the money switch may see;
-//     a line is hours x the project's rate for the trade Nicole picks for that person (company defaults framing $40,
-//     general $50, trim $60 an hour; owner-confirmed 2026-12-09). No trade picked = Needs input, never guessed;
+//     a line is hours x the project's BILLING rate for the trade Nicole picks for that person. There is no default rate
+//     (owner 2026-12-10: $25-40/h is what we PAY crew, not what we bill; real sheets billed Carpentry $75 / General $50 /
+//     Cleaning $50, 306 N Willow $60): a blank rate or no trade = Needs input, never guessed;
 //   - the contractor's fee %: the project's setting, else the company default 12% (owner 2026-12-09);
 //   - the cumulative sheet like our past sheets: every past draw's lines listed, only this draw's lines with amounts;
 //   - grouping, order and totals.
@@ -41,9 +42,10 @@ var DD = (function(){
   var LABOR_RE = /^(framing\s*\/\s*)?gc\s*labor$/i;
   var OLD_LABOR_IDS = ["labor:crew", "labor:eas", "std:GC Labor"];
   var CREW_TOTAL = "Crew labor (office only)";
-  // Company defaults (owner-confirmed 2026-12-09). Each project can change them (project.drawSettings).
-  var DEFAULTS = {feePct:12, rates:{framing:40, general:50, trim:60}};
-  var TRADES = ["framing","general","trim"];
+  // Company default fee % (owner 2026-12-09). Billing rates have NO default (owner 2026-12-10): each project sets its own
+  // contract rates (project.drawSettings.laborRates); blank = Needs input.
+  var DEFAULTS = {feePct:12, rates:{}};
+  var TRADES = ["carpentry","framing","general","trim","cleaning"];
   var EAS = /\beas(\s+framing)?\b/i;
   // Never a bill on a draw: billed to us by monthly statement (RULES 3.6).
   var LEFT_OFF = [
@@ -68,10 +70,10 @@ var DD = (function(){
       "w.hand":"{draw} is a draft someone started by hand; its bills are left off this one.",
       "q.date":"Invoice / billing date", "q.client":"Client block (name and address as on the sheet)", "q.terms":"Payment terms line",
       "q.section":"Section for {what}", "q.amount":"Amount for {what}", "q.line":"At least one line", "q.fee":"Contractor's fee %",
-      "q.trade":"Trade (framing / general / trim) for {name}: sets the hourly rate", "q.tradeN":"Crew: {n} person(s) still need a trade (office)", "q.rate":"Hourly rate for {trade} on this project",
+      "q.trade":"Trade (carpentry / framing / general / trim / cleaning) for {name}: sets the billing rate", "q.tradeN":"Crew: {n} person(s) still need a trade (office)", "q.rate":"Billing rate per hour for {trade} on this project (the contract rate; no default)",
       "q.unapproved":"{n} time entries ({h} h) in this period are not approved yet: approve them in Time review, then reload the hours (they stay off until then)",
       "q.office":"Crew hours: only owner, admin or office can load them from the time clock", "q.labor":"Crew hours not loaded yet (press Load crew hours)",
-      "t.framing":"Framing", "t.general":"General", "t.trim":"Trim",
+      "t.carpentry":"Carpentry", "t.framing":"Framing", "t.general":"General", "t.trim":"Trim", "t.cleaning":"Cleaning",
       "ui.btn":"Prepare next draw", "ui.prep":"Prepare {draw}", "ui.close":"Close",
       "ui.lastIs":"The last draw that went out is {draw}, sent {date}. Bills dated after it go on the next draw; earlier bills that were never on a draw are added too and marked Earlier.",
       "ui.noneYet":"No draw has gone out for this project yet: every bill not on a draw is included.",
@@ -122,10 +124,10 @@ var DD = (function(){
       "w.hand":"{draw} es un borrador que alguien empezó a mano; sus facturas quedan fuera de este.",
       "q.date":"Fecha de la factura / del cobro", "q.client":"Datos del cliente (nombre y dirección como en la hoja)", "q.terms":"Línea de condiciones de pago",
       "q.section":"Sección para {what}", "q.amount":"Monto para {what}", "q.line":"Al menos una línea", "q.fee":"% de honorarios del contratista",
-      "q.trade":"Oficio (estructura / general / acabados) de {name}: define la tarifa por hora", "q.tradeN":"Cuadrilla: falta el oficio de {n} persona(s) (oficina)", "q.rate":"Tarifa por hora de {trade} en este proyecto",
+      "q.trade":"Oficio (carpintería / estructura / general / acabados / limpieza) de {name}: define la tarifa de cobro", "q.tradeN":"Cuadrilla: falta el oficio de {n} persona(s) (oficina)", "q.rate":"Tarifa de cobro por hora de {trade} en este proyecto (la del contrato; no hay valor por defecto)",
       "q.unapproved":"{n} registros de horas ({h} h) de este periodo no están aprobados: apruébelos en Revisión de horas y vuelva a cargar las horas (hasta entonces quedan fuera)",
       "q.office":"Horas de la cuadrilla: solo el dueño, administración u oficina pueden cargarlas del reloj", "q.labor":"Horas de la cuadrilla sin cargar (pulse Cargar horas)",
-      "t.framing":"Estructura", "t.general":"General", "t.trim":"Acabados",
+      "t.carpentry":"Carpintería", "t.framing":"Estructura", "t.general":"General", "t.trim":"Acabados", "t.cleaning":"Limpieza",
       "ui.btn":"Preparar el siguiente cobro", "ui.prep":"Preparar {draw}", "ui.close":"Cerrar",
       "ui.lastIs":"El último cobro que salió es {draw}, enviado el {date}. Las facturas con fecha posterior van en el siguiente cobro; las anteriores que nunca estuvieron en un cobro también se agregan, marcadas Anterior.",
       "ui.noneYet":"Todavía no ha salido ningún cobro de este proyecto: se incluye toda factura que no esté en un cobro.",
@@ -254,7 +256,7 @@ var DD = (function(){
   function num(v){ return v !== null && v !== undefined && v !== "" && isFinite(Number(v)) ? Number(v) : null; }
   function settings(project){
     var s = (project && project.drawSettings) || {}, r = s.laborRates || {}, rates = {};
-    TRADES.forEach(function(t){ rates[t] = num(r[t]) !== null ? num(r[t]) : DEFAULTS.rates[t]; });
+    TRADES.forEach(function(t){ rates[t] = num(r[t]); });   // no default billing rate (owner 2026-12-10)
     return {feePct:num(s.feePct) !== null ? num(s.feePct) : DEFAULTS.feePct, feeFromProject:num(s.feePct) !== null, rates:rates, crewTrade:s.crewTrade || {}};
   }
   // The fee % a draft uses: its own (Nicole's one-off), else the project's, else 12%.
@@ -266,8 +268,10 @@ var DD = (function(){
     var list = c.length ? c.map(function(x){ return {id:x.id, name:x.name}; }) : STANDARD_SECTIONS.map(function(n){ return {id:"std:" + n, name:n}; });
     var at = -1;
     list.forEach(function(s, k){ if (at < 0 && LABOR_RE.test(String(s.name).trim())) at = k; });
-    if (at >= 0) { list[at] = {id:list[at].id, name:LABOR.name}; return list; }
-    return list.concat([LABOR]);
+    if (at >= 0) list[at] = {id:list[at].id, name:LABOR.name}; else list = list.concat([LABOR]);
+    // materials roll up to one sheet line under a "Materials" heading (draw package, owner 2026-12-10)
+    if (!list.some(function(x){ return /^materials$/i.test(String(x.name).trim()); })) list = list.concat([{id:"std:Materials", name:"Materials"}]);
+    return list;
   }
   function laborId(project){ var secs = sections(project); for (var i = 0; i < secs.length; i++) if (secs[i].name === LABOR.name) return secs[i].id; return LABOR.id; }
   function sectionOf(inv, project, learned){

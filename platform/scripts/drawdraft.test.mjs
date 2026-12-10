@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import { DRAW_CORE_JS } from "../src/hub/drawdraft-core.ts";
-const ctx = {}; vm.createContext(ctx); vm.runInContext(DRAW_CORE_JS + ";this.DD = DD;", ctx);
-const DD = ctx.DD;
+import { PKG_CORE_JS } from "../src/hub/drawpackage-core.ts";
+const ctx = {}; vm.createContext(ctx); vm.runInContext(DRAW_CORE_JS + PKG_CORE_JS + ";this.DD = DD; this.DP = DP;", ctx);
+const DD = ctx.DD, DP = ctx.DP;
 const J = (x) => JSON.parse(JSON.stringify(x));   // values from the test sandbox, compared as plain data
 const pdf = [{ id: "f", url: "/_blob/f", kind: "invoice", name: "x.pdf" }];
 const draws = [
@@ -81,7 +82,7 @@ const proj = { categories: [{ id: "c1", name: "Operating Expenses" }, { id: "c2"
 assert.deepEqual(J(DD.sections(proj).map((s) => s.id)), ["c1", "c2", "c3", "labor"]);
 assert.equal(DD.sections({}).length, DD.STANDARD_SECTIONS.length);
 assert.ok(DD.STANDARD_SECTIONS.includes("Framing / GC Labor") && !DD.STANDARD_SECTIONS.includes("GC Labor"));
-assert.deepEqual(J(DD.sections({ categories: [{ id: "k1", name: "GC Labor" }, { id: "k2", name: "Tile" }] })), [{ id: "k1", name: "Framing / GC Labor" }, { id: "k2", name: "Tile" }]);
+assert.deepEqual(J(DD.sections({ categories: [{ id: "k1", name: "GC Labor" }, { id: "k2", name: "Tile" }] })), [{ id: "k1", name: "Framing / GC Labor" }, { id: "k2", name: "Tile" }, { id: "std:Materials", name: "Materials" }], "a Materials heading is added for the materials roll-up");
 assert.equal(DD.laborId({ categories: [{ id: "k1", name: "framing / gc labor" }] }), "k1");
 assert.ok(!DD.sections({}).some((x) => /EAS/.test(x.name)), "no separate 'Labor - EAS Framing' section");
 const g = DD.group([{ vendor: "Z", section: "c3", invoiceDate: "2026-11-02" }, { vendor: "A", section: "c3", invoiceDate: "2026-11-03" }, { vendor: "M", section: "c2" }, { vendor: "Q", section: "" }, { vendor: "B", section: "c1" }, { vendor: "EAS Framing", section: "labor:eas" }],
@@ -112,13 +113,16 @@ assert.equal(DD.settings({}).feeFromProject, false);
 // Crew labor: approved hours per person x the rate for the trade Nicole picked; no trade = Needs input, no amount.
 const ent = [{ userId: "u1", name: "Ana", minutes: 600, approved: true }, { userId: "u1", name: "Ana", minutes: 30, approved: true },
   { userId: "u2", name: "Beto", minutes: 480, approved: true }, { userId: "u3", name: "Caro", minutes: 240, approved: false }];
-const lab = DD.laborLines(ent, { drawSettings: { crewTrade: { u1: "framing" }, laborRates: { trim: 65 } } }, [{ userId: "u2", trade: "trim" }]);
+const lab = DD.laborLines(ent, { drawSettings: { crewTrade: { u1: "framing" }, laborRates: { framing: 40, trim: 65 } } }, [{ userId: "u2", trade: "trim" }]);
 assert.deepEqual(J(lab.people.map((x) => [x.name, x.hours, x.trade, x.rate, x.amount])), [["Ana", 10.5, "framing", 40, 420], ["Beto", 8, "trim", 65, 520]]);
 assert.deepEqual(J(lab.unapproved), { n: 1, hours: 4 });
 const lab2 = DD.laborLines(ent, {}, []);
 assert.equal(lab2.people[0].amount, null, "no trade picked: no amount, never a guessed rate");
-assert.deepEqual(J(DD.reprice([{ userId: "u2", name: "Beto", minutes: 480, trade: "general" }], {}).map((x) => x.amount)), [400]);
-assert.deepEqual(J(DD.settings({}).rates), { framing: 40, general: 50, trim: 60 });
+// No default billing rate (owner 2026-12-10: $25-40/h is crew PAY, not what we bill): a trade with no project rate has no amount.
+assert.deepEqual(J(DD.reprice([{ userId: "u2", name: "Beto", minutes: 480, trade: "general" }], {}).map((x) => x.amount)), [null]);
+assert.deepEqual(J(DD.reprice([{ userId: "u2", name: "Beto", minutes: 480, trade: "general" }], { drawSettings: { laborRates: { general: 50 } } }).map((x) => x.amount)), [400]);
+assert.deepEqual(J(DD.settings({}).rates), { carpentry: null, framing: null, general: null, trim: null, cleaning: null });
+assert.ok(DD.needs({ laborState: "loaded" }, {}, "en", [{ name: "Beto", trade: "general", rate: null }]).some((s) => /Billing rate per hour for general/.test(s)), "a trade with no rate is Needs input");
 assert.deepEqual(J(DD.laborPeriod("2026-11-23", "2026-12-09")), { from: "2026-11-24", to: "2026-12-09" });
 
 // Totals in cents (labor included); no fee % = no total (never guessed).
@@ -161,6 +165,7 @@ assert.equal(DD.ref("INV #0123"), "123");
 
 // The page script never sets a sent status: every write goes through saveDraft, which forces status "draft".
 const UI = readFileSync(new URL("../src/hub/drawdraft.ts", import.meta.url), "utf8");
+const PKUI = readFileSync(new URL("../src/hub/drawpackage.ts", import.meta.url), "utf8");
 assert.doesNotMatch(UI, /status\s*:\s*["'](submitted|funded)["']/, "the app must never mark a draw submitted/funded");
 assert.doesNotMatch(UI, /\.(send|sendMessage)\(/, "the app must never send anything");
 assert.match(UI, /if \(k !== "status" && k !== "fundedDate" && k !== "fundedAmount"\) p\[k\] = patch\[k\]; \}\);\n  p\.status = "draft";/);
@@ -172,7 +177,15 @@ assert.doesNotMatch(UI, /(saveDraft|crewSummary)\([^;]*labor:\s*(r\.people|lab\b
 assert.match(UI, /function crewSummary\(id, people, extra\)\{ return saveDraft\(id, Object\.assign\(\{labor:null\}, DD\.laborSummary\(people\)/);
 assert.match(UI, /var office = window\.__ubOffice === true/);
 assert.match(UI, /function laborSupport\(doc, L, font, bold, d, s\)\{\n  if \(!office\) return;/);
-assert.match(UI, /divider:"FRAMING \/ GC LABOR"/);
+assert.match(PKG_CORE_JS, /t:"FRAMING \/ GC LABOR"/);
+// The package builder (src/hub/drawpackage.ts) runs inside the same script: it never sends, never sets a sent status,
+// writes only through saveDraft (forced "draft") and stores the PDFs with LABOR SUPPORT office-only.
+assert.doesNotMatch(PKUI, /status\s*:\s*["'](submitted|funded)["']/);
+assert.doesNotMatch(PKUI, /\.(send|sendMessage|set|update)\(/, "the package builder writes only through saveDraft / saveSettings / link");
+assert.match(PKUI, /assets\.upload\(file, \{money:true, office:o\.kind === "package" \|\| o\.kind === "combined"\}\)/);
+assert.match(PKUI, /if \(pkBusy \|\| !office \|\| d\.status !== "draft"\) return;/, "only owner/admin/office build, only on a draft");
+assert.match(UI, /\$\{PKG_UI_JS\}\n\}\)\(\);`;/, "the package builder is inside the draft script");
+assert.match(UI, /if \(!office\) \{ toast\(PW\("pk\.createOffice"\)\); return; \}/, "only owner/admin/office create a draw");
 const ROUTE = readFileSync(new URL("../src/app/hub/route.ts", import.meta.url), "utf8");
 assert.match(ROUTE, /window\.__ubOffice=\$\{manager \? "true" : "false"\}/);
 // Supplier materials (docs/plans/supplier-materials.md): invoices imported one by one carry supplierGroup. They are
@@ -196,7 +209,7 @@ assert.match(ROUTE, /window\.__ubOffice=\$\{manager \? "true" : "false"\}/);
   assert.deepEqual(J(DD.invoiceFiles(sup[1]).map((f) => f.id)), ["p2", "p3"], "both page pictures of a two-page invoice go in the backup, never the waiver");
   assert.deepEqual(J(DD.invoiceFiles(sup[0]).map((f) => f.id)), ["p1"]);
   assert.deepEqual(J(DD.invoiceFiles(sup[2])), []);
-  const UI2 = readFileSync(new URL("../src/hub/drawdraft.ts", import.meta.url), "utf8");
+  const UI2 = readFileSync(new URL("../src/hub/drawdraft.ts", import.meta.url), "utf8") + PKUI;
   assert.match(UI2, /files = i \? DD\.invoiceFiles\(i\) : \[\]/, "the backup PDF uses every invoice file of each line");
   // draw-day rule (owner 2026-12-09): a supplier invoice dated ON the last sent draw's day is new on the next draw;
   // one dated before it with the billing status the import sets (already billed) is left off
@@ -223,6 +236,86 @@ assert.match(ROUTE, /window\.__ubOffice=\$\{manager \? "true" : "false"\}/);
   assert.ok(oldp.skipped.some((x) => x.invoiceId === "o4"), "the import's supplierIgnored flag is honoured");
   assert.ok(oldOn.includes("o5"), "…but not when money is still owed");
   assert.ok(oldOn.includes("o6"), "other bills are not touched by the 60-day rule");
-  assert.match(UI2, /function onePage\(\)\{ if \(fk >= files\.length\) return Promise\.resolve\(\);/);
+  assert.match(PKUI, /return files\.reduce\(function\(q, f\)\{ return q\.then\(function\(\)\{ return addFile\(st, f\.url, label, f\.name\); \}\); \}, Promise\.resolve\(\)\);/, "every page file of an invoice, in order");
+}
+
+// ---- draw package builder (src/hub/drawpackage-core.ts; owner-approved design 2026-12-10) ----
+{
+  const f = (n) => [{ id: "f" + n, url: "/_blob/" + String(n).repeat(32).slice(0, 32), kind: "invoice", name: "x.pdf" }];
+  const project = { name: "Pkg", categories: [{ id: "std:Plumbing", name: "Plumbing", budget: 1000 }, { id: "std:Materials", name: "Materials", budget: 0 }] };
+  const invs = [
+    { id: "o1", vendor: "Bruin Waste", invoiceNo: "B1", invoiceDate: "2026-11-03", amount: 300, attachments: f(1), link: "https://qbo.intuit.com/app/bill?txnId=1" },
+    { id: "e1", vendor: "EAS Framing LLC", invoiceNo: "E1", invoiceDate: "2026-11-04", amount: 4000, attachments: f(2) },
+    { id: "s1", vendor: "Rehearsal Plumbing", invoiceNo: "P1", invoiceDate: "2026-11-05", amount: 500, category: "std:Plumbing", attachments: [], notInQb: true },
+    { id: "m1", vendor: "Builders FirstSource", supplierGroup: "Builders FirstSource", invoiceNo: "9001", invoiceDate: "2026-11-06", amount: 100.1, attachments: f(3), supplierSource: { kind: "quickbooks", billId: "7" } },
+    { id: "m2", vendor: "Montrose Millwork", invoiceNo: "MM1", invoiceDate: "2026-11-02", amount: 50, attachments: f(4) },
+    { id: "m3", vendor: "Ace Hardware", supplierGroup: "Ace Hardware", invoiceNo: "A1", invoiceDate: "2026-11-07", amount: 9.9, attachments: f(5) },
+  ];
+  const byId = (id) => invs.find((i) => i.id === id);
+  const lines = invs.map((i) => ({ invoiceId: i.id, vendor: i.vendor, invoiceNo: i.invoiceNo, invoiceDate: i.invoiceDate, amount: i.amount, section: DD.isEas(i.vendor) ? DD.laborId(project) : (i.category || ""), eas: DD.isEas(i.vendor), flag: i.id === "s1" ? "earlier" : "new" }));
+  const bl = J(DP.arrange(lines, byId, project, {}));
+  assert.deepEqual(bl.map((b) => b.id), ["overhead", "labor", "subs", "materials"], "block order: Overhead, Labor, Subcontractors, Materials");
+  assert.deepEqual(bl.map((b) => b.rows.map((r) => r.invoiceId)), [["o1"], ["e1"], ["s1"], ["m3", "m2", "m1"]], "materials: by supplier, then by date");
+  assert.equal(bl[1].rows[0].block, "labor", "EAS Framing is labor (our payroll crew), never a sub");
+  // materials grouped by supplier: Montrose Millwork is Builders FirstSource (RULES §10); count and total per supplier
+  assert.deepEqual(bl[3].suppliers.map((s) => [s.name, s.count, s.total]), [["Ace Hardware", 1, 9.9], ["Builders FirstSource", 2, 150.1]].sort((a, b) => a[0].localeCompare(b[0])));
+  assert.equal(bl[3].total, 160);
+  // Nicole's order within a block, and moving a row to another block
+  const re = J(DP.arrange(lines.map((l) => l.invoiceId === "s1" ? { ...l, block: "overhead" } : l), byId, project, { overhead: ["s1", "o1"] }));
+  assert.deepEqual(re[0].rows.map((r) => r.invoiceId), ["s1", "o1"]); assert.equal(re[2].rows.length, 0);
+  // warnings per row
+  assert.deepEqual(J(DP.warnings(bl[0].rows[0])), [], "file, in QuickBooks (bill link), new");
+  assert.deepEqual(J(DP.warnings(bl[2].rows[0])), ["noFile", "notInQb", "earlier"]);
+  assert.deepEqual(J(DP.warnings(bl[3].rows.find((r) => r.invoiceId === "m2"))), ["qbUnchecked"], "never guessed: not checked");
+  assert.deepEqual(J(DP.warnings(bl[3].rows.find((r) => r.invoiceId === "m1"))), []);
+  // the sheet: materials ONE line per draw, the rest one line per invoice
+  const roll = J(DP.rollMaterials(lines, byId, project, { number: 9 }));
+  assert.deepEqual(roll.lines.map((l) => l.invoiceId), ["o1", "e1", "s1"]);
+  assert.equal(roll.roll.amount, 160); assert.deepEqual(roll.roll.ids.sort(), ["m1", "m2", "m3"]);
+  assert.equal(roll.roll.label, "Materials — Draw 9"); assert.equal(roll.roll.section, "std:Materials");
+  assert.equal(DP.rollMaterials(lines, byId, project, { number: 9, materialsLabel: "Framing Materials — Draw Nine" }).roll.label, "Framing Materials — Draw Nine");
+  assert.equal(DP.rollMaterials(lines.filter((l) => !/^m/.test(l.invoiceId)), byId, project, {}).roll, null);
+  // the totals are the same with the roll-up (DD.totals over every bill)
+  assert.equal(DD.totals(lines, [], 12, 0, []).hard, 4960);
+  // crew: one line per trade at the project's billing rate; no default rate
+  assert.deepEqual(J(DP.rates({})), { carpentry: null, framing: null, general: null, trim: null, cleaning: null }, "no default billing rate");
+  const pj = { drawSettings: { laborRates: { carpentry: 75, cleaning: 30 }, crewTrade: { u1: "carpentry", u2: "carpentry", u3: "general" } } };
+  const ppl = DD.laborLines([{ userId: "u1", name: "A", minutes: 600, approved: true }, { userId: "u2", name: "B", minutes: 120, approved: true }, { userId: "u3", name: "C", minutes: 60, approved: true }], pj).people;
+  const tl = J(DP.tradeLines(ppl));
+  assert.deepEqual(tl.map((x) => [x.name, x.hours, x.amount, x.people]), [["Carpentry Labor", 12, 900, 2]], "one line per trade; a trade with no rate is not priced");
+  assert.equal(tl[0].label, "Carpentry Labor — 12.00 h × $75.00/h");
+  assert.deepEqual(J(DP.laborNeeds(ppl, DP.rates(pj))), [{ k: "pq.rate", v: { trade: "General" } }], "a blank rate is Needs input and blocks the labor block");
+  assert.deepEqual(J(DP.lowRates(DP.rates(pj))), ["cleaning"], "a billing rate under $40 (crew pay) gets a soft warning");
+  assert.match(DP.say("en", { k: "pk.rateLow", v: { trade: "Cleaning", rate: "$30" } }), /below crew pay/);
+  assert.equal(DP.lastRates([{ id: "x", number: 8, status: "submitted", requestedDate: "2026-11-01", laborRatesUsed: { carpentry: 75, general: "" } }]).rates.carpentry, 75, "the last sent draw's rates are a hint");
+  assert.equal(DP.lastRates([{ id: "x", number: 8, status: "draft", laborRatesUsed: { carpentry: 75 } }]), null, "never from a draft");
+  // page order: LABOR SUPPORT right after overhead, always; EAS under its divider; materials last; loose files where chosen
+  const plan = J(DP.pagePlan({ blocks: bl, office: true, crew: true, summary: true, bva: true, loose: [{ id: "L1", at: "subs" }, { id: "L2" }] }));
+  assert.deepEqual(plan.map((e) => e.k === "bill" ? e.invoiceId : e.k === "divider" ? "|" + e.t : e.k === "loose" ? "+" + e.id : e.k),
+    ["cover", "summary", "bva", "o1", "|FRAMING / GC LABOR", "laborSupport", "|LABOR - EAS FRAMING", "e1", "s1", "+L1", "|MATERIALS", "m3", "m2", "m1", "+L2"].map((x) => x),
+    JSON.stringify(plan));
+  const noOffice = J(DP.pagePlan({ blocks: bl, office: false, crew: true }));
+  assert.ok(!noOffice.some((e) => e.k === "laborSupport"), "LABOR SUPPORT only for owner/admin/office");
+  const split = J(DP.pagePlan({ blocks: bl, office: true, crew: false, split: true }));
+  assert.deepEqual(split.filter((e) => e.part === 2).map((e) => e.k), ["cover", "divider", "bill", "bill", "bill"], "materials in a second PDF when split");
+  // summary sheets: numbers from app data only; a missing budget is Needs input
+  const sentD = [{ id: "d8", number: 8, status: "funded", requestedDate: "2026-10-01", requestedAmount: 700 }];
+  const inv2 = invs.concat([{ id: "old", vendor: "Rehearsal Plumbing", invoiceNo: "P0", invoiceDate: "2026-09-01", amount: 200, category: "std:Plumbing", drawId: "d8", paidAmount: 200 }]);
+  const btd = J(DP.billedToDate({ draws: sentD.concat([{ id: "dr", status: "draft" }]), invoices: inv2, project, draftId: "dr", current: { lines, extra: [{ section: "std:Plumbing", amount: 50 }], crewTotal: 900 } }));
+  const plumb = btd.rows.find((r) => r.id === "std:Plumbing");
+  assert.deepEqual([plumb.budget, plumb.prev, plumb.now, plumb.toDate, plumb.pct], [1000, 200, 550, 750, 75]);
+  const mat = btd.rows.find((r) => r.id === "std:Materials");
+  assert.equal(mat, undefined, "no budget and nothing billed in the section: no row");
+  assert.ok(btd.needs.some((n) => n.k === "pq.budget"), "missing budget: Needs input");
+  assert.equal(btd.total.toDate, 200 + 4960 + 50 + 900); assert.equal(btd.requestedSent, 700); assert.equal(btd.sentDraws, 1);
+  const bva = J(DP.budgetVsActual({ project, invoices: inv2 }));
+  const bp = bva.rows.find((r) => r.id === "std:Plumbing");
+  assert.deepEqual([bp.budget, bp.actual, bp.paid, bp.remaining, bp.pct], [1000, 700, 200, 300, 70]);
+  assert.equal(bva.rows.find((r) => r.id === "std:Materials").budget, null);
+  assert.equal(bva.rows.find((r) => r.name === "Uncategorized").actual, 4460.0);
+  assert.deepEqual(J(DP.budgetVsActual({ project: {}, invoices: [] }).needs), [{ k: "pq.cats" }]);
+  // limits and words
+  assert.equal(DP.LIMITS.warnBytes, 20 * 1048576); assert.equal(DP.LIMITS.maxPages, 300);
+  assert.deepEqual(Object.keys(DP.WORDS.es).sort(), Object.keys(DP.WORDS.en).sort(), "every package word in Spanish too");
 }
 console.log("drawdraft core tests passed");

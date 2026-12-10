@@ -128,7 +128,12 @@ const apiLabor = (p, from, to) => p.evaluate(async ([pr, f, t]) => { const r = a
     await panel(o).locator("[data-dd-crew]").click();
     check("Reload crew hours: 18 h, nothing waiting for approval", await waitFor(() => { const r = row(D(id)) || {}; return r.laborHours === 18 && r.laborUnapproved.n === 0; }, 15000));
     await sleep(600);
+    // billing rates are per-project contract rates with NO default (owner 2026-12-10): blank until Nicole types one
+    check("No default billing rate: every rate box is blank", (await panel(o).locator('[id^="dd-rate-"]').evaluateAll((els) => els.map((e) => e.value))).every((v) => v === ""));
     await panel(o).locator("select[data-dd-trade]").selectOption("framing"); await sleep(1200);
+    check("Trade picked but no billing rate yet: no amount, still open (Needs input)", await waitFor(() => { const r = row(D(id)) || {}; return !r.laborTotal && r.laborOpen === 1; }));
+    await setField(o, "#dd-rate-framing", "40");
+    check("Framing billing rate typed for this project ($40), saved on the project", await waitFor(() => (((row(P) || {}).drawSettings || {}).laborRates || {}).framing === 40));
     check("Pick the trade: framing $40/h → 18 h × $40 = $720.00 (the draft keeps only the total)", await waitFor(() => { const r = row(D(id)) || {}; return r.laborTotal === 720 && r.laborOpen === 0 && !Array.isArray(r.labor); }));
     check("…remembered for this person on this project", await waitFor(() => (((row(P) || {}).drawSettings || {}).crewTrade || {})[FIELD()] === "framing"));
 
@@ -176,7 +181,7 @@ const apiLabor = (p, from, to) => p.evaluate(async ([pr, f, t]) => { const r = a
     const x = await dl(o, "[data-dd-xlsx]");
     check("Download sheet (Excel): named like our files, a real .xlsx", /_Draw 3_\d{8}\.xlsx$/.test(x.name), x.name);
     const xs = x.buf.toString("utf8");
-    check("…this draw's lines, EAS and the crew line (hours × rate) under 'Framing / GC Labor', and the DRAFT line", x.buf.slice(0, 2).toString() === "PK" && xs.includes(V + "Electric") && xs.includes("Framing / GC Labor") && !xs.includes("Labor — EAS Framing") && xs.includes("Labor (EAS Framing)") && xs.includes("18.00 h × $40.00/h (Framing)") && /DRAFT/.test(xs));
+    check("…this draw's lines, EAS and the crew line (one line per trade, hours × rate) under 'Framing / GC Labor', and the DRAFT line", x.buf.slice(0, 2).toString() === "PK" && xs.includes(V + "Electric") && xs.includes("Framing / GC Labor") && !xs.includes("Labor — EAS Framing") && xs.includes("Labor (EAS Framing)") && xs.includes("Framing Labor — 18.00 h × $40.00/h") && /DRAFT/.test(xs));
     check("…cumulative: Draw 2's bills listed (no amount), marked Draw 2", xs.includes(V + "Tile " + mmdd(days(-24))) && xs.includes(">Draw 2<"));
     const pdf = await dl(o, "[data-dd-pdf]");
     check("Download sheet (PDF)", /_Draw 3_\d{8}\.pdf$/.test(pdf.name) && pdf.buf.slice(0, 5).toString() === "%PDF-", pdf.name);
@@ -189,6 +194,7 @@ const apiLabor = (p, from, to) => p.evaluate(async ([pr, f, t]) => { const r = a
     await panel(o).locator("[data-dd-ready]").click();
     check("Mark ready: review = ready, requested amount = the total, status stays draft",
       await waitFor(() => { const r = row(D(id)) || {}; return r.review === "ready" && r.requestedAmount === 7557 && r.feePctUsed === 10 && r.status === "draft"; }), JSON.stringify(row(D(id))).slice(0, 300));
+    check("…the billing rates used are recorded on the draw (the next draft's hint)", ((row(D(id)) || {}).laborRatesUsed || {}).framing === 40);
     await sleep(600);
     check("…the panel says Ready for Nicole to send", /Ready for Nicole to send/.test(await panel(o).innerText()));
     await panel(o).locator("[data-dd-unready]").click();

@@ -471,7 +471,7 @@ history: `docs/plans/draw-history-map.md`. No new table, policy or third party; 
 | Draft lines: invoice id, vendor, invoice #, date, amount, section (EAS Framing in "Framing / GC Labor"), flag, notes; `removed` invoice ids | EAS Framing 11202026 · $4,000 · Framing / GC Labor | same record | **C1-financial** | as above | as above | as above |
 | **Crew labor totals only**: `laborTotal` ($), `laborHours` (all crew together), `laborPeople` (count), `laborOpen` (count still needing a trade), `laborUnapproved` {n, hours}; `laborState`, `laborFrom`, `laborTo`. **No names, user ids or per-person hours** (the round-2 `labor` list is cleared to null on the next save) | $720.00 · 18 h · 1 person · 0 open | same record | C1-financial (no person named) | as above | Totals written by owner/admin/office from the live lines; others can't load them | as above |
 | Nicole's own entries: `extra` lines (label, section, amount), one-off `feePct`, `retainerCredit`, `client` block, `scope`, `terms`; at Ready: `totals`, `feePctUsed`, `requestedAmount`, `requestedDate` | PM (5 weeks) $1,750 · 10% one-off · "PAYMENT TERMS: DUE IN 14 DAYS" | same record | **C1-financial**; client block is C2 (business name/address) | as above | as above | as above |
-| Project draw settings (`drawSettings`): fee % (default 12%), hourly rates per trade (defaults framing $40, general $50, trim $60 — owner-confirmed 2026-12-09), trade per person (`crewTrade`: user id → trade) | 12% · framing $40 · {user: framing} | `hub_docs` `projects/<id>` (the project record) | **C1-financial**; `crewTrade` links a person to a billing rate (C2) | Money staff only: `hub_view` already gives people without the switch only name/address/team/contacts of a project. `crewTrade` holds no hours or amounts | Owner/admin/office in the panel (rates and trades are hidden from others) | With the project |
+| Project draw settings (`drawSettings`): fee % (default 12%), **billing** rates per trade (carpentry, framing, general, trim, cleaning; **no default since 2026-12-10** — the earlier $40/$50/$60 were not confirmed billing rates; blank = Needs input; see §8aj), trade per person (`crewTrade`: user id → trade) | 12% · carpentry $75 · {user: carpentry} | `hub_docs` `projects/<id>` (the project record) | **C1-financial**; `crewTrade` links a person to a billing rate (C2) | Money staff only: `hub_view` already gives people without the switch only name/address/team/contacts of a project. `crewTrade` holds no hours or amounts | Owner/admin/office in the panel (rates and trades are hidden from others) | With the project |
 | Time-clock entries read for the period (date, person, paid minutes, approved yes/no, work types) | 12/02 · Ana R. · 8.00 h · framing | Read from `time_entries` by `/api/hub/draw-labor` (owner/admin/office only, 403 for others; the user's own session, RLS applies) | C2 | Owner, admin, office | — (read only) | **Not stored**: per-person lines shown in the panel (office only) and printed on the LABOR SUPPORT page of the backup PDF (office only). No locations, notes or lunch details are read |
 | Bills on the draft | invoice `drawId` = the draft's id | existing `invoices` records | C1-financial | as invoices | as invoices | unchanged |
 | Downloaded sheet (.xlsx / PDF) and supporting-invoices PDF ("FRAMING / GC LABOR" divider; LABOR SUPPORT page listing time entries for owner/admin/office only; others get one "Crew labor (office only)" total line and no LABOR SUPPORT page) | `Ultra Builders_Peaks 617_Draw 5_12092026.pdf` | Built in the browser, saved to the person's device | C1-financial; C2 (crew hours, office downloads only) | The person who downloads | — | Not stored by us |
@@ -921,6 +921,40 @@ shows "Needs input" until the contract terms are set; architects see selections 
   reopen and order list; reminders; copy; moved phase; project delete), plus the standing probes in `attacks14.sql`.
 - **Deploy order:** run 0043, then deploy the website. If the website goes first, `/api/hub/selections` and
   `/api/portal/selections` answer `{off: true}` (function missing) and the page keeps Selections hidden.
+### 8aj. Draw package builder (owner-approved design 2026-12-10) — `0050_draw_package.sql` — **owner-approved design 2026-12-10; SQL not run yet**
+
+Loan Draws → **Create draw** (owner, admin, office; the Invoices tab's "Prepare next draw" opens the same panel) builds on
+§8t: a checklist of everything since the last SENT draw in four blocks (Overhead, Labor, Subcontractors, Materials by
+supplier), then **Build PDFs** makes the two PDFs Nicole sends today (draw sheet + Supporting Invoices, optionally one
+combined PDF and/or the materials as a second PDF) in the browser with pdf-lib and keeps them on the **draft** draw.
+Nothing is sent; the draw is never set to submitted or funded; a sent draw is never changed. Plan:
+`docs/plans/draw-package.md`. **No new table, bucket or third party; no C3.** One new column (`hub_files.office_only`).
+
+| Data | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Package attachments on the draft: `packages` [{kind (sheet / package / combined / materials), fileId, url, name, builtAt, builtBy (staff name), pages, bytes, items (invoice ids)}], `pkgBuiltAt`, `laborRatesUsed` (trade → $/h billed, also written at Ready; the next draft's hint) | `{kind: "package", name: "Ultra Builders_306 N Willow_Draw 26_Supporting Invoices_12102026.pdf", pages: 152, bytes: 8.4 MB}` | `hub_docs` `projects/<id>/draws/<id>` (money collection) | **C1-financial** (`builtBy`: staff name, C2) | As the draft (§8t): owner, admin, office, field with the money switch. Never on Portals or share links (`portal_native` / `hub_guest_record` copy only number, status, amounts, dates) | Owner/admin/office in the page; the database (`hub_docs_draw_pkg` trigger, 0050) refuses packages from anyone else, on a draw that isn't a draft, with files of another project or company, or a supporting-invoices PDF not marked office-only | Until replaced by a rebuild (the old files are forgotten) or the draft is deleted; as any draw once Nicole sends it |
+| Checklist choices on the draft: line `block` (overhead / labor / subs / materials), `pkgOrder` (block → invoice ids), `materialsLabel`, `pkg` {summary, bva, combined, split} | Paint moved to Overhead · "Framing Materials — Draw Nine" | same record | C1-financial | as above | as above | as above |
+| **Stored draw sheet PDF** (`kind: sheet`) | the sheet Nicole sends | `hub_files` + the private `hub-files` bucket, money file | **C1-financial** | Money staff of the company (as any money file) | Owner/admin/office (upload with `money: true`) | Until a rebuild replaces it or the draft is deleted |
+| **Stored Supporting Invoices PDF / combined PDF** (`kind: package / combined / materials`): every invoice file in order, the optional summary sheets and, for owner/admin/office builds, the **LABOR SUPPORT** page (each crew member's dated approved hours, trade and billing rate) | 152 pages · LABOR SUPPORT: Ana R. 12/02 8.00 h … | same, with `office_only = true` | **C1-financial; C2 (crew names and hours)** | **Owner, admin, office only** (0050: restrictive rules on the file row and the stored object, so `/_blob`, signed links, `hub_file_link`, `assistant_file` and forget all refuse field staff with the money switch, guests and other companies) | Owner/admin/office (`/api/hub/upload` with `office: true` → `hub_file_office_only`; refused 403 for anyone else) | as above |
+| `hub_files.office_only` (new column, default false) | true | `public.hub_files` | Internal | (the row's readers, as above) | Only `hub_file_office_only` (owner/admin/office, own unstored file) | With the file |
+| Loose supporting files on the draft: `pkgLoose` [{id, url, name, contentType, size, at (start / overhead / labor / subs / end)}] — card receipts, cost trackers (PDF or picture) | `amex-nov.pdf` · after labor | `hub_docs` draft + `hub_files` money files | C1-financial | Money staff | Owner/admin/office in the panel | With the draft (removed from the draft = file forgotten) |
+| Summary sheets inside the PDF: billed to date / cost to date per section (budget, billed previous, this draw, to date, %), Budget vs Actual per budget category | Electrical · $20,000 · $1,000 · $2,500 · 17.5% | only inside the stored PDF | C1-financial | as the PDF | — (built from app data only; a missing budget prints "Needs input") | as the PDF |
+| Project **billing** rates (`drawSettings.laborRates`), now with no default | carpentry $75 · general $50 · cleaning $50 | `hub_docs` project record (§8t row) | **C1** | Money staff (as §8t) | Owner/admin/office | With the project |
+
+- **Crew pay rates are never used here.** The $25–$40/h crew is paid (owner 2026-12-10) is C2 / office-only and is not
+  read, stored or printed by the draw tools; a billing rate typed under $40/h only shows "below crew pay — check".
+- PDFs are built in the browser with the existing pdf-lib 1.17.1 (our own site, SRI-pinned); pictures are redrawn as
+  JPEG about 150 dpi; password-protected or broken files become a labeled page. **No third party receives any data.**
+- **Tested:** `supabase/tests/draw_package.sql` (in `scripts/test-db.sh`: office marks/attaches, field with the money
+  switch can't mark, attach, read the office-only row/object/link/assistant details or forget it, can read the sheet;
+  field without money, client and sub guests, other company and signed out get nothing; another project's or company's
+  file, a missing file, a non-office-only supporting PDF, bad kinds and a sent draw refused; Portals and guest records
+  carry no files; rebuild replace; the sync key), `scripts/drawdraft.test.mjs` (blocks, materials roll-up, supplier
+  groups, no default rate / Needs input, low-rate warning, page order, summary math, never Submitted), rehearsal
+  `scripts/rehearsal/draw-package.cjs` (plus `draw-draft.cjs`, `draws.cjs`).
+- **Deploy order:** run 0050 first (the website's upload with `office: true` calls `hub_file_office_only`; before 0050
+  the Build button's upload of the supporting PDF fails with an error and nothing is attached).
+
 ### 8ai. Plans tab in each Hub project, and the AI takeoff queue (owner OK 2026-12-09) — `0044_plans_tab_takeoff.sql` — **owner OK 2026-12-09 (plans tab, AI takeoff option A); SQL not run yet**
 
 Plans: `docs/plans/messaging-and-plan-markup.md` "Plans tab"; `docs/plans/estimator.md` Phase 4; runbook
@@ -1076,6 +1110,11 @@ Plan: `docs/plans/project-notes-cleanup.md`; drafts `docs/plans/project-notes-cl
   the draw's name now goes out as well as a plain number, only when it is a short safe name (letters, digits, spaces,
   `. # & ( ) / + -`, at most 40 characters); anything else still shows as just "Draw". Same people, same sections,
   same switches as before. Test: `supabase/tests/draw_names.sql` (in `scripts/test-db.sh`). **Owner must run 0049.**
+
+## Changed in 0050_draw_package (2026-12-10, owner-approved design; §8aj)
+- `hub_files.office_only` + restrictive read rules on the file row and its stored object (owner/admin/office only), a
+  trigger on draw records that checks package attachments, and `hub_file_forget` / `assistant_file` respecting
+  office-only files. `hub_apply` (0045) is not re-created. **Owner must run 0050.**
 
 ## Still open
 - **Server-side photo stripping:** stripping happens in the browser. Someone calling the API directly could skip it, but that only exposes their own photo's data. Enforcing it on the server needs an Edge Function.
