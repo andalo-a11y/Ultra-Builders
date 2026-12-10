@@ -49,6 +49,10 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth - 
   put(FOX, "punch", "allp_p1", { title: `${TAG} touch-up paint`, status: "todo", createdAt: today });
   put(PROJ, "estimates", "allp_est1", { vendor: `${TAG} Roofing`, type: "Proposal", date: today, amount: 15500, status: "open", attachments: [] });
   put(FOX, "estimates", "allp_est2", { vendor: `${TAG} Drywall`, type: "Bid", date: today, amount: 8800, status: "open", attachments: [] });
+  // inspections (0046): one failed with an open correction here, one scheduled in two days at Fox Farm
+  const in2 = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10);
+  put(PROJ, "events", "allp_insp1", { type: "inspection", title: `${TAG} framing inspection`, date: today, status: "failed", stage: "failed", resultDate: today, corrections: [{ t: "Add hold-down", done: false }] });
+  put(FOX, "events", "allp_insp2", { type: "inspection", title: `${TAG} footing inspection`, date: in2, status: "scheduled", stage: "scheduled", agency: "Example County" });
   const b = await H.chromium.launch();
   try {
     // ---------------- 1. All Projects, every section, no picker ----------------
@@ -93,6 +97,19 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth - 
     const opened = await H.waitFor(() => o.evaluate(() => !!document.querySelector("#overlay:not([hidden])") && [...document.querySelectorAll("#overlay input, #overlay textarea")].some((i) => /extra footing/.test(i.value))), 8000);
     check("tapping a row opens that project on that section, at that item", !!opened && await o.evaluate((f) => window.__hubAPI.pid === f, FOX));
     await o.keyboard.press("Escape"); await sleep(300);
+    // Inspections (0046): one list across jobs with its own filters; a row opens that inspection
+    await toCompany(o);
+    await o.locator('nav.side .side-btn[data-tab="inspections"]').click(); await sleep(1200);
+    const inRows = await o.evaluate(() => [...document.querySelectorAll("#v-all .ub-all-row[data-insp-row]")].map((r) => r.getAttribute("data-all-p") + ":" + r.textContent));
+    check("Inspections: one list with rows from more than one project, each with its job", inRows.some((x) => x.startsWith("103-granite-ridge:") && /framing inspection/.test(x)) && inRows.some((x) => x.startsWith(FOX + ":") && /footing inspection/.test(x) && /Fox Farm/.test(x)), JSON.stringify(inRows).slice(0, 300));
+    const fRows = async (f) => { await o.locator(`#v-all [data-insp-f="${f}"]`).click(); await sleep(400); return o.evaluate(() => [...document.querySelectorAll("#v-all .ub-all-row[data-insp-row]")].map((r) => r.textContent).join(" | ")); };
+    const fFail = await fRows("failed"), fWeek = await fRows("week");
+    check("…filter Failed with open corrections: the failed one only", /framing inspection/.test(fFail) && !/footing inspection/.test(fFail), fFail.slice(0, 200));
+    check("…filter This week: the scheduled one only", /footing inspection/.test(fWeek) && !/framing inspection/.test(fWeek), fWeek.slice(0, 200));
+    await o.locator("#v-all .ub-all-row", { hasText: "footing inspection" }).click();
+    const inOpen = await H.waitFor(() => o.evaluate(() => { const h = document.querySelector("#ub-in-sheet h2"); return h ? h.textContent : ""; }), 8000);
+    check("…tapping a row opens that job's Inspections tab at that inspection", /footing inspection/.test(inOpen || "") && await o.evaluate((f) => window.__hubAPI.pid === f && !document.getElementById("v-inspections").hidden, FOX), inOpen);
+    await o.keyboard.press("Escape"); await sleep(400);
     // ---- 390 px (iPhone): readable rows, no sideways scrolling; screenshots
     const ph = await H.login(b, "owner", { viewport: PHONE, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
     await toCompany(ph);

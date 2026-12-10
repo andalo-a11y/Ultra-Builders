@@ -119,6 +119,16 @@ function draw(tab){
       open:function(r){ H.openAt(r.p.id, "invoices", r.id); }});
     lastView = tab; return;
   }
+  // a section that draws its own All Projects list (Inspections, src/hub/inspections.ts) registers it here
+  var own = window.__ubAllTabs && window.__ubAllTabs[tab];
+  if (typeof own === "function"){
+    var y0 = lastView === tab ? window.scrollY : -1;
+    var out = own({data:d, projects:ps, fmt:F(), head:function(lead){ return head(tab, ps, lead); }, chip:chip,
+      row:function(p, r, item){ return rowEl(p, r, tab, item); }, redraw:function(){ draw(tab); }});
+    sec.textContent = ""; if (out) sec.appendChild(out); lastView = tab;
+    if (y0 >= 0) window.scrollTo(0, y0);
+    return;
+  }
   var box = mk("div", "panel ub-all-list"), cfg = LISTS[tab], frag = document.createDocumentFragment();
   if (MONEY_TABS[tab] && !MONEY){
     frag.appendChild(head(tab, ps, L("hub.allp.leadSum", null, "Every project. Tap one to open it."))); box.appendChild(mk("p", "ub-all-empty", L("hub.allp.noMoney", null, "Only people who handle money can see this.")));

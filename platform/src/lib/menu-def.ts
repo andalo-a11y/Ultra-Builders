@@ -76,6 +76,9 @@ export const MENU: MenuEntry[] = [
   // Daily Log per project (docs/plans/daily-logs.md; Hub tab src/hub/dailylog.ts, 0042). Every job at once is the
   // website page /daily-logs (owner / admin / office; SITE_ONLY dailyLogsAll below).
   { id: "dailyLogs", group: "field", label: "menu.dailyLogs", icon: "log", tab: "dailylog", slot: true, who: "staff" },
+  // Inspections per project (docs/plans/inspections.md; Hub tab src/hub/inspections.ts, 0046): staff only, after Daily Log.
+  // Not a slot: the Hub shows a tab entry only when the page has the tab.
+  { id: "inspections", group: "field", label: "hub.tab.inspections", icon: "check", tab: "inspections", who: "staff" },
   { id: "closeout", group: "field", label: "hub.tab.closeout", icon: "check", tab: "closeout", who: "everyone" },
   { id: "time", group: "field", label: "nav.time", icon: "time", href: "/time", who: "staff" },
   // Money (follows the picker; hidden without the money switch) — owner 2026-12-08 order

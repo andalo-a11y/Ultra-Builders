@@ -946,6 +946,36 @@ stored data: it shows the 0029 plan sheets through one read function.
   `{off: true}`; the Plans tab stays hidden and "Start takeoff" says it isn't switched on. Then the owner runs 0044, then
   creates the scheduled task (runbook). The message-push function tolerates a database without 0044.
 
+### 8aj. Inspections tab in each Hub project (owner OK 2026-12-10: "yes build inspections tab and give me 46 to deploy when ready") — `0046_inspections.sql` — **owner OK 2026-12-10 (plan and rows); SQL not run yet**
+
+Plan: `docs/plans/inspections.md`. **No new table, collection or bucket; no C3 data.** An inspection is its calendar
+event (`hub_docs` path `projects/<id>/events/<id>`, type `inspection`, §8 "Calendar events" row) with the details below
+added. 0046 only adds checks on those details (lengths, allowed words, https-only links, file ids that look like file ids).
+
+| Data / behaviour | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| (1) Inspection details on the calendar event: stage (requested / scheduled / passed / failed / partial / cancelled; it sets the calendar status), inspection type, permit #, agency, requested date, inspection date, time window, result date, result (≤ 500 characters), links to the inspection before and after it (`prevId` / `nextId`) | `{stage: "failed", inspType: "Framing", permitNo: "B-2026-0412", agency: "Town of Telluride", requestedDate: "2026-12-11", date: "2026-12-14", window: "8 am – noon", resultDate: "2026-12-14", result: "Failed: missing hold-downs", nextId: "ev_…"}` | `hub_docs` (the event record) | C1 | All company staff (field crew included), like every calendar event | Staff (field crew included) in the Inspections tab or the calendar; Claude runs through the sync key (RULES §4/§9, the "Rules for runs" in the plan) | Mirrors the master (the Projects artifact): kept while the event exists; the nightly sync copies it both ways |
+| (2) The inspector: name, phone, email | `{inspector: {name: "Ray Smith", phone: "970-555-0100", email: "ray@town.example"}}` | same record | **C2** (a person's work contact details) | All company staff | Same as (1) | Same as (1) |
+| (3) Corrections required and their punch items: up to 50 lines (text ≤ 500, done yes/no, the id of the punch item made from it). "Make punch items" creates ordinary punch items (§8 punch row) with `links.events: [<inspection id>]` | `{corrections: [{t: "Add hold-down at grid C4", done: false, punchId: "pi_…"}]}` | same record + `projects/<id>/punch/<id>` | C1 | All company staff | Staff in the Inspections tab. **Claude runs never create punch items** (RULES) — they may write the correction lines only | Same as (1) |
+| (4) Step history: up to 30 steps (request / schedule / result / correction / photo), each with a date, who recorded it (a staff name or "Claude run"), the ids of its files and the link to the original email; plus a list of source links (https only) | `{steps: [{kind: "result", date: "2026-12-14", by: "Ricky", fileIds: ["3f…"], source: "https://mail.google.com/mail/u/0/?authuser=…#all/…"}], sources: ["https://…"]}` | same record | C1; **a Gmail link carries the mailbox address in `authuser=` (C2)**, the same precedent as `ops/apbills` (§8 Unpaid Bills row) | All company staff | Same as (1) | Same as (1) |
+| (5) Inspection files (extends the §8 "Attached files … inspection proof" row): request confirmations, inspection cards / reports, correction notices, inspection photos. Kept in the event's `attachments` (so sync, the files check and the health check see them); `steps[].fileIds` point at them | a PDF of the county's request confirmation; a photo of the signed-off card taken on site | Storage bucket `hub-files` through `/api/hub/upload` (**not** a money file) | C1 / C2 (names, phones, emails on the documents; people in photos). **Photos lose GPS / camera data on the device before upload.** Signatures and invoice pages are still left out (C3 / money) | All company staff; never guests (a guest page has no Inspections tab, and the portal calendar sends no attachments) | Staff (field crew included); Claude runs through the sync key | As the §8 "Attached files" row |
+| What guests see | nothing new. The portal calendar (0024 allow-list) sends only title, type, date, end date and the time / status / location / notes the company ticked; **never** stage, permit #, agency, inspector, window, result, corrections, steps, sources or files | `portal_native('hub-calendar')` (unchanged) | — | Clients, subs, architects with the calendar screen on | — | — |
+
+- **Watch out (for runs):** the portal's calendar can show the event's `notes` when the company ticks "notes". So the
+  inspector's name, phone and email go in `inspector{}` only, never in `notes` or the title; the RULES §9 Proof line in
+  notes reads `Proof: Result <passed / failed / partial> · <date> · <what is attached>` (no inspector name).
+- **Tested:** `supabase/tests/inspections.sql` (staff incl. field crew write and read every detail; client, sub and
+  architect writes refused and their portal reads never contain the details; another company and signed-out refused;
+  ~24 bad values refused with a plain message — unknown stage, long text, too many lines, a step with an unknown kind or
+  a bad date, a file id that isn't one, an `http:` or `javascript:` link, unknown keys inside inspector / corrections /
+  steps; through both the website and the sync key; a money file id placed in a step stays a money file; old events and
+  meetings without these keys still save; the daily log's "passed / failed" still updates the status and keeps the
+  details), the rehearsal `scripts/rehearsal/inspections.cjs` and the extended calendar, daily-logs, attacks14,
+  allprojects and spanish suites.
+- **Deploy order:** either order is safe. The website first: the tab works and saves the details (before 0046 the
+  database stores them unchecked, like any other key on an event). 0046 first: the old website never sends these keys,
+  and events without them pass unchanged.
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |

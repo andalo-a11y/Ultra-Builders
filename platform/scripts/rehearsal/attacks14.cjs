@@ -36,6 +36,11 @@ function seedAll() {
     links: { documents: ["a14x_d"] } });
   H.seed("punch", "a14x_p2", { title: X, status: X, location: X });
   H.seed("events", "a14x_e", { title: X, date: today, status: X, notes: X, who: X, where: X, type: "meeting", source: JS });
+  // an inspection (Inspections tab, 0046) with every detail hostile and script links where the tab draws a link
+  H.seed("events", "a14x_in", { title: X, date: today, status: "failed", stage: X, type: "inspection", inspType: X, permitNo: X, agency: X, window: X, result: X,
+    inspector: { name: X, phone: X + " javascript:1", email: X }, requestedDate: today, resultDate: today, corrections: [{ t: X, done: false, punchId: X }],
+    steps: [{ kind: X, date: today, by: X, note: X, source: JS, fileIds: [X] }, { kind: "result", date: today, by: X, source: JS2, fileIds: [] }], sources: [JS, JS2, X],
+    attachments: [{ id: X, url: JS, name: X }] });
   H.seed("phases", "a14x_ph", { name: X, status: X, start: today, finish: days(3) });
   H.seed("estimates", "a14x_es", { vendor: X, description: X, number: X, type: X, category: X, amount: 100, date: today, status: "open",
     attachments: [{ id: "a14x_f5", name: X, url: JS, contentType: "application/pdf", kind: "estimate" }] });
@@ -86,7 +91,7 @@ async function hubSweep(p, who) {
     await H.tab(p, t); await sleep(500); note(who, "#" + t, await scan(p));
     if (t === "calendar") { await p.locator(`[data-cal-day="${today}"]`).first().click().catch(() => {}); await sleep(500); note(who, "#calendar day", await scan(p)); }
     if (t === "punch") { await p.locator('[data-p-view="loc"]').first().click().catch(() => {}); await sleep(500); note(who, "#punch by location", await scan(p)); }
-    for (const sel of ['[data-p-open="a14x_p"]', '[data-open-doc="a14x_d"]', '[data-open-est="a14x_es"]', '[data-open="a14x_i"]', '[data-open-co="a14x_c"]', "[data-rfi-open]"]) {
+    for (const sel of ['[data-p-open="a14x_p"]', '[data-open-doc="a14x_d"]', '[data-open-est="a14x_es"]', '[data-open="a14x_i"]', '[data-open-co="a14x_c"]', "[data-rfi-open]", '[data-insp="a14x_in"]']) {
       const el = p.locator(`#v-${t} ${sel}`).first();
       if (!(await el.count()) || !(await el.isVisible().catch(() => false))) continue;
       await el.click().catch(() => {}); await sleep(800);
