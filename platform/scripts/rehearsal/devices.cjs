@@ -10,7 +10,8 @@
 //   - a server error page.
 // Then the field worker and office in Spanish on the iPhone: no English left on their screens (the same word lists as
 // spanish.cjs). Read-only apart from the client portal it makes and removes, the money / foreman switches and the
-// language it puts back. MADE-UP data only. DEV_ONLY=owner,field limits the people; DEV_SHOTS=<dir> saves screenshots.
+// language it puts back, and two long Plans & Documents records it adds and removes ("docs": the cards fit a phone).
+// MADE-UP data only. DEV_ONLY=owner,field limits the people (DEV_ONLY=docs: only the documents check); DEV_SHOTS=<dir> saves screenshots.
 require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const H = require("./hub-helpers.cjs");
 const { devices } = require("playwright");
@@ -167,6 +168,54 @@ async function open(p, url) {
       }
       await p.context().close();
     }
+  }
+
+  // ---- Plans & Documents on a phone (owner report 2026-12-11, iPhone: "when selecting 'all' it does not fit on the
+  // screen"): documents with a long title, firm and note lines, an email link, a discipline and two files made every card
+  // in the list wider than the screen (src/hub/docphone.ts). At 390 px (and 320 / 360 / 430) on All, every type filter and
+  // Plans & Drawings › Sheets: the page must not scroll sideways and no card may end past the screen's right edge. ----
+  if (!ONLY.length || ONLY.includes("docs")) {
+    const BLOB = "d87af5355a72325d43faa55e2f021a69";   // fake-export's plan-set-a.pdf
+    const att = (name, type = "application/pdf") => ({ id: BLOB, url: "/_blob/" + BLOB, name, contentType: type, size: 595, added: "2026-12-09", by: "Olivia Owner" });
+    const wipeDocs = () => H.wipe("documents", `doc_id like 'rehearsal-devdoc%'`);
+    process.on("exit", () => { try { wipeDocs(); } catch (e) {} });
+    H.seed("documents", "rehearsal-devdoc1", { title: "Rehearsal EDITABLE Mechanical Set Only - Permit Set Final 9.15.2026 Revised For Coordination With Structural And Electrical",
+      type: "plans", discipline: "Mechanical / Plumbing", from: "Par Mechanical Engineering Consultants LLC — Nick Parmenter, PE, Senior Project Engineer", rev: "Permit-Set-Final-Rev-3", status: "review", date: "2026-12-09",
+      notes: "Sent: Nicole 12/09 to Nick and Par Mechanical — \"updated mechanical set with ERV relocation, please confirm duct sizes before permit resubmittal\" https://mail.google.com/mail/u/0/#inbox/FMfcgzQXJWDsKkqLmnPrStUvWxYzAbCdEfGhIjKl nick.someone-very-long@parmechanicalengineering.example.com",
+      attachments: [att("EDITABLE-Mechanical-Set-Only-Permit-Set-Final-9.15.2026-with-a-very-long-file-name.pdf"), att("Mechanical-Specs-Appendix.pdf")] });
+    H.seed("documents", "rehearsal-devdoc2", { title: "Rehearsal EDITABLE_Mechanical_Set_Only_Permit_Set_Final_9.15.2026_FOR_COORDINATION.pdf", type: "spec", discipline: "Electrical", status: "current", date: "2026-12-08",
+      notes: "Nicole 12/09 sent the updated set to Nick and Par Mechanical for duct sizing and coordination with the electrical drawings EDITABLE_Mechanical_Set_Only_Permit_Set_Final_9.15.2026.dwg",
+      attachments: [att("spec-a.pdf"), att("spec-b.bin", "application/octet-stream")] });
+    const fits = () => { const W = innerWidth, sw = document.documentElement.scrollWidth;
+      const over = [...document.querySelectorAll("#v-documents tr, #v-documents .panel, #v-plans .ub-pl-set, #v-plans .ub-pl-sheet")]
+        .filter((e) => e.getClientRects().length && e.getBoundingClientRect().right > W + 0.5)
+        .map((e) => `${e.tagName.toLowerCase()}.${String(e.className || "").split(/\s+/)[0]} right=${Math.round(e.getBoundingClientRect().right)} "${(e.innerText || "").replace(/\s+/g, " ").slice(0, 30)}"`);
+      return { W, sw, ok: sw <= W + 1 && !over.length, over: over.slice(0, 3), n: document.querySelectorAll("#doc-body tr.sub").length }; };
+    const chip = (p, t) => p.evaluate((t) => { const c = document.querySelector(`#doc-chips [data-doctype="${t}"]`); if (c) c.click(); return !!c; }, t).then((x) => sleep(500).then(() => x));
+    for (const w of [390, 320, 360, 430]) {
+      const p = await H.login(b, "owner", { ...DEVICES.iphone, viewport: { width: w, height: 844 } });
+      await open(p, "/hub#documents");
+      await chip(p, "");
+      const all = await p.evaluate(fits);
+      check(`Documents fit the phone · ${w} px · All: no sideways scroll, no card past the edge`, all.ok && all.n >= 3, `page ${all.sw}px in ${all.W}px (${all.n} cards) ${all.over.join(" | ")}`);
+      if (w === 390) {
+        if (SHOTS) await p.screenshot({ path: path.join(SHOTS, "documents-all-iphone.png"), fullPage: true }).catch(() => {});
+        const bad = [];
+        for (const t of ["plans", "co", "report", "permit", "contract", "spec", "submittal", "photo", "other"]) { if (!(await chip(p, t))) continue; const r = await p.evaluate(fits); if (!r.ok) bad.push(`${t}: ${r.sw}px ${r.over.join(" | ")}`); }
+        check("Documents fit the phone · 390 px · every type filter", !bad.length, bad.join(" ; "));
+        await chip(p, "plans");
+        const sh = p.locator('#ub-pl-mode button[data-mode="sheets"]');
+        if (await sh.count() && await sh.isVisible()) {
+          await sh.click(); await sleep(1500);
+          const r = await p.evaluate(fits);
+          check("Documents fit the phone · 390 px · Plans & Drawings › Sheets", r.ok, `page ${r.sw}px in ${r.W}px ${r.over.join(" | ")}`);
+          await p.locator('#ub-pl-mode button[data-mode="list"]').click().catch(() => {}); await sleep(500);
+        }
+        await chip(p, "");
+      }
+      await p.context().close();
+    }
+    wipeDocs();
   }
 
   // ---- Spanish on the iPhone: nothing left in English (same lists as spanish.cjs) ----
