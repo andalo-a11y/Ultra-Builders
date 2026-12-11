@@ -105,8 +105,11 @@ function drag(g){
     if(dy<6||dy>120||v>0.6)show(false);}
   g.addEventListener("pointerup",up);g.addEventListener("pointercancel",up);
 }
-btn.addEventListener("click",function(){show(!open);});
-document.addEventListener("click",function(e){var t=e.target.closest&&e.target.closest("[data-ub-clock]");if(t){e.preventDefault();show(true);}});
+// speed step 2 (docs/plans/offline-and-local-copy.md): with no signal the clock says so instead of a blank frame. Taps
+// are not kept on the phone yet: recording the time a tap was made needs a database function the owner hasn't OK'd.
+function offline(){if(navigator.onLine!==false)return false;var t=document.getElementById("toast");if(t){t.textContent=L("hub.clock.offline");t.hidden=false;setTimeout(function(){t.hidden=true;},6000);}return true;}
+btn.addEventListener("click",function(){if(!open&&offline())return;show(!open);});
+document.addEventListener("click",function(e){var t=e.target.closest&&e.target.closest("[data-ub-clock]");if(t){e.preventDefault();if(offline())return;show(true);}});
 addEventListener("message",function(e){
   if(e.origin!==O||!frame||e.source!==frame.contentWindow)return;var d=e.data||{};
   if(d.type==="ub-clock:state"){st={on:d.on===true,project:typeof d.project==="string"?d.project.slice(0,200):"",since:typeof d.since==="string"?d.since.slice(0,40):""};paint();}

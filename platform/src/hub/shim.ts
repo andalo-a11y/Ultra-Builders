@@ -4,6 +4,7 @@
 // ~10 seconds the page asks /api/hub/changes for what other people changed, then refreshes the
 // screens that show it, so everyone sees the same thing.
 import { PREP_JS } from "@/lib/file-types";
+import { OFFLINE_CORE_JS } from "./offline-core";
 
 // Portals (0024): clients, subs and architects open the same page. Then reads come from /api/portal/read (only what
 // their portal allows, built by the database), nothing is saved except a sub marking its own punch item Done
@@ -26,6 +27,7 @@ export interface CacheScope { scope: string; company: string }
 export function hubShim(me: string, guest: GuestShim | null = null, cache: CacheScope | null = null) {
   return `(function(){
 ${PREP_JS}
+${OFFLINE_CORE_JS}
   var ME = ${JSON.stringify(me).replace(/</g, "\\u003c")};
   var GUEST = ${JSON.stringify(guest).replace(/</g, "\\u003c")};
   var SCOPE = GUEST ? null : ${JSON.stringify(cache ? cache.scope : null)};
@@ -51,6 +53,7 @@ ${PREP_JS}
   }
   window.ubT = function(u){
     if (typeof u !== 'string' || !/^\\/_blob\\/[0-9a-f]{32}$/.test(u)) return u;
+    if (LOCALF[u.slice(7)]) return LOCALF[u.slice(7)];   // a photo taken offline, still waiting on this device
     var l = linkOf(u.slice(7)); return l || u + '?s=t';
   };
 
@@ -60,9 +63,10 @@ ${PREP_JS}
     if (!SCOPE || !window.indexedDB) return Promise.resolve(null);
     if (!idbP) idbP = new Promise(function(ok){
       try {
-        var r = indexedDB.open('ub-hub', 1);
-        r.onupgradeneeded = function(){ r.result.createObjectStore('cols'); };
-        r.onsuccess = function(){ ok(r.result); }; r.onerror = function(){ ok(null); }; r.onblocked = function(){ ok(null); };
+        // version 2 (speed step 2): + 'outbox', saves made with no signal (src/hub/offline-core.ts)
+        var r = indexedDB.open('ub-hub', 2);
+        r.onupgradeneeded = function(){ var d = r.result; if (!d.objectStoreNames.contains('cols')) d.createObjectStore('cols'); if (!d.objectStoreNames.contains('outbox')) d.createObjectStore('outbox'); };
+        r.onsuccess = function(){ var d = r.result; d.onversionchange = function(){ d.close(); idbP = null; }; ok(d); }; r.onerror = function(){ ok(null); }; r.onblocked = function(){ ok(null); };
       } catch (e) { ok(null); }
     });
     return idbP;
@@ -113,21 +117,197 @@ ${PREP_JS}
     idb().then(function(db){
       if (!db) return;
       try {
-        var s = db.transaction('cols', 'readwrite').objectStore('cols'), c = s.openCursor();
-        c.onsuccess = function(){ var x = c.result; if (!x) return; var k = String(x.key); if (k.indexOf(SCOPE + '|') !== 0 || !x.value || x.value.at < Date.now() - KEEP) x.delete(); x.continue(); };
+        ['cols', 'outbox'].forEach(function(n){   // waiting saves of another person / company / role / money setting are never sent: deleted
+          if (!db.objectStoreNames.contains(n)) return;
+          var s = db.transaction(n, 'readwrite').objectStore(n), c = s.openCursor();
+          c.onsuccess = function(){ var x = c.result; if (!x) return; var k = String(x.key); if (k.indexOf(SCOPE + '|') !== 0 || !x.value || x.value.at < Date.now() - KEEP) x.delete(); x.continue(); };
+        });
       } catch (e) {}
     });
   }
   if (SCOPE) setTimeout(cachePrune, 4000);
+  // ---- saves made with no signal (speed step 2, owner OK 2026-12-11; docs/plans/offline-and-local-copy.md, DATA-MAP §8ao) ----
+  // Staff only (guests and portals have no SCOPE, so nothing is kept). A save that isn't money waits here, in IndexedDB
+  // 'outbox' (key <scope>|<time>-<n>), while there is no signal, and is sent in order when signal returns through
+  // /api/hub/write with the version it was based on: the database still decides. Money (UBO.isMoney: the database's
+  // own money rule + the project record + change-order amounts) is never kept: refused with "You're offline: money
+  // changes need a connection". A photo or file taken offline (prepared first: GPS and camera data removed) waits with
+  // a local id and is uploaded first; the waiting saves that mention it get the real id. Rules: src/hub/offline-core.ts.
+  var OUT = [], outN = 0, LOCALF = {}, HELD = {}, FROMCOPY = {}, netDown = false, flushing = false, asking = false;
+  var outReady = !SCOPE ? Promise.resolve() : idb().then(function(db){
+    if (!db || !db.objectStoreNames.contains('outbox')) return;
+    return new Promise(function(ok){
+      try {
+        var q = db.transaction('outbox').objectStore('outbox').getAll(IDBKeyRange.bound(SCOPE + '|', SCOPE + '|\uffff'));
+        q.onsuccess = function(){
+          OUT = UBO.fresh(q.result || [], SCOPE, Date.now());
+          OUT.forEach(function(e){ if (e.file) { if (e.blob) try { LOCALF[e.file.lid] = URL.createObjectURL(e.blob); } catch (x) {} } else holdPath(e.path); });
+          ok();
+        };
+        q.onerror = function(){ ok(); };
+      } catch (e) { ok(); }
+    });
+  }).catch(function(){});
+  var OWS = {
+    en: {money: 'You’re offline: money changes need a connection', offline: 'You’re offline: showing what this device kept',
+         wait1: 'Offline: 1 change waiting to send', waitN: 'Offline: {n} changes waiting to send', send1: 'Sending 1 change…', sendN: 'Sending {n} changes…',
+         decide: 'A change made offline needs your choice', title: 'This changed while you were offline',
+         body: 'Someone changed the same thing while you had no signal. Their version is on the screen now; yours has not been saved.',
+         theirs: 'Theirs', yours: 'Yours', empty: '(empty)', deleted: '(deleted)', mine: 'Keep mine', keep: 'Take theirs',
+         gone: 'Someone deleted this while you were offline. Your change was not saved.', failed: 'A change made offline couldn’t be saved:',
+         fileFailed: 'A photo or file taken offline couldn’t be uploaded:', signOut: '{n} change(s) made offline haven’t been sent yet. Signing out deletes them. Sign out anyway?'},
+    es: {money: 'Sin conexión: los cambios de dinero necesitan conexión', offline: 'Sin conexión: se muestra lo que guardó este dispositivo',
+         wait1: 'Sin conexión: 1 cambio por enviar', waitN: 'Sin conexión: {n} cambios por enviar', send1: 'Enviando 1 cambio…', sendN: 'Enviando {n} cambios…',
+         decide: 'Un cambio hecho sin conexión necesita su decisión', title: 'Esto cambió mientras estaba sin conexión',
+         body: 'Otra persona cambió lo mismo mientras usted no tenía señal. Su versión ya está en la pantalla; la suya todavía no se guardó.',
+         theirs: 'De ellos', yours: 'Suyo', empty: '(vacío)', deleted: '(borrado)', mine: 'Quedarme con el mío', keep: 'Tomar el de ellos',
+         gone: 'Otra persona borró esto mientras estaba sin conexión. Su cambio no se guardó.', failed: 'Un cambio hecho sin conexión no se pudo guardar:',
+         fileFailed: 'Una foto o archivo tomado sin conexión no se pudo subir:', signOut: '{n} cambio(s) hecho(s) sin conexión todavía no se enviaron. Al cerrar sesión se borran. ¿Cerrar sesión de todos modos?'}
+  };
+  function OW(){ return OWS[window.UB_LANG === 'es' ? 'es' : 'en']; }
+  function online(){ return navigator.onLine !== false && !netDown; }
+  function isNet(e){ return !!e && e.name === 'TypeError'; }   // fetch's own failure: no answer at all (offline, cut off)
+  function holdPath(path){ if (!HELD[path]) { HELD[path] = 1; busy[path] = (busy[path] || 0) + 1; } }   // the live feed waits for it
+  function freePath(path){ if (HELD[path] && !queued(path)) { delete HELD[path]; saveDone(path); } }
+  function queued(path){ return OUT.some(function(x){ return !x.file && x.path === path; }); }
+  function outKey(e){ return SCOPE + '|' + e.id; }
+  function outDb(fn){ return idb().then(function(db){ if (db && db.objectStoreNames.contains('outbox')) try { fn(db.transaction('outbox', 'readwrite').objectStore('outbox')); } catch (x) {} }); }
+  function outPut(e){ var k = outKey(e); return outDb(function(s){ s.put(e, k); }); }
+  function outDelKey(k){ return outDb(function(s){ s.delete(k); }); }
+  function outDel(e){ var i = OUT.indexOf(e); if (i >= 0) OUT.splice(i, 1); outDelKey(outKey(e)); if (!e.file) freePath(e.path); paintNet(); }
+  function enqueue(e){
+    e.s = SCOPE; e.at = Date.now(); e.id = String(Date.now()).padStart(15, '0') + '-' + String(++outN).padStart(5, '0');
+    var mine = function(){ return OUT.filter(function(x){ return !x.file && x.path === e.path; })[0]; };
+    var prev = e.file ? null : mine(), prevKey = prev ? outKey(prev) : null;
+    UBO.add(OUT, e);
+    var now = e.file ? e : mine();
+    if (prevKey) outDelKey(prevKey);
+    if (now) { outPut(now); if (!now.file) holdPath(now.path); } else freePath(e.path);
+    paintNet();
+  }
+  // the device's waiting saves on top of a list (from the server or the device copy)
+  function overlay(parent, m){
+    OUT.forEach(function(e){ if (e.file) return; var i = e.path.lastIndexOf('/'); if (e.path.slice(0, i) !== parent) return; var id = e.path.slice(i + 1); if (e.op === 'delete') delete m[id]; else m[id] = clone(e.want); });
+    return m;
+  }
+  function flush(){
+    if (!SCOPE || flushing || asking || !OUT.length || navigator.onLine === false) return Promise.resolve();
+    flushing = true; paintNet();
+    var step = function(){ var e = OUT[0]; if (!e || asking) return; return (e.file ? upQueued(e) : sendQueued(e, 0)).then(function(r){ if (r !== 'stop') return step(); }); };
+    return outReady.then(step).catch(function(){}).then(function(){ flushing = false; paintNet(); });
+  }
+  function serverRec(parent, id){
+    return fetchCol(parent).then(function(rows){ netDown = false; var o = {exists: false}; rows.forEach(function(x){ if (x.id === id) o = {exists: true, data: x.data, v: x.v}; }); return o; });
+  }
+  function sendQueued(e, n){
+    var i = e.path.lastIndexOf('/'), parent = e.path.slice(0, i);
+    return serverRec(parent, e.path.slice(i + 1)).then(function(sv){ return act(e, e.force ? UBO.keepMine(e, sv) : UBO.decide(e, sv), sv, n); },
+      function(x){ if (isNet(x)) { netDown = true; return 'stop'; } outDel(e); say(OW().failed + ' ' + ((x && x.message) || '')); return reload(parent); });
+  }
+  function act(e, d, sv, n){
+    var i = e.path.lastIndexOf('/'), parent = e.path.slice(0, i), id = e.path.slice(i + 1);
+    if (d.action === 'drop') { outDel(e); return Promise.resolve(); }
+    if (d.action === 'gone') { outDel(e); say(OW().gone); return reload(parent); }
+    if (d.action === 'conflict') { ask(e, d); return Promise.resolve('stop'); }
+    var b = {path: e.path, op: d.op, data: d.data === undefined ? null : d.data}; if (typeof d.base === 'number') b.base = d.base;
+    return fetch('/api/hub/write', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify(b)})
+      .then(function(r){ return okJson(r); })
+      .then(function(j){
+        netDown = false; outDel(e);
+        if (d.op !== 'merge' && j && typeof j.version === 'number' && j.version > (ver[e.path] || 0)) ver[e.path] = j.version;
+        if (d.op === 'delete') delete rv[e.path];
+        else if (j && typeof j.version === 'number' && (d.op === 'set' || typeof d.base === 'number')) rv[e.path] = j.version;
+        if (d.op === 'set') applyLocal(parent, id, d.data);
+        setTimeout(poll, 300);
+      }, function(x){
+        if (isNet(x)) { netDown = true; return 'stop'; }
+        if (x && x.status === 409 && n < 3) { e.force = false; return sendQueued(e, n + 1); }   // changed again: compare again (and ask again)
+        outDel(e); say(OW().failed + ' ' + ((x && x.message) || '')); return reload(parent);
+      });
+  }
+  // "This changed while you were offline": their version on the screen, both values, Keep mine / Take theirs
+  function ask(e, d){
+    var i = e.path.lastIndexOf('/'), parent = e.path.slice(0, i), id = e.path.slice(i + 1), w = OW();
+    asking = true; paintNet();
+    if (typeof d.tv === 'number') rv[e.path] = d.tv;
+    applyLocal(parent, id, d.theirs);
+    var shown = {}, fields = d.fields.length ? d.fields : Object.keys(pick(d.theirs, e.before));
+    fields.forEach(function(k){ shown[k] = e.op === 'delete' ? w.deleted : (e.want || {})[k]; });
+    conflictBox(fields, d.theirs, shown, function(){
+      e.force = true; outPut(e); asking = false;
+      applyLocal(parent, id, e.op === 'delete' ? undefined : Object.assign({}, d.theirs, e.isNew ? e.want : pick(e.want, e.before)));
+      flush();
+    }, {words: w, offline: true, onKeep: function(){ outDel(e); asking = false; flush(); }});
+  }
+  function upQueued(e){
+    var f = e.file;
+    if (!e.blob) { outDel(e); return Promise.resolve(); }
+    return fetch('/api/hub/upload', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({name: f.name, type: f.type, size: e.blob.size, money: false})})
+      .then(function(r){ return okJson(r); })
+      .then(function(j){
+        return fetch(j.url, {method:'PUT', headers:{'content-type': f.type, 'x-upsert':'false'}, body: e.blob})
+          .then(function(r){ if (!r.ok) { var x = new Error('the upload failed (' + r.status + ')'); x.status = r.status; throw x; }
+            return fetch('/api/hub/upload', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({done: j.id})}); })
+          .then(function(r){ return r.ok ? j.id : bad(r); });
+      })
+      .then(function(rid){
+        netDown = false;
+        if (/^image\\/(jpeg|png|webp)$/.test(f.type)) thumbFor(rid, e.blob, false);
+        UBO.relink(OUT, f.lid, rid); OUT.forEach(function(x){ if (!x.file && JSON.stringify(x.want || null).indexOf(rid) >= 0) outPut(x); });
+        Object.keys(cols).forEach(function(p){ var t = JSON.stringify(cols[p]); if (t.indexOf(f.lid) >= 0) { cols[p] = JSON.parse(t.split(f.lid).join(rid)); cachePut(p); notify(p); } });
+        var u = LOCALF[f.lid]; delete LOCALF[f.lid]; if (u) setTimeout(function(){ URL.revokeObjectURL(u); }, 60000);
+        outDel(e);
+      }, function(x){
+        if (isNet(x)) { netDown = true; return 'stop'; }
+        outDel(e); say(OW().fileFailed + ' ' + f.name + ((x && x.message) ? ' (' + x.message + ')' : ''));
+      });
+  }
+  // the line at the bottom of the Hub: offline / waiting / sending, and the money message on money tabs
+  var MONEY_TABS = /^(invoices|estimates|estimator|draws|changes|changeOrders|jobcost|budget|costbook)$/;
+  function moneyTab(){ var t = (document.querySelector('.tab[aria-selected="true"]') || {dataset: {}}).dataset.tab || location.hash.slice(1); return MONEY_TABS.test(t || ''); }
+  function paintNet(){
+    if (!SCOPE || !document.body) return;
+    var off = navigator.onLine === false || netDown, n = OUT.length, w = OW(), msg = '', money = off && moneyTab();
+    if (money) msg = w.money;
+    else if (off) msg = n ? (n === 1 ? w.wait1 : w.waitN.replace('{n}', n)) : w.offline;
+    else if (n) msg = asking ? w.decide : (n === 1 ? w.send1 : w.sendN.replace('{n}', n));
+    var el = document.getElementById('ub-net');
+    if (!msg) { if (el) el.hidden = true; return; }
+    if (!el) {
+      el = document.createElement('div'); el.id = 'ub-net'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
+      el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:46;max-width:calc(100vw - 24px);box-sizing:border-box;padding:9px 16px;border-radius:999px;background:rgba(20,19,21,.95);color:#fff;border:1px solid rgba(255,255,255,.18);font:500 13.5px "IBM Plex Sans",system-ui,sans-serif;text-align:center;pointer-events:none;box-shadow:0 10px 30px rgba(0,0,0,.35)';
+      document.body.appendChild(el);
+    }
+    el.setAttribute('data-state', money ? 'money' : off ? 'offline' : 'sending');
+    el.style.borderColor = money ? '#f0b64a' : 'rgba(255,255,255,.18)';
+    if (el.textContent !== msg) el.textContent = msg;
+    el.hidden = false;
+  }
+  if (SCOPE) {
+    addEventListener('online', function(){ netDown = false; paintNet(); startLive(); Object.keys(FROMCOPY).forEach(function(p){ delete FROMCOPY[p]; reload(p); }); flush(); });
+    addEventListener('offline', paintNet);
+    addEventListener('hashchange', paintNet);
+    document.addEventListener('click', function(){ setTimeout(paintNet, 60); }, true);
+    // every 15 s with a connection: send what waits, and read again the lists shown from the device copy (weak signal:
+    // the browser can say "online" while requests fail, so there may never be an 'online' event)
+    setInterval(function(){
+      if (navigator.onLine === false) return;
+      Object.keys(FROMCOPY).forEach(function(p){ fetchCol(p).then(function(){ delete FROMCOPY[p]; netDown = false; startLive(); reload(p); paintNet(); }, function(){}); });
+      if (OUT.length && !asking) { netDown = false; flush(); }
+    }, 15000);
+    outReady.then(function(){ if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', paintNet); else paintNet(); setTimeout(flush, 1500); });
+    // signing out deletes the device copy, waiting saves too: ask first when some haven't been sent
+    document.addEventListener('submit', function(ev){
+      var f = ev.target; if (!f || !/\\/auth\\/signout$/.test(f.getAttribute('action') || '') || !OUT.length) return;
+      if (!confirm(OW().signOut.replace('{n}', OUT.length))) { ev.preventDefault(); ev.stopPropagation(); }
+    }, true);
+    window.__ubOffline = {count: function(){ return OUT.length; }, flush: flush, waiting: function(){ return OUT.map(function(e){ return e.file ? {file: e.file.name} : {path: e.path, op: e.op}; }); }};
+  }
+
   try { if (ME && !localStorage.getItem('ubp-me')) localStorage.setItem('ubp-me', ME); } catch (e) {}
   function clone(v){ return v === undefined || v === null ? v : JSON.parse(JSON.stringify(v)); }
-  // the same value whatever the key order (the database returns keys sorted; the page keeps its own order)
-  function canon(v){
-    if (isList(v)) return '[' + v.map(canon).join(',') + ']';
-    if (v && typeof v === 'object') return '{' + Object.keys(v).sort().filter(function(k){ return v[k] !== undefined; }).map(function(k){ return JSON.stringify(k) + ':' + canon(v[k]); }).join(',') + '}';
-    return v === undefined ? 'undefined' : JSON.stringify(v);
-  }
-  function same(a, b){ return canon(a) === canon(b); }
+  // the same value whatever the key order (the database returns keys sorted; the page keeps its own order); src/hub/offline-core.ts
+  var canon = UBO.canon, same = UBO.same, isList = UBO.isList, merge3 = UBO.merge3, clash = UBO.clash, pick = UBO.pick;
   function bad(r){
     if (r.status === 401 || r.redirected && /\\/login/.test(r.url)) { location.href = '/login?next=%2Fhub'; return Promise.reject(new Error('Please sign in again')); }
     return r.json().catch(function(){ return {}; }).then(function(j){ var e = new Error(j.error || ('the server said ' + r.status)); if (j.code) e.code = j.code; e.status = r.status; throw e; });
@@ -172,17 +352,25 @@ ${PREP_JS}
   function load(parent){
     if (cols[parent]) return Promise.resolve(cols[parent]);
     if (!loading[parent]) loading[parent] = new Promise(function(ok, fail){
-      var given = false;
-      fetchCol(parent).then(function(rows){
+      var given = false, copy = Promise.all([cacheGet(parent), outReady]).then(function(a){ return a[0]; });
+      Promise.all([fetchCol(parent), outReady]).then(function(a){
+        var rows = a[0]; netDown = false; delete FROMCOPY[parent];
         noteV(parent, rows);
-        var m = toMap(rows);
+        var m = overlay(parent, toMap(rows));   // this person's saves still waiting on the device stay on screen
         if (!cols[parent]) cols[parent] = m; else fresh(parent, m);
         cachePut(parent); startLive();
         if (!given) { given = true; ok(cols[parent]); }
       }, function(e){
-        if (!given) { given = true; delete loading[parent]; fail(e); }   // already shown from the copy: the live feed keeps trying
+        if (isNet(e)) netDown = true;
+        if (given) { if (isNet(e)) { FROMCOPY[parent] = 1; paintNet(); } return; }   // already shown from the copy: read again when signal returns
+        // no signal (speed step 2): wait for the device copy instead of failing the list; it is read again when signal returns
+        copy.then(function(m){
+          if (given) return;
+          if (m && isNet(e)) { cols[parent] = overlay(parent, m); FROMCOPY[parent] = 1; given = true; ok(cols[parent]); paintNet(); }
+          else { given = true; delete loading[parent]; fail(e); }
+        });
       });
-      cacheGet(parent).then(function(m){ if (m && !given && !cols[parent]) { cols[parent] = m; given = true; ok(m); } });
+      copy.then(function(m){ if (m && !given && !cols[parent]) { cols[parent] = overlay(parent, m); given = true; ok(cols[parent]); } });
     });
     return loading[parent];
   }
@@ -214,35 +402,6 @@ ${PREP_JS}
   function track(parent, id, before){ var p = parent + '/' + id, h = hist[p] || (hist[p] = []); h.push({t: Date.now(), before: clone(before), ver: rv[p]}); if (h.length > 8) h.shift(); }
   function baseAt(path, t){ var h = hist[path] || []; for (var i = 0; i < h.length; i++) if (h[i].t > t) return {v: h[i].before, ver: h[i].ver}; return null; }
   function noteV(parent, rows){ rows.forEach(function(x){ var p = parent + '/' + x.id; if (busy[p]) return; if (typeof x.v === 'number') rv[p] = x.v; else delete rv[p]; }); }
-  // bookkeeping fields every save rewrites (not something two people "both changed")
-  var STAMP = {updatedAt: 1, updatedBy: 1, updatedByName: 1};
-  function isList(v){ return Object.prototype.toString.call(v) === '[object Array]'; }
-  // lists (comments, attachments, …): theirs, plus what I added, minus what I removed
-  function mergeList(b, m, t){
-    var key = function(x){ return x && typeof x === 'object' && x.id !== undefined ? 'id:' + x.id : 'j:' + canon(x); };
-    var inB = {}, inM = {}, inT = {}, out = [];
-    (b || []).forEach(function(x){ inB[key(x)] = 1; }); m.forEach(function(x){ inM[key(x)] = 1; }); t.forEach(function(x){ inT[key(x)] = 1; });
-    t.forEach(function(x){ var k = key(x); if (!(inB[k] && !inM[k])) out.push(x); });
-    m.forEach(function(x){ var k = key(x); if (!inB[k] && !inT[k]) out.push(x); });
-    return out;
-  }
-  function merge3(base, mine, theirs){
-    var out = {}, keys = {}; [base, mine, theirs].forEach(function(o){ Object.keys(o || {}).forEach(function(k){ keys[k] = 1; }); });
-    Object.keys(keys).forEach(function(k){ var b = (base || {})[k], m = mine[k], t = (theirs || {})[k];
-      var v = STAMP[k] ? (m !== undefined ? m : t) : same(m, b) ? t : same(t, b) ? m
-        : isList(m) && isList(t) && (b === undefined || isList(b)) ? mergeList(b, m, t) : m;
-      if (v !== undefined) out[k] = v; });
-    return out;
-  }
-  // the fields both people changed to different values (lists are combined instead, see mergeList)
-  function clash(base, mine, theirs){
-    var keys = {}, out = []; [base, mine, theirs].forEach(function(o){ Object.keys(o || {}).forEach(function(k){ keys[k] = 1; }); });
-    Object.keys(keys).forEach(function(k){ var b = (base || {})[k], m = (mine || {})[k], t = (theirs || {})[k];
-      if (STAMP[k] || same(m, b) || same(t, b) || same(m, t)) return;
-      if (isList(m) && isList(t) && (b === undefined || isList(b))) return;
-      out.push(k); });
-    return out;
-  }
   var CW = {
     en: {title: 'Someone else just changed this — here’s their version', body: 'You both changed the same thing. Their version is on the screen now; your change was not saved yet.',
          theirs: 'Theirs', yours: 'Yours', empty: '(empty)', mine: 'Re-apply my change', keep: 'Keep their version', gone: 'Someone else just deleted this. Your change was not saved.'},
@@ -257,8 +416,10 @@ ${PREP_JS}
   }
   function fieldName(k){ var s = String(k).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); }
   // the dialog; built from text nodes only (record text never becomes HTML)
-  function conflictBox(fields, theirs, mine, onMine){
-    var w = cw(), old = document.getElementById('ub-conflict'); if (old) old.remove();
+  // opts (speed step 2, a save made offline): {words, offline: true, onKeep}: "This changed while you were offline",
+  // Keep mine / Take theirs, and no closing without a choice (the change waits on the device until then)
+  function conflictBox(fields, theirs, mine, onMine, opts){
+    var w = (opts && opts.words) || cw(), off = !!(opts && opts.offline), old = document.getElementById('ub-conflict'); if (old) old.remove();
     var el = function(tag, css, text){ var e = document.createElement(tag); if (css) e.style.cssText = css; if (text !== undefined) e.textContent = text; return e; };
     var bg = el('div', 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px');
     bg.id = 'ub-conflict';
@@ -278,8 +439,9 @@ ${PREP_JS}
     var keep = el('button', bt + ';background:#fff;color:#111;border:1px solid #bbb', w.keep); keep.type = 'button'; keep.id = 'ub-conflict-theirs';
     var redo = el('button', bt + ';background:#1f6feb;color:#fff;border:1px solid #1f6feb', w.mine); redo.type = 'button'; redo.id = 'ub-conflict-mine';
     var close = function(){ bg.remove(); document.removeEventListener('keydown', esc, true); };
-    var esc = function(e){ if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-    keep.onclick = close;
+    var esc = function(e){ if (e.key === 'Escape') { e.stopPropagation(); if (!off) close(); } };
+    if (off) bg.setAttribute('data-offline', 'true');
+    keep.onclick = function(){ close(); if (opts && opts.onKeep) opts.onKeep(); };
     redo.onclick = function(){ close(); onMine(); };
     row.appendChild(keep); row.appendChild(redo); box.appendChild(row); bg.appendChild(box);
     document.addEventListener('keydown', esc, true);
@@ -314,7 +476,7 @@ ${PREP_JS}
   }
   function reload(parent){
     return fetchCol(parent)
-      .then(function(rows){ var m = {}; rows.forEach(function(x){ m[x.id] = x.data; }); var was = cols[parent];
+      .then(function(rows){ var m = overlay(parent, toMap(rows)), was = cols[parent];
         if (was) Object.keys(Object.assign({}, was, m)).forEach(function(k){ if (!same(was[k], m[k])) track(parent, k, was[k], m[k]); });
         noteV(parent, rows);
         cols[parent] = m; cachePut(parent); if (!GUEST || !same(was, m)) notify(parent); })
@@ -342,6 +504,17 @@ ${PREP_JS}
     var i = path.lastIndexOf('/'), parent = path.slice(0, i), id = path.slice(i + 1);
     if (GUEST) return guestSave(path, op, clone(data), parent, id);
     var known = !!cols[parent], cur = known ? cols[parent][id] : undefined;
+    // speed step 2: money always saves live; anything else waits on the device with no signal (or behind earlier waiting saves)
+    var money = UBO.isMoney(path, cur) || UBO.isMoney(path, op === 'merge' ? Object.assign({}, cur || {}, data || {}) : data);
+    if (money && navigator.onLine === false) { say(OW().money); if (cols[parent]) notify(parent, id); paintNet(); return Promise.resolve(); }
+    if (SCOPE && !money && (!online() || queued(path))) {
+      var bo = op === 'set' && cur !== undefined && openAt ? baseAt(path, openAt) : null, wantO = op === 'merge' ? Object.assign({}, cur || {}, clone(data)) : clone(data);
+      applyLocal(parent, id, op === 'delete' ? undefined : wantO);
+      enqueue({path: path, op: op, data: op === 'delete' ? null : op === 'merge' ? clone(data) : clone(wantO), want: op === 'delete' ? undefined : wantO,
+        before: clone(bo ? bo.v : cur), base: bo && typeof bo.ver === 'number' ? bo.ver : rv[path], isNew: cur === undefined});
+      flush();
+      return Promise.resolve();
+    }
     // a whole-record save of a record that exists, after a form opened: what it was then (see merge3 above)
     var b0 = op === 'set' && cur !== undefined && openAt ? baseAt(path, openAt) : null, base = b0 ? b0.v : cur, mine = clone(data);
     var check = op === 'set' && cur !== undefined && openAt > 0;
@@ -387,6 +560,13 @@ ${PREP_JS}
         else if (j && typeof j.version === 'number' && (op === 'set' || typeof v === 'number')) rv[path] = j.version;
         setTimeout(poll, 300);
       }, function(e){
+        if (isNet(e) && SCOPE) {   // no answer at all (speed step 2)
+          netDown = true;
+          if (UBO.isMoney(path, want) || UBO.isMoney(path, before)) { saveDone(path); applyLocal(parent, id, before); say(OW().money); paintNet(); return; }
+          enqueue({path: path, op: op, data: d === undefined ? null : d, want: op === 'delete' ? undefined : want, before: clone(before), base: v, isNew: v === -1 || before === undefined});
+          saveDone(path);
+          return;
+        }
         // someone else saved since the version sent: compare again (at most 3 times)
         if (e && e.status === 409 && typeof v === 'number' && n < 3) {
           return fetchCol(parent).then(function(rows){
@@ -425,7 +605,6 @@ ${PREP_JS}
       });
     });
   }
-  function pick(want, before){ var o = {}; Object.keys(want || {}).forEach(function(k){ if (!same(want[k], (before || {})[k])) o[k] = want[k]; }); return o; }
   function newId(){ var a = new Uint8Array(10); crypto.getRandomValues(a); return Array.prototype.map.call(a, function(b){ return ('0' + b.toString(16)).slice(-2); }).join(''); }
 
   function collection(parent){
@@ -542,10 +721,28 @@ ${PREP_JS}
         : !!document.querySelector('#modal #i-save, #modal #e-save, #modal #co-save, #modal #d-save, #modal #b-save')
           || /^(co|contract)$/.test((document.querySelector('#modal #x-type') || {}).value || '')   // change-order and contract documents
           || /^(invoices|estimates|jobcost|budget|draws|changes|changeOrders)$/.test((document.querySelector('.tab[aria-selected="true"]') || {dataset:{}}).dataset.tab || '');
+      // speed step 2: with no signal a file that isn't money waits on this device (prepared first, so GPS and camera
+      // data never stay either) under a local id, and is uploaded when signal returns; a money file needs a connection
+      var later = function(p){
+        var a = new Uint8Array(16); crypto.getRandomValues(a);
+        var lid = Array.prototype.map.call(a, function(b){ return ('0' + b.toString(16)).slice(-2); }).join('');
+        enqueue({file: {lid: lid, name: p.name, type: p.type, size: p.blob.size}, blob: p.blob});
+        try { LOCALF[lid] = URL.createObjectURL(p.blob); } catch (e) {}
+        flush();
+        return {id: lid, url: '/_blob/' + lid, name: p.name, contentType: p.type, sizeBytes: p.blob.size};
+      };
+      if (SCOPE && navigator.onLine === false) {
+        if (money || (opts && opts.office === true)) return Promise.reject(new Error(OW().money));
+        return ubPrep(file).then(later);
+      }
       return ubPrep(file).then(function(p){
         return fetch('/api/hub/upload', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify(opts && opts.office === true ? {name: p.name, type: p.type, size: p.blob.size, money: true, office: true} : {name: p.name, type: p.type, size: p.blob.size, money: money})})
-          .then(function(r){ return okJson(r); })
+          .then(function(r){ return okJson(r); }, function(e){
+            if (isNet(e) && SCOPE && !money && !(opts && opts.office === true)) { netDown = true; return {later: later(p)}; }
+            throw e;
+          })
           .then(function(j){
+            if (j && j.later) return j.later;
             // XMLHttpRequest rather than fetch so a big plan set or video can show how far along it is
             return new Promise(function(res, rej){
               var x = new XMLHttpRequest();
@@ -567,6 +764,8 @@ ${PREP_JS}
     prepare: ubPrep,
     delete: function(id){
       if (GUEST) return Promise.resolve();
+      var w = OUT.filter(function(e){ return e.file && e.file.lid === id; })[0];   // still waiting on this device: never sent
+      if (w) { outDel(w); var u = LOCALF[id]; delete LOCALF[id]; if (u) URL.revokeObjectURL(u); return Promise.resolve(); }
       return fetch('/api/hub/forget', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({id: id})}).then(function(){});
     }
   };

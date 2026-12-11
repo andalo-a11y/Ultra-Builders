@@ -172,9 +172,14 @@ function makePortal(email, name, org, kind, screens) {
   const kept = await f.evaluate((k) => localStorage.getItem(k), `ubh-dl:${PROJ}:${TODAY}`);
   check("No signal: the log is kept on the phone with a 'Not sent yet' banner", /Not sent yet/.test(offline) && !!kept && kept.includes("Framing inspection") && !logRow(), offline.slice(0, 200));
   await shot(f, "01-foreman-phone-not-sent", true);
+  // speed step 2 (owner OK 2026-12-11): back online, the log kept on the phone is saved on its own (a draft: only the
+  // Send button submits it), and the phone's copy goes
   await f.context().setOffline(false);
+  const auto = await waitFor(() => { const r = logRow(); return r && r.work_text === WORK ? r : null; }, 15000);
+  check("Back online: the log kept on the phone is saved on its own, as a draft (not sent)", !!auto && auto.state === "draft"
+    && !(await f.evaluate((k) => localStorage.getItem(k), `ubh-dl:${PROJ}:${TODAY}`)), JSON.stringify(auto || logRow() || {}).slice(0, 200));
   await f.reload(); await hubReady(f); await openLog(f);
-  check("…still there after a reload (and still not sent)", (await f.locator("#v-dailylog textarea").first().inputValue()) === WORK && /Not sent yet/.test(await text(f, "#v-dailylog")));
+  check("…still there after a reload (a draft, not sent)", (await f.locator("#v-dailylog textarea").first().inputValue()) === WORK && !/Sent by/.test(await text(f, "#v-dailylog")));
   // in view at the top of the form already, above the phone's bottom menu (nothing covers the Send button)
   const sendBar = await f.evaluate(() => { const s = document.getElementById("ub-dl-sendbar"); if (!s) return null; const r = s.getBoundingClientRect(), btn = s.querySelector("button.btn-primary"), q = btn && btn.getBoundingClientRect();
     const hit = q && document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);

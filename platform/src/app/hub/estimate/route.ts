@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { withOfflineLine } from "@/lib/offline-line";   // speed step 2: money pages say when they can't save
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { getCtx } from "@/lib/context";
@@ -56,8 +57,8 @@ export async function GET(req: NextRequest) {
     const project = p ?? { ref: est.takeoff.project_ref, name: est.takeoff.project_ref, address: "" };
     // the proposals linked to this takeoff (owner 2026-12-09: "a takeoff can show its linked proposals")
     const linked = (await proposalsOf(sb, cid, [project])).filter((x) => x.data.takeoffId === est.takeoff.id);
-    return new NextResponse(estimatePage({ nonce, lang, wall, takeoff: est.takeoff, lines: est.lines, notes: est.notes, manager: isManager(ctx.active.role),
-      project, proposals: linked }), { headers: HTML });
+    return new NextResponse(withOfflineLine(estimatePage({ nonce, lang, wall, takeoff: est.takeoff, lines: est.lines, notes: est.notes, manager: isManager(ctx.active.role),
+      project, proposals: linked }), nonce, lang), { headers: HTML });
   }
   // The general "Estimate / takeoff" page (owner 2026-12-08): every estimate, a project filter (projects that have one),
   // and "New estimate" with a project dropdown. ?project=<ref> only preselects that project.
@@ -94,6 +95,6 @@ export async function GET(req: NextRequest) {
   // AI takeoff (0044): ?plan=<document> (from the Hub's Plans tab) preselects that plan set; owner/admin/office start one
   const plan = req.nextUrl.searchParams.get("plan") ?? "";
   const ai = { manager: isManager(ctx.active.role), plan: PROJ.test(plan) ? plan : "" };
-  return new NextResponse(estimatesPage({ nonce, lang, wall, projects, list, defaults, pick, view, proposals, addFor, ai,
-    cats: HUB_DEFAULT_CATEGORIES, types: HUB_PROJECT_TYPES, lines: plines, tkLine, selects: { style: SELECTS_STYLE, script: SELECTS_SCRIPT } }), { headers: HTML });
+  return new NextResponse(withOfflineLine(estimatesPage({ nonce, lang, wall, projects, list, defaults, pick, view, proposals, addFor, ai,
+    cats: HUB_DEFAULT_CATEGORIES, types: HUB_PROJECT_TYPES, lines: plines, tkLine, selects: { style: SELECTS_STYLE, script: SELECTS_SCRIPT } }), nonce, lang), { headers: HTML });
 }

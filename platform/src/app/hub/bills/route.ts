@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { withOfflineLine } from "@/lib/offline-line";   // speed step 2: money pages say when they can't save
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { getCtx } from "@/lib/context";
@@ -35,5 +36,5 @@ export async function GET(req: NextRequest) {
   const tile: ApSheetTile = sheet && typeof sheet.total === "number" ? { total: sheet.total, syncedAt: typeof sheet.syncedAt === "string" ? sheet.syncedAt : undefined } : null;
   const project = req.nextUrl.searchParams.get("project");
   const nonce = (await headers()).get("x-nonce") ?? "";
-  return new NextResponse(billsPage({ nonce, lang, wall, doc, tile, project: project && project.length <= 200 ? project : null }), { headers: HTML });
+  return new NextResponse(withOfflineLine(billsPage({ nonce, lang, wall, doc, tile, project: project && project.length <= 200 ? project : null }), nonce, lang), { headers: HTML });
 }

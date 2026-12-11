@@ -8,7 +8,7 @@
 const path = require("path"), fs = require("fs"), Module = require("module");
 const ROOT = path.resolve(__dirname, "..");
 
-function load() {
+function load(file = "src/hub/bundle.ts") {
   const ts = require(path.join(ROOT, "node_modules/typescript"));
   const orig = Module._resolveFilename;
   Module._resolveFilename = function (req, parent, ...rest) {
@@ -24,7 +24,7 @@ function load() {
     const out = ts.transpileModule(fs.readFileSync(filename, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } });
     m._compile(out.outputText, filename);
   };
-  try { return require(path.join(ROOT, "src/hub/bundle.ts")); }
+  try { return require(path.join(ROOT, file)); }
   finally { Module._resolveFilename = orig; require.extensions[".ts"] = prev; }
 }
 
@@ -56,7 +56,7 @@ function hubCode() {
   }
   function hasDecl(n) { return /^(?:Function|Class)Declaration$/.test(n.consequent?.type) || n.consequent?.type === "VariableDeclaration" && n.consequent.kind !== "var"; }
 }
-module.exports = { hubCode };
+module.exports = { hubCode, load };   // load("src/hub/shim.ts"): any site TypeScript file, for unit tests
 
 if (require.main === module) {
   const { files, problems } = hubCode();
