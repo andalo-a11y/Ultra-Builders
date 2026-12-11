@@ -131,6 +131,9 @@ nav.addEventListener("click",function(e){
 });
 addEventListener("keydown",function(e){if(e.key==="Escape")close();});
 addEventListener("resize",function(){if(!phone()&&nav.classList.contains("ubm-open"))sheet(false);});
+// the selected entry in view when the menu is longer than the screen (e.g. Unpaid Bills, low in Money); the menu box only
+var cur=phone()?null:nav.querySelector('.ubm-a[aria-current="page"]');
+if(cur){var nr=nav.getBoundingClientRect(),cr=cur.getBoundingClientRect();if(cr.bottom>nr.bottom||cr.top<nr.top)nav.scrollTop+=cr.top-nr.top-nr.height/2+cr.height/2;}
 })();`;
 
 /** The scripts (menu, words, clock, ✦ Ask), without <script> tags: the caller adds its nonce. */
