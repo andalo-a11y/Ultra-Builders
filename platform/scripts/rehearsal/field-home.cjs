@@ -120,6 +120,21 @@ async function landing(b, who, size, label) {
           await p.keyboard.press("Escape"); await sleep(400);
           await p.locator("#ub-ck-scrim").click({ force: true }).catch(() => {}); await sleep(700);
           check("…the big button is back to Clock In", await H.waitFor(async () => (await p.locator("#ub-crew-clock").getAttribute("data-on")) === "false", 8000));
+          // ---- an out-of-date clock panel (owner report 2026-12-11: open across a deploy, the tap called an action the new
+          // deploy no longer has, the server said 404 "Failed to find Server Action" and the panel crashed) ----
+          await p.locator("#ub-crew-clock").tap(); await sleep(1500);
+          await fr.locator("body").evaluate(() => location.reload()).catch(() => {}); await sleep(2500);
+          let stale = 0;
+          await p.route("**/clock/embed**", (r) => { if (r.request().method() === "POST" && !stale++) return r.fulfill({ status: 404, contentType: "text/plain", body: "Server action not found." }); return r.continue(); });
+          await fr.getByRole("button", { name: "CLOCK IN" }).first().click({ timeout: 15000 }).catch(() => {}); await sleep(900);
+          const body = (await fr.locator("body").innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " ");
+          check("Out-of-date clock panel: the tap doesn't crash the clock; it says the app was updated and nothing was saved", stale === 1 && !/Application error/i.test(body) && /just updated/i.test(body), body.slice(0, 200));
+          check("…nothing was saved by that tap", sql(`select count(*) from time_entries where user_id = '${F}' and clock_out is null`) === "0");
+          await sleep(3000); await p.unroute("**/clock/embed**");
+          const back = (await fr.getByRole("button", { name: "CLOCK IN" }).count().catch(() => 0)) > 0;
+          check("…the panel reloads itself and the clock is usable again", back);
+          await p.keyboard.press("Escape"); await sleep(400);
+          await p.locator("#ub-ck-scrim").click({ force: true }).catch(() => {}); await sleep(700);
           // ---- Messages ----
           await p.locator("#ub-crew-msg").tap();
           await p.waitForURL((u) => u.pathname === "/messages", { timeout: 15000 }).catch(() => {});

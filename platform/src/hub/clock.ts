@@ -75,7 +75,7 @@ function paint(){btn.setAttribute("data-on",String(!!st.on));var l=btn.querySele
   document.querySelectorAll("[data-ub-clock-project]").forEach(function(el){el.textContent=st.project||"";});
   document.querySelectorAll("[data-ub-clock-dot]").forEach(function(el){el.setAttribute("data-on",String(!!st.on));});}
 paint();setInterval(paint,30000);
-var open=false,dock=null,scrim=null,frame=null,loaded=null;
+var open=false,dock=null,scrim=null,frame=null,loaded=null,loadedAt=0;
 function phone(){return matchMedia("(max-width:760px)").matches;}
 function pid(){var s=document.getElementById("proj-sel");var v=s&&s.value;return v&&v.indexOf("__")!==0?String(v).slice(0,200):"";}
 function src(){var p=pid();return "/clock/embed"+(p?"?project="+encodeURIComponent(p):"");}
@@ -92,7 +92,7 @@ function build(){
 }
 function show(v){
   if(v===open)return;open=v;if(v&&!dock)build();
-  if(v){var s=src();if(loaded!==s){loaded=s;frame.src=s;}var ask=document.getElementById("ub-ask");if(ask&&ask.getAttribute("aria-expanded")==="true")ask.click();}
+  if(v){var s=src();if(loaded!==s||Date.now()-loadedAt>300000){loaded=s;loadedAt=Date.now();frame.src=s;}var ask=document.getElementById("ub-ask");if(ask&&ask.getAttribute("aria-expanded")==="true")ask.click();}
   dock.setAttribute("data-open",String(v));scrim.setAttribute("data-open",String(v));dock.inert=!v;
   btn.setAttribute("aria-expanded",String(v));document.documentElement.classList.toggle("ub-ck-open",v);
   if(v){if(!phone())try{frame.focus();}catch(e){}}else if(dock.contains(document.activeElement)||document.activeElement===frame)btn.focus({preventScroll:true});

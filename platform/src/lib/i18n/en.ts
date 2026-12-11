@@ -465,6 +465,8 @@ const en = {
   "time.disputeQ": "What’s wrong?",
   "time.send": "Send",
   "time.sent": "Sent to the office",
+  "time.noSignal": "No signal. Nothing was saved: try again when you have signal.",
+  "time.updated": "The app was just updated. Nothing was saved: it is reloading, then tap again.",
   "time.lunchBtn": "LUNCH",
   "time.onLunch": "On lunch",
   "time.back": "BACK TO WORK",

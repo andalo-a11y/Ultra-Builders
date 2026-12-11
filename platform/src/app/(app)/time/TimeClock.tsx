@@ -11,6 +11,7 @@ import { hasKey as hasWord, type Key as WordKey } from "@/lib/i18n";
 import Crew, { type CrewRow } from "./Crew";
 import Select, { type Opt } from "@/components/Select";
 import Reminders from "./Reminders";
+import { runAction } from "@/lib/action-call";
 
 export type Proj = { id: string; name: string; pinned: boolean; address?: string };
 // "Other location" (0032, owner 2026-12-09): not a project; the person types where they are. Stored as project_ref "_other";
@@ -186,6 +187,8 @@ export default function TimeClock(props: {
   // the place itself is never kept on the device; only real jobs are remembered
   const pick = (v: string) => { setProject(v); if (v !== OTHER) { try { localStorage.setItem("ub:time-project", v); } catch { /* ok */ } } };
   const reset = () => { setMode("main"); setNext(null); setPlace(""); setWorkS({}); setNote(""); setShowNote(false); setLunchAns(null); setWhy(null); setWarn(false); setAddJob(null); setAddFrom(""); setAddTo(""); setNoLoc(null); };
+  // an action from an older version of the page (open since before an update) must not crash the clock
+  const safeW = { offline: t.noSignal, updated: t.updated };
   const after = (r: Res, d?: Done) => { if (!r.ok) { toast.show(r.error ?? t.error); return false; } reset(); if (d) setDone(d); router.refresh(); return true; };
   // run with one location reading; if there's none, offer to continue without it
   const withLoc = (fn: (loc: Loc) => Promise<Res>, d: () => Done) => {
@@ -193,12 +196,12 @@ export default function TimeClock(props: {
     start(async () => {
       const { loc } = await getLocation();
       setBusy(false);
-      const go = () => start(async () => { after(await fn(loc), d()); });
+      const go = () => start(async () => { after(await runAction(() => fn(loc), safeW), d()); });
       if (!loc) { setNoLoc(() => go); return; }
       go();
     });
   };
-  const plain = (p: Promise<Res>, d?: Done) => start(async () => { after(await p, d); });
+  const plain = (p: Promise<Res>, d?: Done) => start(async () => { after(await runAction(() => p, safeW), d); });
 
   const clock = () => fmtTime(new Date().toISOString());
   const doIn = () => {
@@ -248,7 +251,7 @@ export default function TimeClock(props: {
         <div className="h-panel tz-card">
           <div className="tz-q">{t.notice}</div>
           <p style={{ textAlign: "left", fontSize: 17 }}>{lang === "es" ? NOTICE_ES : NOTICE}</p>
-          <button className="tz-btn go" disabled={pending} onClick={() => start(async () => { const r = await agree(lang); if (!r.ok) toast.show(r.error); else { setAgreed(true); router.refresh(); } })}><Ic k="check" />{t.understand}</button>
+          <button className="tz-btn go" disabled={pending} onClick={() => start(async () => { const r = await runAction(() => agree(lang), safeW); if (!r.ok) toast.show(r.error); else { setAgreed(true); router.refresh(); } })}><Ic k="check" />{t.understand}</button>
         </div>
       </div>
     );

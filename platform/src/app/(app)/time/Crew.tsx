@@ -6,6 +6,7 @@ import { dur, fmtTime } from "@/lib/time";
 import { section } from "@/lib/i18n";
 import { crewIn, crewOut } from "./actions";
 import { Ic, JobPick, LunchQ, OTHER, TX, Where, cleanPlace, getLocation, placeOk, type Lang, type Proj } from "./TimeClock";
+import { runAction } from "@/lib/action-call";
 
 // Foreman screen: today's crew (from time_crew: names and what they're clocked into now; no history, pay or locations).
 export type CrewRow = { user_id: string; name: string; foreman: boolean; entry_id: string | null; project_ref: string | null; project_name: string | null;
@@ -27,7 +28,7 @@ export default function Crew({ rows, projects, lang }: { rows: CrewRow[]; projec
   const chosen = rows.filter((r) => sel.includes(r.user_id));
   const toIn = chosen.filter((r) => !r.entry_id), toOut = chosen.filter((r) => r.entry_id);
   const go = (fn: () => Promise<{ ok: boolean; error?: string; data?: unknown }>, word: string) => start(async () => {
-    const r = await fn();
+    const r = await runAction(fn, { offline: t.noSignal, updated: t.updated });
     if (!r.ok) { toast.show(r.error ?? t.error); return; }
     toast.show(`${r.data ?? 0} ${word}`); setSel([]); setStep("list"); setLunchAns(null); setPlace(""); router.refresh();
   });

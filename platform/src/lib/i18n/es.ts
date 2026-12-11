@@ -451,6 +451,8 @@ const es: Record<Key, string> = {
   "time.disputeQ": "¿Qué no está bien?",
   "time.send": "Enviar",
   "time.sent": "Enviado a la oficina",
+  "time.noSignal": "Sin señal. No se guardó nada: inténtelo de nuevo cuando tenga señal.",
+  "time.updated": "La aplicación se acaba de actualizar. No se guardó nada: se está recargando, luego toque de nuevo.",
   "time.lunchBtn": "ALMUERZO",
   "time.onLunch": "En almuerzo",
   "time.back": "VOLVER AL TRABAJO",
