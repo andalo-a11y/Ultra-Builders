@@ -17,6 +17,7 @@ import {
 import type { ObsRow, RateRow, Settings } from "@/lib/estimator/data";
 import { PREP_JS } from "@/lib/file-types";
 import { aiPanelHtml, aiPanelScript } from "@/hub/takeoffai";
+import { LP_GLOBAL_JS, LP_STYLE } from "@/hub/linepick-core";
 
 export const escHtml = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 /** JSON for a <script type="application/json"> block: no "<", and no U+2028/2029 (they end lines in some parsers). */
@@ -251,10 +252,21 @@ export function proposalRow(lang: Lang, p: Proposal, takeoffName: string | null,
 <button class="btn small" type="button" data-pr-edit="${escHtml(p.id)}">${L(lang, "est.pr.edit")}</button></div>`;
 }
 
+// the type-ahead's words (the Hub's hub.lp.* keys, so both places say the same thing)
+const LP_KEYS = ["label", "type", "add", "fromList", "forget", "forgotten", "bank", "none", "count", "adding", "added", "cant", "pending", "pickProject",
+  "err.empty", "err.long", "err.c3", "err.bank", "err.forbidden", "err.managers", "err.conflict"] as const;
+export function lpWords(lang: Lang) {
+  const w: Record<string, string> = {};
+  for (const k of LP_KEYS) w[k] = t(lang, `hub.lp.${k}` as Key);
+  return w;
+}
+
 export function estimatesPage(o: { nonce: string; lang: Lang; wall: string; projects: { ref: string; name: string }[]; list: ListRow[]; defaults: Settings; pick: string;
   view: "takeoff" | "proposals" | ""; proposals: Proposal[]; cats: { id: string; name: string; budget: number }[] | null; types: string[]; addFor: string; selects: { style: string; script: string };
   // budget link (owner 2026-12-11): each project's real budget lines, and the line a takeoff's trade points at (suggestion)
   lines?: Record<string, { id: string; name: string; code: string; group: string }[]>; tkLine?: Record<string, string>;
+  // the "Budget line" type-ahead (owner 2026-12-11): the company list, the bank-budget projects, who may remove a name
+  lp?: { names: string[]; bank: Record<string, true>; manager: boolean };
   ai?: { manager: boolean; plan: string } }) {
   const { lang } = o;
   const today = new Date().toISOString().slice(0, 10);
@@ -296,7 +308,7 @@ ${o.ai ? aiPanelHtml(lang, o.ai) : ""}
 <p class="bad" id="np-err" hidden></p><div class="row" style="margin-top:12px"><button class="btn primary" value="save" id="np-save">${L(lang, "est.np.create")}</button><button class="btn" value="cancel" formnovalidate>${L(lang, "est.g.cancel")}</button></div></form></dialog>
 <dialog id="prd"><form id="prf" method="dialog"><h3 id="pr-h">${L(lang, "est.pr.newTitle")}</h3><div class="grid2">
 <label class="wide">${L(lang, "est.f.project")}<select name="project" data-native>${opt("", t(lang, "est.f.pickProject"), true)}${o.projects.map((x) => opt(x.ref, x.name, false)).join("")}</select></label>
-<label class="wide">${L(lang, "est.pr.line")}<select name="category" data-native></select><span class="faint" id="pr-line-hint"></span></label>
+<label class="wide">${L(lang, "est.pr.line")}<select name="category" data-native aria-label="${L(lang, "est.pr.line")}"></select><span class="faint" id="pr-line-hint"></span></label>
 <label class="wide">${L(lang, "est.pr.takeoff")}<select name="takeoffId" data-native></select><span class="faint">${L(lang, "est.pr.takeoffHint")}</span></label>
 <label class="wide">${L(lang, "est.pr.vendor")}<input name="vendor" maxlength="200" autocomplete="off"></label>
 <label>${L(lang, "est.pr.type")}<select name="type" data-native>${PR_TYPES.map((x) => `<option value="${x}">${escHtml(typeWord(lang, x))}</option>`).join("")}</select></label>
@@ -311,13 +323,29 @@ ${o.ai ? aiPanelHtml(lang, o.ai) : ""}
 <span style="flex:1"></span><a class="btn" id="pr-hub" href="/hub" hidden>${L(lang, "est.pr.inHub")}</a></div></form></dialog>
 <script type="application/json" id="est-page">${jsonData({
     view, addFor: o.addFor, projects: o.projects, cats: o.cats, today, lines: o.lines ?? {}, tkLine: o.tkLine ?? {},
+    lp: { names: o.lp?.names ?? [], bank: o.lp?.bank ?? {}, manager: !!o.lp?.manager, w: lpWords(lang) },
     takeoffs: o.list.map((x) => ({ id: x.id, project: x.project, name: x.name })),
     proposals: o.proposals.map((p) => ({ id: p.id, project: p.project, data: p.data })),
     w: { req: t(lang, "est.pr.errReq"), npErr: t(lang, "est.np.err"), none: t(lang, "est.pr.noTakeoff"), up: t(lang, "est.pr.uploading"), edit: t(lang, "est.pr.editTitle"), add: t(lang, "est.pr.newTitle"), created: t(lang, "est.np.created"), files: t(lang, "est.pr.files"), lineNone: t(lang, "est.pr.noLine"), lineSugg: t(lang, "est.pr.lineSugg"), lineAuto: t(lang, "est.pr.lineAuto") },
   })}</script>`;
-  const script = `<script nonce="${o.nonce}">(function(){${CLIENT_BASE}
+  const script = `<script nonce="${o.nonce}">${LP_GLOBAL_JS}</script><script nonce="${o.nonce}">(function(){${CLIENT_BASE}
 ${PREP_JS}
 var P = JSON.parse(document.getElementById("est-page").textContent), W2 = P.w;
+// "Budget line" type-ahead (src/hub/linepick-core.ts): "+ Add" puts the line on the project (/api/hub/budget/lines) and
+// the company list; the upload dialog (src/hub/takeoffimport.ts) uses the same helpers through window.__ubLP
+var LPW = (P.lp && P.lp.w) || {}; P.lp = P.lp || {names:[], bank:{}, manager:false};
+function lpErr(x){ var k = x && x.code ? "err." + x.code : ""; return (k && LPW[k]) || (x && x.message) || LPW.cant || WORDS.err; }
+function lpAdd(ref, name){
+  if (!ref) return Promise.reject(new Error(LPW.pickProject || WORDS.err));
+  return UBLinePick.addLine(ref, name).then(function(j){
+    var ls = P.lines[ref] || (P.lines[ref] = (P.cats || []).map(function(c){ return {id:c.id, name:c.name, code:"", group:""}; }));
+    if (!ls.some(function(c){ return c.id === j.id; })) ls.push({id:j.id, name:j.name, code:"", group:""});
+    P.lp.names = UBLP.addName(P.lp.names, j.name).names;
+    return {id:j.id, name:j.name, label:j.name, existed:!!j.existed};
+  }, function(x){ throw new Error(lpErr(x)); });
+}
+function lpForget(name){ return UBLinePick.forgetName(name).then(function(){ P.lp.names = UBLP.removeName(P.lp.names, name).names; }, function(x){ throw new Error(lpErr(x)); }); }
+window.__ubLP = {add:lpAdd, forget:lpForget, words:LPW, names:function(){ return P.lp.names; }, bank:function(ref){ return !!(P.lp.bank && P.lp.bank[ref]); }, manager:!!P.lp.manager};
 var pf = document.getElementById("pf"), KEY = "ub-est-view";
 function hubWrite(path, op, data){ return fetch("/api/hub/write", {method:"POST", credentials:"same-origin", headers:{"content-type":"application/json"}, body: JSON.stringify({path:path, op:op, data:data})})
   .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if (!r.ok) throw new Error(j && j.error || WORDS.err); return j; }); }); }
@@ -360,10 +388,11 @@ function tkOpts(project, keep){ var s = prf.elements.takeoffId; s.textContent = 
 function lineOpts(project, keep){ var s = prf.elements.category; s.textContent = ""; var o = document.createElement("option"); o.value = ""; o.textContent = W2.lineNone; s.appendChild(o);
   var ls = (P.lines && P.lines[project]) || P.cats || [];
   ls.forEach(function(c){ var x = document.createElement("option"); x.value = c.id; x.textContent = (c.code ? c.code + " " : "") + c.name; s.appendChild(x); });
-  s.value = keep && ls.some(function(c){ return c.id === keep; }) ? keep : ""; s.removeAttribute("data-sugg"); }
+  s.value = keep && ls.some(function(c){ return c.id === keep; }) ? keep : ""; s.removeAttribute("data-sugg"); if (s.__ublp) s.__ublp.sync(); }
 function suggestLine(){ var s = prf.elements.category, h = document.getElementById("pr-line-hint"), tk = prf.elements.takeoffId.value, sug = tk && P.tkLine ? P.tkLine[tk] : "";
   if (sug && (!s.value || s.getAttribute("data-sugg") === "1") && Array.prototype.some.call(s.options, function(x){ return x.value === sug; })){ s.value = sug; s.setAttribute("data-sugg", "1"); h.textContent = W2.lineSugg; }
-  else if (s.getAttribute("data-sugg") !== "1") h.textContent = cur && cur.data && cur.data.lineAuto && s.value ? W2.lineAuto : ""; }
+  else if (s.getAttribute("data-sugg") !== "1") h.textContent = cur && cur.data && cur.data.lineAuto && s.value ? W2.lineAuto : "";
+  if (s.__ublp) s.__ublp.sync(); }
 function fileNote(){ var n = document.getElementById("pr-files"); n.textContent = files.length ? " " + files.map(function(a){ return a.name; }).join(", ") : ""; }
 function openPr(p, preset){ cur = p; prf.reset(); document.getElementById("pr-err").hidden = true;
   var d = p ? p.data : {}, proj = p ? p.project : (preset && preset.project) || pf.value || "";
@@ -380,6 +409,10 @@ function openPr(p, preset){ cur = p; prf.reset(); document.getElementById("pr-er
   var hub = document.getElementById("pr-hub"); hub.hidden = !p; if (p) hub.href = "/hub#estimates";
   if (p) hub.onclick = function(){ try { localStorage.setItem("ubp-project", p.project); } catch(e){} };
   prd.showModal(); }
+function prProject(){ return cur ? cur.project : prf.elements.project.value; }
+UBLinePick.enhance(prf.elements.category, {words:LPW, lines:function(){ var pr = prProject(); return (pr && P.lines && P.lines[pr]) || P.cats || []; },
+  names:function(){ return P.lp.names; }, bank:function(){ var pr = prProject(); return !!(pr && P.lp.bank[pr]); }, canAdd:function(){ return true; },
+  canForget:function(){ return !!P.lp.manager; }, add:function(name){ return lpAdd(prProject(), name); }, forget:lpForget, say:function(t){ toast(t); }});
 prf.elements.project.addEventListener("change", function(){ tkOpts(prf.elements.project.value, ""); lineOpts(prf.elements.project.value, ""); suggestLine(); });
 prf.elements.takeoffId.addEventListener("change", suggestLine);
 prf.elements.category.addEventListener("change", function(){ prf.elements.category.removeAttribute("data-sugg"); document.getElementById("pr-line-hint").textContent = ""; });
@@ -409,7 +442,7 @@ prf.addEventListener("submit", function(e){ if (e.submitter && e.submitter.value
 // /hub/estimate?view=proposals&project=…&takeoff=…&add=1 (from a takeoff's "Add a proposal for this takeoff")
 if (P.addFor){ var tk = P.takeoffs.filter(function(t){ return t.id === P.addFor; })[0]; if (tk) openPr(null, {project:tk.project, takeoff:tk.id}); }
 })();</script>${o.selects.style}<script nonce="${o.nonce}">${o.selects.script}</script>`;
-  return shell(lang, t(lang, "hub.est.menu"), o.wall, body, toast(lang) + script + (o.ai ? aiPanelScript(o.nonce) : ""));
+  return shell(lang, t(lang, "hub.est.menu"), o.wall, body + LP_STYLE, toast(lang) + script + (o.ai ? aiPanelScript(o.nonce) : ""));
 }
 
 // ---------------------------------------------------------------- one estimate

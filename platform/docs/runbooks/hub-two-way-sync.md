@@ -85,7 +85,8 @@ Every script that writes to the website with the sync key (`hub_sync_write`, cha
 - **Website only:** add the collection, path or sub-collection to `WEB_ONLY` / `WEB_ONLY_PATHS` / `WEB_ONLY_SUBS` in
   `scripts/hub-twoway.mjs` (with the reason and owner decision) and a case in `hub-twoway.test.mjs`, in the same commit
   as the script. Today: `subs/*` (Subcontractors directory), `ops/apbills` (Unpaid Bills list; the Projects app reads
-  the sheet itself), `projects/<id>/guestphotos/*` (guests' file inbox).
+  the sheet itself), `ops/budget-line-names` (the company's list of typed budget line names, 2026-12-11; the lines
+  themselves travel in each project's `categories`), `projects/<id>/guestphotos/*` (guests' file inbox).
 Deletes through the sync door are not fed; the next full run asks "Deleted on the website" for a tracked record.
 
 Why: until 2026-12-08 `feed` ignored every sync-door write, so 241 records written by scripts since go-live (12/06

@@ -47,11 +47,14 @@ const okPath = (p) => typeof p === "string" && p.split("/").length % 2 === 0 && 
 // write them through the sync door, must not reach the plan):
 //   - the Subcontractors directory (subs/*, src/hub/subs.ts);
 //   - ops/apbills, the Unpaid Bills list (scripts/ap-import.mjs; the Projects app reads the Unpaid Bills sheet itself);
+//   - ops/budget-line-names, the company's list of budget line names people typed (the "Budget line" type-ahead,
+//     src/hub/linepick-core.ts; owner 2026-12-11). The LINES themselves live in each project's `categories` and are
+//     copied with the project record like every field (new ids "u-<words>" included; tested in hub-twoway.test.mjs);
 //   - projects/<id>/guestphotos/*, the guests' "Send files to the office" inbox (DATA-MAP: website only).
 // Any new script that writes through the sync door (hub_sync_write) either leaves its records to this sync (they are
 // picked up by `feed`) or adds them here — see docs/runbooks/hub-two-way-sync.md "Scripts that write through the sync door".
 export const WEB_ONLY = new Set(["subs"]);
-export const WEB_ONLY_PATHS = new Set(["ops/apbills"]);
+export const WEB_ONLY_PATHS = new Set(["ops/apbills", "ops/budget-line-names"]);
 export const WEB_ONLY_SUBS = new Set(["guestphotos"]);
 export const webOnly = (p) => {
   if (typeof p !== "string") return false;

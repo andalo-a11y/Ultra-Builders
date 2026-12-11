@@ -13,10 +13,15 @@
 //    calls /api/hub/budget → budget_apply (0053): amounts are added up again in the database, never taken from here.
 //  - The invoice form: a vendor with exactly ONE accepted proposal on a line fills the line ("auto"); several → a hint
 //    and, if saved without a line, a Needs Your Call "assign" item (never for suppliers, never for EAS Framing).
+//  - "Budget line" type-ahead (owner 2026-12-11; src/hub/linepick-core.ts): Set up budget's rows, Assign and the Hub's
+//    proposal form type to filter; "+ Add" puts a new line on this project (/api/hub/budget/lines, $0) and the
+//    company list (ops/budget-line-names) suggests it on every project ("from your list"; × to remove, managers only).
+//    Bank-budget projects get a note instead of "+ Add" (the server refuses too).
 // Words: hub.bl.* (src/lib/i18n/en.ts / es.ts). Security: every value written into HTML goes through esc(); money only
 // reaches the browsers that already get these records (money people: hub_is_money). Motion (docs/design/MOTION.md):
 // rows only change colour on hover with a mouse, with the motion tokens; the lists open in the page's own dialog.
 import { BL_CORE_JS } from "@/hub/budgetlink-core";
+import { LP_CORE_JS, LP_STYLE, LP_UI_JS } from "@/hub/linepick-core";
 
 const STYLE = `<style>
 #v-budget tr[data-blline]{cursor:pointer;transition:background-color var(--dur-press,120ms) var(--ease-out,cubic-bezier(0.23,1,0.32,1))}
@@ -33,7 +38,8 @@ const STYLE = `<style>
 .ub-bl-item .ub-bl-who{min-width:0;overflow-wrap:anywhere}
 .ub-bl-item .ub-bl-act{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 .ub-bl-item select.input{max-width:240px}
-@media (max-width:640px){.ub-bl-item{grid-template-columns:1fr}.ub-bl-item .ub-bl-act{justify-content:flex-start}.ub-bl-item select.input{max-width:none;flex:1}}
+.ub-bl-item .ub-bl-act .ublp{width:240px;max-width:100%}
+@media (max-width:640px){.ub-bl-item{grid-template-columns:1fr}.ub-bl-item .ub-bl-act{justify-content:flex-start}.ub-bl-item select.input{max-width:none;flex:1}.ub-bl-item .ub-bl-act .ublp{width:auto;flex:1 1 100%}}
 .ub-bl-pick{display:flex;flex-direction:column;gap:6px}
 .ub-bl-pick label.ub-bl-ck{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
 .ub-bl-pick label.ub-bl-ck input{width:18px;height:18px}
@@ -51,6 +57,40 @@ const SCRIPT = `
 const ubBL = (function(){ ${BL_CORE_JS}
 return BL; })();
 const ubW = (k, en, v) => { const key = "hub.bl." + k; let t = window.UBL ? window.UBL(key, v) : key; if (t === key || t == null) { t = en; if (v) t = String(t).replace(/\\{(\\w+)\\}/g, (m, x) => x in v ? String(v[x]) : m); } return String(t); };
+// the "Budget line" type-ahead (one copy for the Hub and Estimate / Takeoff: src/hub/linepick-core.ts)
+const ubLPx = (function(){ ${LP_CORE_JS}
+${LP_UI_JS}
+return {LP:LP, UI:UBLinePick}; })();
+const ubLPW = () => { const w = {}; ["label", "type", "add", "fromList", "forget", "forgotten", "bank", "none", "count", "adding", "added", "cant"].forEach(k => { const key = "hub.lp." + k, t = window.UBL ? window.UBL(key) : key; if (t != null && t !== key) w[k] = String(t); }); return w; };
+let ubLineNames = [], ubNamesOn = false;
+// the company list (ops/budget-line-names, a money record): read through the page's own data copy, kept live
+function ubNamesWatch(){
+  if (ubNamesOn || !db) return; ubNamesOn = true;
+  try { db.doc("ops/budget-line-names").onSnapshot(s => { ubLineNames = ubLPx.LP.namesOf(s && s.exists ? s.data() : null); document.querySelectorAll(".ublp select").forEach(x => { if (x.__ublp) x.__ublp.refresh(); }); }, () => {}); } catch(e){ ubNamesOn = false; }
+}
+const ubLPErr = err => { const k = err && err.code ? "hub.lp.err." + err.code : "", t = k && window.UBL ? window.UBL(k) : k; return t && t !== k ? String(t) : ((err && err.message) || ubLPW().cant || LB("hub.m.tryAgain")); };
+async function ubAddLine(ref, name){
+  let j;
+  try { j = await ubLPx.UI.addLine(ref, name); } catch(err){ throw new Error(ubLPErr(err)); }
+  if (ref === pid && project && Array.isArray(project.categories) && !project.categories.some(c => c.id === j.id)) project.categories = project.categories.concat([{id:j.id, name:j.name, code:"", group:"", note:"", budget:0}]);
+  ubLineNames = ubLPx.LP.addName(ubLineNames, j.name).names;
+  try { window.dispatchEvent(new Event("focus")); } catch(e){}   // the Hub's live feed picks the new line up now (src/hub/shim.ts polls on focus)
+  return {id:j.id, name:j.name, label:j.name, version:j.version, existed:!!j.existed};
+}
+async function ubForgetName(name){
+  try { await ubLPx.UI.forgetName(name); } catch(err){ throw new Error(ubLPErr(err)); }
+  ubLineNames = ubLPx.LP.removeName(ubLineNames, name).names;
+}
+// One "Budget line" box on a <select> of the Hub (its value and change event stay the form's own).
+// o: {cats() (the project's lines; default this project's), bank(), ref (default this project), onAdded(line)}
+function ubLineBox(sel, o){
+  if (!sel) return null;
+  ubNamesWatch(); o = o || {};
+  return ubLPx.UI.enhance(sel, {words:ubLPW(), lines:o.cats || (() => (project && project.categories) || []), names:() => ubLineNames,
+    bank:o.bank || (() => ubBL.isBank(pid, project)), canAdd:() => !!db, canForget:() => window.__ubCanStatus === true,
+    add:name => (guardWrite() ? ubAddLine(o.ref || pid, name) : Promise.reject(new Error(LB("hub.m.noSaving")))), forget:ubForgetName,
+    onAdded:o.onAdded, say:t => { try { toast(t); } catch(e){} }});
+}
 const ubDate = iso => String(fdate(iso) || "").replace(/<[^>]*>/g, "");
 const ubRoll = () => ubBL.rollup({categories:project.categories, estimates, invoices, owedOf});
 // the old row shape (the Overview's budget box and the CSV use it): "quoted" is now the committed amount
@@ -134,6 +174,8 @@ function ubOpenLine(id){
     + '<div class="fsection"><span class="label">' + esc(ubW("bills", "Bills")) + '</span><div class="ub-bl-list">' + (r.inv.length ? r.inv.map(invRow).join("") : '<span class="muted">' + esc(ubW("noBills", "No bills on this line.")) + '</span>') + '</div></div>'
     + '</div><div class="m-foot"><div class="right">' + (!orphan && r.count ? '<button class="btn" type="button" id="ub-bl-showinv">' + LB("hub.m.bud.showInv") + '</button>' : "") + '<button class="btn" type="button" id="ub-bl-close">' + LB("hub.close") + '</button></div></div></div>');
   $("#m-x").onclick = cancelModal; $("#ub-bl-close").onclick = cancelModal;
+  { const sels = Array.prototype.slice.call(document.querySelectorAll("#ub-bl-wrap select[data-bl-to]"));   // the type-ahead on each Assign row
+    sels.forEach(s => ubLineBox(s, {onAdded:line => sels.forEach(x => { if (x.__ublp) x.__ublp.addOption(line.id, line.label || line.name); })})); }
   { const b = document.getElementById("ub-bl-showinv"); if (b) b.onclick = () => { closeModal(); setView("invoices"); $("#f-q").value = ""; $("#f-status").value = ""; $("#f-draw").value = ""; $("#f-cat").value = id; renderInvoices(); }; }
   $("#ub-bl-wrap").addEventListener("click", async e => {  // on this dialog's own content (#modal itself stays in the page)
     const oe = e.target.closest("[data-bl-open-est]"), oi = e.target.closest("[data-bl-open-inv]"), as = e.target.closest("[data-bl-assign]");
@@ -186,6 +228,7 @@ window.__ubBudgetPicker = async function(){
   const tkSugg = {}; (data.takeoffs || []).forEach(t => { tkSugg[t.id] = ubBL.suggest(t.lines, data.project.categories || [], data.rules); });
   const lineOpts = (cats, sel) => '<option value="">' + esc(ubW("notOnLine", "Not on a line yet")) + '</option>' + cats.map(c => '<option value="' + esc(c.id) + '"' + (c.id === sel ? " selected" : "") + '>' + esc((c.code ? c.code + " " : "") + (c.name || c.id)) + '</option>').join("");
   const tkTotal = t => (t.lines || []).filter(l => !l.removed_reason).reduce((s, l) => s + (Number(l.total_cents) || 0), 0) / 100;
+  let ubPickEnh = () => {};
   const calc = () => ubBL.preview({ref, project:data.project, takeoffs:(data.takeoffs || []).filter(t => st.tk[t.id]), rules:data.rules,
     proposals:(data.proposals || []).filter(p => st.pr[p.id]), links:st.links, place:st.place, suggestions:tkSugg});
   const paint = () => {
@@ -200,6 +243,7 @@ window.__ubBudgetPicker = async function(){
       + (pv.notPlaced.length ? '<div class="ub-bl-np"><span class="label">' + esc(ubW("pk.notPlaced", "Not placed: {amt} (pick a line, or leave it for later)", {amt:money0(pv.notPlacedTotal)})) + '</span><div class="ub-bl-list">'
         + pv.notPlaced.map(x => '<div class="ub-bl-item"><div class="ub-bl-who">' + esc(x.markup ? ubW("pk.mk." + x.markup, x.markup) : ((x.csi ? x.csi + " · " : "") + (x.category || "") + (x.description ? " · " + x.description : ""))) + ' <b class="num">' + money0(x.cents / 100) + '</b></div><div class="ub-bl-act"><select class="input" data-bl-place="' + esc(x.takeoff) + '|' + esc(x.line_id) + '" aria-label="' + esc(ubW("pickLine", "Budget line")) + '">' + lineOpts(all, "") + '</select></div></div>').join("") + '</div></div>' : "");
     const ap = document.getElementById("ub-bl-apply"); if (ap) ap.disabled = !Object.keys(st.tk).some(k => st.tk[k]) && !Object.keys(st.pr).some(k => st.pr[k]);
+    ubPickEnh();
   };
   const cats = data.project.categories || [];
   const tkRows = (data.takeoffs || []).map(t => '<label class="ub-bl-ck"><input type="checkbox" data-bl-tk="' + esc(t.id) + '"><span><b style="font-weight:600">' + esc(t.name) + '</b><span class="faint"> · ' + esc(ubW("pk.st." + t.status, String(t.status || "").replace(/_/g, " "))) + '</span></span><span class="num">' + money0(tkTotal(t)) + '</span></label>').join("");
@@ -217,6 +261,15 @@ window.__ubBudgetPicker = async function(){
   (data.proposals || []).forEach(p => { if (st.pr[p.id]) { const s = document.querySelector('[data-bl-link="' + CSS.escape(p.id) + '"]'); if (s) st.links[p.id] = s.value; } });
   $("#m-x").onclick = cancelModal; $("#ub-bl-cancel").onclick = cancelModal;
   const wrap = $("#ub-bl-wrap");
+  // the type-ahead on every line pick in the picker; a line added here joins this picker's lists (and its version, when
+  // the add was the only change since the picker opened: anything else still answers "someone just changed this")
+  const pickOpts = {ref, cats:() => data.project.categories || [], bank:() => ubBL.isBank(ref, data.project), onAdded:line => {
+    if (!Array.isArray(data.project.categories)) data.project.categories = [];
+    if (!line.existed && !data.project.categories.some(c => c.id === line.id)) data.project.categories.push({id:line.id, name:line.name, code:"", group:"", note:"", budget:0});
+    if (!line.existed && Number(line.version) === Number(data.version) + 1) data.version = Number(line.version);
+    wrap.querySelectorAll("select[data-bl-link], select[data-bl-place]").forEach(x => { if (x.__ublp) x.__ublp.addOption(line.id, line.label || line.name); });
+  }};
+  ubPickEnh = () => wrap.querySelectorAll("select[data-bl-link], select[data-bl-place]").forEach(x => ubLineBox(x, pickOpts));
   wrap.addEventListener("change", e => {
     const t = e.target;
     if (t.dataset.blTk) st.tk[t.dataset.blTk] = t.checked;
@@ -293,7 +346,13 @@ export const BUDGETLINK_FIXES: Fix[] = [
     find: "      await D(\"invoices/\" + d.id).set(out);\n      removed.forEach(id => delAsset(id));",
     replace: "      await D(\"invoices/\" + d.id).set(out);\n      removed.forEach(id => delAsset(id));\n      try { if (!out.category) { const a = ubBL.forBill({invoice:{...out, id:d.id}, estimates, categories:project.categories, path:\"projects/\" + pid + \"/invoices/\" + d.id});\n        if (a.ask && !reviewItems.some(r => r.dismissKey === a.ask.dismissKey)) await D(\"review/bl_\" + d.id).set(a.ask); } } catch(e){}",
   },
-  { name: "bl-style", find: '<section id="v-budget" class="stack" hidden></section>', replace: '<section id="v-budget" class="stack" hidden></section>' + STYLE },
+    // the Hub's proposal form: "Budget line" is the type-ahead (type to filter, "+ Add" a new line, the company list)
+  {
+    name: "bl-est-typeahead",
+    find: "  slotWidget($(\"#e-slots\"), d, [[\"estimate\",LB(\"hub.m.est.slotEst\")],[\"contract\",LB(\"hub.m.est.slotContract\")]], uploaded, removed);",
+    replace: "  slotWidget($(\"#e-slots\"), d, [[\"estimate\",LB(\"hub.m.est.slotEst\")],[\"contract\",LB(\"hub.m.est.slotContract\")]], uploaded, removed);\n  try { ubLineBox($(\"#e-cat\")); } catch(e){}",
+  },
+  { name: "bl-style", find: '<section id="v-budget" class="stack" hidden></section>', replace: '<section id="v-budget" class="stack" hidden></section>' + STYLE + LP_STYLE },
 ];
 
 function apply(html: string, fixes: Fix[]): string {
