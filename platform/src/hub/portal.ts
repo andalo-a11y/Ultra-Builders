@@ -158,9 +158,9 @@ var GUEST=!CFG.viewAs, SUB=CFG.me.kind==="sub", CO=CFG.company.name;
 var H=function(){return window.__hubAPI||{};};
 function proj(){var pid=H().pid;return CFG.projects.filter(function(p){return p.ref===pid;})[0]||CFG.projects[0]||{menu:[]};}
 function menu(){return proj().menu||[];}
-// "Plans" (0044, src/hub/plans.ts): with Documents on, guests also get Plans (only the sheets the database shares with
-// them; the tab hides itself when there are none). Not in "Open as them".
-function screens(){var s=menu().map(function(m){return m.screen;});if(!CFG.viewAs&&s.indexOf("documents")>=0&&s.indexOf("plans")<0)s.splice(s.indexOf("documents")+1,0,"plans");return s;}
+// Plan sheets (0044, src/hub/plans.ts) are inside Plans & Documents (owner 2026-12-11: one menu item): with Documents on,
+// the "Plans & Drawings" chip gets Sheets when the database shares sheets with them. Not in "Open as them".
+function screens(){return menu().map(function(m){return m.screen;});}
 function fieldsOf(s){var m=menu().filter(function(x){return x.screen===s;})[0];return m?m.fields:[];}
 var db=null;window.claude.use("db").then(function(d){db=d;});
 function col(name){var p=proj();return db&&p.ref?db.collection("projects/"+p.ref+"/"+name).get().then(function(s){return s.docs.map(function(x){var o=x.data()||{};o.id=x.id;return o;});}):Promise.resolve([]);}
@@ -190,7 +190,7 @@ function applyMenu(){
   var on=screens(),tabs=document.querySelectorAll(".side-btn[data-tab]");
   tabs.forEach(function(b){b.classList.toggle("ubg-off",on.indexOf(b.dataset.tab)<0);});
   // phones: up to five screens sit in the bottom bar; more than five → four + More
-  var vis=Array.prototype.filter.call(tabs,function(b){return on.indexOf(b.dataset.tab)>=0&&!b.classList.contains("ub-pl-off");});
+  var vis=Array.prototype.filter.call(tabs,function(b){return on.indexOf(b.dataset.tab)>=0;});
   var key=vis.map(function(b){return b.dataset.tab;}).join(",");
   if(key!==lastMain){lastMain=key;tabs.forEach(function(b){b.classList.remove("ub-main");});
     vis.slice(0,vis.length<=5?5:4).forEach(function(b){b.classList.add("ub-main");});
@@ -241,7 +241,7 @@ function renderOv(){
     if(f.indexOf("progress")>=0&&ph.length){var done=ph.filter(function(x){return x.status==="done"||x.status==="complete"||x.status==="completed"||x.pct===100;}).length,
       pct=Math.round(ph.reduce(function(a,x){return a+(typeof x.pct==="number"?x.pct:(x.status==="done"||x.status==="complete"||x.status==="completed")?100:0);},0)/ph.length);
       html+='<div class="ubg-bar" role="progressbar" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i></div><div class="ubg-sub" style="margin-top:8px">'+esc(L("progress",{done:done,total:ph.length,pct:pct}))+'</div>';}
-    html+='<div class="ubg-grid">'+on.filter(function(s){return s!=="overview"&&!$('.side-btn.ub-pl-off[data-tab="'+s+'"]');}).map(function(s){var b=$('.side-btn[data-tab="'+s+'"] .side-lbl');var t=b?b.firstChild&&b.firstChild.nodeValue||b.textContent:s;
+    html+='<div class="ubg-grid">'+on.filter(function(s){return s!=="overview";}).map(function(s){var b=$('.side-btn[data-tab="'+s+'"] .side-lbl');var t=b?b.firstChild&&b.firstChild.nodeValue||b.textContent:s;
       return '<button type="button" class="ubg-tile" data-ubg-go="'+esc(s)+'">'+ic(s)+'<span>'+esc(t)+'</span></button>';}).join("")+'</div></div>';
     if(f.indexOf("comingup")>=0){var up=[];
       ev.forEach(function(x){if(x.date&&x.date>=today&&x.date<=until)up.push({d:x.date,t:x.title,k:L("event")});});

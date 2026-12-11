@@ -1,5 +1,12 @@
 // "Plans": a project's plan sheets inside the Hub, like Site Photos (owner OK 2026-12-09; plan
 // docs/plans/messaging-and-plan-markup.md "Plans tab"; migration 0044; DATA-MAP §8ai).
+// One menu item (owner 2026-12-11, "keep the one menu item, make the best way you can"): there is no separate "Plans" tab
+// any more. In Plans & Documents, the "Plans & Drawings" chip shows a List / Sheets switch; "Sheets" is everything below
+// (the old Plans tab, drawn into #v-plans inside #v-documents). Picking the chip opens the view last chosen on this device
+// (localStorage "ubp-pl-view", DATA-MAP §1), Sheets the first time. Old links (/hub#plans, the viewer's back with
+// back=plans, the prepare page, All Projects rows for "plans") land in Plans & Documents › Plans & Drawings › Sheets; while
+// Sheets shows, the address says #plans so a reload or a copied link comes back to it. The menu badge stays the document
+// count (no second Plans count). Guests: same place, same data (the switch only when the database shares sheets).
 //  - Staff and the project's clients, subs and architects: a grid of sheet pictures grouped by plan set; the current set
 //    first, older revisions under "Older revisions" (kept, never deleted). Tapping a sheet opens the existing viewer
 //    (/plans/<project>?sheet=…&from=hub) with markup, comments and "Make RFI" (0029 rules unchanged).
@@ -14,14 +21,24 @@
 //    a set on this tab has "View & mark up" (its first sheet; a set not prepared yet is prepared first, with progress,
 //    then opens), and in Plans & Documents every plans / spec document with a PDF gets "View & mark up" on its row and
 //    at the top of its form; "Open" on those PDFs opens the viewer in the same browser tab ("Download" keeps the raw
-//    file). The viewer's "← Back to <project>" returns to the tab it came from (/hub#documents or /hub#plans).
-// Before 0044 runs the API answers {off:true} and the tab stays hidden.
+//    file). The viewer's "← Back to <project>" returns to where it came from (/hub#documents, or /hub#plans = Sheets).
+// Before 0044 runs the API answers {off:true} and the Sheets switch never shows (Plans & Documents works as before).
 // Added like the other tabs (src/hub/cofield.ts): each fix names the exact text it expects once; if the page changed,
 // withPlans returns the page unchanged. Everything is built with createElement / textContent (security scan check 11).
-// Motion (docs/design/MOTION.md): colour changes on hover and the progress bar width only, with the motion tokens.
+// Motion (docs/design/MOTION.md): colour changes on hover / the List-Sheets switch and the progress bar width only, with
+// the motion tokens; the switch itself is instant (a view switch people use many times a day).
 
 const STYLE = `<style>
-.side-btn.ub-pl-off{display:none!important}
+#ub-pl-mode{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+#ub-pl-mode[hidden],#v-plans[hidden]{display:none!important}
+.ub-pl-seg{display:inline-flex;padding:3px;gap:2px;border-radius:999px;background:rgba(20,19,22,.96);border:1px solid rgba(255,255,255,.16)}
+.ub-pl-seg button{min-height:44px;min-width:92px;padding:0 18px;border:0;border-radius:999px;background:transparent;color:rgba(255,255,255,.85);font:inherit;font-weight:600;cursor:pointer;
+  transition:background-color var(--dur-press,120ms) var(--ease-out,cubic-bezier(0.23,1,0.32,1)),color var(--dur-press,120ms) var(--ease-out,cubic-bezier(0.23,1,0.32,1))}
+.ub-pl-seg button[aria-pressed="true"]{background:#f2f2f4;color:#141416}
+@media (hover:hover) and (pointer:fine){.ub-pl-seg button[aria-pressed="false"]:hover{background:rgba(255,255,255,.1)}}
+.ub-pl-seg button:focus-visible{outline:2px solid #9cc3ff;outline-offset:2px}
+/* Sheets showing: the document list, its search / filters, the CO totals and its Export / + Add document buttons step aside */
+#v-documents.ub-pl-sheets #doc-chips~.toolbar,#v-documents.ub-pl-sheets #doc-co,#v-documents.ub-pl-sheets #doc-body,#v-documents.ub-pl-sheets>.toolbar:first-child>.btn{display:none!important}
 #v-plans .ub-pl-set{display:flex;flex-direction:column;gap:10px}
 #v-plans .ub-pl-sethead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;color:#fff}
 #v-plans .ub-pl-sethead h3{margin:0;font-size:16px;font-weight:650;overflow-wrap:anywhere}
@@ -65,10 +82,8 @@ const STYLE = `<style>
 .ub-pv-top .btn{min-height:44px;font-size:15px}
 .ub-pv-top span{flex:1 1 220px;font-size:13px;color:rgba(255,255,255,.85)}
 @media (max-width:760px){#v-plans .ub-pl-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#v-plans .ub-pl-sheet{padding:6px}}
-@media (prefers-reduced-motion:reduce){#v-plans .ub-pl-sheet,.ub-pl-bar>i{transition:none}}
+@media (prefers-reduced-motion:reduce){#v-plans .ub-pl-sheet,.ub-pl-bar>i,.ub-pl-seg button{transition:none}}
 </style>`;
-
-const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h11l5 5v8a2 2 0 0 1-2 2H4z"/><path d="M4 10h7v10.5M11 14h9"/></svg>';
 
 // The browser part, placed inside the page's main script (so it is part of the cached main file, no extra <script>).
 const SCRIPT = `
@@ -80,49 +95,70 @@ var L = function(k, v, en){ var key = "hub.pl." + k, s = window.UBL ? window.UBL
 var LV = function(k, en){ var key = "hub.pv." + k, s = window.UBL ? window.UBL(key) : key; return String(s === key ? en : s); };
 var GUEST = document.documentElement.classList.contains("ubg-html");
 var FILE = /^[0-9a-f]{32}$/, UUID = /^[0-9a-f-]{36}$/;
-var st = {pid:null, at:0, busy:false, data:null, err:false, off:false, drawn:""};
+var st = {pid:null, at:0, busy:false, data:null, err:false, off:false, denied:false, drawn:""};
+// List / Sheets under the "Plans & Drawings" chip: the last choice on this device, Sheets the first time
+var VKEY = "ubp-pl-view", MODE = "sheets";
+try { if (localStorage.getItem(VKEY) === "list") MODE = "list"; } catch(e){}
+function setMode(m, save){ MODE = m === "list" ? "list" : "sheets"; if (save){ try { localStorage.setItem(VKEY, MODE); } catch(e){} } }
 function mk(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; }
-function btn(){ return document.querySelector('.side-btn[data-tab="plans"]'); }
 function q(pid){
   if (!GUEST) return "/api/hub/plans?project=" + encodeURIComponent(pid);
   var c = window.__ubPlansQ; if (!c || !c.c) return null;   // "Open as them": no Plans tab
   return "/api/hub/plans?c=" + encodeURIComponent(c.c) + "&project=" + encodeURIComponent(pid);
 }
-function hide(on){ var b = btn(); if (b) b.classList.toggle("ub-pl-off", !!on); }
+// can this person see Sheets here? staff: once the Hub project is linked to a website project (shown while loading);
+// guests: only when the database shares at least one sheet with them ("Open as them": never)
+function avail(){
+  var p = H().pid; if (!p || p === H().COMPANY || st.off || st.denied || !q(p)) return false;
+  if (st.pid !== p || !st.data) return !GUEST && !st.err;
+  return GUEST ? !!(st.data.sheets || []).length : !!st.data.project;
+}
 function load(pid, force){
-  var url = q(pid); if (!url){ hide(true); return; }
+  var url = q(pid); if (!url) return;
   if (st.busy || st.off) return;
   if (!force && st.pid === pid && Date.now() - st.at < 30000) return;
-  if (st.pid !== pid){ st.pid = pid; st.data = null; st.err = false; st.drawn = ""; }
+  if (st.pid !== pid){ st.pid = pid; st.data = null; st.err = false; st.denied = false; st.drawn = ""; }
   st.busy = true;
   fetch(url, {credentials:"same-origin", cache:"no-store"}).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, status:r.status, j:j}; }); })
     .then(function(x){
       st.busy = false; st.at = Date.now(); if (st.pid !== pid) return;
-      if (x.j && x.j.off){ st.off = true; hide(true); return; }
-      if (!x.ok || !x.j || !Array.isArray(x.j.sheets)){ st.err = true; if (GUEST || x.status === 403 || (x.j && x.j.denied)) hide(true); draw(); return; }   /* 403: not on this project (or nothing shared): no tab */
+      if (x.j && x.j.off){ st.off = true; sync(); honourHash(); return; }
+      if (!x.ok || !x.j || !Array.isArray(x.j.sheets)){ st.err = true; if (GUEST || x.status === 403 || (x.j && x.j.denied)) st.denied = true; sync(); draw(); honourHash(); return; }   /* 403: not on this project (or nothing shared): no Sheets */
       st.err = false; st.data = x.j;
-      // guests: the tab only when something is shared with them; staff always (to upload)
-      hide(GUEST ? !x.j.sheets.length : !x.j.project);
-      var c = document.getElementById("c-plans"); if (c){ c.textContent = String(x.j.sheets.length); c.classList.toggle("zero", !x.j.sheets.length); }
-      draw();
+      sync(); draw();
       honourHash();
-    }).catch(function(){ st.busy = false; st.at = Date.now(); st.err = true; draw(); });
+    }).catch(function(){ st.busy = false; st.at = Date.now(); st.err = true; sync(); draw(); });
 }
 /* Links back from the viewer / prepare page use /hub#plans, /hub#documents (and the viewer's "Open RFI" /hub#rfis), but
-   the Hub's start lands staff on Overview: open that tab once it is shown (Plans: and loaded), for up to 15 s after the
-   page opened; a tap on another tab meanwhile wins. */
+   the Hub's start lands staff on Overview: open that tab once it is shown, for up to 15 s after the page opened; a tap
+   on another tab, a chip or the switch meanwhile wins. #plans (the old Plans tab) = Plans & Documents with the
+   "Plans & Drawings" chip and Sheets, once the plans have answered (List when this person can't see Sheets). */
 var HASH_TABS = ["plans", "documents", "rfis"];
 function hashTab(){ var h = String(location.hash || "").slice(1); return HASH_TABS.indexOf(h) >= 0 ? h : ""; }
 var START = Date.now(), WANT = null, WTAB = "";   // null: not looked yet (the hash isn't there yet while this script first runs)
-document.addEventListener("click", function(e){ if (e.isTrusted && WANT && e.target && e.target.closest && e.target.closest(".side-btn, .tab-btn, nav button, nav a")) WANT = 0; }, true);
+document.addEventListener("click", function(e){ if (e.isTrusted && WANT && e.target && e.target.closest && e.target.closest(".side-btn, .tab-btn, nav button, nav a, #doc-chips .chip, .ub-pl-seg button")) WANT = 0; }, true);
 window.addEventListener("hashchange", function(){ var t = hashTab(); if (t){ WANT = Date.now(); WTAB = t; honourHash(); } });   // a link to #plans from inside the Hub
+// the wanted place is on screen
+function answered(){ var p = H().pid; return !!p && p !== H().COMPANY && st.pid === p && !!(st.data || st.off || st.denied || st.err); }
+function arrived(){ return WTAB === "plans" ? answered() && view === "documents" && docType === "plans" && (MODE === "sheets" || !avail()) : view === WTAB; }
 function honourHash(){
   if (WANT === null){ WTAB = hashTab(); WANT = WTAB ? START : 0; }
   if (!WANT) return;
   if (Date.now() - WANT > 15000){ WANT = 0; return; }
-  var b = document.querySelector('.side-btn[data-tab="' + WTAB + '"]'); if (!b) return;
-  if (WTAB === "plans" && (b.classList.contains("ub-pl-off") || !st.data)) return;
-  setTimeout(function(){ var sec = document.getElementById("v-" + WTAB); if (WANT && sec && sec.hidden) b.click(); }, 60);
+  var tab = WTAB === "plans" ? "documents" : WTAB;
+  var b = document.querySelector('.side-btn[data-tab="' + tab + '"]'); if (!b || b.classList.contains("ubg-off")) return;
+  if (WTAB === "plans"){
+    if (!answered()) return;                                                       // wait for this project's plans answer
+    if (GUEST && !avail()) return;                                                 // guests: only with shared sheets
+  }
+  setTimeout(function(){
+    if (!WANT) return;
+    if (WTAB === "plans"){ docType = "plans"; if (avail()) setMode("sheets"); }
+    var sec = document.getElementById("v-" + tab);
+    if (sec && sec.hidden) b.click(); else if (WTAB === "plans" && view === "documents") renderDocuments();
+    // phones: the type chips fill the first screen, so an old Plans link lands with the switch at the top (no animation)
+    if (WTAB === "plans" && innerWidth <= 760) setTimeout(function(){ var m = document.getElementById("ub-pl-mode"); if (m && !m.hidden && m.scrollIntoView) m.scrollIntoView({block:"start"}); }, 120);
+  }, 60);
 }
 // back: the Hub tab the viewer's "← Back to <project>" returns to (plans is the viewer's default)
 function viewer(project, sheet, back){ return "/plans/" + encodeURIComponent(project) + "?sheet=" + encodeURIComponent(sheet) + "&from=hub" + (back === "documents" ? "&back=documents" : ""); }
@@ -176,7 +212,6 @@ function draw(){
   var key = JSON.stringify([pid, st.err, st.data]); if (key === st.drawn) return; st.drawn = key;
   var d = st.data, frag = document.createDocumentFragment();
   var bar = mk("div", "toolbar"), g = mk("div", "grow");
-  g.appendChild(mk("h2", null, L("title", null, "Plans")));
   g.appendChild(mk("span", "muted", GUEST ? L("introGuest", null, "The plan sheets shared with you. Tap a sheet to open it, zoom, mark it up or ask a question.")
     : L("intro", null, "Every plan sheet of this project. Tap a sheet to open it, zoom, mark it up or make an RFI.")));
   bar.appendChild(g);
@@ -352,11 +387,44 @@ window.__ubPvModal = function(d){
   var mo = new MutationObserver(function(){ if (!slots.isConnected){ mo.disconnect(); return; } fix(); });
   mo.observe(slots, {childList:true, subtree:true});
 };
-window.__ubPlans = function(pid, view){
-  if (!pid || pid === H().COMPANY){ hide(true); return; }
-  load(pid, view === "plans");
-  if (view === "plans") setTimeout(draw, 0);   // the page shows the section right after this hook
-  if (WANT && WTAB && view === WTAB && (WTAB !== "plans" || st.data)) WANT = 0;
+// ---- List / Sheets inside Plans & Documents (owner 2026-12-11: one menu item) ----
+function seg(box){
+  if (!box.firstChild){
+    var g = mk("div", "ub-pl-seg"); g.setAttribute("role", "group"); g.setAttribute("aria-label", L("viewAria", null, "Show plans as"));
+    [["list", L("viewList", null, "List")], ["sheets", L("viewSheets", null, "Sheets")]].forEach(function(x){
+      var b = mk("button", null, x[1]); b.type = "button"; b.setAttribute("data-mode", x[0]);
+      b.addEventListener("click", function(){ if (MODE === x[0]) return; setMode(x[0], true); sync(); });
+      g.appendChild(b);
+    });
+    box.appendChild(g);
+  }
+  Array.prototype.forEach.call(box.querySelectorAll(".ub-pl-seg button"), function(b){ b.setAttribute("aria-pressed", String(b.getAttribute("data-mode") === MODE)); });
+}
+// called at the top of Plans & Documents' own drawing (and when the plans answer): switch, pane and the address
+function sync(){
+  var sec = document.getElementById("v-documents"), box = document.getElementById("ub-pl-mode"), pane = document.getElementById("v-plans");
+  if (!sec || !box || !pane) return;
+  var p = H().pid, here = view === "documents" && !!p && p !== H().COMPANY;
+  if (here && st.pid !== p) load(p, false);
+  var on = here && docType === "plans" && avail(), sheets = on && MODE === "sheets";
+  box.hidden = !on; if (on) seg(box);
+  sec.classList.toggle("ub-pl-sheets", sheets);
+  var was = !pane.hidden; pane.hidden = !sheets;
+  if (sheets){ if (!was) load(p, true); draw(); }
+  // the address follows what is shown, so a reload or a copied link comes back to Sheets (#plans) or the list
+  if (WANT === null){ WTAB = hashTab(); WANT = WTAB ? START : 0; }   // read a link's #plans before rewriting the address
+  if (WANT && WTAB && arrived()) WANT = 0;
+  if (here && !WANT){ var want = sheets ? "#plans" : "#documents";
+    if ((location.hash === "#plans" || location.hash === "#documents") && location.hash !== want){ try { history.replaceState(null, "", want); } catch(e){} } }
+}
+window.__ubPlansDocs = sync;
+// the Hub's setView("plans") (old links, All Projects rows): Plans & Documents › Plans & Drawings › Sheets
+// (at the page's start setView("plans") rewrites the address to #documents before anything here reads it: keep the wish)
+window.__ubPlansSheets = function(){ docType = "plans"; setMode("sheets"); if (WANT === null){ WTAB = "plans"; WANT = START; } };
+window.__ubPlans = function(pid, v){
+  if (!pid || pid === H().COMPANY) return;
+  load(pid, false);
+  if (WANT && WTAB && arrived()) WANT = 0;
   else honourHash();
 };
 window.__ubPlansKick = function(){ try { window.__ubPlans(H().pid, null); } catch(e){} };
@@ -365,14 +433,19 @@ window.__ubPlansKick = function(){ try { window.__ubPlans(H().pid, null); } catc
 
 type Fix = { name: string; find: string; replace: string };
 const RENDER = "function render(){\n  try { topSync(); } catch(e){}";
+// No tab of its own (owner 2026-12-11): the Sheets pane and the List / Sheets switch live inside Plans & Documents.
 export const PLANS_FIXES: Fix[] = [
-  { name: "plans-tab-list", find: '"documents","photos"', replace: '"documents","plans","photos"' },
+  { name: "plans-style", find: '<section id="v-photos" class="stack" hidden></section>', replace: `${STYLE}<section id="v-photos" class="stack" hidden></section>` },
   {
-    name: "plans-tab-button",
-    find: '<button class="tab side-btn" role="tab" data-tab="photos"',
-    replace: `<button class="tab side-btn ub-pl-off" role="tab" data-tab="plans" aria-selected="false" aria-label="Plans" type="button">${ICON}<span class="side-lbl">Plans<span class="side-n zero" id="c-plans">0</span></span></button>\n    <button class="tab side-btn" role="tab" data-tab="photos"`,
+    name: "plans-mode-box",
+    find: '<div class="chips" id="doc-chips" role="group" aria-label="Filter by document type" data-l-aria="hub.m.doc.filterAria"></div>',
+    replace: '<div class="chips" id="doc-chips" role="group" aria-label="Filter by document type" data-l-aria="hub.m.doc.filterAria"></div><div id="ub-pl-mode" hidden></div>',
   },
-  { name: "plans-section", find: '<section id="v-photos" class="stack" hidden></section>', replace: `${STYLE}<section id="v-plans" class="stack" hidden></section><section id="v-photos" class="stack" hidden></section>` },
+  { name: "plans-pane", find: '<div id="doc-body"></div>', replace: '<div id="doc-body"></div><div id="v-plans" class="stack" hidden></div>' },
+  { name: "plans-docs-hook", find: 'function renderDocuments(){\n  fillSelect(', replace: 'function renderDocuments(){\n  try { if (window.__ubPlansDocs) window.__ubPlansDocs(); } catch(e){}\n  fillSelect(' },
+  // the old Plans tab's address (/hub#plans, setView("plans") from All Projects) opens Plans & Documents › Sheets
+  { name: "plans-setview", find: 'function setView(v){\n  if (!TABS.includes(v)) v = "overview";', replace: 'function setView(v){\n  if (v === "plans"){ v = "documents"; try { if (window.__ubPlansSheets) window.__ubPlansSheets(); } catch(e){} }\n  if (!TABS.includes(v)) v = "overview";' },
+  { name: "plans-start-hash", find: 'setView(TABS.includes(h) ? h : "overview");', replace: 'setView(TABS.includes(h) || h === "plans" ? h : "overview");' },
   { name: "plans-render-hook", find: RENDER, replace: RENDER + "\n  try { if (window.__ubPlans) window.__ubPlans(pid, view); } catch(e){}" },
   { name: "plans-script", find: "/* ---------- change orders ---------- */", replace: SCRIPT + "\n/* ---------- change orders ---------- */" },
 ];
@@ -398,7 +471,7 @@ export const DOC_VIEW_FIXES: Fix[] = [
   },
 ];
 
-// All fixes or none: if any text moved, the Hub loads exactly as before (no Plans tab).
+// All fixes or none: if any text moved, the Hub loads exactly as before (Plans & Documents without Sheets).
 export function withPlans(html: string): string {
   let out = html;
   for (const f of PLANS_FIXES) {

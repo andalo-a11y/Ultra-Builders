@@ -1,8 +1,9 @@
 // Rehearsal: the Hub "Plans" tab and the AI takeoff queue (migration 0044; DATA-MAP §8ai; runbook
 // docs/runbooks/takeoff-worker.md). MADE-UP data only. The website project is linked to Hub project 103-granite-ridge.
-//   - Owner (desktop): Plans tab empty → "Upload plans" (a made-up 2-page PDF) → the viewer prepares the sheets by itself
+//   - Owner (desktop): Plans & Documents › Sheets (the old Plans tab, one menu item since 2026-12-11) empty → "Upload plans" (a made-up 2-page PDF) → the viewer prepares the sheets by itself
 //     and comes back → 2 sheets in the grid; a second revision "replaces the current set" → the first moves to "Older
-//     revisions" (kept); tap a sheet → the viewer with from=hub, back → the Hub's Plans tab.
+//     revisions" (kept); tap a sheet → the viewer with from=hub, back → Sheets; List / Sheets switch remembered,
+//     the chip, the badge, All Projects' "plans" path.
 //   - Fiona Field (on the project, phone 390 px): sees the tab, 2 columns, can upload (documents rule); Frank Field (not on
 //     the project): no tab, API refused.
 //   - Sam's Electric (sub with a Portal sharing Plans & Documents, phone): Plans in the portal menu, only the shared set,
@@ -55,18 +56,19 @@ async function login(b, who, phone = false) {
 const text = async (p) => (await p.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ");
 const shot = (p, name) => p.screenshot({ path: SH + name + ".png" }).catch(() => {});
 const waitFor = async (fn, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn().catch(() => false)) return true; await sleep(400); } return false; };
+// One menu item (owner 2026-12-11): the old Plans tab is Plans & Documents › "Plans & Drawings" › Sheets; /hub#plans
+// (old links, the viewer's back) lands there. #v-plans is the Sheets pane inside #v-documents.
 async function hubPlans(p) {
   await p.evaluate((ref) => { try { localStorage.setItem("ubp-project", ref); } catch (e) {} }, REF);
   await p.goto(BASE + "/hub#plans"); await p.waitForLoadState("networkidle").catch(() => {});
-  await waitFor(async () => (await p.locator("#v-plans").isVisible()) || (await p.locator('.side-btn[data-tab="plans"].ub-pl-off').count()) > 0, 15000);
-  if (!(await p.locator("#v-plans").isVisible()) && (await p.locator('.side-btn[data-tab="plans"]:not(.ub-pl-off)').count()) > 0) {
-    await p.locator('.side-btn[data-tab="plans"]').first().click().catch(() => {});
-    await waitFor(async () => p.locator("#v-plans").isVisible(), 8000);
-  }
+  await waitFor(async () => p.locator("#v-plans").isVisible(), 15000);
   await waitFor(async () => !(await p.locator("#v-plans").isVisible()) || !/Loading plans/.test(await p.locator("#v-plans").innerText()), 10000);
   await sleep(800);
 }
-const tabShown = async (p) => (await p.locator('.side-btn[data-tab="plans"]').count()) === 1 && !(await p.locator('.side-btn[data-tab="plans"]').evaluate((b) => b.classList.contains("ub-pl-off") || b.classList.contains("ubg-off")));
+// Sheets shown inside Plans & Documents (chip pressed, switch on Sheets) and no separate Plans entry in the menu
+const tabShown = async (p) => (await p.locator('.side-btn[data-tab="plans"], #c-plans').count()) === 0 && await p.locator("#v-documents").isVisible()
+  && await p.locator("#v-plans").isVisible() && (await p.locator('#doc-chips .chip[data-doctype="plans"][aria-pressed="true"]').count()) === 1
+  && (await p.locator('#ub-pl-mode button[data-mode="sheets"][aria-pressed="true"]').count()) === 1;
 
 // a made-up 2-page plan set with sheet numbers in the title block (lower right)
 function planPdf(rev) {
@@ -93,7 +95,7 @@ async function upload(p, rev, replace) {
   if (await box.count()) { if (replace) await box.check(); else await box.uncheck(); }
   await shot(p, `plans-upload-dialog-${rev}`);
   await p.locator('.ub-pl-dlg button[type="submit"]').click();
-  // the viewer prepares the sheets by itself (progress), then goes back to the Hub's Plans tab
+  // the viewer prepares the sheets by itself (progress), then goes back to Sheets (/hub#plans)
   const toViewer = await waitFor(async () => /\/plans\/.+prepare=/.test(p.url()), 60000);
   if (toViewer) { await waitFor(async () => (await p.locator(".pl-autoprep").count()) > 0, 10000); await shot(p, `plans-auto-prepare-${rev}`); }
   const back = await waitFor(async () => /\/hub/.test(p.url()) && (await p.locator("#v-plans .ub-pl-sheet").count()) > 0, 90000);
@@ -104,7 +106,7 @@ async function upload(p, rev, replace) {
 // ---------- the owner's own path (owner 2026-12-10: "when I press Open, it just takes me to another browser tab. I need
 // it to be within the project"): Plans & Documents → a plan document → "View & mark up" → (sheets prepared) → draw a
 // cloud → Save → "Ask as RFI" → the RFI exists; → "Send as message" → the message exists; "← Back to <project>" returns to
-// Documents; the Plans tab's set opens its first sheet. No new browser tab anywhere (context "page" events).
+// Documents; Sheets' set opens its first sheet. No new browser tab anywhere (context "page" events).
 // Screenshots (deviceScaleFactor 2): PLAN_MARKUP_SHOTS=<dir>, named step by step.
 const MK_SH = process.env.PLAN_MARKUP_SHOTS ? process.env.PLAN_MARKUP_SHOTS.replace(/\/?$/, "/") : null;
 if (MK_SH) fs.mkdirSync(MK_SH, { recursive: true });
@@ -207,15 +209,15 @@ async function ownerPath(b, phone) {
   check(`${dev}: a prepared set opens its sheet straight away`, await waitFor(async () => /\?sheet=.+back=documents/.test(p.url()) && (await p.locator(".pl-viewer").count()) === 1, 20000), p.url());
   await sleep(600); await p.click('.pl-viewer [data-act="back"]');
   check(`${dev}: "← Back to <project>" returns to Plans & Documents`, await waitFor(async () => /\/hub#documents$/.test(p.url()) && (await p.locator("#v-documents").isVisible()), 20000), p.url());
-  // the Plans tab: the set opens its first sheet
+  // Sheets (the old Plans tab): the set opens its first sheet
   await p.goto(BASE + "/hub#plans"); await p.waitForLoadState("networkidle").catch(() => {});
   const setBtn = p.locator(`#v-plans [data-ub-pv-set="${doc}"]`);
   await waitFor(async () => (await setBtn.count()) === 1, 20000);
   await step("10", "plans-tab-set-view-and-mark-up");
   await setBtn.click();
-  check(`${dev}: Plans tab → the set opens its first sheet`, await waitFor(async () => /\?sheet=[0-9a-f-]{36}&from=hub$/.test(p.url()) && (await p.locator(".pl-viewer").count()) === 1, 20000), p.url());
+  check(`${dev}: Sheets → the set opens its first sheet`, await waitFor(async () => /\?sheet=[0-9a-f-]{36}&from=hub$/.test(p.url()) && (await p.locator(".pl-viewer").count()) === 1, 20000), p.url());
   await sleep(600); await p.click('.pl-viewer [data-act="back"]');
-  check(`${dev}: Back returns to the Plans tab`, await waitFor(async () => /\/hub#plans$/.test(p.url()) && (await p.locator("#v-plans").isVisible()), 20000), p.url());
+  check(`${dev}: Back returns to Plans & Documents › Sheets`, await waitFor(async () => /\/hub#plans$/.test(p.url()) && (await p.locator("#v-plans").isVisible()), 20000), p.url());
   check(`${dev}: no new browser tab or window anywhere on the path`, pages === 1, pages);
   check(`${dev}: no page errors on the path`, p.errs.length === 0, p.errs.join(" | "));
   await c.close();
@@ -301,7 +303,8 @@ function cleanup() {
     // ---------- owner, desktop: empty tab → Upload plans → sheets prepared by themselves ----------
     const owner = await login(b, "owner");
     await hubPlans(owner);
-    check("Owner: the Plans tab is in the menu", await tabShown(owner));
+    check("Owner: /hub#plans opens Plans & Documents › Plans & Drawings › Sheets; no separate Plans menu item", await tabShown(owner)
+      && (await owner.locator('nav.side .side-btn[data-tab="documents"]').count()) === 1, owner.url());
     // before any upload: either the empty state or the seeded (unprepared) plan set with its "Prepare sheets" link
     const seeded = saved.docs.length;
     check("Owner: before upload, " + (seeded ? "the seeded set offers Prepare sheets" : "empty state") + ", with Upload plans and Start takeoff",
@@ -324,17 +327,36 @@ function cleanup() {
     check("Owner: the current set comes first, older revisions folded", /rehearsal B/.test(firstSet) && new RegExp("Older revisions \\(" + (1 + seeded) + "\\)").test(await text(owner)), firstSet);
     await owner.locator("#v-plans details.ub-pl-old > summary").click(); await sleep(300);
     await shot(owner, "plans-desktop-revisions");
-    // tap a sheet → the viewer; back → the Hub's Plans tab
+    // List / Sheets: one tap, remembered on this device; the address follows (#plans = Sheets)
+    await owner.locator('#ub-pl-mode button[data-mode="list"]').click(); await sleep(500);
+    check("Owner: List shows the plan documents (chip kept), Sheets steps aside, address #documents",
+      await owner.locator("#doc-body tr[data-open-doc]").count() >= 1 && !(await owner.locator("#v-plans").isVisible()) && /#documents$/.test(owner.url())
+      && await owner.evaluate(() => localStorage.getItem("ubp-pl-view")) === "list", owner.url());
+    await owner.goto(BASE + "/hub#documents"); await owner.waitForLoadState("networkidle").catch(() => {});
+    await waitFor(async () => owner.locator('#doc-chips .chip[data-doctype="plans"]').isVisible(), 15000);
+    await owner.locator('#doc-chips .chip[data-doctype="plans"]').click(); await sleep(800);
+    check("Owner: the chip opens the last choice (List) after a reload", await owner.locator('#ub-pl-mode button[data-mode="list"][aria-pressed="true"]').count() === 1 && !(await owner.locator("#v-plans").isVisible()));
+    await owner.locator('#ub-pl-mode button[data-mode="sheets"]').click(); await sleep(800);
+    check("Owner: Sheets again: the grid, Upload plans and Start takeoff, no + Add document / document search, address #plans",
+      await owner.locator("#v-plans .ub-pl-sheet").count() >= 2 && await owner.locator("#v-plans .ub-pl-acts .btn.primary").isVisible() && !(await owner.locator("#dc-q").isVisible())
+      && !(await owner.locator("#v-documents [data-add-doc]").first().isVisible()) && /#plans$/.test(owner.url()) && await owner.evaluate(() => localStorage.getItem("ubp-pl-view")) === "sheets", owner.url());
+    await owner.locator('#doc-chips .chip[data-doctype=""]').click(); await sleep(500);
+    check("Owner: another chip hides the switch and shows the list", !(await owner.locator("#ub-pl-mode").isVisible()) && !(await owner.locator("#v-plans").isVisible()) && await owner.locator("#dc-q").isVisible());
+    check("Owner: the menu badge counts documents only (no second Plans number)", await owner.locator("#c-plans").count() === 0 && /^\d+$/.test((await owner.locator("#c-doc").textContent()) || ""));
+    // All Projects rows / old code paths that open a project "on plans" land on Sheets too
+    await owner.evaluate((ref) => window.__hubAPI.openAt(ref, "plans", ""), REF); await sleep(1500);
+    check("Owner: opening a project on \"plans\" (All Projects) lands on Sheets", await waitFor(async () => tabShown(owner), 10000));
+    // tap a sheet → the viewer; back → Sheets (/hub#plans)
     await owner.locator("#v-plans .ub-pl-list > .ub-pl-set .ub-pl-sheet").first().click();
     await owner.waitForSelector(".pl-viewer", { timeout: 20000 }).catch(() => {});
     check("Owner: tapping a sheet opens the viewer (from the Hub)", /\/plans\/[0-9a-f-]{36}\?sheet=/.test(owner.url()) && await owner.locator(".pl-viewer").count() === 1, owner.url());
     await shot(owner, "plans-desktop-viewer");
     await owner.locator('.pl-viewer button[aria-label]').first().click();
     const backOk = await waitFor(async () => /\/hub/.test(owner.url()), 15000);
-    check("Owner: the viewer's back returns to the Hub's Plans tab", backOk && /#plans/.test(owner.url()), owner.url());
+    check("Owner: the viewer's back returns to Plans & Documents › Sheets", backOk && /#plans/.test(owner.url()) && await waitFor(async () => tabShown(owner), 15000), owner.url());
     // /plans keeps working and links into the Hub
     await owner.goto(BASE + `/plans/${P}`); await owner.waitForLoadState("networkidle").catch(() => {});
-    check("/plans still works and links to the Hub's Plans tab", await owner.locator('a[href="/hub#plans"]').count() >= 1 && await owner.locator(".pl-thumb").count() >= 4);
+    check("/plans still works and links to the Hub's Sheets (/hub#plans)", await owner.locator('a[href="/hub#plans"]').count() >= 1 && await owner.locator(".pl-thumb").count() >= 4);
 
     // ---------- the owner's path: Documents → View & mark up → draw → Save → Ask as RFI / Send as message ----------
     for (const phone of [false, true]) {
@@ -344,7 +366,7 @@ function cleanup() {
     // ---------- field crew: on the project (phone) / not on it ----------
     const fiona = await login(b, "field", true);
     await hubPlans(fiona);
-    check("Fiona (field, on the project): Plans tab with the sheets", await tabShown(fiona) && await fiona.locator("#v-plans .ub-pl-sheet").count() >= 2,
+    check("Fiona (field, on the project): Sheets in Plans & Documents with the sheets", await tabShown(fiona) && await fiona.locator("#v-plans .ub-pl-sheet").count() >= 2,
       await fiona.evaluate(async () => [location.href, [...document.querySelectorAll("main > section")].filter((s) => !s.hidden).map((s) => s.id).join(","), (document.querySelector('.side-btn[data-tab="plans"]') || {}).className, ((document.getElementById("v-plans") || {}).innerText || "").slice(0, 300), (await (await fetch("/api/hub/plans?project=" + localStorage.getItem("ubp-project"))).text()).slice(0, 300)].join(" | ")).catch((e) => String(e)));
     const cols = await fiona.locator("#v-plans .ub-pl-list > .ub-pl-set .ub-pl-grid").first().evaluate((g) => getComputedStyle(g).gridTemplateColumns.split(" ").length).catch(() => 0);
     check("Fiona (phone): sheets 2 across", cols === 2, cols);
@@ -359,7 +381,7 @@ function cleanup() {
     // ---------- guests: Sam (shared) on a phone, Vera (nothing shared), outsider ----------
     const sam = await login(b, "sub", true);
     await hubPlans(sam);
-    check("Sam (sub portal): Plans in the menu with the shared sheets", await tabShown(sam) && await sam.locator("#v-plans .ub-pl-sheet").count() >= 2, (await text(sam)).slice(0, 200));
+    check("Sam (sub portal): Plans & Documents › Sheets with the shared sheets", await tabShown(sam) && await sam.locator("#v-plans .ub-pl-sheet").count() >= 2, (await text(sam)).slice(0, 200));
     const samApi = await rpc(tSam, "plan_hub", { p_company: CO, p_ref: REF });
     const samSets = (samApi.json && samApi.json.sets) || [];
     check("Sam: sets carry title and current only (no revision, PDFs, notes)", samApi.ok && samSets.length >= 1 && samSets.every((s) => !("rev" in s) && !("pdfs" in s) && !("status" in s)), JSON.stringify(samSets).slice(0, 200));
@@ -371,7 +393,7 @@ function cleanup() {
     await shot(sam, "plans-phone-sub-viewer");
     const vera = await login(b, "sub2", true);
     await hubPlans(vera);
-    check("Vera (sub, no shared documents): no Plans tab", !(await tabShown(vera)));
+    check("Vera (sub, no shared documents): no Sheets, no Plans entry", !(await tabShown(vera)) && (await vera.locator('.side-btn[data-tab="plans"], #ub-pl-mode:not([hidden])').count()) === 0);
     const veraApi = await rpc(tVera, "plan_hub", { p_company: CO, p_ref: REF });
     check("Vera: no sheets and no sets", veraApi.ok && veraApi.json.sheets.length === 0 && veraApi.json.sets.length === 0, veraApi.body);
     await shot(vera, "plans-phone-sub-nothing-shared");
@@ -505,7 +527,8 @@ function cleanup() {
     // Spanish: the Plans tab words
     sql(`update profiles set lang = 'es' where id = '${uid("field")}'`);
     await hubPlans(fiona);
-    check("Spanish: the tab and its words", /Planos/.test(await fiona.locator('.side-btn[data-tab="plans"]').innerText().catch(() => "")) && /Subir planos/.test(await text(fiona)));
+    check("Spanish: the menu item, the switch and its words", /Planos y documentos/.test(await fiona.locator('nav.side .side-btn[data-tab="documents"]').innerText().catch(() => ""))
+      && /Lista/.test(await fiona.locator("#ub-pl-mode").innerText().catch(() => "")) && /Hojas/.test(await fiona.locator("#ub-pl-mode").innerText().catch(() => "")) && /Subir planos/.test(await text(fiona)));
     await shot(fiona, "plans-phone-field-es");
     sql(`update profiles set lang = 'en' where id = '${uid("field")}'`);
 
