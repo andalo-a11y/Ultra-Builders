@@ -1125,7 +1125,7 @@ project's existing `projects.status` follows it.
   keeps it; new-project rule; who reads it; the website side follows; fails without 0052), `portals.sql` (guests never
   get it), `scripts/hub-status.test.mjs`, `scripts/rehearsal/project-status.cjs` (set, hidden, show closed, reopen, roles).
 
-### 8an. Estimate / Takeoff ↔ Budget vs. Actual (owner-approved plan 2026-12-11) — `0053_budget_link.sql` — **owner OK 2026-12-11 (plan and decisions); SQL not run yet**
+### 8an. Estimate / Takeoff ↔ Budget vs. Actual (owner-approved plan 2026-12-11) — `0053_budget_link.sql` — **owner OK 2026-12-11; SQL run in production 2026-12-11; live (deploy 6b1c64f6f5c2bbee0729da93)**
 
 **One new table (`budget_line_rules`, no amounts); no new bucket; no new third party; no C3 data; no personal data
 beyond the name of the person who set the budget up (already on every Hub change).** Time-clock labour and crew pay
