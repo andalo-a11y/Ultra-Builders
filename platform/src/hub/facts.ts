@@ -266,7 +266,7 @@ export const FACTS_FIXES: Fix[] = [
     replace: 'address:$("#s-addr").value.trim(), ...(window.__ubFactsSave ? window.__ubFactsSave(project) : {}), type:',
   },
   { name: "facts-script", find: "/* ---------- settings ---------- */", replace: SCRIPT + "\n/* ---------- settings ---------- */" },
-  { name: "facts-style", find: '<section id="v-overview" class="stack"></section>', replace: STYLE + '<section id="v-overview" class="stack"></section>' },
+  { name: "facts-style", find: '<section id="v-overview" class="stack"></section>', replace: '<section id="v-overview" class="stack"></section>' + STYLE },  // after, not before: withToday anchors on "<main>\n    <section id=\"v-overview\
 ];
 
 function apply(html: string, fixes: Fix[]): string {
