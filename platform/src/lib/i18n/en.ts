@@ -1206,13 +1206,17 @@ const en = {
   "hub.pl.upReplace": "This replaces the current set (the older one moves to Older revisions; nothing is deleted)",
   "hub.pl.upSending": "Uploading… {pct}%",
   "hub.pl.upSaving": "Saving to Plans & Documents…",
-  "hub.pl.upSlow": "Saved, but it's taking a while to show up. Open Plans again in a minute.",
+  "hub.pl.upSlow": "Saved, but it's taking a while to show up. Open Plans & Documents › Sheets again in a minute.",
   "hub.pl.upPreparing": "Saved. Preparing the sheets…",
   "hub.pl.upNeedPdf": "Pick the plan set as a PDF.",
   "hub.pl.upNeedName": "Give the plan set a name.",
   "hub.pl.upFail": "The upload didn't work. Try again.",
   "hub.pl.upGo": "Upload",
   "hub.pl.cancel": "Cancel",
+  // List / Sheets under the "Plans & Drawings" chip in Plans & Documents (owner 2026-12-11: one menu item)
+  "hub.pl.viewAria": "Show plans as",
+  "hub.pl.viewList": "List",
+  "hub.pl.viewSheets": "Sheets",
   // project picker (src/hub/picker.ts)
   "hub.pk.loading": "Loading projects…",
   "hub.pk.choose": "Choose a project",

@@ -136,12 +136,12 @@ const TEAM_WORD = { owner: "Team & Settings", office: "Company", field: "Company
     check(`${label} desktop: reserved slots not shown as stray links (Leads not built)`, reserved === 0);
     // built slots: Field › Changes is the Hub's "cofield" tab (src/hub/cofield.ts, 0041)
     check(`${label} desktop: Changes (cofield) under Field`, groupOf(m || [], "cofield") === "Field", m && JSON.stringify(m));
-    // Field › Daily Logs is the Hub's "dailylog" tab (src/hub/dailylog.ts, 0042); Plans (0044) right after Plans &
-    // Documents. Both only for people on the job: field2 isn't assigned to the project, so neither shows for them.
+    // Field › Daily Logs is the Hub's "dailylog" tab (src/hub/dailylog.ts, 0042), only for people on the job: field2 isn't
+    // assigned to the project. Plans (0044) has no menu entry of its own (owner 2026-12-11: one item, Plans & Documents).
     const onJob = who !== "field2";
     check(`${label} desktop: Daily Log (dailylog) ${onJob ? "under Field" : "not shown (not on the job)"}`, onJob ? groupOf(m || [], "dailylog") === "Field" : !has(m || [], "dailylog"), m && JSON.stringify(m));
-    check(`${label} desktop: Plans ${onJob ? "under Field after Plans & Documents" : "not shown (not on the job)"}`,
-      onJob ? groupOf(m || [], "plans") === "Field" && m.find(([h]) => h === "Field")[1].indexOf("plans") === m.find(([h]) => h === "Field")[1].indexOf("documents") + 1 : !has(m || [], "plans"), m && JSON.stringify(m));
+    check(`${label} desktop: one plans item: Plans & Documents under Field, no separate Plans entry`,
+      groupOf(m || [], "documents") === "Field" && !has(m || [], "plans") && (await p.locator('.side-btn[data-tab="plans"], #c-plans').count()) === 0, m && JSON.stringify(m));
     // Selections (0043): Clients for owner / admin / office; the crew's no-price tab at the end of Field
     const selWant = who === "field" || who === "field2" ? "Field" : "Clients";
     if (onJob) check(`${label} desktop: Selections under ${selWant}`, groupOf(m || [], "selections") === selWant, m && JSON.stringify(m));
