@@ -75,21 +75,44 @@ function choiceCard(){
   box.appendChild(a); box.appendChild(b); card.appendChild(box);
   return card;
 }
+// the "Budget line" type-ahead (src/hub/linepick-core.ts, owner 2026-12-11). "+ Add" here only marks the new line
+// ("~new"): it is put on the project when Import is pressed (the project may not exist yet), through the page's own
+// helper (window.__ubLP.add → /api/hub/budget/lines), so a cancelled upload adds nothing.
+var LPX = window.__ubLP || null;
+function pendingLabel(name){ return fill((LPX && LPX.words && LPX.words.pending) || "{name} (new line)", {name:name}); }
 function lineSelect(X, noLines){
   var l = mk("label", "imp-check"); l.style.flexWrap = "wrap"; l.appendChild(mk("b", null, I.line));
   var s = document.createElement("select"); s.setAttribute("data-native", ""); s.name = "budget-line"; s.id = "imp-line"; s.disabled = !!S.busy;
+  s.setAttribute("aria-label", I.line);
   // the job can change in the card above: the list follows the project chosen when it is opened
-  function fillLines(){ var ref = targetRef(), lines = ref && EP.lines && EP.lines[ref] ? EP.lines[ref] : (EP.cats || []);
+  function linesNow(){ var ref = targetRef(); return ref && EP.lines && EP.lines[ref] ? EP.lines[ref] : (EP.cats || []); }
+  function fillLines(){ var ref = targetRef(), lines = linesNow();
     if (s.options.length && s.getAttribute("data-ref") === ref) return; s.setAttribute("data-ref", ref); s.textContent = "";
     if (!noLines){ var a = mk("option", null, I.lineAuto); a.value = "~auto"; s.appendChild(a); }
     var n0 = mk("option", null, I.lineNone); n0.value = ""; s.appendChild(n0);
     (lines || []).forEach(function(c){ var o = mk("option", null, (c.code ? c.code + " " : "") + c.name); o.value = c.id; s.appendChild(o); });
+    if (X.newLine){ var nw = mk("option", null, pendingLabel(X.newLine)); nw.value = "~new"; s.appendChild(nw); }
     if (X.cat == null) X.cat = noLines ? "" : "~auto";
     s.value = X.cat; if (s.value !== X.cat) { X.cat = s.options[0].value; s.value = X.cat; } }
   fillLines(); s.addEventListener("focus", fillLines); s.addEventListener("mousedown", fillLines);
   s.addEventListener("change", function(){ X.cat = s.value; });
   l.appendChild(s); l.appendChild(mk("span", "faint", I.lineHint));
+  if (window.UBLinePick && LPX){
+    l.style.alignItems = "flex-start"; l.style.flexDirection = "column";
+    UBLinePick.enhance(s, {words:LPX.words, lines:linesNow, names:LPX.names, bank:function(){ var r = targetRef(); return !!(r && LPX.bank(r)); },
+      canAdd:function(){ return !S.busy; }, canForget:function(){ return !!LPX.manager; }, forget:LPX.forget,
+      beforeOpen:function(){ fillLines(); if (s.__ublp) s.__ublp.sync(); },
+      add:function(name){ X.newLine = name; return {id:"~new", name:name, label:pendingLabel(name)}; },
+      say:function(t){ setMsg(t); }});
+  }
   return l;
+}
+// before Import: the new line the person typed goes on the project now (it exists by then: ensureJob)
+function addPendingLine(X){
+  if (X.cat !== "~new" || !X.newLine || !LPX) return Promise.resolve();
+  var ref = targetRef();
+  return LPX.add(ref, X.newLine).then(function(r){ X.cat = r.id; X.newLine = null;
+    var ls = EP.lines && EP.lines[ref]; if (ls && !ls.some(function(c){ return c.id === r.id; })) ls.push({id:r.id, name:r.name, code:"", group:""}); });
 }
 function colName(n){ var s = ""; for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; }
 function importCard(card, err){
@@ -141,6 +164,7 @@ function importCard(card, err){
     S.busy = true; go.disabled = true; go.textContent = X.read ? I.importing : I.reading;
     // an AI read is a takeoff job, which needs the website side of the project (as the AI takeoff does)
     var p = ensureJob((isPdfF || isPic) && X.how === "ai");
+    p = p.then(function(){ return addPendingLine(X); });
     if (!X.up) p = p.then(function(){ setMsg(fill(I.up, {pct:0}));
       return step(I.failUpload, upload(f, function(v){ pct(v); setMsg(fill(I.up, {pct:Math.round(v * 100)})); }, typeOf(f), true)).then(function(a){ X.up = a; }); });
     if (!X.read) p = p.then(function(){ setMsg(I.reading); return step(I.failRead, impApi({action:"read", file:X.up.id})).then(function(j){ X.read = j; if (j.mapping) X.map = j.mapping; X.sheet = j.sheet; }); });

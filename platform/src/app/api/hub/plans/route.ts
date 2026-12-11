@@ -29,5 +29,17 @@ export async function GET(request: NextRequest) {
     if (error.code === "42501") return NextResponse.json({ denied: true }, { headers: NO_STORE });
     return NextResponse.json({ error: "failed" }, { status: 500, headers: NO_STORE });
   }
+  // Staff: a Hub project with no website side yet gets one on first open (project_for_hub, 0016/0052: owner, admin and
+  // office create it; anyone else gets the database's own "ask the office to open it once" answer). Owner 2026-12-11:
+  // "It needs to just automatically work. I shouldn't have to link anything."
+  if (c === null && data && typeof data === "object" && (data as { project?: unknown }).project == null) {
+    const made = await sb.rpc("project_for_hub", { p_company: company, p_ref: ref });
+    if (!made.error && made.data) {
+      const again = await sb.rpc("plan_hub", { p_company: company, p_ref: ref });
+      if (!again.error) return NextResponse.json(again.data ?? {}, { headers: NO_STORE });
+    } else if (made.error?.message) {
+      return NextResponse.json({ ...(data as object), notice: made.error.message.slice(0, 200) }, { headers: NO_STORE });
+    }
+  }
   return NextResponse.json(data ?? {}, { headers: NO_STORE });
 }

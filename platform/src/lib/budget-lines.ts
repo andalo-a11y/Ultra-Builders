@@ -4,6 +4,8 @@
 // Everything is read with the signed-in person's own session (row-level security: money people only).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { HUB_DEFAULT_CATEGORIES } from "@/hub/projectdefaults";
+import { BL } from "@/hub/budgetlink-core";
+import { LP } from "@/hub/linepick-core";
 
 export type BudgetLine = { id: string; name: string; code: string; group: string };
 export type LineRule = { kind: string; pattern: string; code: string; name: string };
@@ -21,10 +23,32 @@ export function linesOf(data: Record<string, unknown> | null | undefined): Budge
 
 /** Every project's lines (hub_read "projects" as the person), keyed by the Hub project id. */
 export async function projectLines(sb: SupabaseClient, cid: string): Promise<Record<string, BudgetLine[]>> {
+  return (await projectInfo(sb, cid)).lines;
+}
+/** Every project's lines, and which projects keep the bank's lines (ar54, 122-adams-way, or marked: owner decision 7). */
+export async function projectInfo(sb: SupabaseClient, cid: string): Promise<{ lines: Record<string, BudgetLine[]>; bank: Record<string, true> }> {
   const { data } = await sb.rpc("hub_read", { p_company: cid, p_parent: "projects" });
-  const out: Record<string, BudgetLine[]> = {};
-  for (const r of (data ?? []) as { doc_id: string; data: Record<string, unknown> }[]) out[r.doc_id] = linesOf(r.data);
-  return out;
+  const lines: Record<string, BudgetLine[]> = {}, bank: Record<string, true> = {};
+  for (const r of (data ?? []) as { doc_id: string; data: Record<string, unknown> }[]) {
+    lines[r.doc_id] = linesOf(r.data);
+    if (BL.isBank(r.doc_id, r.data ?? {})) bank[r.doc_id] = true;
+  }
+  return { lines, bank };
+}
+
+// The company's list of budget line names people have added (owner 2026-12-11; DATA-MAP §8an "Budget line names"):
+// the Hub record ops/budget-line-names {names: ["Garage Doors", …], updatedAt}. Names only (no amounts, no people).
+// A money record (ops/*): owner / admin / office and staff with the money switch read and write it (0009 / 0048
+// private.hub_can_write; never field staff without the switch, guests, portals or another company). Website only:
+// the two-way sync leaves it out (scripts/hub-twoway.mjs WEB_ONLY_PATHS).
+export const NAMES_DOC = "budget-line-names";
+export const NAMES_PATH = "ops/" + NAMES_DOC;
+/** The company list as the signed-in person may read it (empty for anyone else, or before anyone added a name). */
+export async function companyLineNames(sb: SupabaseClient, cid: string): Promise<{ names: string[]; version: number | null }> {
+  const { data, error } = await sb.rpc("hub_read", { p_company: cid, p_parent: "ops" });
+  if (error || !data) return { names: [], version: null };
+  const doc = (data as { doc_id: string; data: Record<string, unknown>; version?: number }[]).find((r) => r.doc_id === NAMES_DOC);
+  return doc ? { names: LP.namesOf(doc.data) as string[], version: typeof doc.version === "number" ? doc.version : null } : { names: [], version: null };
 }
 
 /** The company's own mapping rules (0053). Before 0053 runs, or for someone without the money switch: none. */

@@ -165,3 +165,29 @@ console.log("hub-twoway decision tests passed");
   assert.equal(lineFor("projects/p1/estimates/x", { vendor: "Made-Up Sparks" }, get, est).data.category, undefined, "only invoices");
   console.log("ok budget lines for copied bills");
 }
+
+// a budget line someone typed ("+ Add" in the Budget line type-ahead, owner 2026-12-11): it lives in the project
+// record's `categories` with a new id ("u-garage-doors") and travels with the project both ways, untouched; bills
+// copied from the Projects app find it; the company's list of names (ops/budget-line-names) stays on the website
+{
+  const { lineFor } = await import("./hub-twoway.mjs");
+  const line = { id: "u-garage-doors", name: "Garage Doors", code: "", group: "", note: "", budget: 0 };
+  const before = { name: "Made-Up Project", categories: [{ id: "elec", name: "Electrical", budget: 1000 }] };
+  const after = { ...before, categories: [...before.categories, line] };
+  assert.notEqual(fp(after), fp(before), "a new line counts as a change");
+  const d = decide("projects/p1", { data: before }, { data: after }, fp(before));
+  assert.equal(d.act, "toArt", "added on the website → copied to the Projects app");
+  assert.equal(d.fp, fp(after));
+  const copied = JSON.parse(JSON.stringify(after));   // what db_write sends: the whole record
+  assert.deepEqual(copied.categories.at(-1), line, "the new line arrives whole: same id, name and $0 budget");
+  assert.equal(decide("projects/p1", { data: copied }, { data: after }, fp(after)).act, "same", "the artifact keeps it: in step");
+  const later = { ...copied, categories: copied.categories.map((c) => (c.id === "u-garage-doors" ? { ...c, budget: 18500 } : c)) };
+  assert.equal(decide("projects/p1", { data: later }, { data: after }, fp(after)).act, "toWeb", "a budget typed on it in the Projects app comes back on the same id");
+  const recs = { "projects/p1": after };
+  const est = [{ id: "e9", vendor: "Made-Up Overhead Doors", status: "accepted", category: "u-garage-doors" }];
+  const bill = lineFor("projects/p1/invoices/i9", { vendor: "Made-Up Overhead Doors", amount: 4200 }, (p) => recs[p], est, "2026-12-11T00:00:00Z");
+  assert.equal(bill.data.category, "u-garage-doors", "a copied bill goes on the typed line (one accepted proposal on it)");
+  assert.equal(webOnly("ops/budget-line-names"), true, "the company's name list is website only");
+  assert.equal(webOnly("projects/p1"), false);
+  console.log("ok typed budget lines sync");
+}

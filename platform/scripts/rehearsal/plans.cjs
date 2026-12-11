@@ -302,6 +302,23 @@ function cleanup() {
 
     // ---------- owner, desktop: empty tab → Upload plans → sheets prepared by themselves ----------
     const owner = await login(b, "owner");
+    // owner 2026-12-11: "It needs to just automatically work. I shouldn't have to link anything." A Hub project with no
+    // website side gets one the first time its plans are opened (field staff before that: the "ask the office" notice)
+    {
+      const NR = "rehearsal-plans-nolink";
+      sql(`insert into hub_docs(company_id, path, parent, doc_id, data, money, version) values ('${CO}', 'projects/${NR}', 'projects', '${NR}', ${lit(JSON.stringify({ name: "Rehearsal No-Link (made up)" }))}::jsonb, false, 0) on conflict (company_id, path) do nothing`);
+      sql(`delete from projects where company_id = '${CO}' and hub_ref = '${NR}'`);
+      const fld = await login(b, "field");
+      const fj = await fld.evaluate(async (r) => (await fetch("/api/hub/plans?project=" + r)).json(), NR).catch((e) => ({ e: String(e) }));
+      check("No-link project, field staff first: no project made, a plain 'ask the office' notice", !fj.project && /office/i.test(fj.notice || "")
+        && sql(`select count(*) from projects where company_id = '${CO}' and hub_ref = '${NR}'`) === "0", JSON.stringify(fj).slice(0, 200));
+      await fld.context().close();
+      const oj = await owner.evaluate(async (r) => (await fetch("/api/hub/plans?project=" + r)).json(), NR).catch((e) => ({ e: String(e) }));
+      check("No-link project, owner: plans open with no linking step (website side made automatically)", !!oj.project && !oj.notice
+        && sql(`select count(*) from projects where company_id = '${CO}' and hub_ref = '${NR}' and id = '${oj.project}'`) === "1", JSON.stringify(oj).slice(0, 200));
+      sql(`delete from projects where company_id = '${CO}' and hub_ref = '${NR}'`);
+      sql(`delete from hub_docs where company_id = '${CO}' and path = 'projects/${NR}'`);
+    }
     await hubPlans(owner);
     check("Owner: /hub#plans opens Plans & Documents › Plans & Drawings › Sheets; no separate Plans menu item", await tabShown(owner)
       && (await owner.locator('nav.side .side-btn[data-tab="documents"]').count()) === 1, owner.url());
@@ -503,8 +520,7 @@ function cleanup() {
     madeBids.push(...bidRef.split(",").filter(Boolean));
     check("Drop zone: one Hub project made for the new bid (the page's New project record)", /^[a-z0-9-]+$/.test(bidRef)
       && sql(`select data->>'address' || '|' || jsonb_typeof(data->'categories') from hub_docs where company_id = '${CO}' and path = 'projects/${bidRef}'`) === "1 Made Up Way|array", bidRef);
-    // a new bid is made with status "bidding" (src/hub/takeoffai.ts), which the website project carries as "lead" (0052)
-    check("Drop zone: its website project exists (project_for_hub), a lead (bidding)", sql(`select count(*) || ' ' || min(status) from projects where company_id = '${CO}' and hub_ref = ${lit(bidRef)}`) === "1 lead");
+    check("Drop zone: its website project exists (project_for_hub), a lead (Hub status Bidding, 0052)", sql(`select count(*) || ' ' || min(status) from projects where company_id = '${CO}' and hub_ref = ${lit(bidRef)}`) === "1 lead");
     const bidDoc = JSON.parse(sql(`select coalesce(json_agg(json_build_object('doc', doc_id, 'money', money, 'type', data->>'type', 'status', data->>'status', 'file', data->'attachments'->0->>'id')), '[]') from hub_docs where company_id = '${CO}' and path like ${lit("projects/" + bidRef + "/documents/%")}`));
     check("Drop zone: ONE Plans & Documents record (type plans, current, not money) after the retry", bidDoc.length === 1 && bidDoc[0].type === "plans" && bidDoc[0].status === "current" && bidDoc[0].money === false, JSON.stringify(bidDoc));
     const bidFile = bidDoc[0] && bidDoc[0].file;

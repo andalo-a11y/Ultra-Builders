@@ -11,7 +11,7 @@ import { totals, type Line } from "@/lib/estimator/model";
 import { estimatePage, estimatesPage, messagePage, type Proposal } from "@/hub/estimator";
 import { HUB_DEFAULT_CATEGORIES, HUB_PROJECT_TYPES } from "@/hub/projectdefaults";
 import { SELECTS_SCRIPT, SELECTS_STYLE } from "@/hub/selects";
-import { companyRules, linesOf, projectLines } from "@/lib/budget-lines";
+import { companyLineNames, companyRules, linesOf, projectInfo } from "@/lib/budget-lines";
 import { BL } from "@/hub/budgetlink-core";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -89,7 +89,8 @@ export async function GET(req: NextRequest) {
   const proposals = await proposalsOf(sb, cid, projects);
   // budget link (owner 2026-12-11): the proposal form's "Budget line" lists the project's REAL lines, and a linked
   // takeoff only suggests the line its trade maps to (the approved trade map + the company's own rules; never a guess)
-  const [plines, rules] = await Promise.all([projectLines(sb, cid), companyRules(sb, cid)]);
+  const [pinfo, rules, lpNames] = await Promise.all([projectInfo(sb, cid), companyRules(sb, cid), companyLineNames(sb, cid)]);
+  const plines = pinfo.lines;
   const tkLine: Record<string, string> = {};
   for (const x of tks ?? []) {
     const sug = BL.suggest(byTk.get(x.id as string) ?? [], plines[x.project_ref as string] ?? linesOf(null), rules) as string;
@@ -99,5 +100,7 @@ export async function GET(req: NextRequest) {
   const plan = req.nextUrl.searchParams.get("plan") ?? "";
   const ai = { manager: isManager(ctx.active.role), plan: PROJ.test(plan) ? plan : "" };
   return new NextResponse(await M(estimatesPage({ nonce, lang, wall, projects, list, defaults, pick, view, proposals, addFor, ai,
-    cats: HUB_DEFAULT_CATEGORIES, types: HUB_PROJECT_TYPES, lines: plines, tkLine, selects: { style: SELECTS_STYLE, script: SELECTS_SCRIPT } })), { headers: HTML });
+    cats: HUB_DEFAULT_CATEGORIES, types: HUB_PROJECT_TYPES, lines: plines, tkLine,
+    // the "Budget line" type-ahead (owner 2026-12-11): the company list, bank-budget projects, who may remove a name
+    lp: { names: lpNames.names, bank: pinfo.bank, manager: isManager(ctx.active.role) }, selects: { style: SELECTS_STYLE, script: SELECTS_SCRIPT } })), { headers: HTML });
 }
