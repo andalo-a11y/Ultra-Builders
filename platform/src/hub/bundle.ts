@@ -15,6 +15,7 @@ import { withInspections } from "@/hub/inspections";
 import { withFacts, withFactsHeader } from "@/hub/facts";
 import { withStatus } from "@/hub/status";
 import { withBudgetLink } from "@/hub/budgetlink";
+import { withDocPhone } from "@/hub/docphone";
 import { ATTACH_SCRIPT, withAttachments } from "@/hub/attach";
 import { withGuests } from "@/hub/guests";
 import { SHARE_BUTTON_SCRIPT } from "@/hub/share";
@@ -54,7 +55,8 @@ export const HUB_WITH_GUESTS = withGuests(HUB_WITH_RFIS);
 // pages only (guests never see a status); unchanged page if its text moved.
 // Budget ↔ estimates (src/hub/budgetlink.ts, 0053; owner 2026-12-11): Committed / Pending bids / Remaining, "Not on a line yet",
 // the Set up budget picker and the vendor → line rule in the invoice form. Money records only reach money people.
-const HUB_BASE = withBudgetLink(withStatus(withFacts(withPlans(withSelections(withInspections(withDailyLog(withCoField(withBillsLink(withNeeds(withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE))))))))))));
+// Plans & Documents cards fit a phone (src/hub/docphone.ts, owner 2026-12-11; CSS only, staff and guest pages).
+const HUB_BASE = withDocPhone(withBudgetLink(withStatus(withFacts(withPlans(withSelections(withInspections(withDailyLog(withCoField(withBillsLink(withNeeds(withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE)))))))))))));
 const HUB_WITH_JOBCOST = withJobCost(HUB_BASE);
 // The Estimate tab (src/hub/estimator.ts; money people only), on top of the Job Cost tab; null = the Hub loads without it.
 const HUB_WITH_ESTIMATOR = withEstimator(HUB_WITH_JOBCOST);
@@ -65,7 +67,7 @@ const HUB_DD_ESTIMATOR = withDrawDraft(HUB_WITH_ESTIMATOR);
 // Portals (0024): clients, subs and architects open the same page without staff tools.
 // "Updates" (0042): published client updates for client / architect portals with the screen on.
 // "Selections" (0043): what each portal gets is decided by the database.
-const HUB_GUEST = withFactsHeader(withPlans(withSelections(withUpdates(withCoField(withNotes(withAttachments(HUB_WITH_RFIS ?? HUB_PAGE)))))));
+const HUB_GUEST = withDocPhone(withFactsHeader(withPlans(withSelections(withUpdates(withCoField(withNotes(withAttachments(HUB_WITH_RFIS ?? HUB_PAGE))))))));
 
 // A page variant: `shell` holds MAIN_MARK where its code was and `main` is that code as a file; if the page couldn't be
 // split (the artifact changed shape), `shell` is the whole page and `main` is null (the page then loads as before).
