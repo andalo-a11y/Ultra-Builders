@@ -520,7 +520,7 @@ function cleanup() {
     madeBids.push(...bidRef.split(",").filter(Boolean));
     check("Drop zone: one Hub project made for the new bid (the page's New project record)", /^[a-z0-9-]+$/.test(bidRef)
       && sql(`select data->>'address' || '|' || jsonb_typeof(data->'categories') from hub_docs where company_id = '${CO}' and path = 'projects/${bidRef}'`) === "1 Made Up Way|array", bidRef);
-    check("Drop zone: its website project exists (project_for_hub), active", sql(`select count(*) || ' ' || min(status) from projects where company_id = '${CO}' and hub_ref = ${lit(bidRef)}`) === "1 active");
+    check("Drop zone: its website project exists (project_for_hub), a lead (Hub status Bidding, 0052)", sql(`select count(*) || ' ' || min(status) from projects where company_id = '${CO}' and hub_ref = ${lit(bidRef)}`) === "1 lead");
     const bidDoc = JSON.parse(sql(`select coalesce(json_agg(json_build_object('doc', doc_id, 'money', money, 'type', data->>'type', 'status', data->>'status', 'file', data->'attachments'->0->>'id')), '[]') from hub_docs where company_id = '${CO}' and path like ${lit("projects/" + bidRef + "/documents/%")}`));
     check("Drop zone: ONE Plans & Documents record (type plans, current, not money) after the retry", bidDoc.length === 1 && bidDoc[0].type === "plans" && bidDoc[0].status === "current" && bidDoc[0].money === false, JSON.stringify(bidDoc));
     const bidFile = bidDoc[0] && bidDoc[0].file;
