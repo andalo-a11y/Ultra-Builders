@@ -1176,7 +1176,7 @@ const es: Record<Key, string> = {
   "hub.pl.retry": "Intentar de nuevo",
   "hub.pl.loading": "Cargando planos…",
   "hub.pl.noProjectH": "Los planos aún no están configurados para este proyecto",
-  "hub.pl.noProjectP": "Pida a la oficina que vincule este proyecto del Hub con un proyecto del sitio web.",
+  "hub.pl.noProjectP": "Pida a la oficina que abra este proyecto una vez; después funciona para todos.",
   "hub.pl.emptyH": "Aún no hay planos",
   "hub.pl.emptyP": "Suba el PDF del juego de planos. Sus hojas se preparan automáticamente para teléfonos.",
   "hub.pl.emptyGuest": "Cuando el equipo comparta hojas de planos con usted, aparecerán aquí.",
@@ -4177,7 +4177,7 @@ const es: Record<Key, string> = {
   "hub.pv.modalHint": "Abre las hojas dentro de este proyecto: acerca, marca y luego pregunta un RFI o envíalo como mensaje.",
   "hub.pv.opening": "Abriendo los planos…",
   "hub.pv.notReady": "Las hojas de este juego aún no están listas. Pide a la oficina que las prepare.",
-  "hub.pv.noProject": "Los planos aún no están configurados para este proyecto. Pide a la oficina que lo vincule a un proyecto del sitio.",
+  "hub.pv.noProject": "Los planos aún no están configurados para este proyecto. Pide a la oficina que abra este proyecto una vez.",
   "hub.pv.fail": "No se pudieron abrir los planos. Revisa la conexión e inténtalo de nuevo.",
   // Menús desplegables y "Otro lugar" del reloj (0032)
   "ui.sel.choose": "Elige…",

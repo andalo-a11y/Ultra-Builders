@@ -230,7 +230,7 @@ function draw(){
   if (st.err && !d){ var p = mk("div", "panel"); p.appendChild(mk("p", "ub-pl-msg", L("error", null, "Couldn't load the plans.")));
     var rb = mk("button", "btn", L("retry", null, "Try again")); rb.type = "button"; rb.addEventListener("click", function(){ st.err = false; st.drawn = ""; load(pid, true); draw(); }); p.appendChild(rb); frag.appendChild(p); }
   else if (!d){ var lp = mk("div", "panel"); lp.appendChild(mk("p", "ub-pl-msg", L("loading", null, "Loading plans…"))); frag.appendChild(lp); }
-  else if (!d.project){ var np = mk("div", "empty panel"); np.appendChild(mk("h3", null, L("noProjectH", null, "Plans aren't set up for this project yet"))); np.appendChild(mk("p", null, L("noProjectP", null, "Ask the office to link this Hub project to a website project."))); frag.appendChild(np); }
+  else if (!d.project){ var np = mk("div", "empty panel"); np.appendChild(mk("h3", null, L("noProjectH", null, "Plans aren't set up for this project yet"))); np.appendChild(mk("p", null, d.notice || L("noProjectP", null, "Ask the office to open this project once; after that it works for everyone."))); frag.appendChild(np); }
   else if (!(d.sets || []).length){ var e = mk("div", "empty panel"); e.appendChild(mk("h3", null, L("emptyH", null, "No plans yet")));
     e.appendChild(mk("p", null, GUEST ? L("emptyGuest", null, "When the team shares plan sheets with you, they show here.") : L("emptyP", null, "Upload the plan set PDF. Its sheets are prepared automatically for phones."))); frag.appendChild(e); }
   else {
@@ -337,7 +337,7 @@ function goDoc(doc, file){
     going = false;
     if (!j || j.off || j.denied || !Array.isArray(j.sheets)) return say(LV("fail", "Couldn't open the plans. Check your connection and try again."));
     if (st.pid === pid){ st.data = j; st.at = Date.now(); }
-    if (!j.project) return say(LV("noProject", "Plans aren't set up for this project yet. Ask the office to link it to a website project."));
+    if (!j.project) return say(j.notice || LV("noProject", "Plans aren't set up for this project yet. Ask the office to open this project once."));
     var mine = j.sheets.filter(function(s){ return s.doc === doc; }), pick = file ? mine.filter(function(s){ return s.file === file; }) : [];
     var list = (pick.length ? pick : mine).slice().sort(function(a, b){ return (a.page || 0) - (b.page || 0); });
     rememberProject();

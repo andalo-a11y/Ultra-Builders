@@ -1193,7 +1193,7 @@ const en = {
   "hub.pl.retry": "Try again",
   "hub.pl.loading": "Loading plans…",
   "hub.pl.noProjectH": "Plans aren't set up for this project yet",
-  "hub.pl.noProjectP": "Ask the office to link this Hub project to a website project.",
+  "hub.pl.noProjectP": "Ask the office to open this project once; after that it works for everyone.",
   "hub.pl.emptyH": "No plans yet",
   "hub.pl.emptyP": "Upload the plan set PDF. Its sheets are prepared automatically for phones.",
   "hub.pl.emptyGuest": "When the team shares plan sheets with you, they show here.",
@@ -4200,7 +4200,7 @@ const en = {
   "hub.pv.modalHint": "Opens the sheets inside this project: zoom, mark up, then ask an RFI or send it as a message.",
   "hub.pv.opening": "Opening the plans…",
   "hub.pv.notReady": "The sheets for this set aren't ready yet. Ask the office to prepare them.",
-  "hub.pv.noProject": "Plans aren't set up for this project yet. Ask the office to link it to a website project.",
+  "hub.pv.noProject": "Plans aren't set up for this project yet. Ask the office to open this project once.",
   "hub.pv.fail": "Couldn't open the plans. Check your connection and try again.",
   // Dropdowns (src/components/Select.tsx) and the time clock's "Other location" (0032, owner 2026-12-09)
   "ui.sel.choose": "Choose…",
