@@ -5,15 +5,22 @@
    "file": "src/app/(app)/layout.tsx",
    "sink": "dangerouslySetInnerHTML",
    "target": "script",
-   "count": 1,
-   "why": "navBoot is a fixed constant script string with no user data, served with the page nonce."
+   "count": 3,
+   "why": "navBoot (twice: staff and guest shells) is a fixed constant script string with no user data; siteMenuScript (src/hub/sitemenu.ts) is fixed code plus words from the i18n dictionaries and the person's own clock state, embedded with JSON.stringify and < escaped as \\u003c so it cannot close the tag. All served with the page nonce."
   },
   {
    "file": "src/app/(app)/layout.tsx",
    "sink": "dangerouslySetInnerHTML",
    "target": "style",
-   "count": 1,
-   "why": "The wallpaper value comes from lib/branding.ts fixed choices or a stored photo URL with < and > stripped, so it cannot close the <style> tag."
+   "count": 2,
+   "why": "The wallpaper value comes from lib/branding.ts fixed choices or a stored photo URL with < and > stripped, so it cannot close the <style> tag (staff and guest shells; the staff one also adds the fixed SITE_MENU_CSS constant)."
+  },
+  {
+   "file": "src/app/(app)/layout.tsx",
+   "sink": "dangerouslySetInnerHTML",
+   "target": "div",
+   "count": 3,
+   "why": "The one menu (src/hub/sitemenu.ts siteMenuHtml / siteBarHtml) and the fixed CLOCK_STYLE / ASSISTANT_STYLE constants. siteMenuHtml escapes every word with esc() (labels from the i18n dictionaries, the company name, hrefs from menu-def); icons come from fixed constants; the unread count is a number."
   },
   {
    "file": "src/app/welcome/language/page.tsx",

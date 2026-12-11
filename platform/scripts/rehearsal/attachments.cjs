@@ -20,7 +20,7 @@ async function login(b, who, opts = {}) {
   await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
   await Promise.all([p.waitForURL(/home|my-work|hub|projects/), p.click("form button.btn.primary")]);
   // staff land in the Project Hub since 2026-12-09; start from Home so a following "/hub#<tab>" is a fresh load
-  if (/\/hub/.test(p.url())) { await p.goto(BASE + "/home"); await sleep(300); }
+  if (/\/hub/.test(p.url())) { await p.goto(BASE + "/messages"); await sleep(300); }
   return p;
 }
 // test files: a photo carrying GPS + camera data, a PDF, a Word file, a CAD drawing, and an HTML page (must be refused)

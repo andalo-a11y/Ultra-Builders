@@ -27,6 +27,7 @@ const STYLE = `<style>
 #v-dailylog .ub-dl-bar .grow{flex:1 1 auto;min-width:160px}
 #v-dailylog .ub-dl-day{display:flex;align-items:center;gap:6px}
 #v-dailylog .ub-dl-day input{width:auto;min-height:44px}
+#v-dailylog .ub-dl-allseg{align-self:flex-start;width:fit-content}
 #v-dailylog .ub-dl-seg,#v-updates .ub-dl-seg{display:inline-flex;border:1px solid rgba(255,255,255,.2);border-radius:999px;overflow:hidden}
 #v-dailylog .ub-dl-seg button{background:transparent;color:#fff;border:0;padding:8px 14px;min-height:40px;font:inherit;cursor:pointer;
   transition:background-color var(--dur-press,120ms) var(--ease-out,cubic-bezier(0.23,1,0.32,1))}
@@ -67,6 +68,7 @@ const STYLE = `<style>
 #v-dailylog .ub-dl-li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 4px;border-top:1px solid rgba(255,255,255,.08);background:none;border-left:0;border-right:0;border-bottom:0;color:#fff;font:inherit;text-align:left;cursor:pointer;min-height:48px;
   transition:background-color var(--dur-press,120ms) var(--ease-out,cubic-bezier(0.23,1,0.32,1))}
 @media (hover:hover) and (pointer:fine){#v-dailylog .ub-dl-li:hover{background:#222127}}
+#v-dailylog .ub-dl-allday{margin:6px 0 0;font-size:13px;font-weight:600;color:rgba(255,255,255,.75)}
 #v-dailylog .ub-dl-li b{min-width:110px}
 #v-updates .ub-up-card h3{font-size:17px}
 #v-updates .ub-up-body{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-size:15px;line-height:1.5}
@@ -107,7 +109,7 @@ const SCRIPT = `
 "use strict";
 ${COMMON}
 var API = "/api/hub/dailylog";
-var st = {pid:null, date:null, data:null, f:null, ver:0, busy:false, off:false, denied:{}, err:"", mode:"day", list:null, listKey:"", ups:null, ed:null, probe:{}, local:false, saving:false};
+var st = {pid:null, date:null, data:null, f:null, ver:0, busy:false, off:false, denied:{}, err:"", mode:"day", list:null, listKey:"", all:null, allKey:"", allMissing:false, ups:null, ed:null, probe:{}, local:false, saving:false};
 var REASONS = ["weather", "decision", "inspection", "material", "sub", "access", "other"];
 var IRES = ["", "passed", "failed", "noshow"], DRES = ["", "arrived", "short", "noshow"];
 function tabBtn(){ return document.querySelector('.side-btn[data-tab="dailylog"]'); }
@@ -380,7 +382,7 @@ function paintSend(el){
   if (d.manager && (l || st.local)) { var b3 = button(L("signOff"), "", signOff); b3.disabled = st.saving; bar.appendChild(b3); }
   if (st.saving) bar.appendChild(mk("span", "mut", L("saving")));
 }
-// ---- every day (office: all jobs here too via /daily-logs) ----
+// ---- every day of this job ----
 function loadList(){
   var to = st.date, from = addDays(to, -13), key = st.pid + to; if (st.listKey === key && st.list) return draw(true);
   st.listKey = key; st.list = null; draw(true);
@@ -408,6 +410,51 @@ function drawList(root){
     var xbtn = button(L("exportBtn"), "btn-primary", function(){ exportPdf(f1.value, f2.value, xbtn); });
     row.appendChild(f1); row.appendChild(f2); row.appendChild(xbtn); xb.appendChild(row); root.appendChild(xb);
   }
+}
+// ---- every job (owner / admin / office; one menu, owner 2026-12-11: this was the website page /daily-logs) ----
+// The database decides what the list shows (daily_log_list with no project: owner / admin / office only).
+function canAll(){ return window.__ubCanStatus === true; }
+function loadAll(){
+  var to = st.date, from = addDays(to, -13), key = "*" + to; if (st.allKey === key && st.all) return draw(true);
+  st.allKey = key; st.all = null; draw(true);
+  getJ(API + "?project=*&list=1&from=" + from + "&to=" + to).then(function(x){ if (st.allKey !== key) return;
+    st.all = x.status === 403 || x.j.denied ? "denied" : x.ok && Array.isArray(x.j.data) ? x.j.data : "failed"; draw(true); })
+    .catch(function(){ if (st.allKey === key){ st.all = "failed"; draw(true); } });
+}
+// a row opens that job's log on that day (the picker opens the project; the day is read when the job opens)
+function openJob(ref, d){
+  try { sessionStorage.setItem("ub-dl-date", d); } catch(e){}
+  if (ref === st.pid){ st.mode = "day"; go(d); return; }
+  var sel = document.getElementById("proj-sel");
+  if (sel && [].some.call(sel.options, function(o){ return o.value === ref; })){ sel.value = ref; sel.dispatchEvent(new Event("change", {bubbles:true}));
+    setTimeout(function(){ if (location.hash !== "#dailylog") location.hash = "dailylog"; }, 0); return; }
+  location.assign("/hub?project=" + encodeURIComponent(ref) + "#dailylog");
+}
+function drawAll(root){
+  var b = box(L("allTitle"), L("allSub"));
+  if (!st.all){ b.appendChild(mk("p", "mut", L("loading"))); root.appendChild(b); return; }
+  if (st.all === "denied" || st.all === "failed"){ b.appendChild(mk("div", "ub-dl-banner bad", L(st.all === "denied" ? "allDenied" : "failed"))); root.appendChild(b); return; }
+  var missing = st.all.filter(function(r){ return r.state === "missing"; }).length;
+  var seg = mk("div", "ub-dl-seg ub-dl-allseg"); seg.setAttribute("role", "group");
+  [[false, L("allEvery")], [true, L("allMissing", {n:missing})]].forEach(function(m){ var x = mk("button", null, m[1]); x.type = "button"; x.setAttribute("aria-pressed", String(st.allMissing === m[0]));
+    x.addEventListener("click", function(){ st.allMissing = m[0]; draw(true); }); seg.appendChild(x); });
+  b.appendChild(seg);
+  var rows = st.all.filter(function(r){ return !st.allMissing || r.state === "missing"; });
+  var days = []; rows.forEach(function(r){ if (days.indexOf(r.date) < 0) days.push(r.date); }); days.sort().reverse();
+  if (!days.length) b.appendChild(mk("p", "mut", L("allNone")));
+  days.forEach(function(dd){
+    b.appendChild(mk("h4", "ub-dl-allday", fdate(dd, true)));
+    var list = mk("div", "ub-dl-list");
+    rows.filter(function(r){ return r.date === dd; }).forEach(function(r){
+      var li = mk("button", "ub-dl-li"); li.type = "button"; li.setAttribute("data-job", String(r.project || ""));
+      li.appendChild(mk("b", null, r.name || r.project)); li.appendChild(chip(r.state));
+      li.appendChild(mk("span", "mut", L("people", {n:r.people || 0}) + (r.photos ? " · " + L("nPhotos", {n:r.photos}) : "") + (r.by ? " · " + r.by : "")));
+      if (r.issue) li.appendChild(mk("span", "ub-dl-chip missing", r.costs ? L("costs") : L("issueShort")));
+      li.addEventListener("click", function(){ openJob(String(r.project), dd); }); list.appendChild(li);
+    });
+    b.appendChild(list);
+  });
+  root.appendChild(b);
 }
 // ---- PDF of a date range (owner / admin / office; pdf-lib from this site, checked by hash) ----
 var libP = null;
@@ -536,19 +583,21 @@ function draw(force){
   var bar = mk("div", "toolbar ub-dl-bar"), g = mk("div", "grow"); g.appendChild(mk("h2", null, L("title")));
   g.appendChild(mk("span", "muted", st.data && st.data.name ? st.data.name : "")); bar.appendChild(g);
   var seg = mk("div", "ub-dl-seg"); seg.setAttribute("role", "group");
-  [["day", L("mDay")], ["list", L("mList")], ["updates", L("mUpdates")]].forEach(function(m){ var b = mk("button", null, m[1]); b.type = "button"; b.setAttribute("aria-pressed", String(st.mode === m[0]));
-    b.addEventListener("click", function(){ st.mode = m[0]; st.ed = null; if (m[0] === "list") loadList(); else if (m[0] === "updates") loadUps(); else draw(true); }); seg.appendChild(b); });
+  [["day", L("mDay")], ["list", L("mList")], ["updates", L("mUpdates")]].concat(canAll() ? [["all", L("mAll")]] : []).forEach(function(m){ var b = mk("button", null, m[1]); b.type = "button"; b.setAttribute("aria-pressed", String(st.mode === m[0]));
+    if (m[0] === "all") b.setAttribute("data-dl-all", "");
+    b.addEventListener("click", function(){ st.mode = m[0]; st.ed = null; if (m[0] === "list") loadList(); else if (m[0] === "updates") loadUps(); else if (m[0] === "all") loadAll(); else draw(true); }); seg.appendChild(b); });
   bar.appendChild(seg); root.appendChild(bar);
-  if (st.mode === "day" || st.mode === "list"){
-    var day = mk("div", "ub-dl-day"), prev = button("‹", "btn-ghost", function(){ go(addDays(st.date, -1)); if (st.mode === "list") loadList(); }), di = mk("input", "input"), next = button("›", "btn-ghost", function(){ if (st.date < todayIso()){ go(addDays(st.date, 1)); if (st.mode === "list") loadList(); } });
+  if (st.mode === "day" || st.mode === "list" || st.mode === "all"){
+    var more = function(){ if (st.mode === "list") loadList(); else if (st.mode === "all") loadAll(); };
+    var day = mk("div", "ub-dl-day"), prev = button("‹", "btn-ghost", function(){ go(addDays(st.date, -1)); more(); }), di = mk("input", "input"), next = button("›", "btn-ghost", function(){ if (st.date < todayIso()){ go(addDays(st.date, 1)); more(); } });
     prev.setAttribute("aria-label", L("prevDay")); next.setAttribute("aria-label", L("nextDay")); next.disabled = st.date >= todayIso();
-    di.type = "date"; di.value = st.date; di.max = todayIso(); di.setAttribute("aria-label", L("day")); di.addEventListener("change", function(){ if (di.value && di.value <= todayIso()){ go(di.value); if (st.mode === "list") loadList(); } });
+    di.type = "date"; di.value = st.date; di.max = todayIso(); di.setAttribute("aria-label", L("day")); di.addEventListener("change", function(){ if (di.value && di.value <= todayIso()){ go(di.value); more(); } });
     day.appendChild(prev); day.appendChild(di); day.appendChild(next);
-    if (st.date !== todayIso()) day.appendChild(button(L("today"), "btn-sm", function(){ go(todayIso()); if (st.mode === "list") loadList(); }));
+    if (st.date !== todayIso()) day.appendChild(button(L("today"), "btn-sm", function(){ go(todayIso()); more(); }));
     day.appendChild(mk("span", "mut", fdate(st.date, true)));
     root.appendChild(day);
   }
-  if (st.mode === "day") drawDay(root); else if (st.mode === "list") drawList(root); else drawUps(root);
+  if (st.mode === "day") drawDay(root); else if (st.mode === "list") drawList(root); else if (st.mode === "all") drawAll(root); else drawUps(root);
   clear(s); s.appendChild(root); if (force) window.scrollTo(0, y);
 }
 // the page calls this on every render (src/hub/page.ts render())
@@ -559,8 +608,11 @@ window.__ubDailyLog = function(pid, view){
     var want = ""; try { want = sessionStorage.getItem("ub-dl-date") || ""; sessionStorage.removeItem("ub-dl-date"); } catch(e){}
     st.date = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(want) && want <= todayIso() ? want : todayIso();
     st.data = null; st.f = null; st.err = "";
+    // /daily-logs (every job) lands here: the All Jobs view first (src/app/hub/route.ts ?dl=all)
+    var wantAll = ""; try { wantAll = sessionStorage.getItem("ub-dl-mode") || ""; sessionStorage.removeItem("ub-dl-mode"); } catch(e){}
     show(pid, !st.denied[pid] && !!st.probe[pid]);
     load();
+    if (wantAll === "all" && canAll()){ st.mode = "all"; loadAll(); }
   }
   if (view === "dailylog") setTimeout(function(){ draw(); }, 0);
 };

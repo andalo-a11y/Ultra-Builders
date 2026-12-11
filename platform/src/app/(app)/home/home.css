@@ -1,6 +1,0 @@
-/* Home calendar header (design clean-up 2026-12-09): in Spanish the title, month and ‹ › Abrir › didn't fit a 390 px
-   phone and the whole page slid sideways. The buttons now wrap under the title when there isn't room. */
-.hc-head { flex-wrap: wrap; row-gap: 8px; min-width: 0; }
-.hc-head h2 { min-width: 0; }
-.hc-acts { margin-left: auto; display: flex; gap: 6px; flex: none; }
-.hc-acts .btn { margin-left: 0; }

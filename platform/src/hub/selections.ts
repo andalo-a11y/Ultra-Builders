@@ -608,7 +608,7 @@ function printRec(s){
 function dueHost(){ var c = document.getElementById("v-company"), a = document.getElementById("v-all");
   if (c && !c.hidden) return c; if (st.view === "selections" && a && document.body.classList.contains("is-company")) return a; return null; }
 function due(){
-  if (GUEST || st.off) return; var host0 = dueHost(); if (!host0) return;
+  if (GUEST || st.off || window.__ubMoney !== true) return; var host0 = dueHost(); if (!host0) return;   // can_money only (0043): no refused call for the crew
   // both redraw themselves as data arrives (not always through render()): put the box back when it is wiped
   if (!host0.__ubSelObs){ host0.__ubSelObs = new MutationObserver(function(){ if (st.due && st.due.length && !document.getElementById("ub-sel-due") && H().pid === H().COMPANY && dueHost() === host0) paintDue(); });
     host0.__ubSelObs.observe(host0, {childList:true}); }

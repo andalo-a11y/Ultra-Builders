@@ -1,6 +1,6 @@
 // Unit checks for the one menu definition: node --experimental-strip-types src/lib/menu-def.test.mjs
 // The exact menu for each role (plan docs/plans/navigation.md, step 1). Menu only: the database is the real guard.
-import { MENU, GROUPS, BUILT_SLOTS, menuFor, siteMenu, hubTools, hubTabOrder, shows } from "./menu-def.ts";
+import { MENU, GROUPS, BUILT_SLOTS, menuFor, siteMenu, hubTools, hubTabOrder, shows, menuKey, mapSavedMenu, personalMenu, lockedKeys, OLD_KEYS, STAFF_REDIRECTS } from "./menu-def.ts";
 import en from "./i18n/en.ts";
 import es from "./i18n/es.ts";
 let fails = 0; const ok = (c, why) => { if (!c) { fails++; console.log("FAIL:", why); } };
@@ -75,16 +75,32 @@ ok(MENU.find((e) => e.id === "selections").tab === "selections", "Selections slo
 ok(!MENU.some((e) => e.tab === "plans" || e.id === "planSheets" || e.id === "plans"), "a separate Plans menu entry is back (one item: Plans & Documents)");
 ok(MENU.filter((e) => e.tab === "documents").length === 1, "Plans & Documents listed once");
 
-// the website menu (unchanged by step 1, plus Daily Logs every job for owner / admin / office after Portals, 0042)
-const site = (p) => siteMenu(p).map((e) => `${e.href}|${e.label}|${e.group}`);
-eq(site(P.owner), ["/home|nav.home|main", "/messages|nav.messages|main", "/time|nav.time|main", "/my-work|nav.myWork|main", "/assistant|nav.assistant|main",
-  "/hub|nav.hub|projects", "/projects|nav.projects|projects", "/plans|nav.plans|projects", "/portals|nav.portals|projects", "/daily-logs|nav.dailyLogs|projects", "/settings/company|nav.team|company"], "website owner");
-eq(site(P.office), ["/home|nav.home|main", "/messages|nav.messages|main", "/time|nav.time|main", "/my-work|nav.myWork|main",
-  "/hub|nav.hub|projects", "/projects|nav.projects|projects", "/plans|nav.plans|projects", "/portals|nav.portals|projects", "/daily-logs|nav.dailyLogs|projects", "/settings/company|nav.company|company"], "website office");
-eq(site(P.field), ["/home|nav.home|main", "/messages|nav.messages|main", "/time|nav.time|main", "/my-work|nav.myWork|main",
-  "/hub|nav.hub|projects", "/projects|nav.projects|projects", "/plans|nav.plans|projects", "/settings/company|nav.company|company"], "website field");
-eq(site(P.guest), ["/my-work|nav.myWork|main", "/messages|nav.messages|main", "/projects|nav.projects|main", "/plans|nav.plans|main"], "website guest");
-ok(siteMenu(P.owner).find((e) => e.href === "/hub").plain === true, "Project Hub is a full page load");
+// one menu (owner 2026-12-11): staff have no website menu any more; guests keep their short one
+const site = (p) => siteMenu(p).map((e) => `${e.href}|${e.label}`);
+for (const r of ["owner", "admin", "office", "field", "fieldMoney"]) eq(site(P[r]), [], `no website menu for ${r}`);
+eq(site(P.guest), ["/my-work|nav.myWork", "/messages|nav.messages", "/projects|nav.projects", "/plans|nav.plans"], "website guest");
+// every entry of the old website Main menu is in the one menu (or opens a place in it)
+const all = (p) => menuFor({ ...p, slots: BUILT_SLOTS }).flatMap(([, l]) => l.map((e) => e.id));
+ok(["today", "messages", "time", "assistant", "projects", "portals", "team"].every((id) => all(P.owner).includes(id)), "old Main entries missing from the owner's menu");
+ok(all(P.owner).includes("documents") && all(P.owner).includes("dailyLogs"), "Plans & Documents / Daily Logs in the menu");
+eq(STAFF_REDIRECTS, { "/home": "/hub?go=today", "/my-work": "/hub?go=today", "/plans": "/hub#documents", "/daily-logs": "/hub?dl=all#dailylog" }, "old addresses → Hub places");
+// personal menus: keys, old saved addresses mapped (nothing lost), hide / order inside groups, locked entries
+eq(MENU.filter((e) => ["today", "punch", "messages", "costbook", "bell"].includes(e.id)).map(menuKey), ["/hub", "/messages", "/hub#punch", "/hub/costbook", "#bell"], "menu keys");
+eq(Object.keys(OLD_KEYS).sort(), ["/daily-logs", "/home", "/inbox", "/my-work", "/plans"], "old keys mapped");
+eq(mapSavedMenu({ hidden: ["/plans", "/my-work", "/portals"], order: ["/messages", "/home", "/hub", "/plans", "/inbox", 3] }),
+  { hidden: ["/hub#documents", "/portals"], order: ["/messages", "/hub", "/hub#documents", "/assistant"] }, "saved menu mapped (Today never hidden)");
+eq(mapSavedMenu(null), { hidden: [], order: [] }, "no saved menu");
+const pm = (p, menu) => personalMenu({ ...p, slots: BUILT_SLOTS }, menu).map(([g, l]) => `${g || "top"}:${l.map((e) => e.id).join(",")}`);
+ok(pm(P.owner, { hidden: ["/portals", "/plans"] }).some((g) => g === "clients:guests,share,selections"), "hidden entry left out");
+ok(!pm(P.owner, { hidden: ["/plans"] }).join().includes("documents,"), "old /plans hide hides Plans & Documents");
+ok(pm(P.owner, { order: ["/hub#punch", "/hub#rfis"] }).some((g) => g === "field:punch,rfis,documents,photos,fieldChanges,dailyLogs,inspections,closeout,time"), "saved order inside the group");
+ok(pm(P.owner, { order: ["/messages", "/home"] })[0] === "top:messages,today", "old saved order with /home still orders Today");
+ok(pm(P.owner, { hidden: ["/hub", "/home"] })[0].startsWith("top:today"), "Today can't be hidden");
+ok(pm(P.field, { hidden: ["/time"] })[0].includes("time"), "field crew can't hide Time");
+ok(!pm(P.office, { hidden: ["/time"] }).join().includes("time"), "office can hide Time");
+eq(lockedKeys("field"), ["/hub", "/time"], "crew locked"); eq(lockedKeys("owner"), ["/hub"], "owner locked");
+eq(pm(P.field, null), ids({ ...P.field, slots: BUILT_SLOTS }), "no choices = the menu as defined");
+ok(!pm(P.field, { order: ["/hub#invoices"] }).join().includes("invoices"), "a saved order never adds Money without the money switch");
 
 // the Hub's Tools (unchanged by step 1: same buttons, ids and order as src/hub/topbar.ts had)
 eq(hubTools().map(([sel, id, , where]) => `${sel}|${id}|${where}`),

@@ -8,7 +8,7 @@
 // Only rearranges the existing buttons; the Hub's own code still switches tabs.
 
 import { NAV_KEY } from "@/lib/nav";
-import { menuFor, GROUP_LABEL, type MenuFor } from "@/lib/menu-def";
+import { menuFor, personalMenu, GROUP_LABEL, type MenuFor } from "@/lib/menu-def";
 import { MENU_ICONS, type IconPart } from "@/lib/menu-icons";
 import { t, type Lang } from "@/lib/i18n";
 
@@ -37,10 +37,15 @@ const CREW_SHORT: Record<string, string> = { schedule: "sSchedule", punch: "sPun
 /** One menu entry as the Hub's script draws it: [id, words, kind, address or tab, icon parts]. */
 export type HubMenuItem = [string, string, "tab" | "href" | "today" | "share" | "clock", string, IconPart[], string?];
 /** The person's menu for the Hub (everything but Tools, which src/hub/topbar.ts draws from the same definition). */
-export function hubMenu(p: MenuFor, lang: Lang, o: { clock: boolean; unread: number }) {
+/** `menu`: the person's own choices (My Settings → Menu, prefs.menu): hidden entries left out, their order inside each
+ *  group. `hide`: Hub tabs the person hid (the page keeps the buttons, out of the menu). */
+export function hubMenu(p: MenuFor, lang: Lang, o: { clock: boolean; unread: number; menu?: { hidden?: unknown; order?: unknown } | null }) {
   const admin = p.role === "owner" || p.role === "admin";
   const crew = p.role === "field";
-  const groups = menuFor(p).filter(([g]) => g !== "tools").map(([g, list]) => [g, g ? t(lang, GROUP_LABEL[g]) : "",
+  const mine = personalMenu(p, o.menu);
+  const kept = new Set(mine.flatMap(([, l]) => l.map((e) => e.id)));
+  const hide = menuFor(p).flatMap(([, l]) => l).filter((e) => e.tab && !kept.has(e.id)).map((e) => e.tab!);
+  const groups = mine.filter(([g]) => g !== "tools").map(([g, list]) => [g, g ? t(lang, GROUP_LABEL[g]) : "",
     list.filter((e) => e.tab || e.href || e.tool || e.id === "today").map((e): HubMenuItem => {
       const label = t(lang, (admin && e.adminLabel) || e.label), icon = MENU_ICONS[e.icon] ?? [];
       if (e.id === "today") return [e.id, label, "today", "/hub", icon];
@@ -51,13 +56,14 @@ export function hubMenu(p: MenuFor, lang: Lang, o: { clock: boolean; unread: num
       return [e.id, label, "href", e.href!, icon];
     })] as [string, string, HubMenuItem[]]);
   // Tools this person has (topbar.ts leaves the others out, e.g. Search Invoices without the money switch)
-  const tools = (menuFor(p).find(([g]) => g === "tools")?.[1] ?? []).map((e) => e.dom ?? e.id);
-  return { groups, tools, unread: Math.max(0, Math.min(9999, Math.floor(o.unread || 0))) };
+  const tools = (mine.find(([g]) => g === "tools")?.[1] ?? []).map((e) => e.dom ?? e.id);
+  return { groups, tools, hide, unread: Math.max(0, Math.min(9999, Math.floor(o.unread || 0))) };
 }
 
 export const NAV_STYLE = `<style>
 body .side.ub-nav .side-ind{display:none!important}
 .ub-nav .ub-grp,.ub-nav .ub-top,.ub-nav .ub-site,.ub-more,.ub-scrim,.ub-tog.ub-small{display:none}
+body .side.ub-nav .side-btn.ub-hid{display:none!important}
 /* entries the menu adds (pages, Today, Share): links and buttons that look like the page's tabs */
 .ub-nav a.side-btn{text-decoration:none}
 .ub-nav .side-btn.ub-x{font:inherit}
@@ -177,7 +183,9 @@ if(M){
   // after every group, out of the way; the Cost Book button (a link, not a tab) without the money switch: out
   var listed={};ORDER.forEach(function(g){g[1].forEach(function(t){listed[t]=1;});});
   var cb=nav.querySelector('.side-btn[data-tab="costbook"]');if(cb&&!listed.costbook)cb.remove();
-  var rest=[].slice.call(nav.querySelectorAll(".side-btn[data-tab]")).map(function(b){return b.getAttribute("data-tab");}).filter(function(t){return !listed[t];});
+  // tabs the person hid (My Settings → Menu): kept on the page for its own code, out of the menu
+  var HID=Array.isArray(M.hide)?M.hide:[];HID.forEach(function(t){var b=nav.querySelector('.side-btn[data-tab="'+t+'"]');if(b&&!listed[t])b.classList.add("ub-hid");});
+  var rest=[].slice.call(nav.querySelectorAll(".side-btn[data-tab]")).map(function(b){return b.getAttribute("data-tab");}).filter(function(t){return !listed[t]&&HID.indexOf(t)<0;});
   if(rest.length)ORDER.push(["",rest,"rest"]);
 }else ORDER=${JSON.stringify(GUEST_ORDER)}.map(function(g){return [L(g[0]),g[1]];});
 if(CREW){

@@ -45,7 +45,7 @@ async function pollUnread() {
   }
   if (n !== unread) { unread = n; subs.forEach((f) => f()); }
 }
-function useUnread(list: string[]): number {
+export function useUnread(list: string[]): number {
   const key = list.join(",");
   useEffect(() => {
     if (!key || started) return;

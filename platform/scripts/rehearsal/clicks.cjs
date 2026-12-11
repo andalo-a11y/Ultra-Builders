@@ -9,8 +9,8 @@ async function login(b, who, vp = { width: 1400, height: 950 }) {
   p.on("pageerror", (e) => p.errs.push(e.message)); p.on("dialog", (d) => d.accept());
   await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
   await Promise.all([p.waitForURL(/home|my-work|hub/), p.click("form button.btn.primary")]);
-  // staff land in the Project Hub now (owner 2026-12-09); start from Home so each "/hub#tab" below is a fresh load
-  await p.goto(BASE + "/home"); await sleep(300);
+  // staff land in the Project Hub now (owner 2026-12-09); start from Messages (a website page) so each "/hub#tab" below is a fresh load
+  await p.goto(BASE + "/messages"); await sleep(300);
   await p.evaluate(() => localStorage.setItem("ubp-project", "103-granite-ridge")); return p;
 }
 (async () => {

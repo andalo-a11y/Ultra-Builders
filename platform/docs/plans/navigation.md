@@ -378,3 +378,27 @@ Messages pages). Suggested split, each shippable and testable on its own:
   renderer (HTML + the same script and stylesheet).
 - **3d. One clock and one ✦ Ask on every page** (the website top bar gets the Hub's clock button and panel).
 
+
+- **Step 3, simplified (owner 2026-12-11: "it should just be the project hub").** The website's Main menu is gone for
+  staff; the Hub's menu is the only menu. Instead of 3a/3b (a second, React copy of the menu), every page draws the
+  same menu from one small HTML renderer, `src/hub/sitemenu.ts` (data from `hubMenu()`; server side in
+  `src/lib/menu-server.ts`), so 3a, 3c and 3d are one piece:
+  - Website pages (`src/app/(app)/layout.tsx`, staff only) and the stand-alone Hub pages (`/hub/bills`, `/hub/subs`,
+    `/hub/costbook`, `/hub/estimate`: `withStaffMenu`) carry the menu: same groups, words, icons, size switch,
+    iPad overlay and phone bar (4 + More, the crew preset for field crews). Hub tabs link to `/hub#<tab>`; Today to
+    `/hub?go=today`; Tools to `/hub?tool=<id>` (the Hub opens that tool), Assistant to `/assistant`, My Settings to
+    `/settings/me`. No back pill. One clock (`src/hub/clock.ts`) and one ✦ Ask (`src/hub/assistant.ts`) in the top
+    bar; the website's own Ask bar and account circle are gone for staff (Sign Out and the language switch are on My
+    Settings). Guests (clients, subs) keep their own menu and pages unchanged.
+  - Old addresses (`STAFF_REDIRECTS` in `menu-def.ts`): `/home`, `/my-work` → Today (`/hub?go=today`); `/plans` →
+    Plans & Documents (`/plans?ref=<project>` picks that project, `/plans/<project>` viewer unchanged); `/daily-logs`
+    → the Daily Log tab's new **All Jobs** view (managers only, same database rule; field crews get not found).
+    `/inbox` → `/assistant` as before. The Hub reads `?go=`, `?project=`, `?dl=` once and takes them off the address.
+  - My Work moved into Today: the "My Work" box (`src/lib/my-work.ts`, same sections, rules and My Settings toggles
+    as the old page) replaces the "My to-dos" count.
+  - Saved personal menus keep working: old keys are mapped (`mapSavedMenu`: `/home`, `/my-work` → Today, `/plans` →
+    Plans & Documents, `/inbox` → Assistant, `/daily-logs` → Daily Log) and hide / order now apply to the one menu
+    (inside each group; Today, and Time for crews, can't be hidden). My Settings lists the one menu's entries.
+  - Not done here: the project picker in the website top bar (3b; the Hub's picker is one click away), the 3D
+    walkthrough page still has its back pill, and the background chooser that was on the old Home page for new
+    companies is only on Team & Settings now.

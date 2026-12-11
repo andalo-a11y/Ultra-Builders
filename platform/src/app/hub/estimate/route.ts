@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { getCtx } from "@/lib/context";
+import { withStaffMenu } from "@/lib/menu-server";
 import { getLang, langPickerUrl, needsLangChoice } from "@/lib/i18n/server";
 import { effectiveBackground } from "@/lib/branding";
 import { isManager } from "@/lib/roles";
@@ -44,20 +45,23 @@ export async function GET(req: NextRequest) {
   const wall = effectiveBackground(ctx.active?.branding ?? {}, ctx.prefs.background).replace(/[<>]/g, "");
   if (!ctx.active) return new NextResponse(messagePage(lang, wall, "noAccess"), { status: 404, headers: HTML });
   const sb = await supabaseServer();
+  const nonce0 = (await headers()).get("x-nonce") ?? "";
+  // the one menu instead of the back pill (owner 2026-12-11; src/hub/sitemenu.ts)
+  const M = (h: string) => withStaffMenu(h, { sb, ctx, lang, path: "/hub/estimate", nonce: nonce0 });
   const cid = ctx.active.id;
   const money = (await sb.rpc("my_money", { p_company: cid })).data === true;
-  if (!money) return new NextResponse(messagePage(lang, wall, "noAccess"), { status: 403, headers: HTML });
+  if (!money) return new NextResponse(await M(messagePage(lang, wall, "noAccess")), { status: 403, headers: HTML });
   const nonce = (await headers()).get("x-nonce") ?? "";
   const id = req.nextUrl.searchParams.get("id"), project = req.nextUrl.searchParams.get("project");
   if (id && UUID.test(id)) {
     const est = await loadEstimate(sb, cid, id).catch(() => null);
-    if (!est) return new NextResponse(messagePage(lang, wall, "notFound"), { status: 404, headers: HTML });
+    if (!est) return new NextResponse(await M(messagePage(lang, wall, "notFound")), { status: 404, headers: HTML });
     const p = await loadProject(sb, cid, est.takeoff.project_ref);
     const project = p ?? { ref: est.takeoff.project_ref, name: est.takeoff.project_ref, address: "" };
     // the proposals linked to this takeoff (owner 2026-12-09: "a takeoff can show its linked proposals")
     const linked = (await proposalsOf(sb, cid, [project])).filter((x) => x.data.takeoffId === est.takeoff.id);
-    return new NextResponse(estimatePage({ nonce, lang, wall, takeoff: est.takeoff, lines: est.lines, notes: est.notes, manager: isManager(ctx.active.role),
-      project, proposals: linked }), { headers: HTML });
+    return new NextResponse(await M(estimatePage({ nonce, lang, wall, takeoff: est.takeoff, lines: est.lines, notes: est.notes, manager: isManager(ctx.active.role),
+      project, proposals: linked })), { headers: HTML });
   }
   // The general "Estimate / takeoff" page (owner 2026-12-08): every estimate, a project filter (projects that have one),
   // and "New estimate" with a project dropdown. ?project=<ref> only preselects that project.
@@ -94,6 +98,6 @@ export async function GET(req: NextRequest) {
   // AI takeoff (0044): ?plan=<document> (from the Hub's Plans tab) preselects that plan set; owner/admin/office start one
   const plan = req.nextUrl.searchParams.get("plan") ?? "";
   const ai = { manager: isManager(ctx.active.role), plan: PROJ.test(plan) ? plan : "" };
-  return new NextResponse(estimatesPage({ nonce, lang, wall, projects, list, defaults, pick, view, proposals, addFor, ai,
-    cats: HUB_DEFAULT_CATEGORIES, types: HUB_PROJECT_TYPES, lines: plines, tkLine, selects: { style: SELECTS_STYLE, script: SELECTS_SCRIPT } }), { headers: HTML });
+  return new NextResponse(await M(estimatesPage({ nonce, lang, wall, projects, list, defaults, pick, view, proposals, addFor, ai,
+    cats: HUB_DEFAULT_CATEGORIES, types: HUB_PROJECT_TYPES, lines: plines, tkLine, selects: { style: SELECTS_STYLE, script: SELECTS_SCRIPT } })), { headers: HTML });
 }

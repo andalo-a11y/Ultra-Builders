@@ -1,5 +1,5 @@
 // Rehearsal: owner requests 2026-12-09. Staff land in the Project Hub (site root, sign-in), the "Today" boxes on its
-// overview (my clock, my to-dos, old Home page), clock in from inside the Hub (same clock as the Time page, started on
+// overview (my clock, My Work — the old Home and My Work pages, whose addresses now open it), clock in from inside the Hub (same clock as the Time page, started on
 // the open project; staff only, never clients or subs), "From clients & subs" in the menu's Project group, Settings /
 // Team sections in dark boxes, content boxes 95% dark. A quieter top bar (src/hub/topbar.ts): only the project picker,
 // the clock and Ask; the rest under "Tools" in the side menu / the phone's More sheet, Needs Your Call's number with it.
@@ -31,7 +31,10 @@ const alpha = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c || ""); if (!m) retur
     check("Opening the site root → Project Hub", new URL(o.url()).pathname === "/hub", o.url());
     await o.waitForSelector("#ub-today", { timeout: 15000 }).catch(() => {}); await sleep(1500);
     const today = await o.locator("#ub-today").innerText().catch(() => "");
-    check("Overview shows Today: my clock, my to-dos, who is on the clock (owner)", (await o.locator("#ub-today").isVisible()) && /My clock/i.test(today) && /My to-dos/i.test(today) && /On the clock now/.test(today), today.slice(0, 200));
+    check("Overview shows Today: my clock, My Work, who is on the clock (owner)", (await o.locator("#ub-today").isVisible()) && /My clock/i.test(today) && /My Work/i.test(today) && /On the clock now/.test(today), today.slice(0, 200));
+    // one menu (owner 2026-12-11): My Work (the old /my-work page) is a box in Today, same sections and rules
+    const work = await o.evaluate(() => { const w = document.getElementById("ub-mywork"); return w ? { secs: [...w.querySelectorAll("[data-work]")].map((e) => e.dataset.work), custom: !!w.querySelector('a[href="/settings/me#home"]'), empty: !w.querySelector(".ubt-cols") && w.innerText.length > 20 } : null; });
+    check("…My Work box (its sections, or the empty note) and the Customize link", !!work && work.custom && (work.secs.length > 0 || work.empty), JSON.stringify(work));
     // one menu (plan docs/plans/navigation.md step 2): no Old Home page link, no Home pill, no Back to Website
     check("…and no Old Home page link, Home pill or Back to Website (one menu)", (await o.locator('#ub-today a[href="/home"], #ub-home').count()) === 0 &&
       !(await o.locator("nav.side").innerText()).includes("Back to Website"));
@@ -74,9 +77,12 @@ const alpha = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c || ""); if (!m) retur
     await H.tab(o, "invoices"); await sleep(400);
     check("Today boxes only on the overview (hidden on other tabs)", !(await o.locator("#ub-today").isVisible()));
     await H.tab(o, "overview");
-    await o.goto(BASE + "/home"); await sleep(800);
-    check("The old Home page still opens at /home", new URL(o.url()).pathname === "/home" && (await o.locator(".h-kpi").count()) === 4);
-    check("Home is 95% dark boxes", alpha(await o.locator(".h-panel").first().evaluate((e) => getComputedStyle(e).backgroundColor)) >= 0.95);
+    // one menu (owner 2026-12-11): the old Home and My Work pages open Today in the Hub
+    for (const old of ["/home", "/my-work"]) {
+      await o.goto(BASE + old); await o.waitForSelector("#ub-mywork", { timeout: 15000 }).catch(() => {}); await sleep(800);
+      check(`The old ${old} address opens Today in the Hub`, new URL(o.url()).pathname === "/hub" && (await o.locator("#ub-today").isVisible()) && (await o.locator("#ub-nav-today").getAttribute("aria-current")) === "page", o.url());
+    }
+    await o.evaluate((p) => localStorage.setItem("ubp-project", p), PROJ);   // Today is Company View; back to the project
 
     // ---- side menu: From clients & subs with the project items ----
     await H.openTab(o, "overview");

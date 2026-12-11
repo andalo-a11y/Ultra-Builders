@@ -1,5 +1,7 @@
 // Rehearsal: one app, one menu (plan docs/plans/navigation.md, approved 2026-12-09; menu from src/lib/menu-def.ts).
-// Grows with each build step. Step 2: the Project Hub's side menu is the whole menu.
+// Grows with each build step. Step 2: the Project Hub's side menu is the whole menu. Step 3 (owner 2026-12-11): the
+// website's Main menu is gone; /home, /my-work → Today (My Work box), /plans → Plans & Documents, /daily-logs → the
+// Daily Log's All Jobs view; website pages and /hub/bills, /subs, /costbook, /estimate carry the one menu (one clock, one Ask).
 // For owner, office, field (no money switch), field with the money switch, a client (portal made for the run) and a sub
 // guest (Portals), on a computer, an iPad and a phone:
 //  - the groups in order (Today / Messages on top, Project, Clients, Field, Money, Company, Tools), each role's entries
@@ -77,6 +79,8 @@ function linkProject() {
 let was = null, langWas = null;
 function cleanup() {
   try {
+    sql(`delete from time_entries where company_id = '${CO_ID}' and notes = 'nav-one-menu rehearsal'`);
+    sql(`delete from items where company_id = '${CO_ID}' and title like 'Rehearsal one-menu:%'`);
     if (was) sql(`update company_members set money = ${was === "true"} where user_id = '${F2()}'`);
     if (langWas !== null) sql(`update profiles set lang = ${langWas ? `'${langWas}'` : "null"} where email = 'office@rehearsal.test'`);
     for (const [portal, id] of made.splice(0)) {
@@ -223,7 +227,122 @@ const TEAM_WORD = { owner: "Team & Settings", office: "Company", field: "Company
       check(`${who} ${size}: guest menu, no Today / Clients / Company / Tools`, /\/hub/.test(g.url()) && !staffOnly.length && !heads(gm).some((h) => /Clients|Company|Tools/.test(h)), heads(gm).join(" | ") + " " + staffOnly.join(" "));
       if (size === "phone") { const bar = await g.evaluate(() => [...document.querySelectorAll("nav.side.ub-nav > *")].filter((e) => e.getClientRects().length).length); check(`${who} phone: bottom bar has at most 5 items`, bar <= 5, String(bar)); }
       await g.screenshot({ path: SHOTS + `nav-${who}-${size}.png` });
+      if (size === "desktop") {
+        await g.goto(BASE + "/messages"); await sleep(1200);
+        check(`${who}: website pages keep the guest menu (never the staff one menu)`, (await g.locator("#ubm").count()) === 0 && (await g.locator(".gside").count()) === 1);
+      }
       errs.push(...g.errs); await g.context().close();
+    }
+  }
+
+  // ---- step 3 (owner 2026-12-11): one menu. The website's Main menu is gone; its old addresses open places in the Hub ----
+  const ONE = (process.env.ONE_MENU_SHOTS || SHOTS + "one-menu/").replace(/\/?$/, "/");
+  try { fs.mkdirSync(ONE, { recursive: true }); } catch (e) {}
+  const onPage = (p) => p.evaluate(() => ({
+    one: !!document.getElementById("ubm") && document.getElementById("ubm").getClientRects().length > 0,
+    old: document.querySelectorAll(".gside,.gnav,.gs-me,#ub-hub").length,
+    main: [...document.querySelectorAll("#ubm .ubm-h, .gside h2, .gside .gs-h")].some((h) => /^\s*Main\s*$/i.test(h.textContent)),
+    clocks: document.querySelectorAll("#ub-clock").length, asks: document.querySelectorAll("#ub-ask").length,
+    home: document.querySelectorAll('#ubm a[href="/home"], #ubm a[href="/my-work"], #ubm a[href="/plans"], #ubm a[href="/daily-logs"]').length }));
+  // a crew day yesterday on the job, so All Jobs has a row (taken out again below)
+  const NAV_TAG = "nav-one-menu rehearsal";
+  const dropEntry = () => sql(`delete from time_entries where company_id = '${CO_ID}' and notes = '${NAV_TAG}'`);
+  dropEntry();
+  // two made-up items for the owner (one overdue), so My Work in Today has rows; taken out below
+  const OWNER = uidOf("owner@rehearsal.test");
+  const dropItems = () => sql(`delete from items where company_id = '${CO_ID}' and title like 'Rehearsal one-menu:%'`);
+  dropItems();
+  sql(`insert into items (company_id, project_id, title, status, due_date, assignee_ids) values
+    ('${CO_ID}', '${WEB_PROJ}', 'Rehearsal one-menu: confirm window order', 'todo', (now() at time zone 'America/Denver')::date - 2, array['${OWNER}']::uuid[]),
+    ('${CO_ID}', '${WEB_PROJ}', 'Rehearsal one-menu: send framing photos', 'todo', (now() at time zone 'America/Denver')::date + 3, array['${OWNER}']::uuid[])`);
+  sql(`insert into time_entries (company_id, user_id, project_ref, project_name, clock_in, clock_out, break_min, notes) values
+    ('${CO_ID}', '${F2()}', '${H.PROJ}', 'Granite Ridge', (((now() at time zone 'America/Denver')::date - 1) + time '08:00') at time zone 'America/Denver',
+     (((now() at time zone 'America/Denver')::date - 1) + time '12:00') at time zone 'America/Denver', 0, '${NAV_TAG}')`);
+  for (const size of ["desktop", "phone"]) {
+    const o = await hub(b, "owner", size);
+    await o.evaluate((pr) => localStorage.setItem("ubp-project", pr), H.PROJ);
+    await o.goto(BASE + "/hub#overview"); await o.waitForSelector("nav.side.ub-nav", { timeout: 20000 }).catch(() => {}); await sleep(2500);
+    if (size === "phone") { await o.locator(".ub-more").tap().catch(() => {}); await sleep(600); }
+    await o.screenshot({ path: ONE + `hub-menu-${size}.png` });
+    // old addresses
+    for (const old of ["/home", "/my-work"]) {
+      await o.goto(BASE + old); await o.waitForSelector("#ub-mywork", { timeout: 20000 }).catch(() => {}); await sleep(1500);
+      const r = await o.evaluate(() => ({ path: location.pathname + location.search, today: (document.getElementById("ub-nav-today") || {}).ariaCurrent || (document.getElementById("ub-nav-today") && document.getElementById("ub-nav-today").getAttribute("aria-current")), work: !!document.querySelector("#ub-mywork [data-work]") || !!document.querySelector("#ub-mywork"), co: localStorage.getItem("ubp-project") }));
+      check(`owner ${size}: ${old} opens Today in the Hub with My Work`, r.path === "/hub" && r.today === "page" && r.work && r.co === "__company", JSON.stringify(r));
+      const secs = await o.evaluate(() => [...document.querySelectorAll("#ub-mywork [data-work]")].map((e) => e.dataset.work + ":" + e.querySelectorAll("a").length));
+      check(`owner ${size}: My Work shows the person's items (overdue, assigned to me)`, secs.some((x) => /^overdue:[1-9]/.test(x)) && secs.some((x) => /^mine:[1-9]/.test(x)), secs.join(" "));
+      if (old === "/home") await o.screenshot({ path: ONE + `today-my-work-${size}.png` });
+    }
+    await o.goto(BASE + "/plans?ref=" + encodeURIComponent(H.PROJ)); await o.waitForSelector("#v-documents:not([hidden])", { timeout: 20000 }).catch(() => {}); await sleep(1500);
+    const pl = await o.evaluate(() => ({ url: location.pathname + location.search + location.hash, shown: !!document.querySelector("#v-documents") && !document.querySelector("#v-documents").hidden, pr: localStorage.getItem("ubp-project") }));
+    check(`owner ${size}: an old /plans?ref= link opens Plans & Documents for that project`, pl.url === "/hub#documents" && pl.shown && pl.pr === H.PROJ, JSON.stringify(pl));
+    await o.screenshot({ path: ONE + `plans-link-${size}.png` });
+    await o.goto("about:blank"); await o.goto(BASE + "/plans"); await o.waitForSelector("#v-documents:not([hidden])", { timeout: 20000 }).catch(() => {}); await sleep(1200);
+    check(`owner ${size}: /plans opens Plans & Documents`, /\/hub#documents$/.test(o.url()) && (await o.locator("#v-documents").isVisible()), o.url());
+    await o.goto("about:blank"); await o.goto(BASE + "/daily-logs"); await o.waitForSelector("#v-dailylog [data-dl-all]", { timeout: 20000 }).catch(() => {}); await sleep(2500);
+    const dl = await o.evaluate(() => ({ url: location.pathname + location.search + location.hash, all: (document.querySelector("#v-dailylog [data-dl-all]") || { getAttribute: () => "" }).getAttribute("aria-pressed"), rows: document.querySelectorAll("#v-dailylog .ub-dl-li[data-job]").length }));
+    check(`owner ${size}: /daily-logs opens the Daily Log's All Jobs view (every job)`, dl.url === "/hub#dailylog" && dl.all === "true" && dl.rows > 0, JSON.stringify(dl));
+    await o.screenshot({ path: ONE + `daily-log-all-jobs-${size}.png` });
+    if (size === "desktop") {
+      // a row opens that job's day in the Daily Log
+      await o.locator("#v-dailylog .ub-dl-li[data-job]").first().click().catch(() => {}); await sleep(2500);
+      check("owner desktop: an All Jobs row opens that job's Daily Log", /#dailylog/.test(o.url()) && (await o.locator("#v-dailylog [data-dl-all]").getAttribute("aria-pressed").catch(() => "")) === "false", o.url());
+    }
+    // website pages and stand-alone Hub pages: the one menu, no website menu, one clock and one Ask
+    for (const path of ["/messages", "/time", "/projects", "/portals", "/assistant", "/settings/me", "/settings/company", "/hub/bills", "/hub/subs", "/hub/costbook", "/hub/estimate"]) {
+      await o.goto(BASE + path); await sleep(path.startsWith("/hub/") ? 2500 : 1500);
+      const r = await onPage(o);
+      check(`owner ${size}: ${path} has the one menu (no website menu, no Main, no back pill), one clock, one Ask`, r.one && !r.old && !r.main && !r.home && r.clocks === 1 && r.asks === (path === "/assistant" ? r.asks : 1), JSON.stringify(r));
+      if (path === "/hub/bills") await o.screenshot({ path: ONE + `unpaid-bills-${size}.png` });
+    }
+    if (size === "desktop") {
+      // Tools on a website page open the tool in the Hub
+      await o.goto(BASE + "/messages"); await sleep(1200);
+      const t = await o.locator("#ubm-t-search").getAttribute("href");
+      check("owner desktop: Search Invoices on a website page opens it in the Hub", t === "/hub?tool=search", String(t));
+      // Today on a website page goes to Company View
+      check("owner desktop: Today on a website page links to Today", (await o.locator("#ubm-today").getAttribute("href")) === "/hub?go=today");
+      check("owner desktop: Messages is the selected entry on /messages", (await o.locator("#ubm-messages").getAttribute("aria-current")) === "page");
+    } else {
+      await o.goto(BASE + "/time"); await sleep(1200);   // (Messages opens its "Before you start" note the first time)
+      const bar = await o.evaluate(() => [...document.querySelectorAll("#ubm .ubm-a.ubm-main, #ubm .ubm-more")].filter((e) => e.getClientRects().length).length);
+      check("owner phone: website page bottom bar has at most 5 items", bar >= 3 && bar <= 5, String(bar));
+      await o.locator(".ubm-more").tap(); await sleep(600);
+      check("owner phone: More opens the whole menu", await o.locator("#ubm-team").isVisible());
+      const wide = await o.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      check("owner phone: no sideways scrolling with More open", wide <= 1, wide + "px");
+    }
+    errs.push(...o.errs); await o.context().close();
+  }
+  dropEntry(); dropItems();
+  // field crew: /daily-logs is not theirs; their phone bar keeps its preset (Schedule, Punch, Time, Messages)
+  {
+    const f = await hub(b, "field", "phone");
+    const r = await f.request.get(BASE + "/daily-logs", { maxRedirects: 0 });
+    // not found (the page is drawn inside the streamed site shell, so the status can be 200): never sent on to All Jobs
+    check("field: /daily-logs → not found (managers only), never sent on to All Jobs", r.status() !== 307 && r.status() !== 308 && !/dl=all/.test(r.headers()["location"] || "") && !/\/hub\?dl=all/.test(await r.text()), String(r.status()));
+    await f.goto(BASE + "/messages"); await sleep(1500);
+    const main = await f.evaluate(() => [...document.querySelectorAll("#ubm .ubm-a.ubm-main")].filter((e) => e.getClientRects().length).sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x).map((e) => e.id));
+    check("field phone: crew preset on website pages too (Schedule, Punch List, Clock, Messages, left to right as in the Hub)", main.join() === "ubm-schedule,ubm-punch,ubm-clock,ubm-messages", main.join());
+    const money = await f.evaluate(() => document.querySelectorAll("#ubm-bills,#ubm-invoices,#ubm-draws,#ubm-t-search").length);
+    check("field phone: nothing that needs money access", money === 0, String(money));
+    errs.push(...f.errs); await f.context().close();
+  }
+  // personal menus keep working: an old saved choice (hide Plans) hides Plans & Documents in the one menu
+  {
+    const uid = uidOf("office@rehearsal.test");
+    const before = sql(`select coalesce((select prefs::text from user_preferences where user_id = '${uid}'), '')`);
+    sql(`insert into user_preferences (user_id, prefs) values ('${uid}', '{"menu":{"hidden":["/plans"],"order":[]}}') on conflict (user_id) do update set prefs = coalesce(user_preferences.prefs, '{}'::jsonb) || '{"menu":{"hidden":["/plans"],"order":[]}}'::jsonb`);
+    try {
+      const of = await hub(b, "office", "desktop");
+      const m = (await readMenu(of)) || [];
+      check("office: an old saved 'hide Plans' hides Plans & Documents in the Hub menu", !has(m, "documents"), JSON.stringify(m));
+      await of.goto(BASE + "/messages"); await sleep(1200);
+      check("…and in the menu on website pages", (await of.locator("#ubm-documents").count()) === 0 && (await of.locator("#ubm-messages").count()) === 1);
+      errs.push(...of.errs); await of.context().close();
+    } finally {
+      if (before) sql(`update user_preferences set prefs = '${before.replace(/'/g, "''")}'::jsonb where user_id = '${uid}'`);
+      else sql(`delete from user_preferences where user_id = '${uid}'`);
     }
   }
 

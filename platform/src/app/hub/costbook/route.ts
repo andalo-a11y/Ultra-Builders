@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { getCtx } from "@/lib/context";
+import { withStaffMenu } from "@/lib/menu-server";
 import { getLang, langPickerUrl, needsLangChoice } from "@/lib/i18n/server";
 import { effectiveBackground } from "@/lib/branding";
 import { isManager } from "@/lib/roles";
@@ -37,6 +38,9 @@ export async function GET(req: NextRequest) {
   const wall = effectiveBackground(ctx.active?.branding ?? {}, ctx.prefs.background).replace(/[<>]/g, "");
   if (!ctx.active) return new NextResponse(messagePage(lang, wall, "noAccess"), { status: 404, headers: HTML });
   const sb = await supabaseServer();
+  const nonce0 = (await headers()).get("x-nonce") ?? "";
+  // the one menu instead of the back pill (owner 2026-12-11; src/hub/sitemenu.ts)
+  const M = (h: string) => withStaffMenu(h, { sb, ctx, lang, path: "/hub/costbook", nonce: nonce0 });
   const cid = ctx.active.id;
   const money = (await sb.rpc("my_money", { p_company: cid })).data === true;
   const sp = req.nextUrl.searchParams;
@@ -44,7 +48,7 @@ export async function GET(req: NextRequest) {
   if (!money) {
     // staff without the money switch: only once the database lets them read the book (0036), never the defaults
     const { data: one } = await sb.from("cost_items").select("id").eq("company_id", cid).limit(1);
-    if (!one?.length || tabQ === "settings") return new NextResponse(messagePage(lang, wall, "noAccess"), { status: 403, headers: HTML });
+    if (!one?.length || tabQ === "settings") return new NextResponse(await M(messagePage(lang, wall, "noAccess")), { status: 403, headers: HTML });
   }
   const itemId = sp.get("item");
   const nonce = (await headers()).get("x-nonce") ?? "";
@@ -57,9 +61,9 @@ export async function GET(req: NextRequest) {
     const v: CostbookView = { nonce, lang, wall, manager: isManager(ctx.active.role), money, tab: tabQ === "settings" ? "settings" : "review", pending: pending ?? 0,
       item: null, queue: [], settings, divs: Object.keys(DIVISIONS) };
     if (itemId) {
-      if (!UUID.test(itemId)) return new NextResponse(messagePage(lang, wall, "notFound"), { status: 404, headers: HTML });
+      if (!UUID.test(itemId)) return new NextResponse(await M(messagePage(lang, wall, "notFound")), { status: 404, headers: HTML });
       const { data: it } = await sb.from("cost_items").select("id, name, unit, div, category").eq("company_id", cid).eq("id", itemId).maybeSingle();
-      if (!it) return new NextResponse(messagePage(lang, wall, "notFound"), { status: 404, headers: HTML });
+      if (!it) return new NextResponse(await M(messagePage(lang, wall, "notFound")), { status: 404, headers: HTML });
       const [{ data: rate }, { data: hist }] = await Promise.all([
         sb.from("cost_item_rates").select("*").eq("company_id", cid).eq("item_id", itemId).maybeSingle(),
         sb.from("cost_observations").select(OBS_COLS).eq("company_id", cid).eq("item_id", itemId).eq("status", "accepted").order("observed_on", { ascending: false }).limit(500),
@@ -71,7 +75,7 @@ export async function GET(req: NextRequest) {
       const { data: items } = ids.length ? await sb.from("cost_items").select("id, name").in("id", ids) : { data: [] as { id: string; name: string }[] };
       v.queue = rows.map((r) => ({ ...r, item_name: (items ?? []).find((i) => i.id === r.item_id)?.name ?? null }));
     }
-    return new NextResponse(costbookPage(v), { headers: HTML });
+    return new NextResponse(await M(costbookPage(v)), { headers: HTML });
   }
 
   const allowed: readonly string[] = money ? CB_TABS : CB_STAFF_TABS;
@@ -90,5 +94,5 @@ export async function GET(req: NextRequest) {
   const first = book ? queryBook(book, parseQuery(q)) : null;
   const page = costbookBookPage({ nonce, lang, wall, company: ctx.active.name, tab, pending: pending ?? 0, money, book, failed, first,
     labor: money ? settings.labor_rates : [], taxes: money ? settings.tax_rates : [], sources: money ? settings.sources : [] });
-  return new NextResponse(page, { status: failed ? 503 : 200, headers: HTML });
+  return new NextResponse(await M(page), { status: failed ? 503 : 200, headers: HTML });
 }

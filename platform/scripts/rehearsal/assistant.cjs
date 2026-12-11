@@ -23,7 +23,7 @@ async function login(b, who, vp = { width: 1300, height: 900 }) {
   await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
   await Promise.all([p.waitForURL(/home|my-work|hub/), p.click("form button.btn.primary")]);
   // staff land in the Project Hub since 2026-12-09; start from Home so a following "/hub#<tab>" is a fresh load
-  if (/\/hub/.test(p.url())) { await p.goto(BASE + "/home"); await sleep(300); }
+  if (/\/hub/.test(p.url())) { await p.goto(BASE + "/messages"); await sleep(300); }
   return p;
 }
 async function token(who) {

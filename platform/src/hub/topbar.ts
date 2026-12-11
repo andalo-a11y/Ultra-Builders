@@ -230,4 +230,9 @@ var q=0;function later(){if(q)return;q=requestAnimationFrame(function(){q=0;sync
 new MutationObserver(later).observe(bar,{subtree:true,childList:true,attributes:true,characterData:true,attributeFilter:["hidden","class","style"]});
 new MutationObserver(later).observe(document.body,{attributes:true,attributeFilter:["class"]});
 sync();setTimeout(sync,400);setTimeout(sync,1500);
+// ?tool=<id>: a Tools entry pressed on a page that isn't the Hub (src/hub/sitemenu.ts) opens that tool here, once the
+// page has put its button in (the address is tidied first, so a reload doesn't open it again)
+var TQ=null;try{var tq=new URLSearchParams(location.search);TQ=tq.get("tool");if(TQ){tq.delete("tool");var tr=tq.toString();history.replaceState(null,"",location.pathname+(tr?"?"+tr:"")+location.hash);}}catch(e){}
+if(TQ&&/^[a-z]{2,12}$/.test(TQ)){var tries=0;(function go(){var it=items.filter(function(x){return x.key===TQ;})[0];
+  if(it&&it.el&&!it.btn.hidden){if(it.el.tagName==="A")location.href=it.el.href;else it.el.click();return;}if(++tries<40)setTimeout(go,250);})();}
 })();`;

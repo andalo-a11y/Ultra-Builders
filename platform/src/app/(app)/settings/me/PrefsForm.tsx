@@ -40,7 +40,7 @@ export default function PrefsForm({ name, email, prefs, menu }: { name: string; 
         <div className="row wrap"><span style={{ width: 170, fontWeight: 600 }}>{t("off.me.spacing")}</span><Seg k="density" opts={[["comfortable", t("off.me.comfortable")], ["compact", t("off.me.compact")]]} /></div>
         <div className="row wrap"><span style={{ width: 170, fontWeight: 600 }}>{t("off.me.openIn")}</span><Seg k="defaultView" opts={[["board", t("off.me.board")], ["location", t("off.me.byLoc")], ["list", t("off.me.list")]]} /></div>
         <MenuEditor pages={menu} prefs={p} onChange={update} />
-        <div className="stack" style={{ gap: 6 }}>
+        <div className="stack" style={{ gap: 6 }} id="home">
           <span style={{ fontWeight: 600 }}>{t("off.me.showOn")}</span>
           {HOME_SECTIONS.map((s) => (
             <label key={s} className="ck">
