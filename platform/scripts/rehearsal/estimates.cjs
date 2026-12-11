@@ -1,7 +1,7 @@
 // Rehearsal: the Project Hub's Estimates & Proposals tab, every action (owner request 2026-12-07). Add (required
 // parts), edit, every status (Under Review, Accepted, Superseded, Declined) plus "Price Expired" from the valid-until
 // date, attach the proposal PDF, add an invoice against an estimate and watch Invoiced / Left to bill / Over, the
-// Budget tab's Quoted column, CSV export, delete (its invoices are unlinked, not deleted). Field staff, subs and another
+// Budget tab's Pending bids column (open bids, budget link 2026-12-11), CSV export, delete (its invoices are unlinked, not deleted). Field staff, subs and another
 // company can't see or save estimates (refused and rolled back). Made-up data only.
 require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const H = require("./hub-helpers.cjs");

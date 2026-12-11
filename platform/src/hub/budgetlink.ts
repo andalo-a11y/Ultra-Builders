@@ -37,7 +37,7 @@ const STYLE = `<style>
 .ub-bl-pick{display:flex;flex-direction:column;gap:6px}
 .ub-bl-pick label.ub-bl-ck{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
 .ub-bl-pick label.ub-bl-ck input{width:18px;height:18px}
-.ub-bl-prev{width:100%;border-collapse:collapse;font-size:13px}
+.ub-bl-prev{width:100%;min-width:0;border-collapse:collapse;font-size:13px}
 .ub-bl-prev th,.ub-bl-prev td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
 .ub-bl-prev td.r,.ub-bl-prev th.r{text-align:right}
 .ub-bl-prev tr.ub-bl-chg td{font-weight:600}
@@ -237,7 +237,8 @@ window.__ubBudgetPicker = async function(){
       const r = await fetch("/api/hub/budget", {method:"POST", credentials:"same-origin", headers:{"content-type":"application/json"}, body:JSON.stringify(body)});
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { b.disabled = false; toast(j.code === "conflict" ? ubW("pk.conflict", "Someone just changed this budget. Close and open Set up budget again.") : (j.error || LB("hub.m.tryAgain"))); return; }
-      closeModal(); toast(ubW("pk.done", "Budget set up: {n} lines.", {n:(j.lines || []).length}));
+      closeModal(); try { window.dispatchEvent(new Event("focus")); } catch(e){}  // the Hub's live feed picks the new budget up now (src/hub/shim.ts polls on focus)
+      toast(ubW("pk.done", "Budget set up: {n} lines.", {n:(j.lines || []).length}));
     } catch(e){ b.disabled = false; toast(LB("hub.m.tryAgain")); }
   };
   paint();

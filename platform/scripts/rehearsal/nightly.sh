@@ -106,6 +106,7 @@ suite estimates node scripts/rehearsal/estimates.cjs
 suite schedule node scripts/rehearsal/schedule.cjs
 suite closeout node scripts/rehearsal/closeout.cjs
 suite budget node scripts/rehearsal/budget.cjs
+suite budgetlink node scripts/rehearsal/budgetlink.cjs
 suite documents node scripts/rehearsal/documents.cjs
 suite calendar node scripts/rehearsal/calendar.cjs
 suite overview node scripts/rehearsal/overview.cjs
