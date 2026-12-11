@@ -13,6 +13,7 @@ import { withSelections } from "@/hub/selections";
 import { withPlans } from "@/hub/plans";
 import { withInspections } from "@/hub/inspections";
 import { withFacts, withFactsHeader } from "@/hub/facts";
+import { withBudgetLink } from "@/hub/budgetlink";
 import { ATTACH_SCRIPT, withAttachments } from "@/hub/attach";
 import { withGuests } from "@/hub/guests";
 import { SHARE_BUTTON_SCRIPT } from "@/hub/share";
@@ -48,7 +49,9 @@ export const HUB_WITH_GUESTS = withGuests(HUB_WITH_RFIS);
 // "Plans" (sheet pictures by plan set, staff + shared sets for guests; src/hub/plans.ts, 0044): unchanged page if its text moved.
 // Needs Your Call buttons + suppliers out of Needs Attention (src/hub/needs.ts, owner 2026-12-10; staff pages only).
 // "Inspections" (0046, src/hub/inspections.ts): staff only, Field group after Daily Log; unchanged page if its text moved.
-const HUB_BASE = withFacts(withPlans(withSelections(withInspections(withDailyLog(withCoField(withBillsLink(withNeeds(withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE))))))))));
+// Budget ↔ estimates (src/hub/budgetlink.ts, 0053; owner 2026-12-11): Committed / Pending bids / Remaining, "Not on a line yet",
+// the Set up budget picker and the vendor → line rule in the invoice form. Money records only reach money people.
+const HUB_BASE = withBudgetLink(withFacts(withPlans(withSelections(withInspections(withDailyLog(withCoField(withBillsLink(withNeeds(withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE)))))))))));
 const HUB_WITH_JOBCOST = withJobCost(HUB_BASE);
 // The Estimate tab (src/hub/estimator.ts; money people only), on top of the Job Cost tab; null = the Hub loads without it.
 const HUB_WITH_ESTIMATOR = withEstimator(HUB_WITH_JOBCOST);

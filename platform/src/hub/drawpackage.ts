@@ -253,7 +253,7 @@ function summaryPages(doc, L, font, bold, d, s){
      "Budget = the project's budget categories. \"Needs input\" = no budget recorded for that section.", "Source: Ultra Builders Project Hub, " + fdate(today()) + "."]);
 }
 function bvaPages(doc, L, font, bold, d, s){
-  var b = DP.budgetVsActual({project:proj(), invoices:data.invoices});
+  var b = DP.budgetVsActual({project:proj(), invoices:data.invoices, estimates:(typeof estimates !== "undefined" && Array.isArray(estimates)) ? estimates : []});  // the open project's proposals (the Hub page's own list): committed
   var rows = b.rows.map(function(r){ return {cells:[r.name, m2(r.budget), USD.format(r.actual), USD.format(r.paid), r.remaining === null ? "Needs input" : USD.format(r.remaining), pct(r.pct)]}; });
   if (!rows.length) rows.push({cells:["Needs input: no budget categories on this project", "", "", "", "", ""]});
   rows.push({bold:true, cells:["Total", USD.format(b.total.budget), USD.format(b.total.actual), USD.format(b.total.paid), USD.format(b.total.remaining), pct(b.total.pct)]});

@@ -16,7 +16,7 @@ export const IMP_KEYS = ["button", "buttonHint", "what", "plans", "finished", "f
   "mapTitle", "mapLead", "sheet", "headerRow", "f.description", "f.code", "f.qty", "f.unit", "f.price", "f.price_uom", "f.total", "f.section", "f.plan_ref",
   "f.list_price", "f.net_price", "none", "div", "basis", "b.material", "b.sub", "b.labor", "b.equipment", "b.allowance", "vendor", "label", "remember",
   "remembered", "preview", "quote", "expired", "import", "importing", "own", "pdfWhat", "pdfRef", "pdfAi", "imageNote", "done", "open", "another",
-  "notSheet", "qtyOnly", "queued", "tooManyPlans", "row", "col"] as const;
+  "notSheet", "qtyOnly", "queued", "tooManyPlans", "row", "col", "line", "lineAuto", "lineNone", "lineHint"] as const;
 
 export function importWords(lang: Lang) {
   const w: Record<string, string> = {};
@@ -75,12 +75,34 @@ function choiceCard(){
   box.appendChild(a); box.appendChild(b); card.appendChild(box);
   return card;
 }
+function lineSelect(X, noLines){
+  var l = mk("label", "imp-check"); l.style.flexWrap = "wrap"; l.appendChild(mk("b", null, I.line));
+  var s = document.createElement("select"); s.setAttribute("data-native", ""); s.name = "budget-line"; s.id = "imp-line"; s.disabled = !!S.busy;
+  // the job can change in the card above: the list follows the project chosen when it is opened
+  function fillLines(){ var ref = targetRef(), lines = ref && EP.lines && EP.lines[ref] ? EP.lines[ref] : (EP.cats || []);
+    if (s.options.length && s.getAttribute("data-ref") === ref) return; s.setAttribute("data-ref", ref); s.textContent = "";
+    if (!noLines){ var a = mk("option", null, I.lineAuto); a.value = "~auto"; s.appendChild(a); }
+    var n0 = mk("option", null, I.lineNone); n0.value = ""; s.appendChild(n0);
+    (lines || []).forEach(function(c){ var o = mk("option", null, (c.code ? c.code + " " : "") + c.name); o.value = c.id; s.appendChild(o); });
+    if (X.cat == null) X.cat = noLines ? "" : "~auto";
+    s.value = X.cat; if (s.value !== X.cat) { X.cat = s.options[0].value; s.value = X.cat; } }
+  fillLines(); s.addEventListener("focus", fillLines); s.addEventListener("mousedown", fillLines);
+  s.addEventListener("change", function(){ X.cat = s.value; });
+  l.appendChild(s); l.appendChild(mk("span", "faint", I.lineHint));
+  return l;
+}
 function colName(n){ var s = ""; for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; }
 function importCard(card, err){
   var X = S.imp, f = S.impFile, ext = extOf(f), isPdfF = ext === "pdf", isPic = /^(jpg|jpeg|png)$/.test(ext);
   var locked = S.busy || !!X.result || !!X.up;
   jobCard(card, locked);
   var fi = mk("p", "ai-chosen"); fi.appendChild(mk("b", null, I.fileIs + " ")); fi.appendChild(document.createTextNode(f.name)); card.appendChild(fi);
+  // "Budget line" (budget link, owner 2026-12-11): the project's own lines (the page's est-page data), or suggested from
+  // the file's lines (spreadsheets only: the server maps them with the approved trade map, never a guess)
+  if (!X.result){
+    var bl = lineSelect(X, isPdfF || isPic);
+    if (bl) card.appendChild(bl);
+  }
   var bar = mk("div", "ai-bar"), fillEl = mk("i"); bar.appendChild(fillEl); bar.hidden = true; card.appendChild(bar);
   var msg = mk("p", "ai-msg"); msg.setAttribute("role", "status"); msg.hidden = true; msgEl = msg; card.appendChild(msg);
   card.appendChild(err); errEl = err;
@@ -127,11 +149,11 @@ function importCard(card, err){
       // a spreadsheet that isn't ours: show the column check first (nothing imported yet)
       if (!j.own && j.kind !== "pdf" && j.kind !== "image" && !X.confirmed){ X.confirmed = true; S.busy = false; drawDrop(); return; }
       if (j.kind === "pdf" || j.kind === "image"){
-        if (X.how === "ai") return step(I.failImport, impApi({action:"extract", project:targetRef(), file:X.up.id, name:baseName(f)})).then(function(r){ r.queued = true; X.result = r; });
+        if (X.how === "ai") return step(I.failImport, impApi({action:"extract", project:targetRef(), file:X.up.id, name:baseName(f), category:X.cat === "~auto" ? "" : (X.cat || "")})).then(function(r){ r.queued = true; X.result = r; });
       }
       setMsg(I.importing);
       return step(I.failImport, impApi({action:"import", project:targetRef(), file:X.up.id, name:baseName(f), sheet:X.sheet, mapping:X.map,
-        kind:j.kind === "pdf" ? "reference" : "auto", saveMap:!!X.remember})).then(function(r){ X.result = r; });
+        kind:j.kind === "pdf" ? "reference" : "auto", saveMap:!!X.remember, category:X.cat == null ? "~auto" : X.cat})).then(function(r){ X.result = r; });
     }).then(function(){ S.busy = false; drawDrop(); if (X.result) say(msgEl ? msgEl.textContent : ""); if (typeof load === "function") load(); })
       .catch(function(x){ S.busy = false; X.failed = (x && x.message) || W.err; drawDrop(); });
   });

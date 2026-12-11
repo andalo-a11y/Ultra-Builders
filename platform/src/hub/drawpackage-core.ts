@@ -197,21 +197,25 @@ var DP = (function(){
     return {rows:out, total:{budget:tot.budget / 100, prev:tot.prev / 100, now:tot.now / 100, toDate:tot.toDate / 100, pct:tot.budget ? Math.round(tot.toDate / tot.budget * 1000) / 10 : null},
       sentDraws:sent.length, requestedSent:requested / 100, needs:needs};
   }
-  // Budget vs Actual per budget category (the Budget tab's numbers): budget, invoiced (actual cost), paid, remaining, %.
+  // Budget vs Actual per budget line (the Budget tab's numbers): budget, committed (accepted proposals on the line, added
+  // up), invoiced (actual cost), paid, remaining, %. Remaining = budget - the larger of committed and invoiced (owner
+  // 2026-12-11; the same rule as the Budget tab's budgetlink-core rollup). Without o.estimates committed is 0.
   function budgetVsActual(o){
     var project = o.project || {}, cats = project.categories || [], inv = o.invoices || [], out = [], needs = [];
+    var acc = (o.estimates || []).filter(function(e){ return e && e.status === "accepted"; });
     if (!cats.length) needs.push({k:"pq.cats"});
     function sumOf(list, k){ return list.reduce(function(t, i){ return t + cents(i[k]); }, 0); }
     cats.forEach(function(c){
       var list = inv.filter(function(i){ return i.category === c.id; }), b = Number(c.budget) > 0 ? cents(c.budget) : null;
-      var a = sumOf(list, "amount"), p = sumOf(list, "paidAmount");
+      var a = sumOf(list, "amount"), p = sumOf(list, "paidAmount"), cm = sumOf(acc.filter(function(e){ return e.category === c.id; }), "amount");
       if (b === null && a) needs.push({k:"pq.budget", v:{section:c.name}});
-      out.push({id:c.id, name:c.name, budget:b === null ? null : b / 100, actual:a / 100, paid:p / 100, remaining:b === null ? null : (b - a) / 100, pct:b ? Math.round(a / b * 1000) / 10 : null});
+      out.push({id:c.id, name:c.name, budget:b === null ? null : b / 100, committed:cm / 100, actual:a / 100, paid:p / 100, remaining:b === null ? null : (b - Math.max(cm, a)) / 100, pct:b ? Math.round(a / b * 1000) / 10 : null});
     });
     var orphan = inv.filter(function(i){ return !cats.some(function(c){ return c.id === i.category; }); });
-    if (orphan.length) { var oa = sumOf(orphan, "amount"); out.push({id:"", name:"Uncategorized", budget:null, actual:oa / 100, paid:sumOf(orphan, "paidAmount") / 100, remaining:null, pct:null}); if (oa) needs.push({k:"pq.uncat", v:{n:orphan.length}}); }
+    if (orphan.length) { var oa = sumOf(orphan, "amount"); out.push({id:"", name:"Not on a line yet", budget:null, committed:0, actual:oa / 100, paid:sumOf(orphan, "paidAmount") / 100, remaining:null, pct:null}); if (oa) needs.push({k:"pq.uncat", v:{n:orphan.length}}); }
     var tb = out.reduce(function(t, r){ return t + (r.budget === null ? 0 : cents(r.budget)); }, 0), ta = out.reduce(function(t, r){ return t + cents(r.actual); }, 0);
-    return {rows:out, total:{budget:tb / 100, actual:ta / 100, paid:out.reduce(function(t, r){ return t + cents(r.paid); }, 0) / 100, remaining:(tb - ta) / 100, pct:tb ? Math.round(ta / tb * 1000) / 10 : null}, needs:needs};
+    var tu = out.reduce(function(t, r){ return t + Math.max(cents(r.committed), cents(r.actual)); }, 0);
+    return {rows:out, total:{budget:tb / 100, committed:out.reduce(function(t, r){ return t + cents(r.committed); }, 0) / 100, actual:ta / 100, paid:out.reduce(function(t, r){ return t + cents(r.paid); }, 0) / 100, remaining:(tb - tu) / 100, pct:tb ? Math.round(ta / tb * 1000) / 10 : null}, needs:needs};
   }
 
   // ---- the Supporting Invoices page order ----
