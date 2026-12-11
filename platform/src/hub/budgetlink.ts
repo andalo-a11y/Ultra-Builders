@@ -169,6 +169,79 @@ function ubInvLine(d){
   else if (res.kind === "ambiguous" && !c.value) h.textContent = ubW("several", "This vendor has {n} accepted proposals: pick the line.", {n:res.candidates.length});
   else if (res.kind === "auto" && c.value === res.category && d && d.lineAuto) h.dataset.auto = "1";
 }
+// "Set up budget" (0053): pick the takeoffs and proposals this budget comes from, see every line before and after, Apply.
+// The preview is only a picture: Apply sends the picks and budget_apply adds everything up again in the database.
+window.__ubBudgetPicker = async function(){
+  if (!guardWrite()) return;
+  const ref = pid;
+  let data;
+  try {
+    const r = await fetch("/api/hub/budget?project=" + encodeURIComponent(ref), {credentials:"same-origin", cache:"no-store"});
+    data = await r.json().catch(() => null);
+    if (!r.ok || !data) { toast((data && data.error) || ubW("pk.cant", "Couldn't load the takeoffs and proposals.")); return; }
+  } catch(e){ toast(ubW("pk.cant", "Couldn't load the takeoffs and proposals.")); return; }
+  if (pid !== ref) return;
+  const st = {tk:{}, pr:{}, links:{}, place:{}};
+  (data.proposals || []).forEach(p => { if (p.category || p.status === "accepted") st.pr[p.id] = true; });
+  const tkSugg = {}; (data.takeoffs || []).forEach(t => { tkSugg[t.id] = ubBL.suggest(t.lines, data.project.categories || [], data.rules); });
+  const lineOpts = (cats, sel) => '<option value="">' + esc(ubW("notOnLine", "Not on a line yet")) + '</option>' + cats.map(c => '<option value="' + esc(c.id) + '"' + (c.id === sel ? " selected" : "") + '>' + esc((c.code ? c.code + " " : "") + (c.name || c.id)) + '</option>').join("");
+  const tkTotal = t => (t.lines || []).filter(l => !l.removed_reason).reduce((s, l) => s + (Number(l.total_cents) || 0), 0) / 100;
+  const calc = () => ubBL.preview({ref, project:data.project, takeoffs:(data.takeoffs || []).filter(t => st.tk[t.id]), rules:data.rules,
+    proposals:(data.proposals || []).filter(p => st.pr[p.id]), links:st.links, place:st.place, suggestions:tkSugg});
+  const paint = () => {
+    const pv = calc(), all = (data.project.categories || []).concat(pv.added);
+    const box = document.getElementById("ub-bl-pv"); if (!box) return;
+    const rows = pv.lines.filter(l => l.changed || l.isNew || l.takeoff || l.accepted);
+    box.innerHTML = (pv.bank ? '<p class="faint" style="margin:0">' + esc(ubW("bankNote", "Bank budget: the lines stay fixed. Estimates and proposals only link to them.")) + '</p>' : "")
+      + (rows.length ? '<div class="table-wrap"><table class="ub-bl-prev"><thead><tr><th>' + LB("hub.m.bud.line") + '</th><th class="r">' + esc(ubW("pk.now", "Now")) + '</th><th class="r">' + esc(ubW("pk.new", "After")) + '</th><th>' + esc(ubW("pk.from", "From")) + '</th></tr></thead><tbody>'
+        + rows.map(l => '<tr class="' + (l.changed ? "ub-bl-chg" : "") + '"><td>' + esc(l.name) + (l.isNew ? ' <span class="ub-bl-auto">' + esc(ubW("pk.isNew", "new line")) + '</span>' : "") + '</td><td class="r num">' + money0(l.was) + '</td><td class="r num">' + money0(l.budget) + '</td><td class="faint">' + esc(l.from === "takeoff" ? ubW("pk.fromTk", "takeoff (our cost)") : l.from === "proposals" ? ubW("fromProposals", "accepted proposals") : pv.bank ? ubW("pk.fixed", "bank line (unchanged)") : "") + '</td></tr>').join("")
+        + '</tbody><tfoot><tr><td>' + esc(ubW("total", "Total")) + '</td><td></td><td class="r num">' + money0(pv.total) + '</td><td></td></tr></tfoot></table></div>'
+        : '<p class="muted" style="margin:0">' + esc(ubW("pk.nothing", "Pick a takeoff or a proposal to see the lines.")) + '</p>')
+      + (pv.notPlaced.length ? '<div class="ub-bl-np"><span class="label">' + esc(ubW("pk.notPlaced", "Not placed: {amt} (pick a line, or leave it for later)", {amt:money0(pv.notPlacedTotal)})) + '</span><div class="ub-bl-list">'
+        + pv.notPlaced.map(x => '<div class="ub-bl-item"><div class="ub-bl-who">' + esc(x.markup ? ubW("pk.mk." + x.markup, x.markup) : ((x.csi ? x.csi + " · " : "") + (x.category || "") + (x.description ? " · " + x.description : ""))) + ' <b class="num">' + money0(x.cents / 100) + '</b></div><div class="ub-bl-act"><select class="input" data-bl-place="' + esc(x.takeoff) + '|' + esc(x.line_id) + '" aria-label="' + esc(ubW("pickLine", "Budget line")) + '">' + lineOpts(all, "") + '</select></div></div>').join("") + '</div></div>' : "");
+    const ap = document.getElementById("ub-bl-apply"); if (ap) ap.disabled = !Object.keys(st.tk).some(k => st.tk[k]) && !Object.keys(st.pr).some(k => st.pr[k]);
+  };
+  const cats = data.project.categories || [];
+  const tkRows = (data.takeoffs || []).map(t => '<label class="ub-bl-ck"><input type="checkbox" data-bl-tk="' + esc(t.id) + '"><span><b style="font-weight:600">' + esc(t.name) + '</b><span class="faint"> · ' + esc(ubW("pk.st." + t.status, String(t.status || "").replace(/_/g, " "))) + '</span></span><span class="num">' + money0(tkTotal(t)) + '</span></label>').join("");
+  const prRows = (data.proposals || []).map(p => {
+    const pre = cats.some(c => c.id === p.category) ? p.category : (tkSugg[p.takeoffId] || "");
+    return '<div class="ub-bl-item"><label style="display:flex;gap:10px;align-items:center;min-width:0"><input type="checkbox" data-bl-pr="' + esc(p.id) + '"' + (st.pr[p.id] ? " checked" : "") + ' style="width:18px;height:18px"><span class="ub-bl-who"><b style="font-weight:600">' + esc(p.vendor || "—") + '</b> <span class="faint">' + esc(LB("hub.m.es." + (p.status || "open"))) + (p.type ? " · " + esc(p.type) : "") + '</span> <b class="num">' + money0(p.amount) + '</b></span></label>'
+      + '<div class="ub-bl-act"><select class="input" data-bl-link="' + esc(p.id) + '" aria-label="' + esc(ubW("pickLine", "Budget line")) + '">' + lineOpts(cats, pre) + '</select></div></div>';
+  }).join("");
+  openModal('<div id="ub-bl-wrap" style="display:contents"><div class="m-head"><h2>' + esc(ubW("pk.title", "Set up budget from estimates")) + '</h2><button class="btn btn-ghost" type="button" id="m-x" aria-label="' + LB("hub.close") + '">✕</button></div><div class="m-body">'
+    + '<p class="muted" style="margin:0">' + esc(ubW("pk.intro", "Budget = our cost. A takeoff spreads onto the lines by trade; fee, contingency, escalation and sales tax get their own lines. Accepted proposals set a line no takeoff covers. Open bids never change the budget.")) + '</p>'
+    + '<div class="fsection"><span class="label">' + esc(ubW("pk.takeoffs", "Takeoffs")) + '</span><div class="ub-bl-pick">' + (tkRows || '<span class="muted">' + esc(ubW("pk.noTk", "No takeoffs on this project yet.")) + '</span>') + '</div></div>'
+    + '<div class="fsection"><span class="label">' + esc(ubW("props", "Proposals")) + '</span><div class="ub-bl-pick">' + (prRows || '<span class="muted">' + esc(ubW("pk.noProps", "No proposals on this project yet.")) + '</span>') + '</div></div>'
+    + '<div class="fsection"><span class="label">' + esc(ubW("pk.preview", "Preview")) + '</span><div id="ub-bl-pv" class="ub-bl-pick"></div></div>'
+    + '</div><div class="m-foot"><div class="right"><button class="btn" type="button" id="ub-bl-cancel">' + LB("hub.cancel") + '</button><button class="btn btn-primary" type="button" id="ub-bl-apply">' + esc(ubW("pk.apply", "Apply")) + '</button></div></div></div>');
+  (data.proposals || []).forEach(p => { if (st.pr[p.id]) { const s = document.querySelector('[data-bl-link="' + CSS.escape(p.id) + '"]'); if (s) st.links[p.id] = s.value; } });
+  $("#m-x").onclick = cancelModal; $("#ub-bl-cancel").onclick = cancelModal;
+  const wrap = $("#ub-bl-wrap");
+  wrap.addEventListener("change", e => {
+    const t = e.target;
+    if (t.dataset.blTk) st.tk[t.dataset.blTk] = t.checked;
+    else if (t.dataset.blPr) { st.pr[t.dataset.blPr] = t.checked; const s = wrap.querySelector('[data-bl-link="' + CSS.escape(t.dataset.blPr) + '"]'); if (t.checked && s) st.links[t.dataset.blPr] = s.value; else delete st.links[t.dataset.blPr]; }
+    else if (t.dataset.blLink) { const c = wrap.querySelector('[data-bl-pr="' + CSS.escape(t.dataset.blLink) + '"]'); if (c && !c.checked) { c.checked = true; st.pr[t.dataset.blLink] = true; } st.links[t.dataset.blLink] = t.value; }
+    else if (t.dataset.blPlace) { const i = t.dataset.blPlace.indexOf("|"), tk = t.dataset.blPlace.slice(0, i), ln = t.dataset.blPlace.slice(i + 1); (st.place[tk] = st.place[tk] || {})[ln] = t.value; }
+    paint();
+  });
+  $("#ub-bl-apply").onclick = async () => {
+    const pv = calc(), b = $("#ub-bl-apply");
+    const tks = (data.takeoffs || []).filter(t => st.tk[t.id]).map(t => t.id);
+    const links = {}; pv.links.forEach(l => { links[l.id] = l.category; });
+    const usedNew = {}; Object.keys(pv.place).forEach(k => Object.keys(pv.place[k]).forEach(x => { usedNew[pv.place[k][x]] = true; }));
+    const body = {project:ref, version:data.version, takeoffs:tks, place:pv.place, links,
+      new_lines:pv.added.filter(x => usedNew[x.id]).map(x => ({id:x.id, name:x.name, code:x.code || "", group:x.group || ""}))};
+    b.disabled = true;
+    try {
+      const r = await fetch("/api/hub/budget", {method:"POST", credentials:"same-origin", headers:{"content-type":"application/json"}, body:JSON.stringify(body)});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { b.disabled = false; toast(j.code === "conflict" ? ubW("pk.conflict", "Someone just changed this budget. Close and open Set up budget again.") : (j.error || LB("hub.m.tryAgain"))); return; }
+      closeModal(); toast(ubW("pk.done", "Budget set up: {n} lines.", {n:(j.lines || []).length}));
+    } catch(e){ b.disabled = false; toast(LB("hub.m.tryAgain")); }
+  };
+  paint();
+};
 `;
 
 type Fix = { name: string; find: string; replace: string };

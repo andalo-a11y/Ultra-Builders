@@ -956,7 +956,7 @@ Nothing is sent; the draw is never set to submitted or funded; a sent draw is ne
 - **Deploy order:** run 0050 first (the website's upload with `office: true` calls `hub_file_office_only`; before 0050
   the Build button's upload of the supporting PDF fails with an error and nothing is attached).
 
-### 8ai. Plans tab in each Hub project, and the AI takeoff queue (owner OK 2026-12-09) — `0044_plans_tab_takeoff.sql` — **owner OK 2026-12-09 (plans tab, AI takeoff option A); SQL not run yet**
+### 8ai. Plans tab in each Hub project, and the AI takeoff queue (owner OK 2026-12-09) — `0044_plans_tab_takeoff.sql` — **owner OK 2026-12-09 (plans tab, AI takeoff option A); SQL run in production**
 
 Plans: `docs/plans/messaging-and-plan-markup.md` "Plans tab"; `docs/plans/estimator.md` Phase 4; runbook
 `docs/runbooks/takeoff-worker.md`. **One new table (`takeoff_jobs`); no new bucket; no C3 data.** The Plans tab adds no
@@ -1049,7 +1049,7 @@ Plan: `docs/plans/project-notes-cleanup.md`; drafts `docs/plans/project-notes-cl
   door is checked too); `hub_link.sql` (the website copies only the street); `scripts/hub-notes.test.mjs`,
   `scripts/facts.test.mjs`, `scripts/hub-twoway.test.mjs`; `hub-health.mjs` lists project text still to clean.
 
-### 8al. "Upload a completed takeoff" on Estimate / Takeoff (owner OK 2026-12-10, "yes to all and build") — `0051_takeoff_import.sql` — **owner OK 2026-12-10 (design and rows); SQL not run yet**
+### 8al. "Upload a completed takeoff" on Estimate / Takeoff (owner OK 2026-12-10, "yes to all and build") — `0051_takeoff_import.sql` — **owner OK 2026-12-10 (design and rows); SQL run in production** (0053 adds the quote amount below)
 
 Plan: `docs/plans/estimator.md` "Upload a completed takeoff". **One new table (`takeoff_import_maps`); no new bucket;
 no C3 data** (bank / card / tax-ID shaped text in a file is left out of every line and counted, never stored). An owner,
@@ -1095,6 +1095,34 @@ workbooks (.xlsx / .csv / PDF) on the page; it becomes a NEW estimate (status PM
   units, totals, CSV edge cases, own workbook export → import round trip).
 - **Deploy order:** the website first is safe: before 0051 runs, `/api/estimator/import` answers `{off: true}` and the
   page shows only "Upload plans (PDF)". Then the owner runs 0051.
+
+### 8an. Estimate / Takeoff ↔ Budget vs. Actual (owner-approved plan 2026-12-11) — `0053_budget_link.sql` — **owner OK 2026-12-11 (plan and decisions); SQL not run yet**
+
+**One new table (`budget_line_rules`, no amounts); no new bucket; no new third party; no C3 data; no personal data
+beyond the name of the person who set the budget up (already on every Hub change).** Time-clock labour and crew pay
+rates are not part of any of this (owner decision 6). Guests and portals get nothing new (tested).
+
+| Data / behaviour | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| A proposal's budget line | `category: "elec"` on an Estimates & Proposals record (it already had this field, labelled "Budget category"; now "Budget line"), `lineAuto: true` when it was filled from the takeoff's trade | `hub_docs` `projects/<ref>/estimates/<id>` (money) | Internal (C1 with the amount) | money people (as before) | money people on the Estimate / Takeoff page or the Hub; `budget_apply` | as the record |
+| A bill's budget line, set automatically | `category: "elec"`, `estimateId: "e1"`, `lineAuto: true` on an invoice, when the vendor has exactly ONE accepted proposal on that project | `hub_docs` `projects/<ref>/invoices/<id>` (money) | Internal | money people | the Hub's invoice form, the supplier import, the two-way sync (one shared rule, `src/hub/budgetlink-core.ts`); a person changing it sets `lineAuto: false`. Never EAS Framing (our crew) | as the record |
+| Where the budget came from | `budgetFrom: {takeoffs: [{id, name}], basis: "cost", at: "2026-12-11T…Z", by: "Made-Up Office"}` and new lines `fee` "GC Fee", `esc` "Escalation", `tax` "Sales tax on materials" in `categories` | `hub_docs` `projects/<ref>` | Internal | staff who see the budget (money people; field staff get only name and address, as before) | `budget_apply` only (owner / admin / office), through `hub_apply` (history, version check, two-way sync) | as the project |
+| Bank budget flag | `bankBudget: true` (ar54 and 122-adams-way count as bank budgets always) | `hub_docs` `projects/<ref>` | Internal | as the project | Edit budget (owner / admin / office) | as the project |
+| The company's trade map (`budget_line_rules`) | `{kind: "takeoff_category", pattern: "Lighting", target_code: "elec"}`; `kind` = takeoff_category / csi_section / csi_division / markup | new table, RLS on | Internal (no amounts) | money people of the company | owner / admin / office through `budget_rule_save` / `budget_rule_delete` (no direct writes; ≤ 1,000 per company; card / bank / tax-ID shaped text refused) | until deleted |
+| An AI-read quote's amount | `amount: 5040, amountAuto: true` on the Estimates & Proposals record, = the lines read, added up, only when the record had no amount | `hub_docs` (money) | Internal (C1) | money people | `takeoff_sync_finish_extract` (sync key only) | as the record |
+| "Which budget line?" question | a Needs Your Call `assign` item: vendor, invoice no., amount, the candidate lines, `dismissKey: "assign\|line\|projects/<ref>/invoices/<id>"` | `hub_docs` `projects/<ref>/review/<id>` | Internal | as Needs Your Call review items (money staff; never field without the switch, guests or portals) | the Hub, the supplier import and the sync, only when a vendor has several accepted proposals; never for suppliers (Builders FirstSource incl. Montrose Millwork, Timberline Ace, Viking Rentals, England Fence, Bruin Waste, Fuel Express) nor EAS Framing | until answered or dismissed |
+
+- **Amounts are never taken from the browser:** "Set up budget" sends only picks (takeoffs, where each line goes, which
+  line each proposal is on, new line names); `budget_apply` adds the amounts up again from `takeoff_lines` and the
+  proposal records, at our cost, and refuses a line over $50,000,000, a stale version (PT409), another project's
+  takeoff or proposal, new lines or changed amounts on a bank budget.
+- **Tested:** `supabase/tests/budget_link.sql` (signed out, field with and without the money switch, client, sub and
+  another company refused; the table read by money people only; bad picks; bank budgets unchanged; rule cap and C3;
+  the numbers line by line; history as the person; the share builder (0022 `hub_cats`, `hub_money_summary`), portals
+  (`portal_project_docs`) and field / guest `hub_read` show none of the new fields), `supabase/tests/takeoff_import.sql`
+  (the AI-read quote amount), `scripts/budgetlink.test.mjs`.
+- **Deploy order:** the website first is safe: before 0053 runs, the trade map reads as empty, "Set up budget" answers
+  with an error and the rest (Committed / Pending bids / Remaining, budget line picker) works on the existing fields.
 
 ## 7. Services that receive data
 

@@ -455,6 +455,13 @@
    "target": "$(\"#v-budget\")",
    "count": 1,
    "why": "The Budget tab (budget link, 2026-12-11): every line name, code, note, group, source, file name and word goes through esc(); amounts through money0(); LB() returns the page's own escaped words; the blob id is encodeURIComponent'd inside a double-quoted attribute."
+  },
+  {
+   "file": "src/hub/budgetlink.ts",
+   "sink": "innerHTML",
+   "target": "box",
+   "count": 1,
+   "why": "Set up budget preview (0053): line names, codes, CSI codes, categories, descriptions and words go through esc(); amounts through money0(); option values are esc()'d line ids."
   }
  ]
 }

@@ -378,6 +378,8 @@ select pg_temp.check((select t.source = 'upload' and t.status = 'pm_review' and 
                        from public.takeoffs t where t.id = (select (r->>'takeoff')::uuid from fx)), '7 the AI read did not make a NEW upload estimate with its 2 lines');
 select pg_temp.check((select status = 'done' and takeoff_id = (select (r->>'takeoff')::uuid from fx) from public.takeoff_jobs where id = pg_temp.id('x1')), '7 the AI read job is not done');
 select pg_temp.check((select data->>'takeoffId' = (select r->>'takeoff' from fx) from public.hub_docs where company_id = '51100000-0000-0000-0000-00000000000a' and path = 'projects/pj1/estimates/est2'), '7 the record does not link the estimate');
+-- 0053: the quote had no amount: it gets the lines read, added up (6 × $840.00; the unpriced line adds nothing)
+select pg_temp.check((select (data->>'amount')::numeric = 5040 and data->'amountAuto' = 'true'::jsonb from public.hub_docs where company_id = '51100000-0000-0000-0000-00000000000a' and path = 'projects/pj1/estimates/est2'), '7 (0053) the AI-read quote did not get its amount');
 select pg_temp.check((select count(*) = 1 and bool_and(status = 'pending' and source_kind = 'quote') from public.cost_observations where company_id = '51100000-0000-0000-0000-00000000000a' and line_hash in (repeat('7', 64), repeat('8', 64))),
   '7 supplier prices not pending (or EAS Framing counted as a supplier)');
 -- a picture: every line is a scan, low confidence

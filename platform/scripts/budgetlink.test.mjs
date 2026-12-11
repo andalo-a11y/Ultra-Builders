@@ -6,6 +6,7 @@ import { BL_CORE_JS } from "../src/hub/budgetlink-core.ts";
 import { NL } from "../src/lib/needs-rules.ts";
 import { totals } from "../src/lib/estimator/model.ts";
 import { HUB_PAGE } from "../src/hub/page.ts";
+import { readFileSync } from "node:fs";
 
 const BL = new Function(BL_CORE_JS + "\nreturn BL;")();
 const J = (x) => JSON.parse(JSON.stringify(x));
@@ -19,6 +20,15 @@ const DEFAULTS = (dm ? JSON.parse(dm[1]) : []).map(([id, name]) => ({ id, name, 
 t("default lines read from the page", () => {
   assert.ok(DEFAULTS.length >= 15, "the page still has DEFAULT_CATEGORIES");
   for (const id of ["elec", "plumb", "mech", "roof", "insul", "site", "extfin", "frame", "gc", "cont"]) assert.ok(DEFAULTS.some((c) => c.id === id), id);
+});
+
+t("the database's default lines (0053) are the page's", () => {
+  const sql = readFileSync(new URL("../supabase/migrations/0053_budget_link.sql", import.meta.url), "utf8");
+  const m = /budget_default_lines\(\)[\s\S]*?select '(\[[\s\S]*?\])'::jsonb/.exec(sql);
+  assert.ok(m, "budget_default_lines found");
+  assert.deepEqual(JSON.parse(m[1]), DEFAULTS);
+  const bank = /p_ref in \(([^)]*)\)/.exec(sql)[1].match(/'([^']+)'/g).map((x) => x.slice(1, -1));
+  assert.deepEqual(bank, BL.BANK_REFS, "the same bank-budget projects");
 });
 
 t("every default rule points at a real default line (or a markup line / Not placed)", () => {
