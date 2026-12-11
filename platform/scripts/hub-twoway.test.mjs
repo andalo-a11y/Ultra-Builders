@@ -128,3 +128,16 @@ console.log("hub-twoway decision tests passed");
   assert.notEqual(fp({ ...base, facts: { owner: { name: "A" } } }), fp({ ...base, facts: { owner: { name: "B" } } }), "nested facts must count");
   console.log("ok project facts sync");
 }
+
+// project status (0052): a status set on the website reaches the Projects app (and back) like any project field;
+// the artifact's own whole-record saves keep it (its Settings save spreads the record it read)
+{
+  const base = { name: "40 Mt. Wilson Bathroom Remodel", address: "40 Mount Wilson Way" };
+  const closed = { ...base, status: "closed" };
+  assert.equal(webOnly("projects/40-mt-wilson-bathroom"), false, "project records are copied both ways");
+  assert.notEqual(fp(closed), fp(base), "status must count as a change");
+  assert.equal(decide("projects/x", { data: base }, { data: closed }, fp(base)).act, "toArt", "closed on the website → Projects app");
+  assert.equal(decide("projects/x", { data: { ...closed, status: "active" } }, { data: closed }, fp(closed)).act, "toWeb", "reopened in the Projects app → website");
+  assert.equal(decide("projects/x", { data: { ...closed } }, { data: { ...closed } }, fp(closed)).act, "same", "an artifact save that keeps the status is no conflict");
+  console.log("ok project status sync");
+}

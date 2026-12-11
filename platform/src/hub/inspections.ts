@@ -567,6 +567,11 @@ var allF = "all";
   var t = today(), wk = addDays(t, 6), rows = [];
   c.projects.forEach(function(p){ var d = c.data.company[p.id] || {}, evs = d.events || [], pu = d.punch || [];
     evs.forEach(function(e){ if (isInsp(e)) rows.push({p:p, e:e, s:stageOf(e), open:corrOpen(e, pu)}); }); });
+  // closed projects (0052, hidden from All Projects): only inspections still open — waiting, scheduled, or failed with
+  // corrections still open
+  (c.hidden || []).forEach(function(p){ var d = c.data.company[p.id] || {}, evs = d.events || [], pu = d.punch || [];
+    evs.forEach(function(e){ if (!isInsp(e)) return; var s = stageOf(e), o = corrOpen(e, pu);
+      if (s === "requested" || s === "scheduled" || ((s === "failed" || s === "partial") && o > 0)) rows.push({p:p, e:e, s:s, open:o}); }); });
   var F = {
     all: function(){ return true; },
     wait: function(r){ return r.s === "requested"; },

@@ -44,6 +44,7 @@ Owner of every judgement call: **Nick**. The app's **Needs Your Call** list is h
   - If the scope doesn't say, raise an `assign` item.
 - **"Adams Way" alone is ambiguous** (AR-54 and 122 are neighbours). Use the lot number, owner name, permit number (AR-54: BLD-26-218 / PLN-26-103; 122: BLD-26-132) or the architect to decide. Otherwise raise an `assign` item.
 - **A new job** (an address with invoices, a draw, a contract or a permit that isn't in the app) becomes a company-level `new_project` item. Never create a project without Nick's yes. After a yes, create `projects/<slug>` and do a full first load on that run (RUNBOOK §6).
+- **Project status** (`status` on `projects/<id>`: bidding / active / on_hold / closed; none = Active; owner 2026-12-11, migration 0052): respect it. Never set a project to Closed yourself (only on Nick's or the office's word, with `scripts/hub-status.mjs`), and raise no new Needs Your Call items for a Closed project except money still owed (an unpaid bill, a payment, a draw not funded); keep filing its documents as usual.
 
 ### Project record — short and structured (owner, 2026-12-10 — standing rule)
 

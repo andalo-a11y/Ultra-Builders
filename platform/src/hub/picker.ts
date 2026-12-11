@@ -9,6 +9,8 @@
 // - Under each name: one short line (owner OK 2026-12-10, src/hub/factline.ts): "Owner: X · T&M · Permit Y" (fee % for
 //   money people), or the street address until the project has facts; never the old long paragraph. Search still
 //   matches the street address and that line.
+// - Project status (0052, src/hub/status.ts, staff pages): Bidding / On hold are labeled after the name; Closed projects
+//   are left out of the Hub's menu (except the one open now) and "Show closed (n)" at the bottom brings them back.
 // Motion follows docs/design/MOTION.md: grows from 96% out of the button, 180 ms in / 120 ms out, ease-out; none
 // with reduced motion. The values match the --dur-pop / --dur-out / --ease-out tokens in globals.css.
 export const PICKER_STYLE = `<style>
@@ -49,6 +51,12 @@ export const PICKER_STYLE = `<style>
 .ubp-none{padding:18px 12px;color:rgba(255,255,255,.55);text-align:center}
 .ubp-foot{border-top:1px solid rgba(255,255,255,.1);padding:8px}
 .ubp-add{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:40px;border-radius:10px;border:1px dashed rgba(255,255,255,.28);background:transparent;color:#fff;font:600 14px "IBM Plex Sans",system-ui,sans-serif;cursor:pointer}
+/* project status (0052, src/hub/status.ts): a label after a project that isn't Active, and "Show closed (n)" */
+.ubp-o .ubp-st{display:inline-block;margin-left:6px;padding:0 7px;border-radius:999px;font-size:11px;font-weight:600;line-height:17px;vertical-align:1px;background:rgba(255,255,255,.1);color:rgba(255,255,255,.85);border:1px solid var(--ps,rgba(255,255,255,.2))}
+.ubp-o .ubp-st.st-bidding{--ps:#6aa8ff}.ubp-o .ubp-st.st-on_hold{--ps:#ffc95c}.ubp-o .ubp-st.st-closed{--ps:#a9a6ad}
+.ubp-closed{display:block;width:100%;margin-top:6px;padding:8px;border:0;border-radius:10px;background:transparent;color:#9cc3ff;font:600 13px "IBM Plex Sans",system-ui,sans-serif;cursor:pointer}
+.ubp-closed:focus-visible{outline:2px solid rgba(255,255,255,.5);outline-offset:-2px}
+@media (hover:hover) and (pointer:fine){.ubp-closed:hover{background:rgba(255,255,255,.07)}}
 .ubp-add.act,.ubp-add:focus-visible{background:rgba(255,255,255,.1);outline:none}
 @media (hover:hover) and (pointer:fine){.ubp-o:hover{background:rgba(255,255,255,.07)}.ubp-o.act:hover{background:rgba(255,255,255,.1)}.ubp-add:hover{background:rgba(255,255,255,.07)}}
 .ubp-scrim{position:fixed;inset:0;z-index:199;background:rgba(0,0,0,.35);opacity:0;transition:opacity 120ms ease}
@@ -71,7 +79,7 @@ var sel = document.getElementById("proj-sel"), wrap = document.getElementById("t
 if (!sel || !wrap) return;
 var esc = function(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); };
 // fixed words in the person's language (window.UBL from src/hub/i18n.ts, keys "hub.pk.…"); project names stay as typed
-var EN = {choose:"Choose a project", loading:"Loading projects…", searchPh:"Search projects or addresses", search:"Search projects", projects:"Projects", add:"+ Add a project", every:"Every project at once", recent:"Recent", allN:"All projects · {n}", none:"No project matches “{q}”"};
+var EN = {choose:"Choose a project", loading:"Loading projects…", searchPh:"Search projects or addresses", search:"Search projects", projects:"Projects", add:"+ Add a project", every:"Every project at once", recent:"Recent", allN:"All projects · {n}", none:"No project matches “{q}”", showClosed:"Show closed ({n})", hideClosed:"Hide closed projects"};
 var L = function(k, v){ var key = "hub.pk." + k, s = window.UBL ? window.UBL(key, v) : key; if (s !== key) return s; s = EN[k]; if (v) s = s.replace(/\{(\w+)\}/g, function(m, x){ return x in v ? String(v[x]) : m; }); return s; };
 var ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4"/></svg>';
 var GRID = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>';
@@ -92,10 +100,13 @@ var pop = document.createElement("div");
 pop.className = "ubp-pop"; pop.hidden = true; pop.id = "ubp-pop";
 pop.innerHTML = '<label class="ubp-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>'
   + '<input type="search" id="ubp-q" placeholder="' + esc(L("searchPh")) + '" aria-label="' + esc(L("search")) + '" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="ubp-list" aria-autocomplete="list"></label>'
-  + '<div class="ubp-list" id="ubp-list" role="listbox" aria-label="' + esc(L("projects")) + '"></div><div class="ubp-foot"><button type="button" class="ubp-add" data-v="__add">' + esc(L("add")) + '</button></div>';
+  + '<div class="ubp-list" id="ubp-list" role="listbox" aria-label="' + esc(L("projects")) + '"></div><div class="ubp-foot"><button type="button" class="ubp-add" data-v="__add">' + esc(L("add")) + '</button><button type="button" class="ubp-closed" id="ubp-closed" hidden aria-pressed="false"></button></div>';
 document.body.appendChild(pop);
 var scrim = document.createElement("div"); scrim.className = "ubp-scrim"; scrim.hidden = true; document.body.appendChild(scrim);
-var q = pop.querySelector("#ubp-q"), list = pop.querySelector("#ubp-list"), addBtn = pop.querySelector(".ubp-add");
+var q = pop.querySelector("#ubp-q"), list = pop.querySelector("#ubp-list"), addBtn = pop.querySelector(".ubp-add"), closedBtn = pop.querySelector("#ubp-closed");
+// project status (0052): the page's window.__ubPS (staff pages only; guests never have it)
+var ST = {bidding:"Bidding", on_hold:"On hold", closed:"Closed"};
+function stWord(st){ var k = "hub.ps." + st, w = window.UBL ? window.UBL(k) : k; return w !== k ? w : (ST[st] || st); }
 
 var info = {};   // id -> {address (street part), line (the one-liner)}
 var infoLoaded = false;
@@ -111,7 +122,7 @@ function remember(v){ try { var a = recent().filter(function(x){ return x !== v;
 
 // the Hub's own options: projects, then "__company"-style Company View, then Add
 function opts(){
-  var all = Array.prototype.map.call(sel.options, function(o){ return {v:o.value, t:o.textContent}; });
+  var all = Array.prototype.map.call(sel.options, function(o){ return {v:o.value, t:o.textContent, st:o.getAttribute("data-st") || ""}; });
   var add = all.filter(function(o){ return /^\\+ ?Add/.test(o.t); })[0];
   var company = all.filter(function(o){ return /Company View/.test(o.t); })[0];
   var projects = all.filter(function(o){ return o !== add && o !== company && o.v && !/^Loading/.test(o.t); });
@@ -135,7 +146,7 @@ function row(o, kind, term){
   var cur = sel.value === o.v;
   return '<button type="button" class="ubp-o" role="option" id="ubp-' + rows.length + '" data-v="' + esc(o.v) + '" aria-selected="' + cur + '" tabindex="-1">'
     + '<span class="ubp-ic">' + (kind === "company" ? GRID : esc(initials(o.t))) + '</span>'
-    + '<span class="ubp-t"><b>' + hi(o.t, term) + '</b>' + (kind === "company" ? '<small>' + esc(L("every")) + '</small>' : addr && addr !== o.t ? '<small>' + hi(addr, term) + '</small>' : '') + '</span>' + CHECK + '</button>';
+    + '<span class="ubp-t"><b>' + hi(o.t, term) + (o.st && ST[o.st] ? '<span class="ubp-st st-' + esc(o.st) + '">' + esc(stWord(o.st)) + '</span>' : '') + '</b>' + (kind === "company" ? '<small>' + esc(L("every")) + '</small>' : addr && addr !== o.t ? '<small>' + hi(addr, term) + '</small>' : '') + '</span>' + CHECK + '</button>';
 }
 function paint(){
   var O = opts(), term = q.value.trim().toLowerCase(), h = "";
@@ -154,6 +165,9 @@ function paint(){
   if (!rows.length) h += '<div class="ubp-none">' + esc(L("none", {q:q.value.trim()})) + '</div>';
   list.innerHTML = h;
   addBtn.hidden = !O.add;
+  var PS = window.__ubPS, nClosed = PS ? PS.closedN() : 0;
+  closedBtn.hidden = !PS || (!nClosed && !PS.showClosed);
+  if (PS){ closedBtn.textContent = PS.showClosed ? L("hideClosed") : L("showClosed", {n:nClosed}); closedBtn.setAttribute("aria-pressed", String(!!PS.showClosed)); }
   if (act >= rows.length + (O.add ? 1 : 0)) act = 0;
   mark();
 }
@@ -216,6 +230,7 @@ pop.addEventListener("keydown", function(e){
 });
 pop.addEventListener("click", function(e){ var el = e.target.closest("[data-v]"); if (el) choose(el.getAttribute("data-v")); });
 scrim.addEventListener("click", function(){ close(true); });
+closedBtn.addEventListener("click", function(e){ e.stopPropagation(); var PS = window.__ubPS; if (!PS) return; PS.setShowClosed(!PS.showClosed); act = 0; paint(); });
 document.addEventListener("pointerdown", function(e){ if (!pop.hidden && !pop.contains(e.target) && !btn.contains(e.target)) close(false); }, true);
 addEventListener("resize", function(){ if (!pop.hidden) place(); });
 addEventListener("scroll", function(){ if (!pop.hidden && !matchMedia("(max-width:640px)").matches) place(); }, true);

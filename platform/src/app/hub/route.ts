@@ -14,6 +14,7 @@ import { ATTACH_STYLE } from "@/hub/attach";
 import { GUESTS_STYLE, guestsScript } from "@/hub/guests";
 import { SHARE_BUTTON_STYLE } from "@/hub/share";
 import { PICKER_STYLE } from "@/hub/picker";
+import { STATUS_STYLE } from "@/hub/status";
 import { SELECTS_STYLE } from "@/hub/selects";
 import { ALL_STYLE } from "@/hub/allprojects";
 import { INVLIST_STYLE } from "@/hub/invoicelist";
@@ -151,14 +152,14 @@ export async function GET(req: NextRequest) {
   // may add "Ignore everything from…" rules / say Yes to a delete (owners and admins; 0048 enforces the rules doc).
   const needsCfg = JSON.stringify({ uid: ctx.userId, name: ctx.name ?? "", admin: ctx.active.role === "owner" || ctx.active.role === "admin" }).replace(/</g, "\\u003c");
   const assist = assistantOn(ctx.active.role);   // the assistant's "✦ Ask" (NEXT_PUBLIC_ASSISTANT_ROLES)
-  const head = `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">window.UB_CO_NAME=${jsStr(ctx.active.name)};window.__ubMoney=${money ? "true" : "false"};${crewCfg}${menuCfg}${hubI18nHead(lang)}${ADD_PROJECT_FLAG}${hubShim(ctx.name, null, cache)}</script>`;
+  const head = `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">window.UB_CO_NAME=${jsStr(ctx.active.name)};window.__ubMoney=${money ? "true" : "false"};window.__ubCanStatus=${manager ? "true" : "false"};${crewCfg}${menuCfg}${hubI18nHead(lang)}${ADD_PROJECT_FLAG}${hubShim(ctx.name, null, cache)}</script>`;
   const withToday1 = withToday(withCompanyName(v.shell, ctx.active.name, logoUrl(branding), lang), todayHtml(today, lang));
   const html = withMain(v, crew ? withCrew(withToday1, crewHtml({ clock: today.clock, unread }, lang)) : withToday1, head, nonce)
     .replace("</body>", () => `${inl(`${drawDraft ? `window.__ubMe=${jsStr(ctx.name ?? "")};window.__ubOffice=${manager ? "true" : "false"};` : ""}window.__ubAssist=${assist ? "true" : "false"};window.__ubNeedsCfg=${needsCfg};${slotsJs({
       book: [staffBook ? COSTBOOK_STAFF_NAV_SCRIPT : ""], nav: [subsLinkScript(lang), wtNavScript(lang)], clock: [today.clock ? clockScript(today.clock) : ""],
       people: [HUB_WITH_RFIS ? rfiScript(ctx.name ?? "") : "", HUB_WITH_GUESTS ? guestsScript(ctx.name ?? "") : ""],
     })}`)}${ext(staffBundle(v, { jobCost, estimator, drawDraft, share: manager, assistant: assist }), nonce)}</body>`)
-    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${SUBS_LINK_STYLE}${WT_NAV_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${PICKER_STYLE}${SELECTS_STYLE}${ALL_STYLE}${INVLIST_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${NEEDS_STYLE}${TRANSLATE_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${HUB_WITH_GUESTS ? GUESTS_STYLE : ""}${manager ? SHARE_BUTTON_STYLE : ""}${TODAY_STYLE}${crew ? CREW_STYLE : ""}${today.clock ? CLOCK_STYLE : ""}${TOPBAR_STYLE}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}${drawDraft ? DRAWDRAFT_STYLE : ""}${estimator ? ESTIMATOR_TAB_STYLE : ""}</head>`);
+    .replace("</head>", () => `${APP_HEAD}${LOOK_STYLE}${NAV_STYLE}${SUBS_LINK_STYLE}${WT_NAV_STYLE}${LAYOUT_STYLE}${BOARD_STYLE}${PICKER_STYLE}${STATUS_STYLE}${SELECTS_STYLE}${ALL_STYLE}${INVLIST_STYLE}${ATTACH_STYLE}${NOTES_STYLE}${NEEDS_STYLE}${TRANSLATE_STYLE}${HUB_WITH_RFIS ? RFI_STYLE : ""}${HUB_WITH_GUESTS ? GUESTS_STYLE : ""}${manager ? SHARE_BUTTON_STYLE : ""}${TODAY_STYLE}${crew ? CREW_STYLE : ""}${today.clock ? CLOCK_STYLE : ""}${TOPBAR_STYLE}${look}${field ? FIELD_VIEW : jobCost ? JOBCOST_STYLE : ""}${drawDraft ? DRAWDRAFT_STYLE : ""}${estimator ? ESTIMATOR_TAB_STYLE : ""}</head>`);
   // The assistant's "✦ Ask" in the top bar (src/hub/assistant.ts), only for roles that have it (NEXT_PUBLIC_ASSISTANT_ROLES).
   const page = assist ? html.replace("</head>", () => `${ASSISTANT_STYLE}</head>`) : html;
   return new NextResponse(page, {

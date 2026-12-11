@@ -1042,7 +1042,7 @@ Plan: `docs/plans/project-notes-cleanup.md`; drafts `docs/plans/project-notes-cl
   prices; no new data).
 - **Cleanup:** `node scripts/hub-notes.mjs project <drafts> <export>` — dry run by default; `--apply` is run by the
   office, never automatically. It refuses invented numbers / dates / links, personal emails in facts, and records
-  changed since the export. 40 Mt. Wilson Bathroom and Appel are **not hidden**: no project status field exists yet.
+  changed since the export. 40 Mt. Wilson Bathroom and Appel are **not hidden** by the cleanup; since 0052 (§8am) the office can mark them Closed.
 - **Tested:** `supabase/tests/money.sql`, `hub_read_many.sql`, `documents_money.sql` (field sees `facts`, never
   `factsMoney` / `notesArchive`, through every read and the change feed); `portals.sql` (no guest read path returns any
   of the three); `hub_hardening.sql` (every size/date check, an old long address stays readable and savable, the sync
@@ -1095,6 +1095,35 @@ workbooks (.xlsx / .csv / PDF) on the page; it becomes a NEW estimate (status PM
   units, totals, CSV edge cases, own workbook export → import round trip).
 - **Deploy order:** the website first is safe: before 0051 runs, `/api/estimator/import` answers `{off: true}` and the
   page shows only "Upload plans (PDF)". Then the owner runs 0051.
+
+### 8am. Project status: Bidding / Active / On hold / Closed (owner OK 2026-12-11, "Yes every project is going to need a status.") — `0052_project_status.sql` — **SQL not run yet**
+
+**No new table, bucket, service or personal data; no C3.** One short field on the Hub project record, and the website
+project's existing `projects.status` follows it.
+
+| Data | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Project status | `closed` | `hub_docs` `projects/<id>`.`status` (one of `bidding`, `active`, `on_hold`, `closed`; missing = Active) | C1 | All company staff (0052 adds it to `hub_view` / `hub_view_as`, so field staff without the money switch see it read-only); **never guests** (portal reads pass a fixed list without it; `portals.sql`) | Owner / admin / office (header chip, Settings, Reopen); the company's sync key (Projects app two-way sync, `scripts/hub-status.mjs`); a new project may START as `bidding` / `active` by anyone who may create it (the drop zone's "New bid" writes `bidding`). Field staff with the money switch can't change it (trigger `hub_docs_project_status`, 42501) | With the project; change history 1 year (`hub_changes`) |
+| Website project status (existing column) | `closed` | `projects.status` (0001 enum lead / active / closeout / closed) | C1 | As before | Now also set by trigger `hub_docs_project_status_site` when the Hub status changes: bidding → lead, closed → closed, active / on hold → active (a website `closeout` is kept); `project_for_hub` creates a website side with the mapped status | With the project |
+
+- **Checks in the database (0052):** only the four values or none (22023); only owner / admin / office or the sync key
+  change it; a whole-record save that leaves `status` out keeps the stored one (an older page or the Projects app never
+  wipes it). Records written before 0052 have no status and read as Active: nothing changes until someone sets one.
+- **What Closed does:** the project leaves the default lists (the Hub's project picker, Company View's Projects box,
+  All Projects) and the website's own menus (website side `closed`); "Show closed (n)" brings it back for that browser
+  tab. Opening it directly still works and shows a Closed banner (Reopen for owner / admin / office). Its records, files,
+  money and history are untouched. Its open items stay in the cross-job lists: Needs Your Call, Needs Attention (overdue
+  bills, change-order flags, overdue closeout items), draws waiting for funding, unpaid invoices in All Projects ›
+  Invoices, open inspections. Only an expired estimate on a closed project is no longer flagged.
+- **Two-way sync:** project records are copied whole, so `status` round-trips with the Projects app; a status changed on
+  one side is copied like any other field (`scripts/hub-twoway.test.mjs`).
+- **Runs (RULES §2):** never set Closed themselves; no new Needs Your Call items for a Closed project except money still
+  owed. Claude sets a status the owner names with `node scripts/hub-status.mjs <project> <status> [--apply]` (dry run by
+  default, version-checked, sync key).
+- **Tested:** `supabase/tests/project_status.sql` (owner / admin / office / sync key set it; field with the money switch,
+  field without it, a sub, a client and another company refused; bad values refused for everyone; a save without status
+  keeps it; new-project rule; who reads it; the website side follows; fails without 0052), `portals.sql` (guests never
+  get it), `scripts/hub-status.test.mjs`, `scripts/rehearsal/project-status.cjs` (set, hidden, show closed, reopen, roles).
 
 ## 7. Services that receive data
 

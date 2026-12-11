@@ -19,6 +19,9 @@
 // address until the project has facts), at most 70 characters on one line, never the old paragraph. Field › Changes
 // is a real combined list: the signed change orders of every project, read like the Changes tab does
 // (/api/hub/cofield, which never sends a price).
+// Project status (0052, src/hub/status.ts): Closed projects are left out (labels on Bidding / On hold), with "Show closed
+// (n)" in the header; a closed project's unpaid invoices still show (money still owed), and Inspections keeps its open
+// inspections (src/hub/inspections.ts gets them as `hidden`).
 import { FACT_LINE_JS } from "@/hub/factline";
 
 export const ALL_STYLE = `<style>
@@ -111,7 +114,8 @@ function loadCof(ps){
       .catch(function(){}).then(one); }
   Promise.all([one(), one(), one(), one()]).then(function(){ cof = {at:Date.now(), by:by, busy:false, off:off}; schedule(); });
 }
-function chip(p){ var c = mk("span", "ub-all-chip"), i = mk("i", "", ini(F().projName(p))); i.style.setProperty("--c", col(p.id)); i.setAttribute("aria-hidden", "true"); c.appendChild(i); c.appendChild(mk("span", "", F().projName(p))); return c; }
+function chip(p){ var c = mk("span", "ub-all-chip"), i = mk("i", "", ini(F().projName(p))); i.style.setProperty("--c", col(p.id)); i.setAttribute("aria-hidden", "true"); c.appendChild(i);
+  var PS = window.__ubPS, st = PS ? PS.of(p) : "active"; c.appendChild(mk("span", "", F().projName(p) + (st !== "active" ? " · " + PS.word(st) : ""))); if (st !== "active") c.setAttribute("data-st", st); return c; }
 function rowEl(p, r, tab, item){
   var b = mk("button", "ub-all-row"); b.type = "button"; b.setAttribute("data-all-p", p.id); if (item) b.setAttribute("data-all-i", item);
   b.appendChild(chip(p)); b.appendChild(mk("span", "ub-all-t", r.t || "—")); if (r.s){ var se = mk("span", "ub-all-s" + (r.one ? " ub-all-one" : ""), r.s); if (r.one) se.setAttribute("data-ub-line", "1"); b.appendChild(se); }
@@ -127,10 +131,15 @@ function head(tab, ps, lead){
   var o = mk("option", "", L("hub.m.co.all", null, "All Projects")); o.value = ""; s.appendChild(o);
   ps.forEach(function(p){ var x = mk("option", "", F().projName(p)); x.value = p.id; s.appendChild(x); });
   s.value = ""; s.addEventListener("change", function(){ if (s.value) H.openAt(s.value, tab, ""); });
-  lab.appendChild(s); h.appendChild(lab); return h;
+  lab.appendChild(s); h.appendChild(lab);
+  var PS = window.__ubPS, nc = PS ? PS.closedN() : 0;
+  if (PS && (nc || PS.showClosed)){ var tb = mk("button", "ub-ps-toggle", PS.showClosed ? L("hub.ps.hideClosed", null, "Hide closed projects") : L("hub.ps.showClosed", {n:nc}, "Show closed (" + nc + ")"));
+    tb.type = "button"; tb.id = "ub-all-closed"; tb.setAttribute("aria-pressed", String(!!PS.showClosed)); tb.addEventListener("click", function(){ PS.setShowClosed(!PS.showClosed); }); h.appendChild(tb); }
+  return h;
 }
 function draw(tab){
-  var d = H.allData(), ps = d.projects.slice().sort(function(a, b){ return F().projName(a).localeCompare(F().projName(b)); });
+  var d = H.allData(), all = d.projects.slice().sort(function(a, b){ return F().projName(a).localeCompare(F().projName(b)); });
+  var PS = window.__ubPS, ps = PS ? all.filter(PS.vis) : all, hid = PS ? all.filter(function(p){ return !PS.vis(p); }) : [];
   // Invoices: the Unpaid Bills layout for every project (src/hub/invoicelist.ts, owner 2026-12-09). The list keeps its
   // box between redraws so the search box keeps what is typed while project lists arrive.
   if (tab === "invoices" && MONEY && window.__ubInvList){
@@ -139,6 +148,9 @@ function draw(tab){
     var rows0 = [];
     ps.forEach(function(p){ var c = d.company[p.id] || {}, nm = F().projName(p);
       (c.invoices || []).forEach(function(x){ rows0.push(window.__ubInvList.rowOf(F(), p, nm, x, c.draws || [])); }); });
+    // a closed project's bills that are still owed stay in the list
+    hid.forEach(function(p){ var c = d.company[p.id] || {}, nm = F().projName(p);
+      (c.invoices || []).forEach(function(x){ if ((+F().owedOf(x) || 0) > 0) rows0.push(window.__ubInvList.rowOf(F(), p, nm, x, c.draws || [])); }); });
     window.__ubInvList.draw(host, {scope:"all", rows:rows0, where:window.UB_CO_NAME || L("hub.m.co.all", null, "All Projects"),
       open:function(r){ H.openAt(r.p.id, "invoices", r.id); }});
     lastView = tab; return;
@@ -147,7 +159,7 @@ function draw(tab){
   var own = window.__ubAllTabs && window.__ubAllTabs[tab];
   if (typeof own === "function"){
     var y0 = lastView === tab ? window.scrollY : -1;
-    var out = own({data:d, projects:ps, fmt:F(), head:function(lead){ return head(tab, ps, lead); }, chip:chip,
+    var out = own({data:d, projects:ps, hidden:hid, fmt:F(), head:function(lead){ return head(tab, ps, lead); }, chip:chip,
       row:function(p, r, item){ return rowEl(p, r, tab, item); }, redraw:function(){ draw(tab); }});
     sec.textContent = ""; if (out) sec.appendChild(out); lastView = tab;
     if (y0 >= 0) window.scrollTo(0, y0);
@@ -193,6 +205,8 @@ window.__ubAll = function(view){
   if (vc) vc.hidden = true; sec.hidden = false;
   if (want !== view){ want = view; lastView = ""; try { draw(view); } catch(e){ console.error("ub-all", view, e && e.message); } } else schedule();
 };
+// "Show closed" changed (src/hub/status.ts): draw the section again
+document.addEventListener("ub-ps-change", function(){ var d1 = H.allData(); if (H.pid === H.COMPANY && want && want === d1.view){ lastView = ""; try { draw(want); } catch(e){} } });
 // the page may already be in All Projects on a section when this loads
 try { var d0 = H.allData(); if (H.pid === H.COMPANY) window.__ubAll(d0.view); } catch(e){}
 })();`;

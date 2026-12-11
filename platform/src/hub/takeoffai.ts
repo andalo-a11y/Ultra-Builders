@@ -6,7 +6,8 @@
 //    address from the file name, editable) or, when a project is picked in the page's dropdown, that project; "Pick an
 //    existing project" switches. Start takeoff then runs these steps, each saying plainly which one failed, and "Try
 //    again" carries on from the step that failed (nothing done twice; the same document is reused):
-//      1. New bid only: the Hub project, the same record the page's "New project" writes (hub_write projects/<id>).
+//      1. New bid only: the Hub project, the same record the page's "New project" writes (hub_write projects/<id>),
+//         with status "bidding" (0052): a bid shows labeled Bidding in the lists until the office marks it Active.
 //      2. Its website project (project_for_hub, 0016; status active), which takeoff_job_start needs.
 //      3. The PDF(s): hub_new_file with money:false + signed PUT (progress bar) + /api/hub/upload {done} (0034 check).
 //      4. A Plans & Documents record per PDF, the same shape the Hub's Plans tab writes (type "plans" / "spec",
@@ -307,7 +308,7 @@ function ensureJob(withSite){
     setMsg(W.stepProject);
     var id = S.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || ("p" + Date.now().toString(36));
     if ((EP.projects || []).some(function(x){ return x.ref === id; })) id += "-" + Date.now().toString(36).slice(-4);
-    var rec = {name:S.name, address:S.address || S.name, type:"", lender:"", loanNumber:"", loanAmount:0, categories:EP.cats || [], createdAt:now, updatedAt:now};
+    var rec = {name:S.name, address:S.address || S.name, type:"", lender:"", loanNumber:"", loanAmount:0, categories:EP.cats || [], status:"bidding", createdAt:now, updatedAt:now};
     function attempt(ref, last){ return hubSet("projects/" + ref, rec).then(function(){ return ref; }, function(x){
       if (x.status === 409 && !last) return attempt(id.slice(0, 55) + "-" + newId().slice(0, 4), true); throw x; }); }
     return step(W.failProject, attempt(id, false)).then(function(ref){ S.created = {ref:ref, name:S.name}; EP.projects = (EP.projects || []).concat([{ref:ref, name:S.name}]); });
