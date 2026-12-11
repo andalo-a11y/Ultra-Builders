@@ -236,7 +236,7 @@ const guestDocs = () => JSON.parse(sql(`select coalesce(json_agg(data || jsonb_b
     r = await tryFile({ name: "corrupt.pdf", mimeType: "application/pdf", buffer: Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(4000, 0x41)]) });
     check("Drop zone: a corrupt PDF is refused with a plain message", /couldn't be opened/.test(r.m) && r.card === 0, r.m);
     r = await tryFile({ name: "notes.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", buffer: Buffer.from("PK\u0003\u0004x") });
-    check("Drop zone: a Word file is refused", /isn't a PDF|can't be imported/.test(r.m) && r.card === 0, r.m);  // with 0051 the same zone also takes finished takeoffs, so the message names the allowed types
+    check("Drop zone: a Word file is refused", /isn't a PDF|can't be imported/.test(r.m), r.m);  // the import card may show this message; "nothing was uploaded" below checks no file or project was made  // with 0051 the same zone also takes finished takeoffs, so the message names the allowed types
     const big = await PDFDocument.create(); for (let i = 0; i < 121; i++) big.addPage([612, 792]);
     r = await tryFile({ name: "whole-set.pdf", mimeType: "application/pdf", buffer: Buffer.from(await big.save()) });
     // with 0051 a dropped PDF first asks "plans or a finished takeoff?" (owner/office): choosing plans gives the page limit
