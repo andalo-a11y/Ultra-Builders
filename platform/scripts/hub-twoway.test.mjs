@@ -141,3 +141,27 @@ console.log("hub-twoway decision tests passed");
   assert.equal(decide("projects/x", { data: { ...closed } }, { data: { ...closed } }, fp(closed)).act, "same", "an artifact save that keeps the status is no conflict");
   console.log("ok project status sync");
 }
+// budget lines for bills copied from the Projects app (owner decision 5, 2026-12-11)
+{
+  const { lineFor } = await import("./hub-twoway.mjs");
+  const recs = { "projects/p1": { categories: [{ id: "elec", name: "Electrical" }, { id: "plumb", name: "Plumbing" }] } };
+  const get = (p) => recs[p];
+  const est = [{ id: "e1", vendor: "Made-Up Sparks LLC", status: "accepted", category: "elec" },
+    { id: "e2", vendor: "Made-Up Drip", status: "accepted", category: "plumb" }, { id: "e3", vendor: "Made-Up Drip", status: "accepted", category: "elec" },
+    { id: "e4", vendor: "EAS Framing", status: "accepted", category: "elec" },
+    { id: "e5", vendor: "Builders FirstSource", status: "accepted", category: "elec" }, { id: "e6", vendor: "Builders FirstSource", status: "accepted", category: "plumb" }];
+  const one = lineFor("projects/p1/invoices/i1", { vendor: "Made-Up Sparks", amount: 10 }, get, est, "2026-12-11T00:00:00Z");
+  assert.deepEqual([one.data.category, one.data.estimateId, one.data.lineAuto, one.ask], ["elec", "e1", true, undefined], "one accepted proposal → auto line");
+  const amb = lineFor("projects/p1/invoices/i2", { vendor: "Made-Up Drip", amount: 10 }, get, est, "2026-12-11T00:00:00Z");
+  assert.equal(amb.data.category, undefined); assert.equal(amb.askPath, "projects/p1/review/bl_i2"); assert.equal(amb.ask.kind, "assign");
+  recs["projects/p1/review/bl_i2"] = { status: "open" };
+  assert.equal(lineFor("projects/p1/invoices/i2", { vendor: "Made-Up Drip" }, get, est).ask, undefined, "asked once");
+  const eas = lineFor("projects/p1/invoices/i3", { vendor: "EAS Framing" }, get, est);
+  assert.equal(eas.data.category, undefined); assert.equal(eas.ask, undefined, "EAS Framing: our crew, never matched");
+  const sup = lineFor("projects/p1/invoices/i4", { vendor: "Builders FirstSource" }, get, est);
+  assert.equal(sup.ask, undefined, "suppliers are never asked about");
+  const kept = { vendor: "Made-Up Sparks", category: "plumb" };
+  assert.equal(lineFor("projects/p1/invoices/i5", kept, get, est).data, kept, "a bill on a line is left alone");
+  assert.equal(lineFor("projects/p1/estimates/x", { vendor: "Made-Up Sparks" }, get, est).data.category, undefined, "only invoices");
+  console.log("ok budget lines for copied bills");
+}

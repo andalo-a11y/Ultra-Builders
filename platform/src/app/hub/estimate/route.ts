@@ -10,6 +10,8 @@ import { totals, type Line } from "@/lib/estimator/model";
 import { estimatePage, estimatesPage, messagePage, type Proposal } from "@/hub/estimator";
 import { HUB_DEFAULT_CATEGORIES, HUB_PROJECT_TYPES } from "@/hub/projectdefaults";
 import { SELECTS_SCRIPT, SELECTS_STYLE } from "@/hub/selects";
+import { companyRules, linesOf, projectLines } from "@/lib/budget-lines";
+import { BL } from "@/hub/budgetlink-core";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // The Hub's proposals (projects/<ref>/estimates) of some projects, read through hub_read as the signed-in person.
@@ -62,7 +64,7 @@ export async function GET(req: NextRequest) {
   const { data: tks } = await sb.from("takeoffs").select("id, project_ref, name, status, tax_rate, contingency_pct, fee_pct, updated_at").eq("company_id", cid).order("updated_at", { ascending: false }).limit(500);
   const lines: (Line & { takeoff_id: string })[] = [];
   for (let from = 0; (tks ?? []).length && from < 200000; from += 1000) {
-    const { data } = await sb.from("takeoff_lines").select("takeoff_id, line_id, csi, qty, rate_cents, basis, removed_reason").eq("company_id", cid).order("id").range(from, from + 999);
+    const { data } = await sb.from("takeoff_lines").select("takeoff_id, line_id, csi, category, qty, rate_cents, basis, removed_reason").eq("company_id", cid).order("id").range(from, from + 999);
     lines.push(...((data ?? []) as never[]));
     if (!data || data.length < 1000) break;
   }
@@ -81,9 +83,17 @@ export async function GET(req: NextRequest) {
   const view = v === "proposals" || v === "takeoff" ? v : "";
   const addFor = req.nextUrl.searchParams.get("add") === "1" && tk && UUID.test(tk) && list.some((x) => x.id === tk) ? tk : "";
   const proposals = await proposalsOf(sb, cid, projects);
+  // budget link (owner 2026-12-11): the proposal form's "Budget line" lists the project's REAL lines, and a linked
+  // takeoff only suggests the line its trade maps to (the approved trade map + the company's own rules; never a guess)
+  const [plines, rules] = await Promise.all([projectLines(sb, cid), companyRules(sb, cid)]);
+  const tkLine: Record<string, string> = {};
+  for (const x of tks ?? []) {
+    const sug = BL.suggest(byTk.get(x.id as string) ?? [], plines[x.project_ref as string] ?? linesOf(null), rules) as string;
+    if (sug) tkLine[x.id as string] = sug;
+  }
   // AI takeoff (0044): ?plan=<document> (from the Hub's Plans tab) preselects that plan set; owner/admin/office start one
   const plan = req.nextUrl.searchParams.get("plan") ?? "";
   const ai = { manager: isManager(ctx.active.role), plan: PROJ.test(plan) ? plan : "" };
   return new NextResponse(estimatesPage({ nonce, lang, wall, projects, list, defaults, pick, view, proposals, addFor, ai,
-    cats: HUB_DEFAULT_CATEGORIES, types: HUB_PROJECT_TYPES, selects: { style: SELECTS_STYLE, script: SELECTS_SCRIPT } }), { headers: HTML });
+    cats: HUB_DEFAULT_CATEGORIES, types: HUB_PROJECT_TYPES, lines: plines, tkLine, selects: { style: SELECTS_STYLE, script: SELECTS_SCRIPT } }), { headers: HTML });
 }

@@ -1,7 +1,7 @@
 // Unit tests for scripts/supplier-import.mjs (docs/plans/supplier-materials.md). Made-up data only: a fake statement in
 // the `pdftotext -layout` shape, a fake QuickBooks export and a fake job table.
 import assert from "node:assert/strict";
-import { parseStatement, buildPlan, rollups, recordOf, report, place, supplierOf, lastSentDraws, ignoreBefore } from "./supplier-import.mjs";
+import { parseStatement, buildPlan, rollups, recordOf, report, place, supplierOf, lastSentDraws, ignoreBefore, lineOf, budgetLines, hashOf } from "./supplier-import.mjs";
 
 const pad = (s, n) => s + " ".repeat(Math.max(2, n - s.length));
 const txn = (d, type, desc, due, amt) => " " + pad(d, 16) + pad(type, 27) + pad(desc, 52) + pad(due || "", 23) + pad(amt, 30) + amt;
@@ -169,4 +169,20 @@ assert.equal(R.find((r) => r.where === "Rehearsal House" && r.supplier === "Buil
 const md60 = report(p60, { ignoreBefore: "2026-10-10" });
 assert.match(md60, /## Older than 60 days \(before 2026-10-10\): 2 ignored, 1 still owed/);
 assert.match(md60, /STILL OWED \(1, \$160\.00\)[\s\S]*#OLD2/);
+// budget lines (owner decision 5, 2026-12-11): one accepted proposal from the supplier on that project → its line
+{
+  const cats = [{ id: "frame", name: "Framing & Structural" }, { id: "intfin", name: "Interior Finishes" }];
+  const est = [{ id: "b1", vendor: "Builders FirstSource", status: "accepted", category: "frame" }, { id: "v1", vendor: "Made-Up Volt", status: "open", category: "intfin" }];
+  assert.deepEqual(lineOf({ supplier: "Builders FirstSource", no: "1" }, est, cats), { category: "frame", estimateId: "b1", lineAuto: true });
+  assert.equal(lineOf({ supplier: "Viking Rentals" }, est, cats), null, "no accepted proposal: no line");
+  assert.equal(lineOf({ supplier: "Builders FirstSource" }, est.concat([{ id: "b2", vendor: "Builders FirstSource", status: "accepted", category: "intfin" }]), cats), null,
+    "two accepted proposals: left in Not on a line yet (suppliers are never asked)");
+  const items = [{ supplier: "Builders FirstSource", no: "9", project: "Made-Up House", amount: 5 }, { supplier: "Fuel Express", no: "8", project: "Made-Up House", amount: 1 }, { supplier: "Bruin Waste", no: "7", amount: 1 }];
+  assert.equal(budgetLines(items, { projects: [{ id: "mh", name: "Made-Up House", categories: cats }], estimates: est.map((e) => ({ ...e, project: "mh" })) }), 1);
+  const rec = recordOf({ ...items[0], id: "sup-x", date: "2026-11-01", due: "", owed: 5, flags: [], source: "quickbooks", billId: "1", vendorInQbo: "BFS" });
+  assert.deepEqual([rec.category, rec.estimateId, rec.lineAuto], ["frame", "b1", true]);
+  assert.equal(hashOf(rec), hashOf({ ...rec, category: "intfin", lineAuto: false }), "a person moving the line is not a change to the import's own fields");
+  assert.equal(items[1].line, null); assert.equal(items[2].line, undefined, "not on a Hub project: nothing");
+  assert.match(report({ items: items.map((x) => ({ ...x, flags: [], owed: x.amount, type: "invoice", where: x.project || "Other", files: [] })), recon: [], issues: [] }, {}), /## Budget lines \(1 set automatically, 1 left in "Not on a line yet"\)[\s\S]*#9 · Made-Up House → Framing & Structural \(auto\)/);
+}
 console.log("supplier import tests passed");

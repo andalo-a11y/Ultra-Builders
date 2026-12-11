@@ -312,7 +312,12 @@ assert.match(ROUTE, /window\.__ubOffice=\$\{manager \? "true" : "false"\}/);
   const bp = bva.rows.find((r) => r.id === "std:Plumbing");
   assert.deepEqual([bp.budget, bp.actual, bp.paid, bp.remaining, bp.pct], [1000, 700, 200, 300, 70]);
   assert.equal(bva.rows.find((r) => r.id === "std:Materials").budget, null);
-  assert.equal(bva.rows.find((r) => r.name === "Uncategorized").actual, 4460.0);
+  assert.equal(bva.rows.find((r) => r.name === "Not on a line yet").actual, 4460.0);
+  // budget link (owner 2026-12-11): committed = accepted proposals on the line; remaining = budget - max(committed, invoiced)
+  const bva2 = J(DP.budgetVsActual({ project, invoices: inv2, estimates: [{ category: "std:Plumbing", status: "accepted", amount: 900 }, { category: "std:Plumbing", status: "open", amount: 5000 }] }));
+  const bp2 = bva2.rows.find((r) => r.id === "std:Plumbing");
+  assert.deepEqual([bp2.committed, bp2.actual, bp2.remaining], [900, 700, 100], "open bids are not committed");
+  assert.equal(bva2.total.remaining, bva.total.remaining - 200);
   assert.deepEqual(J(DP.budgetVsActual({ project: {}, invoices: [] }).needs), [{ k: "pq.cats" }]);
   // limits and words
   assert.equal(DP.LIMITS.warnBytes, 20 * 1048576); assert.equal(DP.LIMITS.maxPages, 300);

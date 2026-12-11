@@ -64,11 +64,14 @@ const LINE = "Rehearsal Landscaping";
   const lr = o.locator("#v-budget tbody tr", { hasText: LINE });
   const lt = await lr.innerText();
   check("An invoice over its line shows 'Over $500' in red", /Over \$500/.test(lt) && (await lr.locator("td[style*='--bad']").count()) >= 1 && (await lr.locator(".meter.over").count()) === 1, lt.replace(/\s+/g, " "));
+  // budget link (2026-12-11): a line opens its proposals and bills; "Show invoices" opens the Invoices tab filtered to it
   await lr.click(); await sleep(500);
-  check("Clicking a line opens its invoices", (await o.locator("#f-cat").inputValue()) === line.id && (await o.locator("#inv-body tr[data-open]").count()) === 1);
+  check("Clicking a line lists its bills", /Rehearsal Budget Landscaper/.test(await o.locator("#modal").innerText()));
+  await o.locator("#ub-bl-showinv").click(); await sleep(500);
+  check("…and Show invoices opens its invoices", (await o.locator("#f-cat").inputValue()) === line.id && (await o.locator("#inv-body tr[data-open]").count()) === 1);
   await H.tab(o, "budget");
   const csv = await H.csvOf(o, "#btn-export-bud");
-  check("Export gives the budget-vs-actual CSV", /Division,Code,Line Item/.test(csv.text) && new RegExp(`32,${LINE},,7500\\.00,0\\.00,8000\\.00`).test(csv.text) && /budget-vs-actual/.test(csv.name), csv.text.split("\n").find((l) => l.includes(LINE)));
+  check("Export gives the budget-vs-actual CSV", /Division,Code,Line Item/.test(csv.text) && new RegExp(`32,${LINE},,7500\\.00,0\\.00,0,,,8000\\.00`).test(csv.text) && /budget-vs-actual/.test(csv.name), csv.text.split("\n").find((l) => l.includes(LINE)));
 
   // ---- project settings ----
   await o.locator("#ub-projset").click(); await sleep(300);   // Project Settings: button at the top of the project (2026-12-08)

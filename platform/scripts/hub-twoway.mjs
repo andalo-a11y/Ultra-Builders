@@ -37,6 +37,8 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { NL } from "../src/lib/needs-rules.ts";
+import { BL_CORE_JS } from "../src/hub/budgetlink-core.ts";
+const BL = new Function(BL_CORE_JS + "\nreturn BL;")();
 
 export const STATE_PATH = "ops/hubsync";
 const SEG = /^[A-Za-z0-9_.~:@+-]{1,200}$/;
@@ -134,6 +136,25 @@ export function instead(path, a, w, removes) {
 export function feedRows(rows, h) {
   return rows.filter((r) => r.path !== STATE_PATH && okPath(r.path) && !webOnly(r.path)
     && (r.source !== "sync" || (r.op !== "delete" && fp(r.after) !== h[r.path])));
+}
+
+// ---- budget lines for bills copied from the Projects app (owner decision 5, 2026-12-11; src/hub/budgetlink-core.ts) ----
+// A NEW invoice record coming from the Projects app without a budget line: if its vendor has exactly ONE accepted
+// proposal on that project (on a line), the bill goes on that line, marked lineAuto (visible and changeable in the Hub).
+// Several → a Needs Your Call "assign" item (never for suppliers or EAS Framing: those stay in "Not on a line yet").
+// get(path) → the record's data (artifact copy first, then website), or undefined; estimates: that project's records.
+// → {data} (the record to write, changed or not) and, when a person must pick, {askPath, ask}.
+export const isInvoicePath = (p) => typeof p === "string" && /^projects\/[^/]+\/invoices\/[^/]+$/.test(p);
+export function lineFor(path, data, get, estimates, now) {
+  if (!isInvoicePath(path) || !data || typeof data !== "object" || data.category) return { data };
+  const proj = path.split("/").slice(0, 2).join("/"), p = get(proj) || {};
+  const r = BL.forBill({ invoice: { ...data, id: path.split("/")[3] }, estimates, categories: Array.isArray(p.categories) ? p.categories : [], path, now });
+  if (r.set) return { data: { ...data, ...r.set } };
+  if (r.ask) {
+    const askPath = `${proj}/review/bl_${path.split("/")[3]}`.slice(0, 400);
+    if (okPath(askPath) && !get(askPath)) return { data, askPath, ask: r.ask };
+  }
+  return { data };
 }
 
 // ---- "Needs your call" items (same shape as the Projects app's review items) ----
@@ -335,10 +356,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     for (const [p, v] of art) if (p.startsWith("review/sync-") && v.data.syncPath) asks.set(v.data.syncPath, { id: p });
     const web = await webGet([...new Set([...scope, ...[...asks.values()].map((x) => x.id), ...[...scope].map(askId)])]);
     for (const [p, v] of web) if (v && p.startsWith("review/sync-") && v.data.syncPath && !asks.has(v.data.syncPath)) asks.set(v.data.syncPath, { id: p });
-    const toArt = [], needs = [], agreed = {}, log = { toWeb: [], toArt: [], same: 0, ask: [], answered: [], merged: [], mirrored: [], supplierKept: [] };
+    const toArt = [], needs = [], agreed = {}, log = { toWeb: [], toArt: [], same: 0, ask: [], answered: [], merged: [], mirrored: [], supplierKept: [], lineAuto: [], lineAsk: [] };
     // records Nick's applied removal items took out of the Projects app (mirrored on the website without asking)
     const removes = appliedRemoves([...art].filter(([p]) => isReviewPath(p)).map(([p, v]) => [p, v.data]));
     const now = new Date().toISOString();
+    const estimatesOf = (p) => { const c = p.split("/").slice(0, 2).join("/") + "/estimates/"; return [...art].filter(([k]) => k.startsWith(c) && k.split("/").length === 4).map(([k, v]) => ({ ...v.data, id: k.split("/")[3] })); };
     const projName = (p) => { const k = p.split("/").slice(0, 2).join("/"); return (art.get(k)?.data || web.get(k)?.data || {}).name; };
     // write the same record on both sides (used for sync questions themselves, so they never conflict)
     async function both(path, data) {
@@ -395,8 +417,16 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       } else if (d.act === "toWeb") {
         const a = art.get(d.path), w = web.get(d.path);
         try {
-          await rpc("hub_sync_write", { p_path: d.path, p_op: "set", p_data: a.data, p_base: w ? w.version : -1 });
-          agreed[d.path] = d.fp; log.toWeb.push(d.path);
+          // a new bill from the Projects app: its budget line from the vendor's one accepted proposal (both copies get it)
+          const ln = !w && isInvoicePath(d.path) && listed.has(collOf(d.path).replace(/invoices$/, "estimates"))
+            ? lineFor(d.path, a.data, (p) => art.get(p)?.data ?? web.get(p)?.data, estimatesOf(d.path), now) : { data: a.data };
+          await rpc("hub_sync_write", { p_path: d.path, p_op: "set", p_data: ln.data, p_base: w ? w.version : -1 });
+          if (ln.data !== a.data) { toArt.push({ op: "set", path: d.path, data: ln.data, ifVersion: a.version }); agreed[d.path] = fp(ln.data); log.lineAuto.push(d.path); }
+          else agreed[d.path] = d.fp;
+          if (ln.ask && !art.get(ln.askPath)) {   // the question on both sides; an existing website copy (version conflict) is left as it is
+            try { await both(ln.askPath, ln.ask); log.lineAsk.push(d.path); } catch (e) { if (!conflict(e)) console.log(`line question not posted for ${d.path}: ${e.message.slice(0, 120)}`); }
+          }
+          log.toWeb.push(d.path);
         } catch (e) {
           if (conflict(e)) needs.push({ path: d.path, why: "Changed on the website while the sync ran; will retry next run", transient: true });
           else needs.push({ path: d.path, why: `Website refused the copy: ${e.message.slice(0, 160)}` });
@@ -433,8 +463,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       if (cur && cur.status !== "applied") continue;
       try { await both(id, askDoc(n, projName(n.path), now)); log.ask.push(n.path); if (process.env.SYNC_DEBUG) console.log("asked", n.path, n.why); } catch (e) { n.why += ` (question not posted: ${e.message.slice(0, 80)})`; }
     }
-    log.same = Object.keys(agreed).length - log.toArt.length - log.toWeb.length - log.ask.length - log.answered.length - log.merged.length - log.mirrored.length - log.supplierKept.length;
-    write("log.json", { merged: log.merged, mirrored: log.mirrored, supplierKept: log.supplierKept, supplierNotAsked: needs.filter((n) => n.noAsk).map((n) => ({ path: n.path, why: n.why })) });
+    log.same = Object.keys(agreed).length - log.toArt.length - log.toWeb.length - log.ask.length - log.answered.length - log.merged.length - log.mirrored.length - log.supplierKept.length - log.lineAsk.length;
+    write("log.json", { merged: log.merged, mirrored: log.mirrored, supplierKept: log.supplierKept, lineAuto: log.lineAuto, lineAsk: log.lineAsk, supplierNotAsked: needs.filter((n) => n.noAsk).map((n) => ({ path: n.path, why: n.why })) });
     for (const p of tooLarge) needs.push({ path: p, why: "Too large to read from the Projects app; not synced" });
     const batches = []; for (let i = 0; i < toArt.length; i += 25) batches.push(toArt.slice(i, i + 25));
     write("to-artifact.json", batches);

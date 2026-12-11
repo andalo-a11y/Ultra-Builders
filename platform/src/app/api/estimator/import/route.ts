@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { dbError, hubCtx, NO_STORE } from "@/lib/hub-api";
 import { isManager } from "@/lib/roles";
 import { loadSettings } from "@/lib/estimator/data";
+import { companyRules, linesOf, okLineId } from "@/lib/budget-lines";
+import { BL } from "@/hub/budgetlink-core";
 import { getBook } from "@/lib/estimator/book";
 import { readXlsx, ReadError, READ_MESSAGES, sniff, MAX_FILE, type SheetRows } from "@/lib/estimator/xlsx-read";
 import { decodeText, readCsv } from "@/lib/estimator/csv-read";
@@ -64,6 +66,17 @@ function cleanMapping(m: unknown, fallback: Mapping): Mapping {
   };
 }
 const preview = (s: SheetRows, n = 20, from = 1) => s.rows.filter((r) => r.r >= from).slice(0, n).map((r) => ({ r: r.r, cells: r.cells.slice(0, 30).map((v) => (typeof v === "string" ? v.slice(0, 120) : v)) }));
+
+// The proposal's "Budget line" (budget link, owner 2026-12-11): the line picked in the upload card, or "~auto" = suggested
+// from the file's own lines (every priced line maps to the same budget line through the approved trade map: that line,
+// marked lineAuto so the page shows it was suggested; otherwise "Not on a line yet"). Never a guess.
+async function lineFor(c: { sb: Awaited<ReturnType<typeof import("@/lib/supabase/server").supabaseServer>>; cid: string }, ref: string, want: unknown, lines: unknown) {
+  if (want !== "~auto") return { category: okLineId(want) ?? "" };
+  const { data } = await c.sb.rpc("hub_read", { p_company: c.cid, p_parent: "projects" });
+  const proj = ((data ?? []) as { doc_id: string; data: Record<string, unknown> }[]).find((r) => r.doc_id === ref);
+  const cat = BL.suggest(Array.isArray(lines) ? lines : [], linesOf(proj?.data), await companyRules(c.sb, c.cid)) as string;
+  return cat ? { category: cat, lineAuto: true } : { category: "" };
+}
 
 export async function GET(request: NextRequest) {
   const c = await hubCtx(request);
@@ -133,7 +146,9 @@ export async function POST(request: NextRequest) {
     const path = `projects/${b.project}/estimates/${id}`;
     const w = await c.sb.rpc("hub_write", { p_company: c.cid, p_path: path, p_op: "set", p_data: {
       vendor: f.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 120), type: "Quote", number: "", date: today, expires: "", amount: 0, status: "open", description: name,
-      notes: "Uploaded on Estimate / Takeoff (read with AI)", attachments: [{ id: b.file, name: f.name, kind: "estimate", contentType: f.type, added: now }], category: "", createdAt: now, updatedAt: now } });
+      notes: "Uploaded on Estimate / Takeoff (read with AI)", attachments: [{ id: b.file, name: f.name, kind: "estimate", contentType: f.type, added: now }],
+      // the "Budget line" picked in the upload card (budget link, owner 2026-12-11); an AI read has no lines yet to suggest from
+      category: okLineId(b.category) ?? "", createdAt: now, updatedAt: now } });
     if (w.error) return dbError(w.error);
     const { data, error } = await c.sb.rpc("takeoff_extract_start", { p_company: c.cid, p_ref: b.project, p_doc: id, p_file: b.file, p_name: name });
     if (error) {
@@ -195,7 +210,7 @@ export async function POST(request: NextRequest) {
     ? { title: name, type: "other", date: today, status: "current", notes: "Quantity takeoff uploaded on Estimate / Takeoff", attachments: att }
     : { vendor: str((payload.facts as { import?: { vendor?: string } }).import?.vendor, 120) ?? f.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 120), type: reference ? "Quote" : "Estimate",
         number: quote.no ?? "", date: quote.date ?? today, expires: quote.expires ?? "", amount: Math.round(amount * 100) / 100, status: "open",
-        description: name, notes: "Uploaded on Estimate / Takeoff", attachments: att, category: "", createdAt: now, updatedAt: now };
+        description: name, notes: "Uploaded on Estimate / Takeoff", attachments: att, createdAt: now, updatedAt: now, ...(await lineFor(c, b.project, b.category, payload.lines)) };
   const w = await c.sb.rpc("hub_write", { p_company: c.cid, p_path: `projects/${b.project}/${record}`, p_op: "set", p_data: data });
   if (w.error) return dbError(w.error);
   const { data: out, error } = await c.sb.rpc("takeoff_import", { p_company: c.cid, p_ref: b.project, p_record: record, p_file: b.file, p_name: name, p: payload });

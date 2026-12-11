@@ -34,12 +34,19 @@
 // hub_mark_stored, like scripts/hub-attach.mjs): one record per invoice at projects/<id>/invoices/sup-…, and the
 // Unpaid Bills roll-up ops/supplierbills. It never changes a record a person edited (no "set" over a newer version), never
 // deletes, and refuses the production project unless SUPPLIER_IMPORT_OWNER_OK=yes (the owner OKs the dry-run report first).
+// Budget line (owner decision 5, 2026-12-11; src/hub/budgetlink-core.ts): a NEW record, or one without a line, goes on the
+// line of the supplier's ONE accepted proposal on that project (category, estimateId, lineAuto: true; not in the OWN
+// hash, so a person can change it). Otherwise it stays in "Not on a line yet": suppliers are never asked about in Needs
+// Your Call. The dry run shows the lines when --hub also has {projects: [{id, name, categories}], estimates: [{project, id,
+// vendor, status, category}]}; --apply reads the proposals from the Hub itself.
 // Env for --apply: SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY; the sync key header comes from the proxy (or HUB_SYNC_TOKEN).
 import { readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { resolve, basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { BL_CORE_JS } from "../src/hub/budgetlink-core.ts";
+const BL = new Function(BL_CORE_JS + "\nreturn BL;")();
 
 export const OPS_PATH = "ops/supplierbills";
 const TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", pdf: "application/pdf" };
@@ -282,7 +289,27 @@ export function recordOf(x, o = {}) {
   if (x.ignored) { r.supplierIgnored = true; r.supplierIgnoredReason = IGNORE_REASON; r.supplierIgnoredOn = o.today || new Date().toISOString().slice(0, 10); }
   if (fl.length) r.notes = fl.join(" ");
   if (x.delivered) r.supplierSource.deliveredTo = x.delivered;
+  if (x.line) Object.assign(r, x.line);   // budget line (only on a record without one: see apply)
   return r;
+}
+
+/** The budget line of a supplier invoice: {category, estimateId, lineAuto} when the supplier has exactly ONE accepted
+ *  proposal on that project (on a line), else null. EAS Framing never; never a question (suppliers stay unassigned). */
+export function lineOf(x, estimates, categories) {
+  const r = BL.forBill({ invoice: { vendor: x.supplier, supplierGroup: x.supplier, invoiceNo: x.no, amount: x.amount }, estimates, categories });
+  return r.set || null;
+}
+/** Dry run: x.line for each invoice on a Hub project, from a read-only Hub export ({projects, estimates}). */
+export function budgetLines(items, hub) {
+  if (!hub || !Array.isArray(hub.estimates)) return 0;
+  let n = 0;
+  for (const x of items) {
+    const p = (hub.projects || []).find((q) => x.project && String(q.name).trim().toLowerCase() === String(x.project).trim().toLowerCase());
+    if (!p) continue;
+    x.line = lineOf(x, hub.estimates.filter((e) => e.project === p.id), Array.isArray(p.categories) ? p.categories : []);
+    if (x.line) { x.lineName = ((p.categories || []).find((c) => c.id === x.line.category) || {}).name || x.line.category; n++; }
+  }
+  return n;
 }
 
 // ---- 5. the dry-run report ----
@@ -372,6 +399,12 @@ export function report(plan, o = {}) {
   const dl = plan.items.filter((x) => x.delivered);
   if (dl.length) { L.push("", "### Where the MISCELLANEOUS invoices were delivered", "", "| Invoice | Date | Amount | Still owed | Delivered to |", "|---|---|---:|---:|---|");
     for (const x of dl) L.push(`| ${x.no} | ${x.date} | ${money(x.amount)} | ${money(x.owed)} | ${x.delivered} |`); }
+  if (plan.items.some((x) => x.line !== undefined)) {
+    const on = plan.items.filter((x) => x.line), off = plan.items.filter((x) => x.project && x.line === null);
+    L.push("", `## Budget lines (${on.length} set automatically, ${off.length} left in "Not on a line yet")`, "",
+      "Set only where the supplier has exactly ONE accepted proposal on that project (owner 2026-12-11); a record a person already put on a line keeps it. Suppliers are never asked about in Needs Your Call.", "");
+    for (const x of on) L.push(`- ${x.supplier} #${x.no} · ${x.project} → ${x.lineName || x.line.category} (auto)`);
+  }
   if (plan.issues.length) { L.push("", "## Other issues", ""); for (const i of plan.issues) L.push(`- ${i}`); }
   if (o.extra) L.push("", o.extra);
   return L.join("\n") + "\n";
@@ -406,8 +439,23 @@ async function apply(plan, o) {
   }
   const projects = [];
   const ps = [...paths];
-  for (let i = 0; i < ps.length; i += 400) for (const r of await rpc("hub_sync_get", { p_paths: ps.slice(i, i + 400) })) if (r.version !== -1 && r.data) projects.push({ id: r.path.split("/")[1], name: String(r.data.name || "") });
+  for (let i = 0; i < ps.length; i += 400) for (const r of await rpc("hub_sync_get", { p_paths: ps.slice(i, i + 400) })) if (r.version !== -1 && r.data) projects.push({ id: r.path.split("/")[1], name: String(r.data.name || ""), categories: Array.isArray(r.data.categories) ? r.data.categories : [] });
   const pid = (name) => (projects.find((p) => p.name.trim().toLowerCase() === String(name).trim().toLowerCase()) || {}).id || null;
+  // budget lines: every Estimates & Proposals record the sync knows of (its list plus changes since), per project
+  const estPaths = new Set(Object.keys(state && state.data && state.data.h || {}).filter((p) => /^projects\/[^/]+\/estimates\/[^/]+$/.test(p)));
+  for (let seq = Number(state && state.data && state.data.seq) || 0; ;) {
+    const rows = await rpc("hub_sync_changes", { p_after: seq, p_limit: 1000 }); if (!rows.length) break;
+    for (const c of rows) if (/^projects\/[^/]+\/estimates\/[^/]+$/.test(c.path)) { if (c.op === "delete") estPaths.delete(c.path); else estPaths.add(c.path); }
+    seq = rows[rows.length - 1].seq;
+  }
+  const estCache = new Map();
+  const estimatesOf = async (id) => {
+    if (estCache.has(id)) return estCache.get(id);
+    const mine = [...estPaths].filter((p) => p.split("/")[1] === id), out = [];
+    for (let i = 0; i < mine.length; i += 400) for (const r of await rpc("hub_sync_get", { p_paths: mine.slice(i, i + 400) })) if (r.version !== -1 && r.data) out.push({ ...r.data, id: r.path.split("/")[3] });
+    estCache.set(id, out); return out;
+  };
+  let lined = 0;
   let wrote = 0, same = 0, kept = 0, uploaded = 0, flagged = 0, unflagged = 0; const missing = new Set(), rows = [];
   for (const x of plan.items) {
     const id = x.project ? pid(x.project) : null;
@@ -415,8 +463,13 @@ async function apply(plan, o) {
     x.projectId = id;
     if (!id) continue;
     const path = x.existingPath && x.existingPath.split("/")[1] === id ? x.existingPath : `projects/${id}/invoices/${x.id}`;
+    delete x.line;
+    if (!o.onlyFlags) x.line = lineOf(x, await estimatesOf(id), (projects.find((p) => p.id === id) || {}).categories || []);
     const want = recordOf(x, o), [cur] = await rpc("hub_sync_get", { p_paths: [path] });
     const have = cur && cur.version !== -1 ? cur.data : null;
+    // a record a person (or an earlier run) already put on a line keeps it: the line is only filled in, never changed
+    if (have && have.category) { delete want.category; delete want.estimateId; delete want.lineAuto; }
+    else if (want.category) lined++;
     // a person changed our fields in the Hub since our last write (paid it, moved it, edited it): leave it alone
     if (have && have.supplierHash !== hashOf(have)) { kept++; x.path = path; x.att = have.attachments || []; continue; }
     if (o.onlyFlags) {   // only the 60-day flag: no other field, no file, no roll-up
@@ -461,7 +514,7 @@ async function apply(plan, o) {
   const doc = { asOf: o.asOf || "", suppliers: [...new Set(plan.items.map((x) => x.supplier))], rows: rows.filter((r) => r.owed !== 0 || r.n), source: { statement: o.statementDate || "", qbo: o.qboDate || "" }, importedAt: new Date().toISOString() };
   const [cur] = await rpc("hub_sync_get", { p_paths: [OPS_PATH] });
   await rpc("hub_sync_write", { p_path: OPS_PATH, p_op: "set", p_data: doc, p_base: cur && cur.version !== -1 ? Number(cur.version) : -1 });
-  console.log(`apply: ${wrote} record(s) written, ${same} unchanged, ${kept} left alone (edited in the Hub), ${uploaded} file(s) uploaded; ${OPS_PATH} written`);
+  console.log(`apply: ${wrote} record(s) written, ${same} unchanged, ${kept} left alone (edited in the Hub), ${uploaded} file(s) uploaded, ${lined} put on a budget line (one accepted proposal); ${OPS_PATH} written`);
   if (missing.size) console.log(`no Hub project named: ${[...missing].join(", ")}`);
 }
 
@@ -497,6 +550,7 @@ async function main() {
   const o = { statementDate, paidOn: A.paidOn, today: A.today, ignoreBefore: ignoreBefore(A.today), onlyFlags: !!A.onlyFlags, asOf: statement ? statement.asOf : "", projects: A.projects ? JSON.parse(readFileSync(A.projects, "utf8")) : null,
     creditsNote: jobs.creditsNote, answers: jobs._answers, noFileNote: "Builders FirstSource files are the invoice pictures inside the statements (all open ones found). For QuickBooks bills the file is the bill's attachment in QuickBooks (record keeps the bill id) and, for Ace Hardware, the store's e-mail \"Invoice <number>\" (the QuickBooks memo \"Fwd: Invoice …\" names it). They are not downloaded yet: download them read-only into a folder and list them with --files before --apply, or the records are made without a file and draws say \"No file\".",
     sources: [statement && `Builders FirstSource statement ${statementDate} (open items as of ${statement.asOf})`, qbo.length && `QuickBooks export (${qbo.length} unpaid bills)`, A.paidThrough && `items due on or before ${A.paidThrough} counted as paid ${A.paidOn || ""}`, invoices.length && `${invoices.length} emailed invoice copies`, hub && `Hub draws read-only (${(hub.draws || []).length} draws)`].filter(Boolean).join("; ") };
+  const nLines = budgetLines(plan.items, hub); if (hub && hub.estimates) console.log(`budget lines: ${nLines} invoice(s) would go on a line automatically`);
   for (const i of plan.issues) console.log(`issue: ${i}`);
   for (const c of plan.recon) console.log(`${c.ok ? "ok  " : "DIFF"} ${c.what}: expected ${money(c.expected)}, invoices ${money(c.got)}`);
   if (A.preview) writeFileSync(A.preview, JSON.stringify(plan.items.map((x) => ({ where: x.where, record: recordOf(x, o), files: x.files.map((f) => basename(f)) })), null, 1));
