@@ -1165,7 +1165,7 @@ rates are not part of any of this (owner decision 6). Guests and portals get not
 - **Deploy order:** the website first is safe: before 0053 runs, the trade map reads as empty, "Set up budget" answers
   with an error and the rest (Committed / Pending bids / Remaining, budget line picker) works on the existing fields.
 
-### 8ao. Speed step 2: copy on the device and saves with weak signal (owner OK 2026-12-11; plan `docs/plans/offline-and-local-copy.md`) — no schema change
+### 8ao. Speed step 2: copy on the device and saves with weak signal (owner OK 2026-12-11; plan `docs/plans/offline-and-local-copy.md`) — no schema change; live 2026-12-11 (deploy 6b1c8d389e7cb9e700186bd2)
 
 **No new table, field, bucket or third party.** What is new is what the person's own browser keeps, and for how long.
 The lists copy (§8x) is unchanged. Money is never kept to be sent later. Clocking in offline with the time it was
