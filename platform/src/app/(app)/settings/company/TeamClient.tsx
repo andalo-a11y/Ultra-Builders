@@ -57,7 +57,8 @@ export function MemberRow({ member, me, canEdit, viewerIsOwner }: { member: { id
         {member.role !== "field" ? <span className="faint">{t("off.tm.always")}</span>
           : canEdit ? (
             <label className="t-check" title={t("off.tm.moneyTip")}>
-              <input type="checkbox" checked={member.money} onChange={async (e) => { const r = await setMoney(member.id, e.target.checked); toast.show(r.ok ? (e.target.checked ? t("off.tm.moneyOn") : t("off.tm.moneyOff")) : r.error); router.refresh(); }} /> {t("off.tm.canMoney")}
+              <input type="checkbox" checked={member.money} onChange={async (e) => { if (navigator.onLine === false) { toast.show(t("hub.offline.money")); return; }   // speed step 2: the money switch saves live only
+                const r = await setMoney(member.id, e.target.checked); toast.show(r.ok ? (e.target.checked ? t("off.tm.moneyOn") : t("off.tm.moneyOff")) : r.error); router.refresh(); }} /> {t("off.tm.canMoney")}
             </label>
           ) : member.money ? t("off.yes") : <span className="faint">{t("off.no")}</span>}
       </td>

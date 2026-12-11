@@ -7,7 +7,10 @@
 //    in red), exports a date range as a PDF (made in the browser with pdf-lib), writes client updates ("Draft it for
 //    me" = the assistant, marked "AI draft" until published), publishes and withdraws them.
 //  - Unsent work stays on the phone (localStorage "ubh-dl:<project>:<day>", removed on send and on sign-out) with a
-//    "Not sent yet" banner, so no signal on site loses nothing.
+//    "Not sent yet" banner, so no signal on site loses nothing. Speed step 2 (owner OK 2026-12-11,
+//    docs/plans/offline-and-local-copy.md): when signal returns it is saved on its own (and submitted if Send was
+//    pressed), with the version it was based on; if the log changed meanwhile nothing is overwritten: the banner asks
+//    "Keep mine" or "Take theirs".
 //  - Portals: an "Updates" screen for clients / architects whose portal has it on: published updates only.
 // Before 0042 runs the API answers {off:true} and the tab stays hidden (and so does the portal screen).
 // Added to the Hub page like the other tabs: each fix names the exact text it expects once; if the page changed, the
@@ -119,7 +122,7 @@ function post(body){
 function errText(e){ if (!e) return L("failed"); if (e.code === "conflict") return L("conflict"); if (e.status && e.status !== 500 && e.message && e.message !== "failed") return e.message; return L("failed"); }
 // ---- local copy of unsent work (this phone only) ----
 function lkey(){ return "ubh-dl:" + st.pid + ":" + st.date; }
-function keepLocal(){ try { localStorage.setItem(lkey(), JSON.stringify({v:st.ver, f:st.f, at:Date.now()})); st.local = true; } catch(e){} }
+function keepLocal(){ try { localStorage.setItem(lkey(), JSON.stringify({v:st.ver, f:st.f, at:Date.now(), send:!!st.wantSend})); st.local = true; } catch(e){} }
 function dropLocal(){ try { localStorage.removeItem(lkey()); } catch(e){} st.local = false; }
 function readLocal(){ try { var x = JSON.parse(localStorage.getItem(lkey()) || "null"); return x && x.f && typeof x.f === "object" ? x : null; } catch(e){ return null; } }
 // ---- the form's starting values ----
@@ -150,7 +153,7 @@ function load(force){
     if (!x.ok || !x.j.data){ st.err = x.j.error || L("failed"); draw(); return; }
     st.err = ""; st.data = x.j.data; st.ver = st.data.log ? st.data.log.version : 0;
     var loc = readLocal(), locked = st.data.log && st.data.log.state === "signed_off";
-    if (loc && !locked){ st.f = loc.f; st.local = true; if (loc.v !== st.ver) st.stale = true; }
+    if (loc && !locked){ st.f = loc.f; st.local = true; st.wantSend = !!loc.send; if (loc.v !== st.ver) st.stale = true; }
     else { if (loc && locked) dropLocal(); st.f = startForm(st.data); st.local = false; st.stale = false; }
     draw();
   }).catch(function(){
@@ -161,7 +164,8 @@ function load(force){
   });
 }
 // ---- saving ----
-function payload(){ var f = st.f; return {work:f.work, phase:f.phase || null, subs:f.subs, events:f.events, visitors:f.visitors, issue:f.issue,
+function payload(){ return payloadOf(st.f); }
+function payloadOf(f){ return {work:f.work, phase:f.phase || null, subs:f.subs, events:f.events, visitors:f.visitors, issue:f.issue,
   weatherNote:f.weatherNote || null, weatherAffected:!!f.weatherAffected, crewOff:f.crewOff, crewTyped:f.crewTyped, photos:f.photos, starred:f.starred}; }
 function clean(f){
   f.subs = f.subs.filter(function(s){ return String(s.name || "").trim(); }).map(function(s){ var o = {name:String(s.name).trim(), count:Math.max(0, Math.min(200, parseInt(s.count, 10) || 0))}; if (s.note && String(s.note).trim()) o.note = String(s.note).trim(); if (s.ref) o.ref = s.ref; return o; });
@@ -181,14 +185,15 @@ function save(then){
     return then ? then(r) : (dropLocal(), toast(L("saved")), load(true), true);
   }).catch(function(e){
     st.saving = false; paintSend();
-    if (e.code === "conflict"){ st.stale = true; toast(L("conflict")); draw(); return false; }
-    if (!e.status){ toast(L("keptOnPhone")); draw(); return false; }
+    if (e.code === "conflict"){ st.stale = true; toast(L("conflict")); draw(true); return false; }
+    if (!e.status){ toast(L("keptOnPhone")); draw(true); return false; }
     toast(errText(e)); return false;
   });
 }
 function send(){
+  st.wantSend = true;
   save(function(r){
-    return post({op:"submit", project:st.pid, date:st.date, version:r.version}).then(function(){ dropLocal(); toast(L("sent")); load(true); return true; });
+    return post({op:"submit", project:st.pid, date:st.date, version:r.version}).then(function(){ st.wantSend = false; dropLocal(); toast(L("sent")); load(true); return true; });
   }).catch(function(e){ toast(errText(e)); });
 }
 function signOff(){
@@ -225,7 +230,17 @@ function drawDay(root){
   else if (l && l.submittedBy) top.appendChild(mk("span", "mut", L("sentBy", {name:l.submittedBy})));
   root.appendChild(top);
   if (st.local && !ro) root.appendChild(mk("div", "ub-dl-banner", L("notSent")));
-  if (st.stale) root.appendChild(mk("div", "ub-dl-banner bad", L("staleLocal")));
+  if (st.stale){
+    // changed by someone else since this phone kept its copy: nothing is overwritten without a choice (speed step 2)
+    var sb = mk("div", "ub-dl-banner bad", L("staleLocal")); sb.id = "ub-dl-stale";
+    if (st.data && !ro){
+      var sa = mk("div", "ub-dl-actions");
+      sa.appendChild(button(L("keepMine"), "btn-primary", function(){ st.ver = st.data.log ? st.data.log.version : 0; st.stale = false; keepLocal(); save(); }));
+      sa.appendChild(button(L("takeTheirs"), "", function(){ dropLocal(); st.wantSend = false; st.stale = false; st.dirty = false; st.f = startForm(st.data); draw(true); }));
+      sb.appendChild(sa);
+    }
+    root.appendChild(sb);
+  }
   if (st.err) root.appendChild(mk("div", "ub-dl-banner bad", st.err));
   if (st.askCo || (d.can && d.can.startCo)){
     var cb = box(L("coAskH"));
@@ -527,7 +542,7 @@ function drawUps(root){
   });
 }
 // ---- the section ----
-function go(date){ st.date = date; st.data = null; st.f = null; st.err = ""; st.askCo = false; st.dirty = false; st.stale = false; draw(true); load(); }
+function go(date){ st.date = date; st.data = null; st.f = null; st.err = ""; st.askCo = false; st.dirty = false; st.stale = false; st.wantSend = false; draw(true); load(); }
 var drawn = "";
 function draw(force){
   var s = sec(); if (!s || s.hidden || !st.pid) return;
@@ -564,8 +579,36 @@ window.__ubDailyLog = function(pid, view){
   }
   if (view === "dailylog") setTimeout(function(){ draw(); }, 0);
 };
-// a phone back online: try the unsent log again on the next visit (nothing is sent without a tap)
-addEventListener("online", function(){ if (st.err && st.pid) { st.err = ""; load(); } });
+// Speed step 2 (owner OK 2026-12-11): a phone back online sends every log kept on it (any job, any day), with the
+// version each was based on. Saved as a draft, then submitted if Send had been pressed. A log someone else changed
+// meanwhile is not overwritten: it stays on the phone marked, and its day shows "Keep mine" / "Take theirs".
+function waitingKeys(){ var keys = []; try { for (var i = 0; i < localStorage.length; i++){ var k = localStorage.key(i); if (k && k.indexOf("ubh-dl:") === 0) keys.push(k); } } catch(e){} return keys; }
+// only (a) when signal comes back, every log kept; (b) once on opening the Hub, the logs left from an earlier visit. A log
+// being typed while there is signal is never sent without a tap.
+var leftOver = waitingKeys();
+function sendWaiting(only){
+  if (st.off || navigator.onLine === false) return;
+  var keys = waitingKeys().filter(function(k){ return !only || only.indexOf(k) >= 0; });
+  keys.forEach(function(k){
+    var x; try { x = JSON.parse(localStorage.getItem(k) || "null"); } catch(e){ return; }
+    var pid = k.slice(7, -11), date = k.slice(-10), here = pid === st.pid && date === st.date;
+    if (!x || !x.f || typeof x.f !== "object" || x.stale || !pid || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date) || (here && (st.saving || st.stale || (only && st.dirty)))) return;
+    if (here) st.saving = true;
+    post({op:"save", project:pid, date:date, data:payloadOf(clean(JSON.parse(JSON.stringify(x.f)))), version:x.v || 0}).then(function(r){
+      return (x.send ? post({op:"submit", project:pid, date:date, version:r.version}) : Promise.resolve()).then(function(){
+        try { localStorage.removeItem(k); } catch(e){}
+        if (here){ st.saving = false; st.local = false; st.dirty = false; st.wantSend = false; load(true); }
+        toast(L(x.send ? "sentLater" : "savedLater"));
+      });
+    }).catch(function(e){
+      if (here) st.saving = false;
+      if (e && e.code === "conflict"){ try { x.stale = true; localStorage.setItem(k, JSON.stringify(x)); } catch(_){} }
+      if (here) load(true);
+    });
+  });
+}
+addEventListener("online", function(){ if (st.err && st.pid) { st.err = ""; load(); } setTimeout(function(){ sendWaiting(null); }, 800); });
+setTimeout(function(){ sendWaiting(leftOver); }, 4000);
 })();
 `;
 

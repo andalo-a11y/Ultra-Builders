@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { withOfflineLine } from "@/lib/offline-line";   // speed step 2: money pages say when they can't save
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { getCtx } from "@/lib/context";
@@ -71,7 +72,7 @@ export async function GET(req: NextRequest) {
       const { data: items } = ids.length ? await sb.from("cost_items").select("id, name").in("id", ids) : { data: [] as { id: string; name: string }[] };
       v.queue = rows.map((r) => ({ ...r, item_name: (items ?? []).find((i) => i.id === r.item_id)?.name ?? null }));
     }
-    return new NextResponse(costbookPage(v), { headers: HTML });
+    return new NextResponse(withOfflineLine(costbookPage(v), nonce, lang), { headers: HTML });
   }
 
   const allowed: readonly string[] = money ? CB_TABS : CB_STAFF_TABS;
@@ -90,5 +91,5 @@ export async function GET(req: NextRequest) {
   const first = book ? queryBook(book, parseQuery(q)) : null;
   const page = costbookBookPage({ nonce, lang, wall, company: ctx.active.name, tab, pending: pending ?? 0, money, book, failed, first,
     labor: money ? settings.labor_rates : [], taxes: money ? settings.tax_rates : [], sources: money ? settings.sources : [] });
-  return new NextResponse(page, { status: failed ? 503 : 200, headers: HTML });
+  return new NextResponse(withOfflineLine(page, nonce, lang), { status: failed ? 503 : 200, headers: HTML });
 }

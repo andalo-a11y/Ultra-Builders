@@ -676,6 +676,7 @@ of it. No C3: room names, titles and build notes are refused by the database if 
 | Next.js code files | `/_next/static/*` | Browser and Netlify cache (`public, immutable`, `scripts/deploy.sh`) | Public code | Anyone | Built with the site | 1 year |
 
 - On a shared device the Hub copy stays until someone signs out there or 14 days pass; sign out on shared devices.
+- Speed step 2 (§8ao) adds saves made with no signal (`outbox` in the same database), with the same scope, wipe and expiry.
 
 ### 8y. Time clock "Other location" — `0032_time_other_location.sql` (owner request 2026-12-09, **schema rows approved by the owner 2026-12-09**)
 
@@ -1163,6 +1164,30 @@ rates are not part of any of this (owner decision 6). Guests and portals get not
   (the AI-read quote amount), `scripts/budgetlink.test.mjs`.
 - **Deploy order:** the website first is safe: before 0053 runs, the trade map reads as empty, "Set up budget" answers
   with an error and the rest (Committed / Pending bids / Remaining, budget line picker) works on the existing fields.
+
+### 8ao. Speed step 2: copy on the device and saves with weak signal (owner OK 2026-12-11; plan `docs/plans/offline-and-local-copy.md`) — no schema change
+
+**No new table, field, bucket or third party.** What is new is what the person's own browser keeps, and for how long.
+The lists copy (§8x) is unchanged. Money is never kept to be sent later. Clocking in offline with the time it was
+tapped needs a database function, which the owner has not OK'd. It is **not built** (plan, "Needs the owner" 1).
+
+| Data / behaviour | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Saves made with no signal, waiting to be sent: the record path, the change, the record as the person saw it before (to spot a clash), the version it was based on | `{path: "projects/103/punch/p7", op: "merge", data: {status: "done"}, before: {…}, base: 41}` | The person's own browser: IndexedDB `ub-hub`, store `outbox` (version 2), key `<user>:<company>:<role>:<money switch>\|<time>-<n>` (`src/hub/shim.ts`, rules `src/hub/offline-core.ts`) | Up to C2 (punch, schedule, notes, RFIs, closeout, documents, photo lists, selections: what the person typed plus what the server already showed them). **Never money**: invoices/bills, estimates, draws, change orders, review, job cost, the project record (contract, budget, loan number, status), a document with a change-order amount, or a file added on a money screen are refused offline ("You're offline: money changes need a connection"). So no money field and no C3 is ever in it | Only that browser profile, only the same scope. Another person, company, role or money setting never sends it; their entries are deleted 4 s after the Hub opens | The Hub page in that browser, **staff only**. Guests and portals: never (their page has no scope) | Until sent; **deleted on the sign-in page** (sign-out or session ended; the Hub asks first if some are unsent) and **after 14 days** |
+| Photos and files taken with no signal, waiting to upload | the file (already prepared on the phone: GPS and camera data removed), its name, type, size and a local id | Same store (`outbox`, `file` + `blob`) | C2 (job-site photos), never money files (refused offline) | That browser profile | The Hub page | Until uploaded (then the waiting saves that mention it get the real id); deleted on sign-in page and after 14 days |
+| How waiting saves are sent | One at a time, in order, through `/api/hub/write` with the version (`base`) it was based on, after reading the record again with `/api/hub/read`. Same rights checks as any save. If someone else changed the same field, or deleted the record, nothing is sent until the person picks **Keep mine** (still version-checked) or **Take theirs** ("This changed while you were offline"). A refused save is dropped and the person is told | — | — | — | — | Nothing new stored on the server |
+| Unsent daily logs (§8ag, existing `ubh-dl:<project>:<day>`) now **sent on their own when signal returns** (saved; submitted too if Send was pressed), with the version they were based on. If the log changed meanwhile: marked `stale` and the day shows Keep mine / Take theirs | `{v: 3, f: {work: "…"}, send: true}` | localStorage (as before) | C2 (as before) | That browser profile | The Hub page | Until sent or signed out (as before) |
+| Unsent chat messages (§8w, existing `ub-msg-outbox`) | `[{conv, body, …}]` | localStorage (as before) | C2 | That browser profile | Messages page | **Fixed:** now also deleted on the sign-in page. It used to survive sign-out and was not per person, so the next person on a shared phone could have sent it |
+
+- **Money screens outside the Hub page** (Unpaid Bills, Estimate / Takeoff, Cost Book) and the Team money switch keep
+  nothing on the device. With no connection they show the same offline line, or refuse the switch.
+- **Wipe:** `src/lib/device-copy.ts` (used by the sign-in page) deletes `ub-hub` (lists + outbox), `ubh-pre:`,
+  `ubh-lnk:`, `ubh-dl:` and `ub-msg-outbox`.
+- **Tested:** `scripts/offline.test.mjs` (queue, conflicts, money rule, wipe) and rehearsal `scripts/rehearsal/offline.cjs`
+  (browser offline mode: lists from the copy, waiting saves land, conflict dialog, photo uploads later, money refused,
+  sign-out wipes, field without the switch has no money fields on the device, a guest has no store).
+- **Owner to decide:** the 14-day expiry; offline clock-in with the tapped time (needs a migration); whether the Hub page
+  itself should open with no signal at all (stores more personal data on the device).
 
 ## 7. Services that receive data
 

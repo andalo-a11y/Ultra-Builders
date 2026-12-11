@@ -4,19 +4,15 @@ import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import Turnstile, { TURNSTILE_SITE_KEY } from "./Turnstile";
 import { useT } from "@/components/I18n";
+import { forgetDeviceCopy } from "@/lib/device-copy";
 import { Rich } from "@/lib/i18n/rich";
 import type { Key, T } from "@/lib/i18n";
 
 export const MIN_PASSWORD = 10;
 
-// The browser's copy of the Hub lists (IndexedDB "ub-hub") and the names of the lists it asks for first
-// (localStorage "ubh-pre:…"), the pictures' storage links (localStorage "ubh-lnk:…", speed step 1) and unsent daily logs
-// (localStorage "ubh-dl:…", 0042: kept only until sent or signed out), removed whenever the sign-in
-// page shows: after signing out or when the session ended.
-function forgetHubCopy() {
-  try { indexedDB.deleteDatabase("ub-hub"); } catch { /* no IndexedDB (private mode): nothing kept */ }
-  try { for (const k of Object.keys(localStorage)) if (k.startsWith("ubh-pre:") || k.startsWith("ubh-lnk:") || k.startsWith("ubh-dl:")) localStorage.removeItem(k); } catch { /* no storage */ }
-}
+// What the site kept on this device for the person who was signed in (src/lib/device-copy.ts): the Hub's copy of
+// lists and its waiting offline saves, picture links, unsent daily logs and unsent chat messages.
+const forgetHubCopy = () => forgetDeviceCopy();
 
 // Email + password sign-in (owner decision 2026-12-03), or a code emailed to you (owner decision 2026-12-06:
 // clients and subs sign in without a password). An account on its own sees nothing: people only see a company

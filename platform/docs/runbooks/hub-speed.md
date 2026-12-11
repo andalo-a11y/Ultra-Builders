@@ -72,3 +72,23 @@ smaller in both columns.
   the full photo, which is slower but never shows more than they may see. The live two-way sync does not touch
   previews.
 - Guests and portals get the full photo (their file checks only know the photos they were given).
+
+## Step 2: copy on the device and saves with weak signal (owner OK 2026-12-11)
+
+Plan: `docs/plans/offline-and-local-copy.md`. Privacy: DATA-MAP §8ao. Same setup as above (scale-seed data, 40 ms
+proxy, `perf.cjs`), before = the commit before step 2, after = step 2. Builds side by side against the same database,
+interleaved, 5 runs each, medians:
+
+| Step | Before | After | Data before → after |
+|---|---|---|---|
+| Hub reload | 1,197 ms | 1,338 ms | 442 KB → 467 KB |
+| Switch project | 2,257 ms | 2,363 ms | 237 KB → 237 KB |
+| Open Photos | 281 ms | 270 ms | 1,025 KB → 1,025 KB |
+| Home → Hub, later visits | 1,219 ms | 1,142 ms | 489 KB → 514 KB |
+
+With a good connection there is no measurable change: the differences are within the run-to-run spread (Hub reload
+ranged 1,051–1,383 ms before and 1,087–1,533 ms after). The page is 25 KB larger uncompressed (380 → 405 KB) because the
+save queue runs inline before the Hub's own code. What step 2 changes is weak or no signal: lists then come from the phone
+straight away instead of failing, and punch, schedule, daily-log and photo saves wait on the phone and are sent when
+signal returns (rehearsal suite `offline`). The machine was busier than for step 1, so the absolute times above are not
+comparable with the step 1 table.
