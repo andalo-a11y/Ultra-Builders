@@ -67,9 +67,10 @@ export default function Plans({ project, sets, startSheet, startMarkup, fromHub 
 
   return (
     <div className="pl-page">
-      <div className="pl-head">
-        {fromHub ? <a href={hubBack(hubTab)} className="btn sm ghost pl-back" data-act="back">← {t("plan.backTo", { name: project.name })}</a> : <Link href="/plans" className="btn sm ghost">←</Link>}
-        <h1 className="grow">{project.name}</h1>
+      {/* One menu (owner 2026-12-11): no back pill; the menu's Plans & Documents goes back. The title sits on the dark
+          panel, not on the wallpaper, and wraps (2 lines at most) instead of pushing the buttons off a phone (owner 2026-12-12). */}
+      <div className="pl-head h-panel">
+        <h1>{project.name}</h1>
         {!fromHub && project.hubRef && (
           <a href={HUB_BACK} className="btn sm" onClick={() => { try { localStorage.setItem("ubp-project", project.hubRef!); } catch { /* private mode: the Hub opens its default project */ } }}>{t("plan.inHub")}</a>
         )}
@@ -77,10 +78,10 @@ export default function Plans({ project, sets, startSheet, startMarkup, fromHub 
       </div>
       {msg && <p className="mg-error" role="alert">{t(msg)}</p>}
       {project.staff && sets.length > 0 && sheets !== null && <Prepare project={project} sets={sets} sheets={sheets} onDone={load} auto={prepare} fromHub={fromHub} hubTab={hubTab} openAfter={openAfter} />}
-      {sheets === null ? <p className="faint">{t("msg.loading")}</p> : sheets.length === 0 ? (
-        <p className="faint">{project.staff ? (project.hubRef ? t("plan.noSheetsStaff") : t("plan.noHub")) : t("plan.noSheets")}</p>
+      {sheets === null ? <p className="faint h-panel">{t("msg.loading")}</p> : sheets.length === 0 ? (
+        <p className="faint h-panel">{project.staff ? (project.hubRef ? t("plan.noSheetsStaff") : t("plan.noHub")) : t("plan.noSheets")}</p>
       ) : groups.map(([doc, list]) => (
-        <section key={doc} className="pl-set">
+        <section key={doc} className="pl-set h-panel">
           <h2>{setTitle(doc)}</h2>
           <ul className="pl-grid">
             {list.map((s) => {

@@ -11,7 +11,7 @@
 // Then the field worker and office in Spanish on the iPhone: no English left on their screens (the same word lists as
 // spanish.cjs). Read-only apart from the client portal it makes and removes, the money / foreman switches and the
 // language it puts back, and two long Plans & Documents records it adds and removes ("docs": the cards fit a phone).
-// MADE-UP data only. DEV_ONLY=owner,field limits the people (DEV_ONLY=docs: only the documents check); DEV_SHOTS=<dir> saves screenshots.
+// MADE-UP data only. DEV_ONLY=owner,field limits the people (DEV_ONLY=docs: only the documents check; DEV_ONLY=plansphone: only the website plans page check); DEV_SHOTS=<dir> saves screenshots.
 require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const H = require("./hub-helpers.cjs");
 const { devices } = require("playwright");
@@ -216,6 +216,73 @@ async function open(p, url) {
       await p.context().close();
     }
     wipeDocs();
+  }
+
+  // ---- The website plans page on a phone (owner report 2026-12-12, iPhone, "122 Adams Way · Unit AR-56R"): the title
+  // took 3 lines between a "← Back to …" pill cut off past the left edge and Messages; on Plan sets every row's Prepare
+  // button was cut off past the right edge (long file names without spaces), and the panel and help text ran off too.
+  // Owner addition: the title sits on the dark panel, not on the wallpaper; one menu, no separate back pill.
+  // At 390 px (and 320 / 360 / 430) on /plans/<project>?from=hub and /plans/<project>, then the sheet viewer's top bar:
+  // no sideways scroll, nothing past either edge, title in at most 2 lines on a dark panel, every Prepare button and
+  // Messages fully on screen. 1300 px: the same, and the title stays on one line. ----
+  if (!ONLY.length || ONLY.includes("plansphone")) {
+    const PDF = "d87af5355a72325d43faa55e2f021a69", JPG = "03f68b0bc90d598effd24776c217f676";   // fake-export's plan-set-a.pdf, a fake photo
+    const DOC = "rehearsal-devplan1", LONG = "122 Adams Way · Unit AR-56R";
+    const nameWas = sql(`select name from projects where id = '${WEB_PROJ}'`), refWas = sql(`select coalesce(hub_ref, '') from projects where id = '${WEB_PROJ}'`);
+    const undo = () => { try {
+      sql(`delete from plan_sheets where project_id = '${WEB_PROJ}' and doc_id = '${DOC}'`); H.wipe("documents", `doc_id = '${DOC}'`);
+      sql(`update projects set name = ${lit(nameWas)}${refWas ? "" : ", hub_ref = null"} where id = '${WEB_PROJ}'`);
+    } catch (e) { console.error("plansphone cleanup:", e.message); } };
+    process.on("exit", undo);
+    sql(`update projects set name = ${lit(LONG)}, hub_ref = '${H.PROJ}' where id = '${WEB_PROJ}'`);
+    H.seed("documents", DOC, { title: "Rehearsal 122AdamsWay_UnitAR-56R_ARCHITECTURAL_PERMIT_SET_FINAL_REVISED_FOR_COORDINATION", type: "plans", rev: "Permit-Set-Final-Rev-3",
+      status: "current", date: "2026-12-12", attachments: [{ id: PDF, url: "/_blob/" + PDF, name: "122-Adams-Way-Unit-AR-56R-ARCHITECTURAL-PERMIT-SET-FINAL-REVISED-9.15.2026-FOR-COORDINATION.pdf", contentType: "application/pdf", size: 595 }] });
+    const owner = sql(`select id from auth.users where email = 'owner@rehearsal.test'`);
+    const S1 = sql(`insert into plan_sheets (company_id, project_id, doc_id, file_id, page, sheet_no, title, width, height, thumb_id, preview_id, created_by) values
+      ('${CO_ID}', '${WEB_PROJ}', '${DOC}', '${PDF}', 4001, 'A-101.1-REVISED-FINAL', ${lit("FIRST_FLOOR_PLAN_AND_REFLECTED_CEILING_PLAN_UNIT_AR-56R_WITH_ERV_RELOCATION_AND_DUCT_SIZING_FOR_COORDINATION_WITH_STRUCTURAL_AND_ELECTRICAL")}, 1224, 792, '${JPG}', '${JPG}', '${owner}'),
+      ('${CO_ID}', '${WEB_PROJ}', '${DOC}', '${PDF}', 4002, 'S-101', 'Foundation plan', 1224, 792, '${JPG}', '${JPG}', '${owner}') returning id`).split("\n")[0];
+    // W is the screen's width as given (a phone widens its layout viewport, and innerWidth with it, when something sticks out)
+    const PAGE = ".pl-page, .pl-head, .pl-head > *, .pl-prep, .pl-prep > p, .pl-sets li, .pl-sets li > *, .pl-set, .pl-thumb", VIEWER = ".pl-viewer, .pl-viewer > *, .pl-viewer .pl-bar > *";
+    const fits = ([W, sel]) => {
+      const sw = Math.max(document.documentElement.scrollWidth, innerWidth), bad = [];
+      const vis = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden";
+      const name = (e) => `${e.tagName.toLowerCase()}.${String(e.className || "").split(/\s+/)[0]} "${(e.innerText || "").replace(/\s+/g, " ").slice(0, 24)}"`;
+      for (const e of document.querySelectorAll(sel)) {
+        if (!vis(e)) continue; const r = e.getBoundingClientRect();
+        if (r.right > W + 0.5 || r.left < -0.5) bad.push(`${name(e)} ${Math.round(r.left)}..${Math.round(r.right)}`);
+      }
+      const h1 = document.querySelector(".pl-head h1"); let lines = 0, onPanel = false;
+      if (h1) { const cs = getComputedStyle(h1); const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2; lines = Math.round(h1.getBoundingClientRect().height / lh);
+        // the nearest box behind the title with a colour of its own must be dark (not the wallpaper)
+        for (let a = h1; a && a !== document.body; a = a.parentElement) { const bg = getComputedStyle(a).backgroundColor, m = bg.match(/[\d.]+/g);
+          if (m && (m.length < 4 || +m[3] > 0.5)) { onPanel = (+m[0] + +m[1] + +m[2]) / 3 < 80; break; } } }
+      const back = document.querySelectorAll(".pl-head [data-act=back], .pl-head .pl-back").length;
+      const msg = document.querySelector('.pl-head a[href^="/messages/new"]'); const mr = msg && msg.getBoundingClientRect();
+      const prep = [...document.querySelectorAll(".pl-sets li button")].filter((x) => { const r = x.getBoundingClientRect(); return r.left < 0 || r.right > W + 0.5 || r.width < 40; }).length;
+      return { W, sw, bad: bad.slice(0, 4), lines, onPanel, back, msgOk: !!mr && mr.left >= 0 && mr.right <= W + 0.5, prep, rows: document.querySelectorAll(".pl-sets li").length, thumbs: document.querySelectorAll(".pl-thumb").length };
+    };
+    const okPage = (r, desk) => r.sw <= r.W + 1 && !r.bad.length && r.lines >= 1 && r.lines <= (desk ? 1 : 2) && r.onPanel && !r.back && r.msgOk && !r.prep && r.rows >= 1 && r.thumbs >= 2;
+    const say = (r) => `page ${r.sw}px in ${r.W}px; title ${r.lines} line(s)${r.onPanel ? "" : ", not on a dark panel"}${r.back ? ", back pill shown" : ""}${r.msgOk ? "" : ", Messages off screen"}; ${r.prep} Prepare button(s) cut; ${r.rows} rows, ${r.thumbs} sheets ${r.bad.join(" | ")}`;
+    const phone = (w) => ({ viewport: { width: w, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: DEVICES.iphone.userAgent });
+    for (const w of [390, 320, 360, 430, 1300]) {
+      const desk = w === 1300, p = await H.login(b, "owner", desk ? DEVICES.desktop : phone(w));
+      const tag = desk ? "desktop" : "iphone";
+      for (const q of ["?from=hub", ""]) {
+        await open(p, `/plans/${WEB_PROJ}${q}`); await p.waitForSelector(".pl-sets li", { timeout: 15000 }).catch(() => {}); await sleep(600);
+        const r = await p.evaluate(fits, [w, PAGE]);
+        check(`Plans page fits · ${w} px · /plans/<project>${q || " (direct)"}: title on a dark panel, no back pill, Prepare and Messages on screen`, okPage(r, desk), say(r));
+        if (SHOTS && q && (w === 390 || desk)) await p.screenshot({ path: path.join(SHOTS, `plans-page-${tag}.png`), fullPage: true }).catch(() => {});
+      }
+      if (w === 390 || w === 320 || desk) {
+        await open(p, `/plans/${WEB_PROJ}?sheet=${S1}&from=hub`); await p.waitForSelector(".pl-viewer", { timeout: 15000 }).catch(() => {}); await sleep(800);
+        const r = await p.evaluate(fits, [w, VIEWER]);
+        const bar = await p.evaluate(() => { const b = document.querySelector(".pl-viewer > .pl-bar"); return b ? Math.round(b.getBoundingClientRect().height) : 0; });
+        check(`Plans viewer fits · ${w} px: the top bar on one line, nothing past either edge`, r.sw <= r.W + 1 && !r.bad.length && bar > 0 && bar < 80, `bar ${bar}px; page ${r.sw}px in ${r.W}px ${r.bad.join(" | ")}`);
+        if (SHOTS && (w === 390 || desk)) await p.screenshot({ path: path.join(SHOTS, `plans-viewer-${tag}.png`) }).catch(() => {});
+      }
+      await p.context().close();
+    }
+    undo();
   }
 
   // ---- Spanish on the iPhone: nothing left in English (same lists as spanish.cjs) ----

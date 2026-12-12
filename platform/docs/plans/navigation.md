@@ -402,3 +402,6 @@ Messages pages). Suggested split, each shippable and testable on its own:
   - Not done here: the project picker in the website top bar (3b; the Hub's picker is one click away), the 3D
     walkthrough page still has its back pill, and the background chooser that was on the old Home page for new
     companies is only on Team & Settings now.
+  - 2026-12-12 (owner, iPhone): the plans page (`/plans/<project>`, `src/components/plans/Plans.tsx`) lost its
+    "← Back to <project>" pill and "←" too; the menu's Plans & Documents goes back. Its title sits on a dark panel and
+    wraps (2 lines at most). The sheet viewer keeps its own "← Back" because it covers the whole screen (menu included).

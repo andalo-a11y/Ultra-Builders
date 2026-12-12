@@ -1390,14 +1390,23 @@ html.ub-big .gs-a .gbadge { position: static; margin-left: auto; }
 }
 
 /* ---------- Plans ---------- */
-.pl-page { display: grid; gap: 14px; }
-.pl-head { display: flex; align-items: center; gap: 10px; }
+/* owner 2026-12-12 (iPhone): one column that never grows past the screen (a grid item's min-width is its longest word:
+   long file names without spaces pushed the page sideways); the title on the dark panel, two lines at most */
+.pl-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.pl-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.pl-head h1 { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.pl-head > .btn { flex: none; }
+.pl-prep > p, .pl-set > h2 { overflow-wrap: anywhere; }
 .pl-projects { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .pl-projects a { display: grid; gap: 2px; padding: 14px 16px; border-radius: 18px; background: var(--panel); box-shadow: var(--shadow); }
 .pl-projects small { color: var(--ink-3); }
 .pl-prep { display: grid; gap: 10px; }
 .pl-sets { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .pl-sets li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+/* the name wraps anywhere; Prepare drops under it when the row gets too narrow, never off the screen */
+.pl-sets li { flex-wrap: wrap; }
+.pl-sets li > .grow { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.pl-sets li > .btn { flex: none; }
 .pl-review { display: grid; gap: 10px; }
 /* "Upload plans" from the Hub: sheets prepared straight away (0044) */
 .pl-autoprep { display: grid; gap: 8px; margin: 0; }
@@ -1468,6 +1477,7 @@ html.ub-big .gs-a .gbadge { position: static; margin-left: auto; }
 .pl-saved-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 760px) {
   .pl-back { max-width: 40vw; }
+  .pl-head h1 { flex-basis: 100%; font-size: 21px; }
   .pl-markup { justify-self: stretch; }
   .pl-saved-acts .pl-big { flex: 1 1 140px; }
   .pl-tool { height: 44px; padding: 0 14px; font-size: 14px; }
