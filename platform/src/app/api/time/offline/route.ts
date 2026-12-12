@@ -21,6 +21,16 @@ export async function POST(request: NextRequest) {
   if (!b || (action !== "in" && action !== "out" && action !== "switch") || at.length > 40 || isNaN(Date.parse(at))) {
     return NextResponse.json({ error: "Bad request." }, { status: 400, headers: NO_STORE });
   }
+  // Phone clock set wrong (owner 2026-12-12: "whatever keeps it working and secure"): the phone also sends its own clock
+  // at the moment of sending (`now`). The difference from the server's clock is how far off the phone is; the tapped
+  // time is moved by that much, so setting the phone's clock back doesn't change the recorded time. A phone more than
+  // a day off is refused (the person is asked to fix the phone's time or tell the office).
+  const now = typeof b.now === "string" && b.now.length <= 40 && !isNaN(Date.parse(b.now)) ? Date.parse(b.now) : null;
+  const skew = now === null ? 0 : Date.now() - now;
+  if (Math.abs(skew) > 24 * 3600e3) {
+    return NextResponse.json({ error: "Your phone's clock is wrong, so this tap wasn't recorded. Set the phone to the automatic time, then tell the office the time you tapped." }, { status: 400, headers: NO_STORE });
+  }
+  const tapped = Date.parse(at) + (Math.abs(skew) > 120e3 ? skew : 0);
   const project = action === "out" ? null : typeof b.project === "string" && REF.test(b.project) ? b.project : undefined;
   if (project === undefined) return NextResponse.json({ error: "Bad request." }, { status: 400, headers: NO_STORE });
   const lat = num(b.lat, -90, 90), lng = num(b.lng, -180, 180), acc = num(b.acc, 0, 100000);
@@ -28,7 +38,7 @@ export async function POST(request: NextRequest) {
   const lunch = action === "out" && typeof b.lunch === "string" && ["30", "45", "60", "none"].includes(b.lunch) ? { p_lunch: b.lunch } : {};
   const place = project === "_other" && typeof b.place === "string" ? { p_place: b.place.slice(0, 200) } : {};
   const { data, error } = await c.sb.rpc("time_clock_offline", {
-    p_company: c.cid, p_action: action, p_at: new Date(at).toISOString(), ...(project ? { p_project: project } : {}), ...place, ...loc, ...lunch,
+    p_company: c.cid, p_action: action, p_at: new Date(tapped).toISOString(), ...(project ? { p_project: project } : {}), ...place, ...loc, ...lunch,
   });
   const state = await clockState(c.sb, c.cid, c.ctx.userId);
   if (error) {

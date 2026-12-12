@@ -1212,6 +1212,8 @@ readers as every time entry (§8d): the person and owner/admin/office; not cowor
   lunch question, repeat of the same tap, switch, auto-closed shift) — mutation-checked (the 12 h limit) — plus
   `scripts/offline.test.mjs` and rehearsal `offline`.
 
+- Owner decisions 2026-12-12 (plan `docs/plans/offline-and-local-copy.md`): the phone also sends its clock at sending time (not stored; used only to correct the tapped time when the phone is set wrong, a phone more than a day off is refused); only the Hub clock works offline; clock taps are refused after 12 hours.
+
 ### 8aq. Real-phone Hub speed timer (owner "yes" 2026-12-12; `docs/runbooks/hub-speed.md` "Step 3") — `0054_offline_clock_and_speed.sql` — **SQL not run yet**
 
 | Data | Example | Where | Class | Who can read | Who writes | Retention |

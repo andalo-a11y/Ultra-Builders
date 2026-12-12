@@ -170,10 +170,11 @@ const pickJob = async (p, name) => {
   const onTxt = await field.locator(".tz-card").first().innerText();
   check("Clock shows the place with an “Other location” tag", onTxt.includes("Home Depot Montrose") && onTxt.includes("Otro lugar"));
   await field.screenshot({ path: SH + "t2-other-on-es.png", fullPage: true });
-  // office sees it on Home (who is on the clock now)
-  await owner.goto(BASE + "/home"); await sleep(1500);
-  const home = await owner.locator("body").innerText();
-  check("Office Home lists the place (Other location)", home.includes("Home Depot Montrose") && home.includes("Other location"));
+  // office sees it on the Time page's Crew list (who is on the clock now; the old Home page is now Hub Today, one menu 2026-12-12)
+  await owner.goto(BASE + "/time"); await sleep(1500);
+  await owner.locator(".tz-top .seg button").nth(1).click().catch(() => {}); await sleep(800);
+  const home = await owner.locator("main").innerText();
+  check("Office Crew list shows the place (Other location)", home.includes("Home Depot Montrose") && /Other location|Otro lugar/.test(home), home.slice(0, 300));
   // a place is never billed on a draw: the draw-labor feed lists it separately, office only
   sql(`update time_entries set clock_in = ${ago('40 minutes')} where user_id='${F}' and clock_out is null`);
   await field.reload(); await sleep(800);

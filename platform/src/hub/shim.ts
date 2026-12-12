@@ -269,6 +269,7 @@ ${OFFLINE_CORE_JS}
   // scope, 14 days, sign-out wipe) and is sent in order through /api/time/offline → time_clock_offline, which records
   // that time (at most 12 hours old, never before the last clock-out, own shifts only, marked "Recorded offline").
   // A refusal is dropped and the person is told why; the clock is then repainted from the server's answer.
+  // "now" (the phone's clock when sending) lets the server correct a phone clock that is set wrong (owner 2026-12-12).
   function clockSync(state, error){
     try { window.dispatchEvent(new CustomEvent('ub-clock:sync', {detail: {state: state || null, error: error || ''}})); } catch (x) {}
   }
@@ -276,7 +277,7 @@ ${OFFLINE_CORE_JS}
   function sendClock(e){
     var c = e.clock;
     if (!UBO.clockTap(c)) { outDel(e); return Promise.resolve(); }
-    return fetch('/api/time/offline', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify(c)})
+    return fetch('/api/time/offline', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify(Object.assign({}, c, {now: new Date().toISOString()}))})
       .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {r: r, j: j || {}}; }); })
       .then(function(a){
         netDown = false;

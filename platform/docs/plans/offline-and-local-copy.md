@@ -165,3 +165,16 @@ sent …" under **Needs a look** on the office review page, and is never counted
   - sign-out wipes the store;
   - no money fields in the device store for field staff without the switch;
   - a guest gets no store.
+
+## Owner decisions on the offline clock (2026-12-12: "whatever is best and whatever keeps it working and secure")
+
+1. **Phone clock set wrong:** accepted, with a guard. When a waiting tap is sent, the phone also sends its own clock
+   at that moment. The server compares it with its own clock and moves the tapped time by the difference (when the
+   phone is more than 2 minutes off), so setting a phone's clock back does not change the recorded time. A phone more
+   than a day off is refused ("Your phone's clock is wrong…"). Every offline entry is still flagged for the office.
+   Remaining gap: someone who sets the clock back, taps, and sets it right again before signal returns. The 12-hour
+   limit, the flag and the office review cover that.
+2. **/time page offline:** no. Only the Hub's clock button works offline (it is what the crew uses); the Time page
+   (week, crew list, office pages) stays online-only. Less to keep on the phone.
+3. **Waiting time:** the outbox keeps 14 days, but a clock tap older than 12 hours is refused by the server with the
+   reason shown ("tell the office"), so in practice clock taps wait at most 12 hours.
