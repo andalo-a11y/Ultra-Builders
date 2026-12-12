@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { shortAddress } from "@/lib/short-address";
 import { useToast } from "@/components/Toast";
-import { FLAG_LABEL, NOTICE, NOTICE_ES, WORK, WORK_LABEL, addDays, dayOf, dur, fmtDay as fmtDayIn, fmtTime as fmtTimeIn, fromLocal, mondayOf, today, toLocal, workedMin, type TimeEntry } from "@/lib/time";
+import { FLAG_LABEL, offlineTaps, NOTICE, NOTICE_ES, WORK, WORK_LABEL, addDays, dayOf, dur, fmtDay as fmtDayIn, fmtTime as fmtTimeIn, fromLocal, mondayOf, today, toLocal, workedMin, type TimeEntry } from "@/lib/time";
 import { addStop, agree, clockIn, dispute, finish, lunch, reportOut, setWork, switchTo } from "./actions";
 import { section } from "@/lib/i18n";
 import { useSwitchLang, useT } from "@/components/I18n";
@@ -412,6 +412,7 @@ function MyWeeks({ entries, now, t, lang }: { entries: TimeEntry[]; now: number;
                   <div className="t-l1"><b>{fmtDay(dayOf(e.clock_in))}</b> · <Where e={e} tag={t["other.tag"]} /><span className="t-sp" />{e.out_status === "auto_closed" ? "—" : dur(workedMin(e, now))}</div>
                   <div className="faint">{fmtTime(e.clock_in)} – {e.clock_out ? fmtTime(e.clock_out) : t.now}{e.break_min ? ` · ${t.lunchTook} ${e.break_min} min` : ""}{" "}
                     {e.approved_at ? <span className="h-pill p-green">{t.approved}</span> : e.out_status === "auto_closed" ? <span className="h-pill p-amber">{t.needsCheck}</span> : e.out_status === "reported" ? <span className="h-pill p-blue">{t.waiting}</span> : null}</div>
+                  {offlineTaps(e).map((o, i) => <div key={i} className="faint"><span className="h-pill p-amber">{t["offline.tag"]}</span> {o.sent ? t["offline.line"].replace("{tap}", fmtTime(o.tap)).replace("{sent}", fmtTime(o.sent)) : t["offline.lineNoSent"].replace("{tap}", fmtTime(o.tap))}</div>)}
                   {(e.work?.length > 0 || e.notes) && <div className="t-notes">{(e.work ?? []).map((k) => WORK_LABEL[lang][k] ?? k).join(", ")}{e.work?.length && e.notes ? " · " : ""}{e.notes}</div>}
                 </li>
               ))}

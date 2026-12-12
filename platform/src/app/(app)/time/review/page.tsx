@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getCtx } from "@/lib/context";
 import { isManager } from "@/lib/roles";
 import { supabaseServer } from "@/lib/supabase/server";
-import { ENTRY_COLS, addDays, fromLocal, mondayOf, today, type TimeEntry } from "@/lib/time";
+import { ENTRY_COLS, withSentTimes, addDays, fromLocal, mondayOf, today, type TimeEntry } from "@/lib/time";
 import { hubProjects, teamNames } from "../data";
 import Review, { type Change } from "./Review";
 import { getT } from "@/lib/i18n/server";
@@ -25,7 +25,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   ]);
   const { data: fm } = await sb.from("company_members").select("user_id, foreman").eq("company_id", ctx.active.id);
   const isForeman = new Set((fm ?? []).filter((m) => m.foreman).map((m) => m.user_id as string));
-  const entries = [...((stillOn ?? []) as TimeEntry[]), ...((rows ?? []) as TimeEntry[])];
+  const entries = await withSentTimes(sb, [...((stillOn ?? []) as TimeEntry[]), ...((rows ?? []) as TimeEntry[])]);
   const ids = entries.map((e) => e.id);
   const { data: ch } = ids.length
     ? await sb.from("time_entry_changes").select("entry_id, action, reason, actor_name, at, before, after").in("entry_id", ids.slice(0, 1000)).order("at")

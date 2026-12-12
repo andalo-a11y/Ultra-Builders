@@ -110,14 +110,46 @@ t("a photo's local id becomes its real id in every waiting save", () => {
 });
 
 // ---------- the sign-in page wipes the device ----------
-t("sign-out wipes: the Hub database (lists + outbox), ubh-* keys and the chat outbox; nothing else", () => {
-  const deleted = [], store = new Map(Object.entries({ "ubh-pre:u1:c1:field:n": "[]", "ubh-lnk:u1:c1:field:n": "{}", "ubh-dl:103:2026-12-11": "{}", "ub-msg-outbox": "[]",
+t("sign-out wipes: the Hub database (lists + outbox + clock taps), ubh-* keys, the chat outbox and the speed timer's device id; nothing else", () => {
+  const deleted = [], store = new Map(Object.entries({ "ubh-pre:u1:c1:field:n": "[]", "ubh-lnk:u1:c1:field:n": "{}", "ubh-dl:103:2026-12-11": "{}", "ub-msg-outbox": "[]", "ub-speed-dev": "a1b2c3d4e5f6a1b2c3d4e5f6",
     "ubp-project": "103", "ubp-lang": "en", "ubh-other": "kept" }));
   const ls = { get length() { return store.size; }, key: (i) => [...store.keys()][i] ?? null, removeItem: (k) => store.delete(k) };
   forgetDeviceCopy({ indexedDB: { deleteDatabase: (x) => deleted.push(x) }, localStorage: ls });
   assert.deepEqual(deleted, [DEVICE_DB]); assert.equal(DEVICE_DB, "ub-hub");
   assert.deepEqual([...store.keys()].sort(), ["ubh-other", "ubp-lang", "ubp-project"]);
   forgetDeviceCopy({});   // private mode / no storage: no error
+});
+
+// ---------- clock taps made offline (0054): never merged, kept in order, the clock shows them ----------
+t("clock taps: each is its own queue entry, in order, even next to record saves", () => {
+  const q = [];
+  U.add(q, e({ clock: { action: "in", at: "2026-12-11T14:02:00.000Z", project: "103", name: "Granite Ridge" } }));
+  U.add(q, e({ path: "projects/103/punch/p1", op: "merge", data: { status: "done" }, want: { status: "done" }, before: { status: "todo" }, base: 4 }));
+  U.add(q, e({ clock: { action: "out", at: "2026-12-11T22:15:00.000Z", lunch: "30" } }));
+  U.add(q, e({ clock: { action: "in", at: "2026-12-11T22:20:00.000Z", project: "104" } }));
+  assert.deepEqual(J(q).map((x) => x.clock ? x.clock.action : x.path), ["in", "projects/103/punch/p1", "out", "in"]);
+  U.relink(q, "local1", "real1");   // a photo id swap never touches a clock tap
+  assert.equal(q[0].clock.at, "2026-12-11T14:02:00.000Z");
+  assert.equal(U.fresh(q, S, NOW).length, 4);
+  assert.equal(U.fresh(q, "u2:c1:field:n", NOW).length, 0, "another person's taps are never sent");
+  assert.equal(U.fresh(q, S, NOW + U.KEEP_MS + 1).length, 0, "14 days at most");
+});
+t("clock taps: shape check (action, a real time, a project id for in / switch)", () => {
+  assert.equal(U.clockTap({ action: "in", at: "2026-12-11T14:02:00Z", project: "103" }), true);
+  assert.equal(U.clockTap({ action: "out", at: "2026-12-11T14:02:00Z" }), true);
+  assert.equal(U.clockTap({ action: "switch", at: "2026-12-11T14:02:00Z", project: "_other" }), true);
+  for (const bad of [null, {}, { action: "crew_in", at: "2026-12-11T14:02:00Z", project: "103" }, { action: "in", at: "yesterday-ish", project: "103" },
+    { action: "in", at: "2026-12-11T14:02:00Z" }, { action: "in", at: "2026-12-11T14:02:00Z", project: "../x" }]) assert.equal(U.clockTap(bad), false, JSON.stringify(bad));
+});
+t("clock state while taps wait: the server's state with the taps on top", () => {
+  const server = { on: false, project: "", ref: "", since: "" };
+  assert.deepEqual(J(U.clockState(server, [])), { on: false, project: "", ref: "", since: "", pending: 0 });
+  const q = [e({ clock: { action: "in", at: "2026-12-11T14:02:00.000Z", project: "103", name: "Granite Ridge" } })];
+  assert.deepEqual(J(U.clockState(server, q)), { on: true, project: "Granite Ridge", ref: "103", since: "2026-12-11T14:02:00.000Z", pending: 1 });
+  q.push(e({ clock: { action: "out", at: "2026-12-11T22:15:00.000Z" } }));
+  assert.deepEqual(J(U.clockState(server, q)), { on: false, project: "", ref: "", since: "", pending: 2 });
+  q.push(e({ path: "projects/103/punch/p1", op: "set", want: {} }));
+  assert.equal(U.clockState(server, q).pending, 2, "record saves are not clock taps");
 });
 
 // ---------- the Hub page's shim parses, has the outbox, and guests get none ----------
@@ -132,6 +164,13 @@ t("the Hub page's code parses (staff and guest) and only staff pages keep anythi
   assert.match(guest, /var SCOPE = GUEST \? null : null/);
   assert.match(staff, /indexedDB\.open\('ub-hub', 2\)/);
   assert.match(staff, /UBO\.isMoney\(path, cur\)/, "the save path checks the money rule");
+  assert.match(staff, /fetch\('\/api\/time\/offline'/, "clock taps are sent to the offline clock route");
+  // the clock and speed timer scripts parse too
+  const { clockScript } = require("./hub-code.cjs").load("src/hub/clock.ts");
+  const { SPEED_TIMER_JS } = require("./hub-code.cjs").load("src/hub/speedtimer.ts");
+  acorn.parse(clockScript({ on: false, project: "", ref: "", since: "" }), { ecmaVersion: "latest" });
+  acorn.parse(SPEED_TIMER_JS, { ecmaVersion: "latest" });
+  assert.doesNotMatch(SPEED_TIMER_JS, /location\.(href|pathname|search|hash)|geolocation|ubp-me|UB_CO_NAME/, "the timer never reads the address, location or names");
 });
 
 console.log(`\noffline: ${n}/${n} passed`);

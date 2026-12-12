@@ -1,5 +1,6 @@
 // Shared helpers for time tracking (server and browser). All days and weeks are in the company's
 // time zone (America/Denver). Weeks run Monday–Sunday.
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { TZ } from "./hub-summary";
 
 export interface TimeEntry {
@@ -10,8 +11,27 @@ export interface TimeEntry {
   source: string; approved_at: string | null;
   work: string[]; lunch_start: string | null; lunch_end: string | null; lunch_answer: string | null; no_lunch_reason: string | null;
   out_status: "auto_closed" | "reported" | null; clocked_by: string | null; dispute: string | null; checked_at: string | null;
+  // 0054: when a tap made with no signal reached the server (in_flag / out_flag "offline"); read by withSentTimes
+  in_sent_at?: string | null; out_sent_at?: string | null;
 }
 export const ENTRY_COLS = "id, user_id, project_ref, project_name, clock_in, clock_out, break_min, notes, in_flag, out_flag, in_dist_m, out_dist_m, in_lat, in_lng, out_lat, out_lng, source, approved_at, work, lunch_start, lunch_end, lunch_answer, no_lunch_reason, out_status, clocked_by, dispute, checked_at";
+
+// Clock taps made offline (0054): the time they reached the server, read only for entries marked "offline", so the
+// pages keep working on a database without 0054 (no entry can carry the mark there, and no new column is asked for).
+export async function withSentTimes<E extends TimeEntry>(sb: SupabaseClient, entries: E[]): Promise<E[]> {
+  const ids = entries.filter((e) => e.in_flag === "offline" || e.out_flag === "offline").map((e) => e.id);
+  if (!ids.length) return entries;
+  const { data } = await sb.from("time_entries").select("id, in_sent_at, out_sent_at").in("id", ids.slice(0, 500));
+  const by = new Map(((data ?? []) as { id: string; in_sent_at: string | null; out_sent_at: string | null }[]).map((r) => [r.id, r]));
+  return entries.map((e) => (by.has(e.id) ? { ...e, in_sent_at: by.get(e.id)!.in_sent_at, out_sent_at: by.get(e.id)!.out_sent_at } : e));
+}
+// "Recorded offline: tapped 7:02 AM, sent 9:15 AM" parts of an entry (in and/or out), for the office and the person
+export function offlineTaps(e: Pick<TimeEntry, "in_flag" | "out_flag" | "clock_in" | "clock_out" | "in_sent_at" | "out_sent_at">) {
+  const out: { tap: string; sent: string | null }[] = [];
+  if (e.in_flag === "offline") out.push({ tap: e.clock_in, sent: e.in_sent_at ?? null });
+  if (e.out_flag === "offline" && e.clock_out) out.push({ tap: e.clock_out, sent: e.out_sent_at ?? null });
+  return out;
+}
 
 // work buttons (keys are what the database accepts)
 export const WORK = ["framing", "concrete", "drywall", "paint", "plumbing", "electrical", "carpentry", "demo", "material", "cleanup", "other"] as const;
@@ -66,7 +86,7 @@ export function spanMin(e: Pick<TimeEntry, "clock_in" | "clock_out">, now = Date
 }
 
 export const FLAG_LABEL: Record<string, string> = {
-  ok: "On site", off_site: "Off site", no_location: "No location", no_pin: "No job pin", manual: "Edited by office", auto: "Auto-closed",
+  ok: "On site", off_site: "Off site", no_location: "No location", no_pin: "No job pin", manual: "Edited by office", auto: "Auto-closed", offline: "Recorded offline",
 };
 
 // Colorado overtime triggers (COMPS Order): over 40 h in the workweek, over 12 h in a workday,

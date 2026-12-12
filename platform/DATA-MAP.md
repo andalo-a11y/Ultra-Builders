@@ -1187,8 +1187,46 @@ tapped needs a database function, which the owner has not OK'd. It is **not buil
 - **Tested:** `scripts/offline.test.mjs` (queue, conflicts, money rule, wipe) and rehearsal `scripts/rehearsal/offline.cjs`
   (browser offline mode: lists from the copy, waiting saves land, conflict dialog, photo uploads later, money refused,
   sign-out wipes, field without the switch has no money fields on the device, a guest has no store).
-- **Owner to decide:** the 14-day expiry; offline clock-in with the tapped time (needs a migration); whether the Hub page
-  itself should open with no signal at all (stores more personal data on the device).
+- **Owner to decide:** the 14-day expiry; whether the Hub page itself should open with no signal at all (stores more
+  personal data on the device). Offline clock-in with the tapped time: **owner yes 2026-12-12, built (§8ap)**.
+
+### 8ap. Clock in / out with no signal, keeping the tapped time (owner "yes" 2026-12-12; plan `docs/plans/offline-and-local-copy.md` decision 1) — `0054_offline_clock_and_speed.sql` — **SQL not run yet**
+
+No new table. Two new columns on `time_entries`, one new flag value, one new function (`time_clock_offline`). Same
+readers as every time entry (§8d): the person and owner/admin/office; not coworkers, clients, subs or other companies.
+
+| Data | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Clock tap made with no signal, waiting on the phone: action, the tap's device time, project id and name, lunch answer, a location only if the phone already had one | `{clock: {action: "in", at: "2026-12-12T14:02:11Z", project: "103", name: "Granite Ridge"}}` | The person's own browser: IndexedDB `ub-hub` / `outbox` (§8ao; same key `<scope>\|<time>-<n>`) | C2 (hours and, if any, location of a named person) | Only that browser profile, same scope | The Hub's clock (`src/hub/clock.ts`), staff only | Until sent; deleted on the sign-in page and after 14 days (§8ao) |
+| **Device time** of an offline tap: stored as the entry's `clock_in` / `clock_out` (the phone's clock, not the server's) | 7:02 AM | `time_entries.clock_in` / `clock_out` | C2 | as 8d | Database via `time_clock_offline`: own shifts only, ≤ 12 h old, not in the future (2 min skew), not before the last clock-out, unapproved only | 3 years (as 8d) |
+| **Sent time**: when the server received the offline tap | 9:15 AM | `time_entries.in_sent_at`, `out_sent_at` (new) | C2 | as 8d | Database (`now()` in `time_clock_offline`) only; no direct writes | 3 years (as 8d) |
+| **Offline flag** ("recorded offline; location not checked against the job pin") | `offline` | `time_entries.in_flag` / `out_flag` (check widened) | C2 | as 8d | Database; an office correction turns it into `manual` (sent time kept as history) | 3 years (as 8d) |
+| Location reading at an offline tap, only if the phone already allowed location and had a fix within 4 s (+ its distance to the pin) | 38.47, -107.87 ± 10 m | `time_entries.in_*` / `out_*` (existing) | **C2 (precise location)** | as 8d | as above | **erased after 1 year** (as 8d) |
+| Change-history note | "Recorded offline: tapped 7:02 AM, sent 9:15 AM" | `time_entry_changes.reason` | C2 | as 8d | Database | 3 years |
+
+- Shown on the office review page (Needs a look + each entry; flag pill "Recorded offline") and in the person's own week
+  on the Time page. The tapped time is the phone's clock: every such entry needs a look until the office accepts it.
+- No new third party. The clock page `/time` itself still needs signal.
+- Tested in `supabase/tests/time_offline.sql` (future time, > 12 h, before the last clock-out, before the shift's own
+  clock-in, someone else's shift, approved entry, client guest, other company, anon, direct writes, coworker reads,
+  lunch question, repeat of the same tap, switch, auto-closed shift) — mutation-checked (the 12 h limit) — plus
+  `scripts/offline.test.mjs` and rehearsal `offline`.
+
+### 8aq. Real-phone Hub speed timer (owner "yes" 2026-12-12; `docs/runbooks/hub-speed.md` "Step 3") — `0054_offline_clock_and_speed.sql` — **SQL not run yet**
+
+| Data | Example | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| One Hub page load's timing: first content, first list on screen, full load (ms), data transferred (KB), lists from the phone's copy (yes/no) | 820 / 1,940 / 2,600 ms, 350 KB, yes | `hub_speed` (new; `company_id`, `at`, `first_ms`, `usable_ms`, `load_ms`, `kb`, `copy`) | C1 (no person in it) | **Owner, admin** of that company (RLS); not office, field, guests or other companies | Staff of that company through `hub_speed_add` only (no direct insert/update/delete); at most 200 a person a day | **60 days** (older rows deleted on each new report) |
+| Kind of page and device: Today or a project, phone or desktop, connection type from the browser | `project`, `phone`, `3g` | `hub_speed.view`, `form`, `net` | C1 | as above | as above | 60 days |
+| Random device id (to count devices; not linked to a person in the table) | `9f2c41…` (24 hex) | `hub_speed.device`; on the device: localStorage `ub-speed-dev` | C1 (pseudonymous; could only be tied to a person by someone holding the phone) | as above | Made on the device (`src/hub/speedtimer.ts`) | 60 days on the server; **deleted on the sign-in page** (`src/lib/device-copy.ts`) |
+| Rate-limit counter: person, day, count | `<user id>, 2026-12-12, 37` | `private.hub_speed_quota` (not reachable through the API) | C1 | Nobody through the app | Database (`hub_speed_add`) | 2 days |
+
+- Not stored: user id with the timings, names, emails, addresses/URLs, projects, record ids, location.
+- Owner/admin view: `/settings/speed` (median and 90th percentile per day for phone/computer and per connection type,
+  7 or 30 days), through `hub_speed_summary` (owner/admin only).
+- No new third party. Tested in `supabase/tests/hub_speed.sql` (other company, guest, anon, worker/office can't read,
+  no direct writes, bad values, 200 a day, 60 days, no personal columns) — mutation-checked (read policy, daily limit)
+  — and rehearsal `offline`.
 
 ## 7. Services that receive data
 

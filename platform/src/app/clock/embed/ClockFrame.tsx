@@ -1,6 +1,6 @@
 "use client";
 // Inside the Hub's clock frame. Talks to the Hub page only through postMessage, and only with this same website:
-//  to the Hub:   {type:"ub-clock:state", on, project, since}  after every load and refresh (clock in / out / switch)
+//  to the Hub:   {type:"ub-clock:state", on, project, ref, since}  after every load and refresh (clock in / out / switch)
 //                {type:"ub-clock:close"}                          Esc pressed inside the frame
 import { useEffect } from "react";
 import TimeClock from "@/app/(app)/time/TimeClock";
@@ -14,7 +14,7 @@ type Props = {
 
 export default function ClockFrame(props: Props) {
   const open = props.entries.find((e) => !e.clock_out) ?? null;
-  const state = { on: !!open, project: open?.project_name ?? "", since: open?.clock_in ?? "" };
+  const state = { on: !!open, project: open?.project_name ?? "", ref: open?.project_ref ?? "", since: open?.clock_in ?? "" };
   const key = JSON.stringify(state);
   useEffect(() => {
     if (window.parent === window) return;

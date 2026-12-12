@@ -97,6 +97,7 @@ export default async function Team() {
               <p className="muted">{t("off.tm.dataP")}</p>
               <div><a className="btn" href="/api/export" download>{t("off.tm.download")}</a></div>
               <p className="faint">{t("off.tm.history")}</p>
+              <div><a href="/settings/speed">{t("off.sp.link")}</a></div>
             </div>
           </section>
         )}

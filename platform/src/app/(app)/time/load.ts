@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isManager } from "@/lib/roles";
 import type { CompanyRole } from "@/lib/types";
-import { ENTRY_COLS, addDays, fromLocal, mondayOf, today, type TimeEntry } from "@/lib/time";
+import { ENTRY_COLS, withSentTimes, addDays, fromLocal, mondayOf, today, type TimeEntry } from "@/lib/time";
 import { fmtClock, hubProjects } from "./data";
 import type { CrewRow } from "./Crew";
 
@@ -24,7 +24,7 @@ export async function loadClock(sb: SupabaseClient, ctx: { userId: string; activ
   // morning clock-in reminder (0028): on at 8:00 unless the company changed it
   const rem = (rs ?? { clock_in_on: true, clock_in_at: "08:00:00" }) as { clock_in_on: boolean; clock_in_at: string };
   const inAt = rem.clock_in_on ? fmtClock(rem.clock_in_at, lang) : null;
-  const entries = (mine ?? []) as TimeEntry[];
+  const entries = await withSentTimes(sb, (mine ?? []) as TimeEntry[]);
   const manager = isManager(ctx.active.role);
   const foreman = !!(mem as { foreman?: boolean } | null)?.foreman;
   const { data: crew } = foreman || manager ? await sb.rpc("time_crew", { p_company: cid }) : { data: null };

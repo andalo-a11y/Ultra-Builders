@@ -8,7 +8,7 @@ import { isOverdue } from "@/lib/format";
 import type { MyWork } from "@/lib/my-work";
 
 export type TodayData = {
-  clock: { on: boolean; project: string; since: string } | null;   // null: time tracking not set up
+  clock: { on: boolean; project: string; ref?: string; since: string } | null;   // null: time tracking not set up
   crew: { name: string; project: string }[] | null;               // managers only
   work: { open: number; overdue: number };
   /** My Work (the old /my-work page's sections, src/lib/my-work.ts) and the open projects' names; null: couldn't read */

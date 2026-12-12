@@ -133,7 +133,7 @@ ${OFFLINE_CORE_JS}
   // own money rule + the project record + change-order amounts) is never kept: refused with "You're offline: money
   // changes need a connection". A photo or file taken offline (prepared first: GPS and camera data removed) waits with
   // a local id and is uploaded first; the waiting saves that mention it get the real id. Rules: src/hub/offline-core.ts.
-  var OUT = [], outN = 0, LOCALF = {}, HELD = {}, FROMCOPY = {}, netDown = false, flushing = false, asking = false;
+  var OUT = [], outN = 0, LOCALF = {}, HELD = {}, FROMCOPY = {}, COPYWON = {}, netDown = false, flushing = false, asking = false;
   var outReady = !SCOPE ? Promise.resolve() : idb().then(function(db){
     if (!db || !db.objectStoreNames.contains('outbox')) return;
     return new Promise(function(ok){
@@ -141,7 +141,7 @@ ${OFFLINE_CORE_JS}
         var q = db.transaction('outbox').objectStore('outbox').getAll(IDBKeyRange.bound(SCOPE + '|', SCOPE + '|\uffff'));
         q.onsuccess = function(){
           OUT = UBO.fresh(q.result || [], SCOPE, Date.now());
-          OUT.forEach(function(e){ if (e.file) { if (e.blob) try { LOCALF[e.file.lid] = URL.createObjectURL(e.blob); } catch (x) {} } else holdPath(e.path); });
+          OUT.forEach(function(e){ if (e.file) { if (e.blob) try { LOCALF[e.file.lid] = URL.createObjectURL(e.blob); } catch (x) {} } else if (!e.clock) holdPath(e.path); });
           ok();
         };
         q.onerror = function(){ ok(); };
@@ -155,45 +155,47 @@ ${OFFLINE_CORE_JS}
          body: 'Someone changed the same thing while you had no signal. Their version is on the screen now; yours has not been saved.',
          theirs: 'Theirs', yours: 'Yours', empty: '(empty)', deleted: '(deleted)', mine: 'Keep mine', keep: 'Take theirs',
          gone: 'Someone deleted this while you were offline. Your change was not saved.', failed: 'A change made offline couldn’t be saved:',
-         fileFailed: 'A photo or file taken offline couldn’t be uploaded:', signOut: '{n} change(s) made offline haven’t been sent yet. Signing out deletes them. Sign out anyway?'},
+         fileFailed: 'A photo or file taken offline couldn’t be uploaded:', clockSaved: 'Saved on this phone — will send when you have signal',
+         clockFailed: 'A clock tap made offline couldn’t be recorded:', signOut: '{n} change(s) made offline haven’t been sent yet. Signing out deletes them. Sign out anyway?'},
     es: {money: 'Sin conexión: los cambios de dinero necesitan conexión', offline: 'Sin conexión: se muestra lo que guardó este dispositivo',
          wait1: 'Sin conexión: 1 cambio por enviar', waitN: 'Sin conexión: {n} cambios por enviar', send1: 'Enviando 1 cambio…', sendN: 'Enviando {n} cambios…',
          decide: 'Un cambio hecho sin conexión necesita su decisión', title: 'Esto cambió mientras estaba sin conexión',
          body: 'Otra persona cambió lo mismo mientras usted no tenía señal. Su versión ya está en la pantalla; la suya todavía no se guardó.',
          theirs: 'De ellos', yours: 'Suyo', empty: '(vacío)', deleted: '(borrado)', mine: 'Quedarme con el mío', keep: 'Tomar el de ellos',
          gone: 'Otra persona borró esto mientras estaba sin conexión. Su cambio no se guardó.', failed: 'Un cambio hecho sin conexión no se pudo guardar:',
-         fileFailed: 'Una foto o archivo tomado sin conexión no se pudo subir:', signOut: '{n} cambio(s) hecho(s) sin conexión todavía no se enviaron. Al cerrar sesión se borran. ¿Cerrar sesión de todos modos?'}
+         fileFailed: 'Una foto o archivo tomado sin conexión no se pudo subir:', clockSaved: 'Guardado en este teléfono — se enviará cuando tenga señal',
+         clockFailed: 'Una marca de reloj hecha sin conexión no se pudo registrar:', signOut: '{n} cambio(s) hecho(s) sin conexión todavía no se enviaron. Al cerrar sesión se borran. ¿Cerrar sesión de todos modos?'}
   };
   function OW(){ return OWS[window.UB_LANG === 'es' ? 'es' : 'en']; }
   function online(){ return navigator.onLine !== false && !netDown; }
   function isNet(e){ return !!e && e.name === 'TypeError'; }   // fetch's own failure: no answer at all (offline, cut off)
   function holdPath(path){ if (!HELD[path]) { HELD[path] = 1; busy[path] = (busy[path] || 0) + 1; } }   // the live feed waits for it
   function freePath(path){ if (HELD[path] && !queued(path)) { delete HELD[path]; saveDone(path); } }
-  function queued(path){ return OUT.some(function(x){ return !x.file && x.path === path; }); }
+  function queued(path){ return OUT.some(function(x){ return !x.file && !x.clock && x.path === path; }); }
   function outKey(e){ return SCOPE + '|' + e.id; }
   function outDb(fn){ return idb().then(function(db){ if (db && db.objectStoreNames.contains('outbox')) try { fn(db.transaction('outbox', 'readwrite').objectStore('outbox')); } catch (x) {} }); }
   function outPut(e){ var k = outKey(e); return outDb(function(s){ s.put(e, k); }); }
   function outDelKey(k){ return outDb(function(s){ s.delete(k); }); }
-  function outDel(e){ var i = OUT.indexOf(e); if (i >= 0) OUT.splice(i, 1); outDelKey(outKey(e)); if (!e.file) freePath(e.path); paintNet(); }
+  function outDel(e){ var i = OUT.indexOf(e); if (i >= 0) OUT.splice(i, 1); outDelKey(outKey(e)); if (!e.file && !e.clock) freePath(e.path); paintNet(); }
   function enqueue(e){
     e.s = SCOPE; e.at = Date.now(); e.id = String(Date.now()).padStart(15, '0') + '-' + String(++outN).padStart(5, '0');
-    var mine = function(){ return OUT.filter(function(x){ return !x.file && x.path === e.path; })[0]; };
-    var prev = e.file ? null : mine(), prevKey = prev ? outKey(prev) : null;
+    var mine = function(){ return OUT.filter(function(x){ return !x.file && !x.clock && x.path === e.path; })[0]; };
+    var alone = !!(e.file || e.clock), prev = alone ? null : mine(), prevKey = prev ? outKey(prev) : null;
     UBO.add(OUT, e);
-    var now = e.file ? e : mine();
+    var now = alone ? e : mine();
     if (prevKey) outDelKey(prevKey);
-    if (now) { outPut(now); if (!now.file) holdPath(now.path); } else freePath(e.path);
+    if (now) { outPut(now); if (!alone) holdPath(now.path); } else freePath(e.path);
     paintNet();
   }
   // the device's waiting saves on top of a list (from the server or the device copy)
   function overlay(parent, m){
-    OUT.forEach(function(e){ if (e.file) return; var i = e.path.lastIndexOf('/'); if (e.path.slice(0, i) !== parent) return; var id = e.path.slice(i + 1); if (e.op === 'delete') delete m[id]; else m[id] = clone(e.want); });
+    OUT.forEach(function(e){ if (e.file || e.clock) return; var i = e.path.lastIndexOf('/'); if (e.path.slice(0, i) !== parent) return; var id = e.path.slice(i + 1); if (e.op === 'delete') delete m[id]; else m[id] = clone(e.want); });
     return m;
   }
   function flush(){
     if (!SCOPE || flushing || asking || !OUT.length || navigator.onLine === false) return Promise.resolve();
     flushing = true; paintNet();
-    var step = function(){ var e = OUT[0]; if (!e || asking) return; return (e.file ? upQueued(e) : sendQueued(e, 0)).then(function(r){ if (r !== 'stop') return step(); }); };
+    var step = function(){ var e = OUT[0]; if (!e || asking) return; return (e.file ? upQueued(e) : e.clock ? sendClock(e) : sendQueued(e, 0)).then(function(r){ if (r !== 'stop') return step(); }); };
     return outReady.then(step).catch(function(){}).then(function(){ flushing = false; paintNet(); });
   }
   function serverRec(parent, id){
@@ -262,6 +264,35 @@ ${OFFLINE_CORE_JS}
         outDel(e); say(OW().fileFailed + ' ' + f.name + ((x && x.message) ? ' (' + x.message + ')' : ''));
       });
   }
+  // ---- clock taps made with no signal (0054, owner OK 2026-12-12; plan decision 1, DATA-MAP §8ap) ----
+  // The Hub's clock (src/hub/clock.ts) hands a tap here with the time it was made; it waits in the same outbox (same
+  // scope, 14 days, sign-out wipe) and is sent in order through /api/time/offline → time_clock_offline, which records
+  // that time (at most 12 hours old, never before the last clock-out, own shifts only, marked "Recorded offline").
+  // A refusal is dropped and the person is told why; the clock is then repainted from the server's answer.
+  function clockSync(state, error){
+    try { window.dispatchEvent(new CustomEvent('ub-clock:sync', {detail: {state: state || null, error: error || ''}})); } catch (x) {}
+  }
+  function clockTaps(){ return OUT.filter(function(x){ return !!x.clock; }); }
+  function sendClock(e){
+    var c = e.clock;
+    if (!UBO.clockTap(c)) { outDel(e); return Promise.resolve(); }
+    return fetch('/api/time/offline', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify(c)})
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {r: r, j: j || {}}; }); })
+      .then(function(a){
+        netDown = false;
+        if (a.r.ok) { outDel(e); clockSync(a.j.state); return; }
+        if (a.r.status >= 500 || a.r.status === 401) { var x = new Error(a.j.error || 'server'); x.name = 'Busy'; throw x; }   // try again later
+        outDel(e); var msg = OW().clockFailed + ' ' + (a.j.error || '');
+        say(msg); clockSync(a.j.state, msg);
+      }, function(x){ netDown = true; throw x; })
+      .catch(function(){ return 'stop'; });
+  }
+  function clockAdd(tap){
+    if (!SCOPE || !UBO.clockTap(tap)) return false;
+    enqueue({clock: tap}); say(OW().clockSaved);
+    setTimeout(function(){ if (online()) flush(); }, 300);
+    return true;
+  }
   // the line at the bottom of the Hub: offline / waiting / sending, and the money message on money tabs
   var MONEY_TABS = /^(invoices|estimates|estimator|draws|changes|changeOrders|jobcost|budget|costbook)$/;
   function moneyTab(){ var t = (document.querySelector('.tab[aria-selected="true"]') || {dataset: {}}).dataset.tab || location.hash.slice(1); return MONEY_TABS.test(t || ''); }
@@ -301,7 +332,7 @@ ${OFFLINE_CORE_JS}
       var f = ev.target; if (!f || !/\\/auth\\/signout$/.test(f.getAttribute('action') || '') || !OUT.length) return;
       if (!confirm(OW().signOut.replace('{n}', OUT.length))) { ev.preventDefault(); ev.stopPropagation(); }
     }, true);
-    window.__ubOffline = {count: function(){ return OUT.length; }, flush: flush, waiting: function(){ return OUT.map(function(e){ return e.file ? {file: e.file.name} : {path: e.path, op: e.op}; }); }};
+    window.__ubOffline = {count: function(){ return OUT.length; }, flush: flush, ready: outReady, clock: clockAdd, clockTaps: clockTaps, clockState: UBO.clockState, waiting: function(){ return OUT.map(function(e){ return e.file ? {file: e.file.name} : e.clock ? {clock: e.clock.action, at: e.clock.at} : {path: e.path, op: e.op}; }); }};
   }
 
   try { if (ME && !localStorage.getItem('ubp-me')) localStorage.setItem('ubp-me', ME); } catch (e) {}
@@ -366,11 +397,11 @@ ${OFFLINE_CORE_JS}
         // no signal (speed step 2): wait for the device copy instead of failing the list; it is read again when signal returns
         copy.then(function(m){
           if (given) return;
-          if (m && isNet(e)) { cols[parent] = overlay(parent, m); FROMCOPY[parent] = 1; given = true; ok(cols[parent]); paintNet(); }
+          if (m && isNet(e)) { cols[parent] = overlay(parent, m); FROMCOPY[parent] = 1; COPYWON[parent] = 1; given = true; ok(cols[parent]); paintNet(); }
           else { given = true; delete loading[parent]; fail(e); }
         });
       });
-      copy.then(function(m){ if (m && !given && !cols[parent]) { cols[parent] = overlay(parent, m); given = true; ok(cols[parent]); } });
+      copy.then(function(m){ if (m && !given && !cols[parent]) { cols[parent] = overlay(parent, m); given = true; COPYWON[parent] = 1; ok(cols[parent]); } });
     });
     return loading[parent];
   }
@@ -385,7 +416,12 @@ ${OFFLINE_CORE_JS}
   function listen(parent, id, cb, err){
     asked(parent);
     var l = {parent: parent, id: id, cb: cb}; listeners.push(l);
-    load(parent).then(function(m){ if (listeners.indexOf(l) >= 0) cb(id === null ? colSnap(m) : docSnap(m, id)); }, function(e){ if (err) err(e); });
+    load(parent).then(function(m){
+      if (listeners.indexOf(l) < 0) return;
+      cb(id === null ? colSnap(m) : docSnap(m, id));
+      // the Hub speed timer (0054, src/hub/speedtimer.ts): when the first list reached the screen, and from where
+      if (!window.__ubUsable) try { window.__ubUsable = {ms: performance.now(), copy: !!COPYWON[parent]}; } catch (x) {}
+    }, function(e){ if (err) err(e); });
     return function(){ var i = listeners.indexOf(l); if (i >= 0) listeners.splice(i, 1); };
   }
   // Two people (or two tabs) with the same record open (pass B 2026-12-09, scripts/rehearsal/abuse.cjs): the page's

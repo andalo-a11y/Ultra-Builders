@@ -34,6 +34,7 @@ import { NEEDS_STYLE } from "@/hub/needs";
 import { DRAWDRAFT_STYLE } from "@/hub/drawdraft";
 import { SUBS_LINK_STYLE, subsLinkScript } from "@/hub/subs";
 import { CLOCK_STYLE, clockScript } from "@/hub/clock";
+import { SPEED_TIMER_JS } from "@/hub/speedtimer";
 import { TODAY_STYLE, todayHtml, withToday, type TodayData } from "@/hub/today";
 import { TOPBAR_STYLE } from "@/hub/topbar";
 import { TRANSLATE_STYLE } from "@/hub/translate";
@@ -167,7 +168,7 @@ export async function GET(req: NextRequest) {
   const head = `${landing(nonce)}${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">window.UB_CO_NAME=${jsStr(ctx.active.name)};window.__ubMoney=${money ? "true" : "false"};window.__ubCanStatus=${manager ? "true" : "false"};${crewCfg}${menuCfg}${hubI18nHead(lang)}${ADD_PROJECT_FLAG}${hubShim(ctx.name, null, cache)}</script>`;
   const withToday1 = withToday(withCompanyName(v.shell, ctx.active.name, logoUrl(branding), lang), todayHtml(today, lang));
   const html = withMain(v, crew ? withCrew(withToday1, crewHtml({ clock: today.clock, unread }, lang)) : withToday1, head, nonce)
-    .replace("</body>", () => `${inl(`${drawDraft ? `window.__ubMe=${jsStr(ctx.name ?? "")};window.__ubOffice=${manager ? "true" : "false"};` : ""}window.__ubAssist=${assist ? "true" : "false"};window.__ubNeedsCfg=${needsCfg};${slotsJs({
+    .replace("</body>", () => `${inl(`${SPEED_TIMER_JS}\n${drawDraft ? `window.__ubMe=${jsStr(ctx.name ?? "")};window.__ubOffice=${manager ? "true" : "false"};` : ""}window.__ubAssist=${assist ? "true" : "false"};window.__ubNeedsCfg=${needsCfg};${slotsJs({
       book: [staffBook ? COSTBOOK_STAFF_NAV_SCRIPT : ""], nav: [subsLinkScript(lang), wtNavScript(lang)], clock: [today.clock ? clockScript(today.clock) : ""],
       people: [HUB_WITH_RFIS ? rfiScript(ctx.name ?? "") : "", HUB_WITH_GUESTS ? guestsScript(ctx.name ?? "") : ""],
     })}`)}${ext(staffBundle(v, { jobCost, estimator, drawDraft, share: manager, assistant: assist }), nonce)}</body>`)
@@ -192,7 +193,7 @@ async function unreadMessages(sb: SupabaseClient, companyId: string): Promise<nu
 // What the "Today" boxes show (src/hub/today.ts), read as the signed-in person: the database's own rules apply.
 // A part that can't be read (e.g. time tracking not set up) is left out.
 async function todayData(sb: SupabaseClient, companyId: string, userId: string, manager: boolean, role: string, home?: Parameters<typeof myWork>[4]): Promise<TodayData> {
-  let onQ = sb.from("time_entries").select("user_id, project_name, clock_in").eq("company_id", companyId).is("clock_out", null).order("clock_in");
+  let onQ = sb.from("time_entries").select("user_id, project_name, project_ref, clock_in").eq("company_id", companyId).is("clock_out", null).order("clock_in");
   if (!manager) onQ = onQ.eq("user_id", userId);
   const [on, items, notes, projs] = await Promise.all([
     onQ.limit(200),
@@ -202,7 +203,7 @@ async function todayData(sb: SupabaseClient, companyId: string, userId: string, 
       .order("starts_on", { ascending: true, nullsFirst: false }).order("created_at").limit(30),
     sb.from("projects").select("id, name").eq("company_id", companyId).neq("status", "closed").limit(1000),
   ]);
-  const rows = (on.data ?? []) as { user_id: string; project_name: string; clock_in: string }[];
+  const rows = (on.data ?? []) as { user_id: string; project_name: string; project_ref: string; clock_in: string }[];
   const mine = rows.find((r) => r.user_id === userId);
   let crew: TodayData["crew"] = null;
   if (manager && !on.error) {
@@ -216,7 +217,7 @@ async function todayData(sb: SupabaseClient, companyId: string, userId: string, 
   const projectNames = Object.fromEntries(((projs.data ?? []) as { id: string; name: string }[]).map((p) => [p.id, p.name]));
   const n = (notes.data ?? []) as unknown as { project_id: string; title: string; status: string; projects: { name: string } | null }[];
   return {
-    clock: on.error ? null : { on: !!mine, project: mine?.project_name ?? "", since: mine?.clock_in ?? "" },
+    clock: on.error ? null : { on: !!mine, project: mine?.project_name ?? "", ref: mine?.project_ref ?? "", since: mine?.clock_in ?? "" },
     crew,
     work: { open: open.length, overdue: open.filter(isOverdue).length },
     myWork: items.error ? null : myWork(all, userId, role, Object.keys(projectNames).length, home),
