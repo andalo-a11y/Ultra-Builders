@@ -122,6 +122,8 @@ async function landing(b, who, size, label) {
           check("…the big button is back to Clock In", await H.waitFor(async () => (await p.locator("#ub-crew-clock").getAttribute("data-on")) === "false", 8000));
           // ---- an out-of-date clock panel (owner report 2026-12-11: open across a deploy, the tap called an action the new
           // deploy no longer has, the server said 404 "Failed to find Server Action" and the panel crashed) ----
+          // start from no entries, so the panel shows CLOCK IN at any time of day (after 6 PM Denver the shift above is auto-closed and the panel asks "You didn't clock out")
+          sql(`delete from time_entries where user_id = '${F}'`);
           await p.locator("#ub-crew-clock").tap(); await sleep(1500);
           await fr.locator("body").evaluate(() => location.reload()).catch(() => {}); await sleep(2500);
           let stale = 0;
