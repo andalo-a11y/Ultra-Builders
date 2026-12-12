@@ -63,8 +63,22 @@ function wipeOwn() {
   sql(`delete from hub_docs where company_id = '${CO_ID}' and parent = 'projects/${PROJ}/changeOrders' and data->>'source' like 'Daily log %'`);
   sql(`delete from hub_docs where company_id = '${CO_ID}' and path = 'projects/${PROJ}/events/dlreh_insp'`);
 }
+// Time entries other suites left for this company since yesterday (the time suite clocks field@ / field2@ in and out on
+// this job today) would be counted in this suite's crew hours. They are moved aside while it runs and put back after,
+// so the crew checks count only this suite's own entries.
+function stashOthers() {
+  sql(`create table if not exists private.dl_rehearsal_stash (like public.time_entries)`);
+  sql(`insert into private.dl_rehearsal_stash select * from time_entries where company_id = '${CO_ID}' and notes not like '${TAG}%'
+         and clock_in >= ((${lit(YDAY)}::date - 1)::timestamp at time zone '${TZ}');
+       delete from time_entries where id in (select id from private.dl_rehearsal_stash)`);
+}
+function restoreOthers() {
+  if (!sql(`select to_regclass('private.dl_rehearsal_stash')`)) return;
+  sql(`insert into time_entries select * from private.dl_rehearsal_stash on conflict do nothing; drop table private.dl_rehearsal_stash`);
+}
 function cleanup() {
   wipeOwn();
+  restoreOthers();
   sql(`delete from contacts where company_id = '${CO_ID}' and email in ('client@rehearsal.test','sub@rehearsal.test')`);   // their portals go with them
   sql(`delete from project_guests where company_id = '${CO_ID}' and user_id in (select id from auth.users where email in ('client@rehearsal.test','sub@rehearsal.test'))`);
   for (const g of JSON.parse(saved.guests || "[]")) sql(`insert into project_guests (project_id, user_id, company_id, role, org_name, invited_by) values ('${g.project_id}', '${g.user_id}', '${g.company_id}', '${g.role}', ${g.org_name ? lit(g.org_name) : "null"}, ${g.invited_by ? `'${g.invited_by}'` : "null"}) on conflict do nothing`);
@@ -109,6 +123,8 @@ function makePortal(email, name, org, kind, screens) {
   };
   let cleaned = false; process.on("exit", () => { if (!cleaned) try { cleanup(); } catch (e) {} });
   wipeOwn();
+  restoreOthers();   // a run that was cut off before it could put them back
+  stashOthers();
   sql(`delete from contacts where company_id = '${CO_ID}' and email in ('client@rehearsal.test','sub@rehearsal.test')`);
   sql(`delete from project_guests where company_id = '${CO_ID}' and user_id in (select id from auth.users where email in ('client@rehearsal.test','sub@rehearsal.test'))`);
   sql(`delete from projects where company_id = '${CO_ID}' and hub_ref = '${PROJ}' and id <> '${WEB_PROJ}'`);

@@ -2,7 +2,8 @@
 
 The owner approved this on 2026-12-11. Step 1 is live (`docs/runbooks/hub-speed.md`, DATA-MAP §8x / §8ae).
 The data rows are in DATA-MAP §8ao. **No schema change.** One part (clocking in offline with the time it was tapped)
-needs a database function, so it is **described here and not built** (see "Needs the owner").
+needed a database function: the owner said yes on 2026-12-12 and it is **built in `0054_offline_clock_and_speed.sql`**
+(see "Built 2026-12-12: clock taps with no signal" below; DATA-MAP §8ap).
 
 ## What the owner was promised
 
@@ -91,8 +92,7 @@ needs a database function, so it is **described here and not built** (see "Needs
    - Unapproved entries only. The office review page shows the mark.
    - DATA-MAP: the device time and the sent time (both already personal C2 time data in §8d/§8f).
 
-   Until then the Hub's clock button says "No signal: the clock needs a connection" when offline, and nothing is
-   queued.
+   **Owner said yes 2026-12-12: built, see the next section.**
 2. **Expiry period.** 14 days, to match step 1. A shorter period is safer on shared phones. A longer one keeps saves
    made on a long job with no signal.
 3. **Opening the Hub with no signal at all.** The Hub page itself (with names, company, Today) is not stored on the
@@ -102,6 +102,49 @@ needs a database function, so it is **described here and not built** (see "Needs
    - Not done. It is the next step if the owner wants it.
 4. **The chat list and daily-log screens** are not added to the list copy in this step. Only their unsent work is
    kept. Adding them is the same pattern, if wanted.
+
+## Built 2026-12-12: clock taps with no signal (decision 1; `0054_offline_clock_and_speed.sql`, DATA-MAP §8ap)
+
+**What the person sees (Project Hub, staff only):**
+- With no signal, the clock button opens a small **"No signal"** panel instead of the clock page (which needs signal):
+  - off the clock: **"Clock in at <the project open in the Hub> now"** (no project open: "Open a project first");
+  - on the clock: **"Lunch today?"** (30 min / 45 min / 1 hour / No lunch; the database asks for it on a long day, so it
+    is asked up front), then **"Clock out now"**; and **"Switch to <open project> now"** when another project is open.
+- The tap's time is read first. Then: "**Saved on this phone — will send when you have signal**". The clock button
+  shows the new state with an amber ring and "waiting to send" in its tooltip; the bottom line counts it with the other
+  waiting changes.
+- When signal returns it is sent in order with the other waiting saves. If the database refuses it (more than 12 hours
+  old, before the last clock-out, the week approved, …) it is **dropped and the reason is shown** ("A clock tap made
+  offline couldn't be recorded: That tap is more than 12 hours old…"). Nothing is dropped silently.
+- The clock page (`/time`) and the other pages' clocks still need signal (they have no outbox).
+
+**What is stored:**
+- **On the phone** (IndexedDB `ub-hub` / `outbox`, same scope, 14-day expiry and sign-out wipe as above):
+  `{clock: {action: "in" | "out" | "switch", at: <tap time>, project: <id>, name: <project name>, lunch?, lat?, lng?, acc?}}`.
+  A location is added only if the phone already allows location for the site and has a reading within 4 seconds;
+  otherwise none.
+- **In the database** (`time_entries`, existing table): the entry with the **tapped time** as `clock_in` / `clock_out`,
+  `in_flag` / `out_flag = 'offline'` (= recorded offline, location not checked against the pin; a reading the phone had
+  is kept with its distance), and the new `in_sent_at` / `out_sent_at` (when the server got it). The change history
+  gets "Recorded offline: tapped 7:02 AM, sent 9:15 AM".
+
+**The database's limits** (`time_clock_offline`; tests `supabase/tests/time_offline.sql`):
+- own shifts only (no person argument; foreman crew taps stay live), staff of that company only (guests, other
+  companies and anon refused);
+- the tapped time at most 12 hours before now, not in the future (2 minutes' clock skew allowed, recorded as now);
+- not before the person's last clock-out, a clock-out not before its own clock-in or lunch start;
+- unapproved entries only;
+- the live clock's rules otherwise (location notice, a real project or "Other location", one open shift, the lunch
+  question);
+- the same tap sent twice (an answer lost on a weak connection) returns the same entry, never a second shift;
+- a clock-out that arrives after the 6 pm / 12-hour sweep auto-closed the shift closes it at the tapped time.
+
+**Known limit:** the tapped time is the phone's own clock. Someone could set their phone's clock back (within the
+12 hours and after their last clock-out). That is why every such entry is marked, shows "Recorded offline: tapped …,
+sent …" under **Needs a look** on the office review page, and is never counted as checked until the office accepts it.
+
+**Shown:** office review (Needs a look and each entry's line), the person's own week on the Time page
+("Recorded offline · tapped 7:02 AM, sent 9:15 AM"), and the flag pill "Recorded offline".
 
 ## Tests
 
@@ -113,7 +156,8 @@ needs a database function, so it is **described here and not built** (see "Needs
   - the sign-out wipe.
 - `scripts/rehearsal/offline.cjs` (browser, Playwright offline mode):
   - lists from the device copy;
-  - clock offline refused clearly (timestamped clock-in waits for the owner, D1);
+  - clock in and out offline: waits on the phone, lands with the tapped time and the offline mark, a 13-hour-old tap is
+    refused with its reason; the office review and the person's week show "Recorded offline";
   - a daily log offline that lands later;
   - a punch note offline that lands later, and the conflict dialog;
   - a photo offline that uploads later;

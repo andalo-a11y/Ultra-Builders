@@ -10,7 +10,7 @@
 // origin AND the frame's window. Words: hub.clock.* (src/lib/i18n). Motion: the assistant panel's values
 // (src/hub/assistant.ts, copied from the globals.css tokens; the Hub has none of its own).
 
-export type ClockState = { on: boolean; project: string; since: string };
+export type ClockState = { on: boolean; project: string; ref?: string; since: string };
 
 const ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 1.6"/><path d="M9.5 3h5"/></svg>`;
 
@@ -27,6 +27,23 @@ export const CLOCK_STYLE = `<style>
 #ub-clock[data-on="true"] .ub-ck-dot{display:block}
 #ub-clock[aria-expanded="true"]{background:#f4f1ec;color:#141316;border-color:#f4f1ec}
 #ub-ck-scrim,#ub-ck .ub-ck-grab{display:none}
+#ub-clock[data-pending="true"]{border-color:rgba(240,182,74,.7)}
+#ub-clock[data-pending="true"] .ub-ck-dot{display:block;background:#f0b64a}
+#ub-ck-off{flex:1;min-height:0;overflow:auto;padding:14px 18px 22px;color:#fff;font:400 15px/1.45 "IBM Plex Sans",system-ui,sans-serif}
+#ub-ck-off[hidden]{display:none}
+#ub-ck-off h3{margin:6px 0 6px;font:600 17px "IBM Plex Sans",system-ui,sans-serif}
+#ub-ck-off p{margin:0 0 14px;color:rgba(255,255,255,.75)}
+#ub-ck-off .ub-ck-wait{color:#f0b64a}
+#ub-ck-off .ub-ck-err{color:#ffb4a8}
+#ub-ck-off .ub-ck-go{display:block;width:100%;min-height:56px;margin:0 0 10px;border-radius:16px;border:0;background:#2f9e5b;color:#fff;font:600 17px "IBM Plex Sans",system-ui,sans-serif;cursor:pointer;transition:transform 120ms var(--ub-ck-out)}
+#ub-ck-off .ub-ck-go:active{transform:scale(.98)}
+#ub-ck-off .ub-ck-go.out{background:#c2463c}
+#ub-ck-off .ub-ck-go.alt{background:rgba(255,255,255,.12)}
+#ub-ck-off .ub-ck-go:disabled{opacity:.45;cursor:default}
+#ub-ck-off .ub-ck-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+#ub-ck-off .ub-ck-chips button{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:#fff;font:500 14px "IBM Plex Sans",system-ui,sans-serif;cursor:pointer}
+#ub-ck-off .ub-ck-chips button[aria-pressed="true"]{background:#f4f1ec;color:#141316;border-color:#f4f1ec}
+#ub-ck iframe[hidden]{display:none}
 #ub-ck{position:fixed;top:calc(var(--ub-ck-gap) + env(safe-area-inset-top,0px));right:var(--ub-ck-gap);bottom:var(--ub-ck-gap);z-index:48;width:var(--ub-ck-w);max-width:calc(100vw - 2 * var(--ub-ck-gap));
   display:flex;flex-direction:column;overflow:hidden;border-radius:24px;background:rgba(20,19,21,.96);border:1px solid rgba(255,255,255,.12);
   box-shadow:0 30px 80px -24px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.06);
@@ -67,15 +84,19 @@ var btn=document.createElement("button");btn.type="button";btn.id="ub-clock";btn
 btn.innerHTML=${json(ICON)}+'<span class="ub-ck-l"></span><span class="ub-ck-dot"></span>';
 var bell=document.getElementById("top-bell");bar.insertBefore(btn,bell&&bell.parentNode===bar?bell:bar.firstChild);
 function since(){var t=Date.parse(st.since);if(!t)return "";var m=Math.max(0,Math.floor((Date.now()-t)/60000));return Math.floor(m/60)+"h "+String(m%60).padStart(2,"0")+"m";}
-function paint(){btn.setAttribute("data-on",String(!!st.on));var l=btn.querySelector(".ub-ck-l");
+// 0054 (owner OK 2026-12-12): with no signal, a tap is kept in the Hub's outbox (src/hub/shim.ts, window.__ubOffline)
+// with the time it was made and sent when signal returns; the button shows what is waiting on top of the server's state.
+var OB=window.__ubOffline&&window.__ubOffline.clock?window.__ubOffline:null,server=st;
+function applyPending(){if(!OB)return;var x=OB.clockState(server,OB.clockTaps());st={on:x.on,project:x.project,ref:x.ref,since:x.since,pending:x.pending};}
+function paint(){btn.setAttribute("data-on",String(!!st.on));btn.setAttribute("data-pending",String(!!st.pending));var l=btn.querySelector(".ub-ck-l");
   var lab=st.on?L("hub.clock.on")+" · "+since():L("hub.clock.in");l.textContent=lab;
-  var tip=st.on?L("hub.clock.onTip",{project:st.project||"",time:since()}):L("hub.clock.tip");btn.title=tip;btn.setAttribute("aria-label",tip);
+  var tip=(st.on?L("hub.clock.onTip",{project:st.project||"",time:since()}):L("hub.clock.tip"))+(st.pending?" · "+L("hub.clock.pending"):"");btn.title=tip;btn.setAttribute("aria-label",tip);
   document.querySelectorAll("[data-ub-clock-state]").forEach(function(el){el.hidden=el.getAttribute("data-ub-clock-state")!==(st.on?"on":"off");});
   document.querySelectorAll("[data-ub-clock-since]").forEach(function(el){el.textContent=since();});
   document.querySelectorAll("[data-ub-clock-project]").forEach(function(el){el.textContent=st.project||"";});
   document.querySelectorAll("[data-ub-clock-dot]").forEach(function(el){el.setAttribute("data-on",String(!!st.on));});}
 paint();setInterval(paint,30000);
-var open=false,dock=null,scrim=null,frame=null,loaded=null,loadedAt=0;
+var open=false,dock=null,scrim=null,frame=null,panel=null,loaded=null,loadedAt=0,lunch=null,errMsg="";
 function phone(){return matchMedia("(max-width:760px)").matches;}
 function pid(){var s=document.getElementById("proj-sel");var v=s&&s.value;return v&&v.indexOf("__")!==0?String(v).slice(0,200):"";}
 function src(){var p=pid();return "/clock/embed"+(p?"?project="+encodeURIComponent(p):"");}
@@ -88,11 +109,12 @@ function build(){
   var x=document.createElement("button");x.type="button";x.className="ub-ck-x";x.setAttribute("aria-label",L("hub.clock.close"));x.textContent="\\u2715";x.addEventListener("click",function(){show(false);});
   h.appendChild(b);h.appendChild(a);h.appendChild(x);
   frame=document.createElement("iframe");frame.title=L("hub.clock.title");frame.setAttribute("allow","geolocation");frame.setAttribute("referrerpolicy","same-origin");
-  dock.appendChild(g);dock.appendChild(h);dock.appendChild(frame);document.body.appendChild(scrim);document.body.appendChild(dock);drag(g);
+  panel=document.createElement("div");panel.id="ub-ck-off";panel.hidden=true;panel.setAttribute("aria-live","polite");
+  dock.appendChild(g);dock.appendChild(h);dock.appendChild(frame);dock.appendChild(panel);document.body.appendChild(scrim);document.body.appendChild(dock);drag(g);
 }
 function show(v){
   if(v===open)return;open=v;if(v&&!dock)build();
-  if(v){var s=src();if(loaded!==s||Date.now()-loadedAt>300000){loaded=s;loadedAt=Date.now();frame.src=s;}var ask=document.getElementById("ub-ask");if(ask&&ask.getAttribute("aria-expanded")==="true")ask.click();}
+  if(v){if(OB&&navigator.onLine===false)mode(true);else{mode(false);var s=src();if(loaded!==s||Date.now()-loadedAt>300000){loaded=s;loadedAt=Date.now();frame.src=s;}}var ask=document.getElementById("ub-ask");if(ask&&ask.getAttribute("aria-expanded")==="true")ask.click();}
   dock.setAttribute("data-open",String(v));scrim.setAttribute("data-open",String(v));dock.inert=!v;
   btn.setAttribute("aria-expanded",String(v));document.documentElement.classList.toggle("ub-ck-open",v);
   if(v){if(!phone())try{frame.focus();}catch(e){}}else if(dock.contains(document.activeElement)||document.activeElement===frame)btn.focus({preventScroll:true});
@@ -105,14 +127,56 @@ function drag(g){
     if(dy<6||dy>120||v>0.6)show(false);}
   g.addEventListener("pointerup",up);g.addEventListener("pointercancel",up);
 }
-// speed step 2 (docs/plans/offline-and-local-copy.md): with no signal the clock says so instead of a blank frame. Taps
-// are not kept on the phone yet: recording the time a tap was made needs a database function the owner hasn't OK'd.
-function offline(){if(navigator.onLine!==false)return false;var t=document.getElementById("toast");if(t){t.textContent=L("hub.clock.offline");t.hidden=false;setTimeout(function(){t.hidden=true;},6000);}return true;}
+// The offline panel (instead of the frame, which needs signal): clock in at the project open in the Hub, clock out
+// (with the lunch answer the database asks for), or switch to the open project. The tap's time is read first; a
+// location reading is added only if the phone already allows it and has one within 4 s, else none ("location not
+// checked"). Pages without the Hub's outbox (Bills, Cost Book, ...) keep the old "needs a connection" message.
+function mode(off){if(!panel)return;panel.hidden=!off;frame.hidden=off;if(off)renderOff();}
+function pname(){var s=document.getElementById("proj-sel");var o=s&&s.options&&s.options[s.selectedIndex];return o?String(o.text||"").slice(0,200):"";}
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+function renderOff(){
+  if(!panel)return;panel.textContent="";var p=pid(),nm=pname()||p;
+  panel.appendChild(el("h3","",L("hub.clock.offTitle")));panel.appendChild(el("p","",L("hub.clock.offNote")));
+  if(st.pending)panel.appendChild(el("p","ub-ck-wait",L("hub.clock.offWaiting",{n:st.pending})));
+  if(errMsg)panel.appendChild(el("p","ub-ck-err",errMsg));
+  function go(lbl,cls,fn){var b=el("button","ub-ck-go"+(cls?" "+cls:""),lbl);b.type="button";b.addEventListener("click",function(){b.disabled=true;fn();});panel.appendChild(b);return b;}
+  if(!st.on){
+    if(!p){panel.appendChild(el("p","",L("hub.clock.offPick")));return;}
+    go(L("hub.clock.offIn",{project:nm}),"",function(){tap("in",p,nm);});return;
+  }
+  panel.appendChild(el("p","",L("hub.clock.offLunch")));
+  var ch=el("div","ub-ck-chips");ch.setAttribute("role","group");ch.setAttribute("aria-label",L("hub.clock.offLunch"));var out;
+  [["30","hub.clock.l30"],["45","hub.clock.l45"],["60","hub.clock.l60"],["none","hub.clock.lno"]].forEach(function(o){
+    var b=el("button","",L(o[1]));b.type="button";b.setAttribute("aria-pressed",String(lunch===o[0]));
+    b.addEventListener("click",function(){lunch=o[0];ch.querySelectorAll("button").forEach(function(x){x.setAttribute("aria-pressed",String(x===b));});out.disabled=false;});ch.appendChild(b);});
+  panel.appendChild(ch);
+  out=go(L("hub.clock.offOut"),"out",function(){tap("out",null,null,lunch);});out.disabled=!lunch;
+  if(p&&p!==st.ref)go(L("hub.clock.offSwitch",{project:nm}),"alt",function(){tap("switch",p,nm);});
+}
+function where(cb){var done=false;function fin(v){if(!done){done=true;cb(v);}}setTimeout(function(){fin(null);},4000);
+  try{if(!navigator.permissions||!navigator.geolocation)return fin(null);
+    navigator.permissions.query({name:"geolocation"}).then(function(q){if(q.state!=="granted")return fin(null);
+      navigator.geolocation.getCurrentPosition(function(x){fin({lat:x.coords.latitude,lng:x.coords.longitude,acc:Math.round(x.coords.accuracy)});},function(){fin(null);},{enableHighAccuracy:true,timeout:3500,maximumAge:600000});},function(){fin(null);});
+  }catch(e){fin(null);}}
+function tap(action,p,nm,ln){
+  var at=new Date().toISOString();   // the moment of the tap: this is the time recorded
+  where(function(loc){var t={action:action,at:at};if(action!=="out"){t.project=p;t.name=nm;}if(ln)t.lunch=ln;
+    if(loc){t.lat=loc.lat;t.lng=loc.lng;t.acc=loc.acc;}
+    if(OB.clock(t)){errMsg="";lunch=null;applyPending();paint();show(false);}else renderOff();});
+}
+if(OB){
+  OB.ready.then(function(){applyPending();paint();});
+  addEventListener("ub-clock:sync",function(e){var d=e.detail||{};if(d.state&&typeof d.state==="object")server={on:d.state.on===true,project:String(d.state.project||"").slice(0,200),ref:String(d.state.ref||"").slice(0,200),since:String(d.state.since||"").slice(0,40)};
+    errMsg=d.error?String(d.error).slice(0,300):"";loaded=null;applyPending();paint();if(open&&panel&&!panel.hidden)renderOff();});
+  addEventListener("offline",function(){if(open)mode(true);});
+  addEventListener("online",function(){if(open&&panel&&!panel.hidden){mode(false);loaded=src();loadedAt=Date.now();frame.src=loaded;}});
+}
+function offline(){if(navigator.onLine!==false||OB)return false;var t=document.getElementById("toast");if(t){t.textContent=L("hub.clock.offline");t.hidden=false;setTimeout(function(){t.hidden=true;},6000);}return true;}
 btn.addEventListener("click",function(){if(!open&&offline())return;show(!open);});
 document.addEventListener("click",function(e){var t=e.target.closest&&e.target.closest("[data-ub-clock]");if(t){e.preventDefault();if(offline())return;show(true);}});
 addEventListener("message",function(e){
   if(e.origin!==O||!frame||e.source!==frame.contentWindow)return;var d=e.data||{};
-  if(d.type==="ub-clock:state"){st={on:d.on===true,project:typeof d.project==="string"?d.project.slice(0,200):"",since:typeof d.since==="string"?d.since.slice(0,40):""};paint();}
+  if(d.type==="ub-clock:state"){server={on:d.on===true,project:typeof d.project==="string"?d.project.slice(0,200):"",ref:typeof d.ref==="string"?d.ref.slice(0,200):"",since:typeof d.since==="string"?d.since.slice(0,40):""};st=server;applyPending();paint();}
   else if(d.type==="ub-clock:close")show(false);
 });
 addEventListener("keydown",function(e){if(e.key==="Escape"&&open){show(false);}});

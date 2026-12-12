@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/Toast";
-import { WORK_LABEL, addDays, csv, dayOf, download, dur, fmtDay, fmtTime, hrs, overtime, spanMin, toLocal, today, mondayOf, workedMin, type TimeEntry } from "@/lib/time";
+import { WORK_LABEL, offlineTaps, addDays, csv, dayOf, download, dur, fmtDay, fmtTime, hrs, overtime, spanMin, toLocal, today, mondayOf, workedMin, type TimeEntry } from "@/lib/time";
 import { accept, addEntry, approveWeek, correct, deleteEntry, setForeman } from "../actions";
 import { Flag, OTHER, Where, cleanPlace, placeOk } from "../TimeClock";
 import Select from "@/components/Select";
@@ -27,6 +27,8 @@ export function needs(e: TimeEntry, t: T): { text: string; tone: "red" | "amber"
   if (e.dispute) out.push({ text: t("off.rv.n.disputed", { text: e.dispute }), tone: "blue" });
   if (e.in_flag === "off_site" || e.out_flag === "off_site") out.push({ text: t("off.rv.n.offsite"), tone: "red" });
   if (e.in_flag === "no_location" || e.out_flag === "no_location") out.push({ text: t("off.rv.n.noloc"), tone: "amber" });
+  // 0054: a tap made with no signal and sent later (the phone's time; location not checked)
+  for (const o of offlineTaps(e)) out.push({ text: o.sent ? t("off.rv.n.offline", { tap: fmtTime(o.tap, t.lang), sent: fmtTime(o.sent, t.lang) }) : t("off.rv.n.offlineNoSent", { tap: fmtTime(o.tap, t.lang) }), tone: "amber" });
   if (e.lunch_answer === "none") out.push({ text: e.no_lunch_reason ? t("off.rv.n.noLunchWhy", { why: hasKey("off.rv.nl." + e.no_lunch_reason) ? t(("off.rv.nl." + e.no_lunch_reason) as Key) : e.no_lunch_reason }) : t("off.rv.n.noLunch"), tone: "amber" });
   const lm = lunchMin(e);
   if (lm !== null && lm < 30) out.push({ text: t("off.rv.n.short", { n: lm }), tone: "blue" });
@@ -144,6 +146,7 @@ export default function Review({ week, entries, changes, people, projects, crew 
                           {fmtTime(e.clock_in, t.lang)} – {e.clock_out ? fmtTime(e.clock_out, t.lang) : t("off.rv.stillIn")}{e.break_min ? " · " + t("off.rv.breakMin", { n: e.break_min }) : ""}
                           {" "}{t("off.rv.in")} <Flag f={e.in_flag} /> {e.in_flag === "off_site" && t("off.rv.away", { d: km(e.in_dist_m) })}
                           {e.clock_out && <> {t("off.rv.out")} <Flag f={e.out_flag} /> {e.out_flag === "off_site" && t("off.rv.away", { d: km(e.out_dist_m) })}</>}
+                          {offlineTaps(e).map((o, i) => <span key={i} className="faint"> · {o.sent ? t("off.rv.n.offline", { tap: fmtTime(o.tap, t.lang), sent: fmtTime(o.sent, t.lang) }) : t("off.rv.n.offlineNoSent", { tap: fmtTime(o.tap, t.lang) })}</span>)}
                           {spanMin(e, now) > 720 && <span className="h-pill p-amber">{t("off.rv.longShift")}</span>}
                           {e.approved_at && <span className="h-pill p-green">{t("off.rv.approved")}</span>}
                         </div>

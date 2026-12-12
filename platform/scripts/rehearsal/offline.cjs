@@ -2,7 +2,11 @@
 // docs/plans/offline-and-local-copy.md; DATA-MAP §8ao). MADE-UP data only. Playwright's own offline mode
 // (context.setOffline) and refused requests stand in for a job site with no signal.
 //  - lists show from the device copy when the server can't be reached;
-//  - the clock says it needs a connection (clock-in with the tapped time waits for the owner: plan "Needs the owner" 1);
+//  - the clock with no signal (0054, owner OK 2026-12-12): a clock-in and a clock-out tapped offline wait on the phone
+//    ("Saved on this phone — will send when you have signal", the clock shows the pending state) and land with the
+//    tapped time and the "offline" mark; the office review and the person's week show "Recorded offline"; a tap the
+//    database refuses (more than 12 hours old) is dropped and the reason is shown;
+//  - the Hub speed timer (0054): one report per page load, no names or ids; owner sees /settings/speed, field doesn't;
 //  - a daily log kept offline is saved when signal returns;
 //  - a punch change made offline lands, in order, through the normal save with its version;
 //  - "This changed while you were offline": Keep mine / Take theirs, never a silent overwrite;
@@ -59,6 +63,9 @@ function cleanup() {
   sql(`delete from contacts where company_id = '${CO_ID}' and email = 'client@rehearsal.test'`);
   sql(`update projects set hub_ref = ${saved.ref ? lit(saved.ref) : "null"} where id = '${WEB_PROJ}'`);
   if (saved.field && !saved.assigned) sql(`delete from project_assignments where project_id = '${WEB_PROJ}' and user_id = '${saved.field}'`);
+  if (saved.field) sql(`delete from time_entry_changes where entry_user = '${saved.field}' and entry_id in (select id from time_entries where user_id = '${saved.field}' and (in_flag = 'offline' or out_flag = 'offline'));
+       delete from time_entries where user_id = '${saved.field}' and (in_flag = 'offline' or out_flag = 'offline')`);
+  if (saved.field && saved.consentAdded) sql(`delete from time_consents where company_id = '${CO_ID}' and user_id = '${saved.field}'`);
   if (saved.field) sql(`update company_members set foreman = ${saved.foreman === "t"}, money = ${saved.money === "t"} where company_id = '${CO_ID}' and user_id = '${saved.field}'`);
 }
 async function ensureUser(email, name) {
@@ -101,10 +108,23 @@ async function openLog(p) {
   sql(`update company_members set foreman = true, money = false where company_id = '${CO_ID}' and user_id = '${field}'`);
   for (const [id, title] of [["offreh1", "Offline rehearsal: hinge"], ["offreh2", "Offline rehearsal: trim"], ["offreh3", "Offline rehearsal: outlet cover"], ["offreh4", "Offline rehearsal: photo"]])
     H.seed("punch", id, { title, status: "todo", note: "" });
+  // the clock (3a): no open shift, the location notice accepted (made-up data)
+  sql(`delete from time_entries where company_id = '${CO_ID}' and user_id = '${field}' and clock_out is null`);
+  saved.consentAdded = !sql(`select 1 from time_consents where company_id = '${CO_ID}' and user_id = '${field}'`);
+  sql(`insert into time_consents (company_id, user_id, notice) values ('${CO_ID}', '${field}', 'Rehearsal notice') on conflict do nothing`);
+  const speedBefore = Number(sql(`select count(*) from hub_speed where company_id = '${CO_ID}'`) || 0);
   const b = await H.chromium.launch();
 
   // ================= 1. lists from the device copy (owner, desktop) =================
   const o = await H.login(b, "owner");
+  await openHub(o, "punch");
+  // 1b. the Hub speed timer: one report for this page load, without names, ids or addresses
+  const sp = await waitFor(() => { const r = sql(`select row_to_json(s) from hub_speed s where company_id = '${CO_ID}' order by id desc limit 1`); return Number(sql(`select count(*) from hub_speed where company_id = '${CO_ID}'`)) > speedBefore && r ? JSON.parse(r) : null; }, 25000);
+  check("Speed timer: the Hub page reported its load once (desktop, times and size)", !!sp && sp.form === "desktop" && ["project", "today"].includes(sp.view) && sp.usable_ms >= 0 && sp.first_ms >= 0 && sp.kb >= 0 && /^[0-9a-f]{24}$/.test(sp.device), JSON.stringify(sp));
+  check("…the row holds no person, project or address", !!sp && Object.keys(sp).sort().join(",") === "at,company_id,copy,device,first_ms,id,kb,load_ms,net,usable_ms,view,form".split(",").sort().join(","), JSON.stringify(sp && Object.keys(sp)));
+  await o.goto(H.BASE + "/settings/speed"); await sleep(800);
+  const spText = await o.locator("main").innerText().catch(() => "");
+  check("…the owner sees the speed page (by day, by connection)", /Hub speed on real phones/.test(spText) && /By day/.test(spText) && /By connection/.test(spText) && /Computer/.test(spText), spText.slice(0, 300));
   await openHub(o, "punch");
   const onScreen = async (p, t) => (await p.locator("#v-punch").innerText().catch(() => "")).includes(t);
   check("Online: the punch list shows (and is copied to the device)", await waitFor(() => onScreen(o, "Offline rehearsal: hinge"), 8000));
@@ -145,15 +165,68 @@ async function openLog(p) {
   guard.expect(f, /\/_blob\/|\/storage\/v1\//);   // pictures can't load while this phone is offline
   await openHub(f, "punch");
   check("Field: punch list online", await waitFor(() => onScreen(f, "Offline rehearsal: hinge"), 8000));
-  // 3a. the clock: needs a connection (the tapped-time clock-in waits for the owner's OK on a database function)
-  const entriesBefore = sql(`select count(*) from time_entries where user_id = '${field}'`);
-  await f.context().setOffline(true);
+  // 3a. the clock with no signal (0054): the tap waits on the phone with its time, then lands marked "offline"
+  const fieldSpeed = await waitFor(() => sql(`select form from hub_speed where company_id = '${CO_ID}' and form = 'phone' limit 1`), 20000);
+  check("Speed timer: the crew's phone reported too (form phone)", fieldSpeed === "phone");
+  const offRows = () => { const t = sql(`select coalesce(json_agg(row_to_json(e) order by clock_in), '[]') from (select id, clock_in, clock_out, in_flag, out_flag, in_sent_at, out_sent_at, in_lat, break_min from time_entries where user_id = '${field}' and (in_flag = 'offline' or out_flag = 'offline')) e`); return JSON.parse(t || "[]"); };
   const clockBtn = f.locator("#ub-clock");
-  if (await clockBtn.count()) {
-    await clockBtn.click(); await sleep(500);
-    const ct = await H.toastText(f);
-    check("Clock offline: says the clock needs a connection (no blank frame, nothing recorded)", /clock needs a connection/.test(ct) && (await f.locator('#ub-ck[data-open="true"]').count()) === 0, ct);
-  } else check("Clock offline: clock button present", false, "no #ub-clock on the field page");
+  check("Clock: the button is there", (await clockBtn.count()) === 1);
+  await f.context().setOffline(true);
+  await clockBtn.click();
+  const panelUp = await waitFor(async () => (await f.locator("#ub-ck-off:not([hidden])").count()) > 0, 5000);
+  const panelText = panelUp ? await f.locator("#ub-ck-off").innerText() : "";
+  check("Clock offline: the panel says no signal and offers Clock in at the open project (no blank frame)", /No signal/.test(panelText) && /Clock in at .+ now/.test(panelText) && /saved on this phone/i.test(panelText), panelText.slice(0, 200));
+  await f.locator("#ub-ck-off .ub-ck-go").first().click();
+  await sleep(600);
+  const tapIn = (await f.evaluate(() => window.__ubOffline.waiting())).find((x) => x.clock === "in");
+  const toast1 = await H.toastText(f);
+  const btnState = await clockBtn.evaluate((x) => ({ on: x.getAttribute("data-on"), pending: x.getAttribute("data-pending"), title: x.title }));
+  check("…tapped: 'Saved on this phone — will send when you have signal'", /Saved on this phone — will send when you have signal/.test(toast1), toast1);
+  check("…the clock shows on the clock, waiting to send", btnState.on === "true" && btnState.pending === "true" && /will send when you have signal/.test(btnState.title), JSON.stringify(btnState));
+  check("…kept on the phone, nothing in the database yet", !!tapIn && offRows().length === 0, JSON.stringify(tapIn));
+  await sleep(2500);   // the "sent" time is later than the tap
+  await f.context().setOffline(false);
+  const inRow = await waitFor(() => offRows()[0] || null, 20000);
+  const tapSec = tapIn ? new Date(Math.floor(Date.parse(tapIn.at) / 1000) * 1000).getTime() : 0;
+  check("Signal back: the clock-in lands with the TAPPED time, marked offline, sent later, no location read", !!inRow && Date.parse(inRow.clock_in) === tapSec && inRow.in_flag === "offline"
+    && Date.parse(inRow.in_sent_at) - Date.parse(inRow.clock_in) >= 2000 && inRow.in_lat === null && !inRow.clock_out, JSON.stringify(inRow) + " tap " + JSON.stringify(tapIn));
+  check("…history note 'Recorded offline: tapped …, sent …'", !!inRow && /^Recorded offline: tapped \d+:\d\d [AP]M, sent \d+:\d\d [AP]M$/.test(sql(`select reason from time_entry_changes where entry_id = '${inRow && inRow.id}' and action = 'clock_in'`)));
+  const btnAfter = await waitFor(async () => { const v = await clockBtn.evaluate((x) => ({ on: x.getAttribute("data-on"), pending: x.getAttribute("data-pending") })); return v.pending === "false" ? v : null; }, 8000);
+  check("…the clock button no longer shows waiting, and stays on the clock", !!btnAfter && btnAfter.on === "true" && (await pending(f)) === 0, JSON.stringify(btnAfter));
+  // clock out offline: the lunch answer first
+  await f.context().setOffline(true);
+  if ((await f.locator('#ub-ck[data-open="true"]').count()) === 0) await clockBtn.click();
+  await waitFor(async () => (await f.locator("#ub-ck-off:not([hidden])").count()) > 0, 5000);
+  const outBtn = f.locator("#ub-ck-off .ub-ck-go.out");
+  check("Clock out offline: asks about lunch first (button off until answered)", (await outBtn.count()) === 1 && (await outBtn.isDisabled()), await f.locator("#ub-ck-off").innerText().catch(() => ""));
+  await f.locator("#ub-ck-off .ub-ck-chips button").first().click();
+  await outBtn.click(); await sleep(600);
+  check("…tapped: waits on the phone, the clock shows off the clock (pending)", (await clockBtn.getAttribute("data-on")) === "false" && (await clockBtn.getAttribute("data-pending")) === "true" && (await pending(f)) === 1);
+  await sleep(1200);
+  await f.context().setOffline(false);
+  const outRow = await waitFor(() => { const r = offRows()[0]; return r && r.clock_out ? r : null; }, 20000);
+  check("Signal back: the clock-out lands with its tapped time, marked offline", !!outRow && outRow.out_flag === "offline" && Date.parse(outRow.out_sent_at) - Date.parse(outRow.clock_out) >= 1000, JSON.stringify(outRow));
+  await waitFor(async () => (await pending(f)) === 0, 8000);
+  // a tap the database refuses (more than 12 hours old): dropped, the reason shown, nothing recorded
+  await f.context().setOffline(true);
+  await f.evaluate((p) => window.__ubOffline.clock({ action: "in", at: new Date(Date.now() - 13 * 3600e3).toISOString(), project: p, name: "Old tap" }), PROJ);
+  await f.context().setOffline(false);
+  const refused = await waitFor(async () => { const t = await H.toastText(f); return /more than 12 hours old/.test(t) ? t : null; }, 20000);
+  check("Refused offline tap (13 h old): the reason is shown", !!refused, await H.toastText(f));
+  check("…nothing kept on the phone, nothing recorded, the clock shows the server's state", (await pending(f)) === 0 && offRows().length === 1 && (await clockBtn.getAttribute("data-on")) === "false");
+  // the office sees the mark; so does the person
+  await o.goto(H.BASE + "/time/review"); await sleep(1000);
+  const rv = await o.locator("main").innerText().catch(() => "");
+  check("Office review: 'Recorded offline: tapped …, sent …' needs a look", /Recorded offline: tapped \d+:\d\d [AP]M, sent \d+:\d\d [AP]M/.test(rv), rv.slice(0, 400));
+  const fw = await b.newPage({ storageState: await f.context().storageState(), viewport: PHONE.viewport });
+  await fw.goto(H.BASE + "/time"); await sleep(1000);
+  const fwText = await fw.locator("main").innerText().catch(() => "");
+  check("The person's own week shows 'Recorded offline · tapped …, sent …'", /Recorded offline/.test(fwText) && /tapped \d+:\d\d [AP]M, sent/.test(fwText), fwText.slice(0, 400));
+  await fw.goto(H.BASE + "/settings/speed"); await sleep(800);
+  check("Speed page: field staff can't open it", !/\/settings\/speed/.test(new URL(fw.url()).pathname), fw.url());
+  await fw.close();
+  await openHub(o, "punch");
+  await f.context().setOffline(true);
   // 3b. a punch change offline waits on the phone, then lands with its version
   const r1 = await hubCall(f, async (db, a) => { await db.doc(a).update({ status: "done", note: "Fixed with no signal" }); return true; }, P("offreh1"));
   await sleep(500);
@@ -250,8 +323,8 @@ async function openLog(p) {
   await Promise.all([f.waitForURL(/\/login/, { timeout: 15000 }).catch(() => {}),
     f.evaluate(() => { const x = document.createElement("form"); x.method = "post"; x.action = "/auth/signout"; document.body.appendChild(x); x.submit(); })]);
   await sleep(1500);
-  const after = await f.evaluate(async () => ({ dbs: indexedDB.databases ? (await indexedDB.databases()).map((d) => d.name) : null, keys: Object.keys(localStorage).filter((k) => /^ubh-|^ub-msg-outbox$/.test(k)) }));
-  check("Sign-out wipes the device store (IndexedDB ub-hub and the ubh-* keys)", /\/login/.test(f.url()) && after.dbs && !after.dbs.includes("ub-hub") && after.keys.length === 0, JSON.stringify(after));
+  const after = await f.evaluate(async () => ({ dbs: indexedDB.databases ? (await indexedDB.databases()).map((d) => d.name) : null, keys: Object.keys(localStorage).filter((k) => /^ubh-|^ub-msg-outbox$|^ub-speed-dev$/.test(k)) }));
+  check("Sign-out wipes the device store (IndexedDB ub-hub, the ubh-* keys and the speed timer's device id)", /\/login/.test(f.url()) && after.dbs && !after.dbs.includes("ub-hub") && after.keys.length === 0, JSON.stringify(after));
 
   // ================= 6. a guest (client portal) gets no store =================
   const client = await ensureUser("client@rehearsal.test", "Carla Client");

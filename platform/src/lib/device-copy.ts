@@ -5,10 +5,12 @@
 //  - localStorage "ubh-pre:…" (which lists to ask for first), "ubh-lnk:…" (the pictures' storage links),
 //    "ubh-dl:…" (unsent daily logs, 0042);
 //  - localStorage "ub-msg-outbox": chat messages not sent yet (0029). It was kept across sign-outs before speed step 2
-//    and is not per person, so the next person on a shared phone could have sent them: it now goes too.
+//    and is not per person, so the next person on a shared phone could have sent them: it now goes too;
+//  - IndexedDB "ub-hub" also holds clock taps made with no signal (0054, §8ap): they go with the outbox;
+//  - localStorage "ub-speed-dev": the random device id of the Hub speed timer (0054, §8aq, src/hub/speedtimer.ts).
 export const DEVICE_DB = "ub-hub";
 export const DEVICE_KEY_PREFIXES = ["ubh-pre:", "ubh-lnk:", "ubh-dl:"] as const;
-export const DEVICE_KEYS = ["ub-msg-outbox"] as const;
+export const DEVICE_KEYS = ["ub-msg-outbox", "ub-speed-dev"] as const;
 
 type Store = { readonly length: number; key(i: number): string | null; removeItem(k: string): void };
 export function forgetDeviceCopy(env: { indexedDB?: { deleteDatabase(n: string): unknown }; localStorage?: Store } = globalThis as never) {

@@ -75,11 +75,13 @@ var UBO = (function(){
     return false;
   }
 
-  // ---- the queue: [{id, s (scope), at, path, op, data, want, before, base, isNew} | {id, s, at, file: {lid, name, type, size}}] ----
+  // ---- the queue: [{id, s (scope), at, path, op, data, want, before, base, isNew} | {id, s, at, file: {lid, name, type, size}}
+  //      | {id, s, at, clock: {action, at, project, name, lat, lng, acc, lunch}}] ----
+  // A clock tap (0054) is never combined with anything: each tap is sent on its own, in order, with the time it was made.
   function add(q, e){
-    if (e.file) { q.push(e); return q; }
+    if (e.file || e.clock) { q.push(e); return q; }
     for (var i = q.length - 1; i >= 0; i--) {
-      var x = q[i]; if (x.file || x.path !== e.path || x.s !== e.s) continue;
+      var x = q[i]; if (x.file || x.clock || x.path !== e.path || x.s !== e.s) continue;
       // one entry per record: based on what was seen first, ending as wanted last
       if (e.op === "delete") { if (x.isNew) { q.splice(i, 1); return q; } x.op = "delete"; x.data = null; x.want = undefined; }
       else if (x.op === "merge" && e.op === "merge") { x.data = Object.assign({}, x.data || {}, e.data || {}); x.want = e.want; }
@@ -124,10 +126,27 @@ var UBO = (function(){
   // a photo kept offline got its real id: rewrite the waiting saves (and anything else holding the local id)
   function swapIds(v, lid, rid){ return v === undefined ? v : JSON.parse(JSON.stringify(v).split(lid).join(rid)); }
   function relink(q, lid, rid){
-    q.forEach(function(x){ if (x.file) return; x.data = swapIds(x.data, lid, rid); x.want = swapIds(x.want, lid, rid); });
+    q.forEach(function(x){ if (x.file || x.clock) return; x.data = swapIds(x.data, lid, rid); x.want = swapIds(x.want, lid, rid); });
     return q;
   }
-  return {KEEP_MS: KEEP_MS, canon: canon, same: same, isList: isList, mergeList: mergeList, merge3: merge3, clash: clash, pick: pick,
+  // ---- clock taps made offline (0054): what the clock shows while they wait, and a tap's shape ----
+  var CLOCK_ACTIONS = {"in": 1, out: 1, "switch": 1};
+  function clockTap(t){
+    return !!t && typeof t === "object" && CLOCK_ACTIONS[t.action] === 1 && typeof t.at === "string" && !isNaN(Date.parse(t.at))
+      && (t.action === "out" || (typeof t.project === "string" && /^[A-Za-z0-9_.~:@+-]{1,200}$/.test(t.project)));
+  }
+  // state = {on, project, ref, since} as the server last said; the taps still waiting go on top, in order
+  function clockState(state, q){
+    var st = {on: !!(state && state.on), project: (state && state.project) || "", ref: (state && state.ref) || "", since: (state && state.since) || "", pending: 0};
+    (q || []).forEach(function(x){
+      var t = x && x.clock; if (!clockTap(t)) return;
+      st.pending++;
+      if (t.action === "out") { st.on = false; st.project = ""; st.ref = ""; st.since = ""; }
+      else { st.on = true; st.project = t.name || t.project; st.ref = t.project; st.since = t.at; }
+    });
+    return st;
+  }
+  return {KEEP_MS: KEEP_MS, clockTap: clockTap, clockState: clockState, canon: canon, same: same, isList: isList, mergeList: mergeList, merge3: merge3, clash: clash, pick: pick,
     isMoney: isMoney, add: add, fresh: fresh, decide: decide, keepMine: keepMine, relink: relink, swapIds: swapIds};
 })();
 `;

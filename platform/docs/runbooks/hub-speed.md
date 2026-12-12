@@ -92,3 +92,44 @@ save queue runs inline before the Hub's own code. What step 2 changes is weak or
 straight away instead of failing, and punch, schedule, daily-log and photo saves wait on the phone and are sent when
 signal returns (rehearsal suite `offline`). The machine was busier than for step 1, so the absolute times above are not
 comparable with the step 1 table.
+
+## Step 3: a speed timer on the team's real phones (owner OK 2026-12-12) — `0054_offline_clock_and_speed.sql`
+
+The numbers above come from the rehearsal copy. To get numbers from the crew's real phones, the staff Hub page (Today is
+the same page) reports its own load **once per page load** (`src/hub/speedtimer.ts` → `POST /api/hub/speed` →
+`hub_speed_add`). Privacy: DATA-MAP §8aq.
+
+**Exactly what is stored** (table `hub_speed`, one row per Hub page load):
+
+| Column | What | Example |
+|---|---|---|
+| `company_id` | the company (for the wall between companies) | — |
+| `at` | when the server got it | 2026-12-12 07:14 |
+| `device` | a random id made on the device (localStorage `ub-speed-dev`), only to count devices; deleted on sign-out | `9f2c…` (24 hex) |
+| `view` | Today (Company View) or a project | `project` |
+| `form` | phone (≤ 760 px wide) or desktop | `phone` |
+| `net` | the browser's connection estimate (Chrome/Android only) | `3g`, or `unknown` |
+| `first_ms` | first content on screen | 820 |
+| `usable_ms` | the first Hub list on screen (from the server or the phone's copy) | 1,940 |
+| `load_ms` | page fully loaded | 2,600 |
+| `kb` | data transferred so far (files the browser already had count 0) | 350 |
+| `copy` | the first list came from the phone's copy | true |
+
+Not stored: no user id, name, email, address/URL, project, record id or location. Not sent when the page opened or was
+put in the background, or with no signal.
+
+**Limits:** the database accepts it only from staff of that company; at most 200 reports per person per day (a
+separate counter, person + day + count, kept 2 days and never joined to the timings); rows older than 60 days are
+deleted on each new report. Only the owner and admins can read the rows (RLS); nobody can change or delete them.
+
+**Where the owner sees it:** Team → "Hub speed on real phones ›" (`/settings/speed`, owner/admin only): per day, phone
+and computer, the typical (median) and slow (90th percentile) time until the first list is on screen; and per
+connection type, the same plus first content and typical data size, over the last 7 or 30 days.
+
+**Owner steps:** run `0054` (it also holds the offline clock, plan `docs/plans/offline-and-local-copy.md`), then deploy.
+Before 0054 runs the reports are ignored (the website keeps working) and the page says it isn't set up yet.
+
+Tests: `supabase/tests/hub_speed.sql` (other company, guest, anon, worker/office can't read, no direct writes, bad
+values, 200/day, 60 days), `scripts/offline.test.mjs` (the timer code parses and never reads the address, location or
+names; sign-out wipes the device id), rehearsal `offline` (one report per load, its columns, the owner page; field staff
+can't open it).
