@@ -47,7 +47,7 @@ const groupOf = (m, id) => (m.find(([, l]) => l.includes(id)) || [null])[0];
 // guests with a portal (same way as devices.cjs): a client and a sub, made for the run
 const GUESTS = [["client-nav", "client", "Nora Nav"], ["sub-nav", "sub", "Sid Nav"]];
 const made = [];   // [portal, user id]
-let hubRefWas = null;
+let hubRefWas = null, movedFrom = null;   // movedFrom: a project another suite auto-created for the Hub project (plans auto-link, 2026-12-11)
 async function makeGuest([login, kind, name]) {
   const API = process.env.NEXT_PUBLIC_SUPABASE_URL, SECRET = process.env.REHEARSAL_SECRET, email = `${login}@rehearsal.test`;
   let id = sql(`select coalesce((select id::text from auth.users where email = '${email}'), '')`);
@@ -74,7 +74,13 @@ async function makeGuest([login, kind, name]) {
 function linkProject() {
   if (hubRefWas !== null) return;
   hubRefWas = sql(`select coalesce(hub_ref, '') from projects where id = '${WEB_PROJ}'`);
-  if (!hubRefWas && !sql(`select 1 from projects where hub_ref = '${H.PROJ}'`)) sql(`update projects set hub_ref = '${H.PROJ}' where id = '${WEB_PROJ}'`); else hubRefWas = "keep";
+  if (!hubRefWas) {
+    // an earlier suite may have opened Plans on this Hub project, which now makes a website project for it on its own;
+    // borrow the link for this run (put back in cleanup) so the portal and "on the job" checks use the seeded project
+    movedFrom = sql(`select coalesce((select id::text from projects where hub_ref = '${H.PROJ}' and id <> '${WEB_PROJ}' limit 1), '')`) || null;
+    if (movedFrom) sql(`update projects set hub_ref = null where id = '${movedFrom}'`);
+    sql(`update projects set hub_ref = '${H.PROJ}' where id = '${WEB_PROJ}'`);
+  } else hubRefWas = "keep";
 }
 let was = null, langWas = null;
 function cleanup() {
@@ -89,6 +95,7 @@ function cleanup() {
     }
     sql(`delete from contacts where company_id = '${CO_ID}' and email in ('client-nav@rehearsal.test', 'sub-nav@rehearsal.test')`);
     if (hubRefWas === "") { sql(`update projects set hub_ref = null where id = '${WEB_PROJ}'`); hubRefWas = null; }
+    if (movedFrom) { sql(`update projects set hub_ref = '${H.PROJ}' where id = '${movedFrom}'`); movedFrom = null; }
   } catch (e) { console.error("cleanup:", e.message); }
 }
 
