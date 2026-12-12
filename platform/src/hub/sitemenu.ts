@@ -24,6 +24,8 @@ export interface SiteMenuOpts {
   crew: boolean; clock: ClockState | null; assist: boolean;
   /** money switch on (Cost Book always); off: Cost Book only when the database lets them read it (book) */
   money: boolean; book: boolean;
+  /** the company logo's address (lib/branding.ts logoUrl), shown on My Settings as in the Hub; null: the icon */
+  logo?: string | null;
 }
 
 const esc = (s: string) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -82,7 +84,7 @@ export function siteMenuHtml(o: SiteMenuOpts): string {
     return list ? `<div class="ubm-grp"${g ? ` data-grp="${esc(g)}"` : ""}>${head ? `<div class="ubm-h" role="presentation">${esc(head)}</div>` : ""}${list}</div>` : "";
   }).join("");
   const tool = ([id, href, key, icon]: (typeof TOOLS)[number]) =>
-    `<a class="ubm-a ubm-tool" id="ubm-t-${id}" href="${href}"${id === "assistant" && o.assist ? " data-ubm-ask" : ""} aria-label="${L(key)}" title="${L(key)}"${onPath(o.path, href) ? ' aria-current="page"' : ""}>${svg(MENU_ICONS[icon] ?? [])}<span class="ubm-l">${L(key)}</span></a>`;
+    `<a class="ubm-a ubm-tool" id="ubm-t-${id}" href="${href}"${id === "assistant" && o.assist ? " data-ubm-ask" : ""} aria-label="${L(key)}" title="${L(key)}"${onPath(o.path, href) ? ' aria-current="page"' : ""}>${id === "me" && o.logo ? `<img class="ubm-logo" src="${esc(o.logo)}" alt="">` : svg(MENU_ICONS[icon] ?? [])}<span class="ubm-l">${L(key)}</span></a>`;
   const mine = TOOLS.filter(([id]) => o.menu.tools.includes(id) && (id !== "assistant" || o.assist));
   const tools = mine.length ? `<div class="ubm-grp ubm-tools" data-grp="tools"><div class="ubm-h" role="presentation">${L("hub.nav.tools")}</div>${mine.filter((x) => !x[4]).map(tool).join("")}${
     mine.some((x) => x[4]) ? `<button type="button" class="ubm-a ubm-tool ubm-moretools" aria-expanded="false" aria-controls="ubm-mt" aria-label="${L("hub.tools.more")}" title="${L("hub.tools.more")}">${svg(MENU_ICONS.dots)}<span class="ubm-l">${L("hub.tools.more")}</span></button><div class="ubm-mt" id="ubm-mt" hidden>${mine.filter((x) => x[4]).map(tool).join("")}</div>` : ""}</div>` : "";
@@ -157,6 +159,7 @@ export const SITE_MENU_CSS = `
   color:rgba(255,255,255,.72);text-decoration:none;font:inherit;cursor:pointer;
   transition:background-color var(--dur-press,120ms) var(--ease-out,cubic-bezier(0.23,1,0.32,1)),color var(--dur-press,120ms) var(--ease-out,cubic-bezier(0.23,1,0.32,1)),transform var(--dur-press,120ms) var(--ease-out,cubic-bezier(0.23,1,0.32,1))}
 .ubm-a svg{width:20px;height:20px;flex:none}
+.ubm-logo{width:22px;height:22px;flex:none;border-radius:6px;object-fit:cover}
 .ubm-a:active{transform:scale(.97)}
 @media (hover:hover) and (pointer:fine){.ubm-a:hover{background:rgba(255,255,255,.08);color:#fff}}
 .ubm-a[aria-current="page"]{background:#f4f1ec;color:#141316}

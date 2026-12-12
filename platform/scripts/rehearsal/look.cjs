@@ -52,8 +52,10 @@ async function makePng(p, w, h) {
   const dims = await p.evaluate(() => { const i = document.querySelector(".look-logo-mark img"); return i ? [i.naturalWidth, i.naturalHeight] : null; });
   check("Logo upload: shown in settings, square 512 px", !!dims && dims[0] === 512 && dims[1] === 512, JSON.stringify(dims));
   await p.reload(); await sleep(1200);
-  const side = await p.evaluate(() => { const i = document.querySelector(".gs-brand .gmark img"); return i ? i.naturalWidth : 0; });
-  check("Side menu shows the logo instead of the letters", side > 0, String(side));
+  // one menu (owner 2026-12-11): the side menu is the Hub's; as in the Hub, My Settings (Tools › More Tools) shows the logo
+  await p.reload(); await sleep(1200);
+  const side = await p.evaluate(() => { const i = document.querySelector("#ubm-t-me img"); return i ? i.naturalWidth : 0; });
+  check("Side menu: My Settings shows the logo instead of the icon", side > 0, String(side));
   await p.screenshot({ path: SH + "look-1-settings.png", fullPage: false });
 
   // ---- background: a gradient ----
@@ -124,9 +126,10 @@ async function makePng(p, w, h) {
 
   // ---- a new company is asked to choose ----
   sql(`update companies set branding = '{}' where id = '${Y}'`);
-  await o.goto(BASE + "/home"); await sleep(1500);
+  // the question moved from the old Home page to Team & Settings (one menu, owner 2026-12-11); /home now opens the Hub
+  await o.goto(BASE + "/settings/company"); await sleep(1500);
   const asked = await o.getByText("Choose your background").count();
-  check("New company: Home asks to choose a background", asked > 0);
+  check("New company: Team & Settings asks to choose a background", asked > 0);
   check("New company: starts plain", !/url\(/.test(await wall(o)), (await wall(o)).slice(0, 60));
   await o.screenshot({ path: SH + "look-3-new-company.png" });
   await o.getByRole("button", { name: "Skip" }).click(); await sleep(1500); await o.reload(); await sleep(1000);

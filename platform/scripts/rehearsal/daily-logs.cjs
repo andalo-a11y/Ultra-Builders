@@ -2,7 +2,7 @@
 // The foreman (field@) fills today's log on a phone from the clock's crew list, the weather and a few taps, loses signal
 // (kept on the phone, "Not sent yet"), sends it in under a minute; EAS Framing is refused as a sub. Office (office@) on a
 // desktop sees the hours, signs it off (locked: edits refused, notes only), starts the change-order record from the
-// "could cost" delay, lists every day and downloads the PDF. The owner (owner@) sees every job on /daily-logs (a job with
+// "could cost" delay, lists every day and downloads the PDF. The owner (owner@) sees every job in Daily Log › All Jobs (/daily-logs opens it; a job with
 // crew on the clock and no log is "Missing"), has the assistant draft a client update ("AI draft" until published),
 // publishes it, and switches the Updates screen on for the client's portal. The client (client@) reads only the
 // published updates, on desktop and phone, with no names, hours or drafts; a sub portal can't get the screen; another
@@ -248,16 +248,18 @@ function makePortal(email, name, org, kind, screens) {
 
   // ================= 3. the owner: every job, client updates =================
   const o = await login("owner", DESK);
-  await o.goto(H.BASE + `/daily-logs?from=${YDAY}&to=${TODAY}`); await sleep(1500);
-  const all1 = await text(o, "main");
-  check("Daily Logs page: every job, today's log signed off", /Granite Ridge/i.test(all1) && /Signed off/.test(all1), all1.slice(0, 300));
+  // one menu (owner 2026-12-11): every job is the Daily Log tab's "All Jobs" view; the old /daily-logs address opens it
+  await o.goto(H.BASE + `/daily-logs?from=${YDAY}&to=${TODAY}`); await o.waitForSelector("#v-dailylog .ub-dl-li[data-job]", { timeout: 20000 }).catch(() => {}); await sleep(1500);
+  const all1 = await text(o, "#v-dailylog");
+  check("Daily Log › All Jobs (from /daily-logs): every job, today's log signed off", /\/hub#dailylog$/.test(o.url()) && /Granite Ridge/i.test(all1) && /Signed off/.test(all1), o.url() + " " + all1.slice(0, 300));
   check("…and the job with crew on the clock but no log shows Missing", /Fox Farm/i.test(all1) && /Missing/.test(all1), all1.slice(0, 300));
-  check("…it is in the menu", (await o.locator('a[href="/daily-logs"]').count()) > 0);
+  check("…it is in the menu (Daily Log, with All Jobs for managers)", (await o.locator('nav.side .side-btn[data-tab="dailylog"]').count()) > 0 && (await o.locator('#v-dailylog [data-dl-all][aria-pressed="true"]').count()) === 1);
   await shot(o, "09-owner-all-jobs", true);
   const op = await login("owner", PHONE);
-  await op.goto(H.BASE + `/daily-logs?from=${YDAY}&to=${TODAY}`); await sleep(1500);
-  check("Daily Logs page fits a phone", await op.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  await op.goto(H.BASE + `/daily-logs?from=${YDAY}&to=${TODAY}`); await op.waitForSelector("#v-dailylog .ub-dl-li[data-job]", { timeout: 20000 }).catch(() => {}); await sleep(1500);
+  check("All Jobs fits a phone", (await op.locator("#v-dailylog .ub-dl-li[data-job]").count()) > 0 && await op.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   await shot(op, "10-owner-all-jobs-phone", true);
+  await o.goto("about:blank");   // the next step opens /hub#dailylog afresh (a hash-only change doesn't reload)
   // the assistant drafts the client update; it stays "AI draft" until the owner publishes it
   await openLog(o);
   await o.locator(".ub-dl-seg button", { hasText: "Client updates" }).click(); await sleep(1000);

@@ -41,7 +41,7 @@ const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
     await p.waitForFunction((ids) => ids.every((id) => [...document.images].some((i) => i.src.includes(id) && i.complete && i.naturalWidth > 0)), photoIds, { timeout: 15000 }).catch(() => {});
     const shown = await p.evaluate((ids) => ids.map((id) => [...document.images].some((i) => i.src.includes(id) && i.complete && i.naturalWidth > 0)), photoIds);
     check(`${p.who}: Site Photos shows both seeded photos, loaded`, shown.length === 2 && shown.every(Boolean), shown);
-    await p.goto(H.BASE + "/messages"); await H.openTab(p, "punch");
+    await p.goto(H.BASE + "/projects"); await H.openTab(p, "punch");
     const pid = files.find((f) => f.colls.includes("punch")).id;
     await p.locator(`img[src*="${pid}"]`).first().scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});   // card photos load lazily
     await p.waitForFunction((id) => [...document.images].some((i) => i.src.includes(id) && i.complete && i.naturalWidth > 0), pid, { timeout: 10000 }).catch(() => {});
@@ -56,7 +56,7 @@ const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
   const bad = crypto.createHash("md5").update("files-shown-missing").digest("hex");
   try { H.seed("photos", "fs_broken", { date: "2026-12-02", building: "Garage", count: 1, thumbs: [{ f: "/_blob/" + bad, name: "missing.jpg" }] });
   const n0 = guard.problems.length; guard.silent = true;
-  await owner.goto(H.BASE + "/messages"); await H.openTab(owner, "photos");                     // a fresh load (the record was put in by SQL)
+  await owner.goto(H.BASE + "/projects"); await H.openTab(owner, "photos");                     // a fresh load (the record was put in by SQL)
   await owner.locator(`img[src*="${bad}"]`).first().scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
   await H.sleep(3000);
   const caught = guard.problems.slice(n0);

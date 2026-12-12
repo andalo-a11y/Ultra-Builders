@@ -5,7 +5,7 @@ import { nameOf } from "@/lib/data";
 import { isAdmin, roleHelpL, roleL, ROLE_LABEL } from "@/lib/roles";
 import { getT } from "@/lib/i18n/server";
 import type { CompanyRole } from "@/lib/types";
-import { CompanyBackground, LogoPicker } from "@/components/LookSettings";
+import { ChooseBackgroundPrompt, CompanyBackground, LogoPicker } from "@/components/LookSettings";
 import { CompanyName, DomainAccess, HubSyncKey, InviteStaff, MemberRow, PendingInvite } from "./TeamClient";
 export async function generateMetadata() { return { title: (await getT())("off.tm.team") }; }
 
@@ -38,6 +38,8 @@ export default async function Team() {
   return (
     <>
       <div className="top"><h1 style={{ fontSize: 18 }}>{admin ? t("off.tm.team") : t("off.tm.company")}</h1></div>
+      {/* a new company is asked to choose its background (on the old Home page until the one menu, owner 2026-12-11) */}
+      {admin && co.branding?.chosen !== true && <ChooseBackgroundPrompt companyId={co.id} />}
       <div className="page stack" style={{ gap: 22, maxWidth: 900 }}>
         <CompanyName id={co.id} name={co.name} canEdit={admin} />
 

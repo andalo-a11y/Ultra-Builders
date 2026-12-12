@@ -4,6 +4,7 @@ import type { Lang } from "@/lib/i18n";
 import { BUILT_SLOTS } from "@/lib/menu-def";
 import { assistantOn, menuPerson } from "@/lib/menu";
 import { hubMenu } from "@/hub/nav";
+import { logoUrl } from "@/lib/branding";
 import { withSiteMenu, type SiteMenuOpts } from "@/hub/sitemenu";
 
 // The one menu for a staff member on a page that isn't the Hub (src/hub/sitemenu.ts), read as the signed-in person:
@@ -27,7 +28,7 @@ export async function siteMenuFor(sb: SupabaseClient, ctx: Ctx, lang: Lang, path
   const p = { ...menuPerson(ctx, money), slots: BUILT_SLOTS };
   return {
     menu: hubMenu(p, lang, { clock: !!clock, unread, menu: ctx.prefs.menu }),
-    lang, path, company: ctx.active.name, crew: field, clock, assist: assistantOn(ctx.active.role),
+    lang, path, company: ctx.active.name, logo: logoUrl(ctx.active.branding), crew: field, clock, assist: assistantOn(ctx.active.role),
     money, book: !!bookRes?.data?.length,
   };
 }

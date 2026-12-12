@@ -99,13 +99,13 @@ const timeRows = (email) => sql(`select count(*) from time_entries where user_id
     check(`field: event status → ${st}`, await waitFor(() => (row(P("events", "gaps_events")) || {}).status === st), await H.toastText(f));
   }
   H.seed("events", "gaps_events_del", { title: N + "Event to delete", date: days(6) });
-  await f.goto(H.BASE + "/messages"); await H.openTab(f, "calendar");
+  await f.goto(H.BASE + "/projects"); await H.openTab(f, "calendar");
   await fw(P("events", "gaps_events_del"), "delete"); await settle();
   check("field: deletes an event", await waitFor(() => !row(P("events", "gaps_events_del"))), await H.toastText(f));
   // closeout: edit due / notes, attach through the form, delete
   await fw(P("closeout", "gaps_closeout"), "merge", { due: days(2), notes: "Field note" }); await settle();
   check("field: edits a closeout item's due date and notes", await waitFor(() => { const r = row(P("closeout", "gaps_closeout")) || {}; return r.due === days(2) && r.notes === "Field note"; }), await H.toastText(f));
-  await f.goto(H.BASE + "/messages"); await H.openTab(f, "closeout");
+  await f.goto(H.BASE + "/projects"); await H.openTab(f, "closeout");
   await f.locator(`#v-closeout tr[data-open-cl="gaps_closeout"]`).click(); await sleep(500);
   await f.locator("#modal .ub-att input[type=file]").setInputFiles(H.screenshotFile("gaps-closeout.png"));
   await waitFor(async () => (await f.locator("#modal .ub-att .bar").count()) === 0 && (await f.locator("#modal .ub-att li").count()) === 1, 15000);
@@ -114,17 +114,17 @@ const timeRows = (email) => sql(`select count(*) from time_entries where user_id
   await fw(P("closeout", "gaps_closeout"), "delete"); await settle();
   check("field: deletes a closeout item", await waitFor(() => !row(P("closeout", "gaps_closeout"))), await H.toastText(f));
   // documents: delete one without a cost
-  await f.goto(H.BASE + "/messages"); await H.openTab(f, "documents");
+  await f.goto(H.BASE + "/projects"); await H.openTab(f, "documents");
   await fw(P("documents", "gaps_documents"), "delete"); await settle();
   check("field: deletes a document without a change-order cost", await waitFor(() => !row(P("documents", "gaps_documents"))), await H.toastText(f));
   // punch: the statuses a board drag saves
-  await f.goto(H.BASE + "/messages"); await H.openTab(f, "punch");
+  await f.goto(H.BASE + "/projects"); await H.openTab(f, "punch");
   for (const st of ["doing", "done", "todo"]) {
     await fw(P("punch", "gaps_punch"), "merge", { status: st }); await settle();
     check(`field: punch item moved to ${st}`, await waitFor(() => (row(P("punch", "gaps_punch")) || {}).status === st), await H.toastText(f));
   }
   // RFIs: attach a file (the RFI form's file box)
-  await f.goto(H.BASE + "/messages"); await H.openTab(f, "rfis");
+  await f.goto(H.BASE + "/projects"); await H.openTab(f, "rfis");
   const rf = await H.hubCall(f, async (db, a) => { await db.doc(a.path).update({ attachments: a.att }); return true; },
     { path: P("rfis", "gaps_rfis"), att: (row(P("phases", "gaps_phases")) || {}).attachments || [] });
   await settle();
