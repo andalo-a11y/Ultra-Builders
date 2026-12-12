@@ -68,7 +68,7 @@ async function makeFiles() {
   }
   // the page's own date box can't take a nonsense date; through the data API a nonsense date is refused or, if kept, the page still works
   const bad = await H.apiWrite(o, INV("abuse_baddate"), "set", { vendor: T + "Bad date", amount: 10, invoiceDate: "2026-13-45", dueDate: "yesterday" });
-  await o.goto(H.BASE + "/home"); await openTab(o, "invoices");
+  await o.goto(H.BASE + "/projects"); await openTab(o, "invoices");
   check("A nonsense date sent to the API: refused, or the Invoices page still opens without errors", (bad.status >= 400 || !o.errs.length) && (await o.locator("#v-invoices").isVisible()), `status ${bad.status} ${o.errs.join(" | ").slice(0, 160)}`);
   H.wipe("invoices", `doc_id = 'abuse_baddate'`);
   // 0034: the database checks amounts and dates itself, so skipping the page's form guards (src/hub/guards.ts) and
@@ -105,13 +105,13 @@ async function makeFiles() {
   await invForm(o, { vendor: T + "Double", no: "D-1", amount: "50" });
   await o.locator("#i-save").dblclick(); await sleep(2500);
   check("Double-clicking Save adds the invoice once", invCount(`data->>'vendor' = '${T}Double'`) === 1, String(invCount(`data->>'vendor' = '${T}Double'`)));
-  await o.goto(H.BASE + "/home"); await sleep(600); await openTab(o, "invoices");
+  await o.goto(H.BASE + "/projects"); await sleep(600); await openTab(o, "invoices");
   await invForm(o, { vendor: T + "Back", no: "B-1", amount: "60" }); await save(o);
   await o.goBack(); await sleep(1500); await o.goForward().catch(() => {}); await sleep(2000);
   check("Back (and Forward) after a save: no second copy, no page errors", invCount(`data->>'vendor' = '${T}Back'`) === 1 && !o.errs.length, o.errs.join(" | ").slice(0, 200));
 
   // ---- offline mid-save ----
-  await o.goto(H.BASE + "/home"); await openTab(o, "invoices");
+  await o.goto(H.BASE + "/projects"); await openTab(o, "invoices");
   await invForm(o, { vendor: T + "Offline", no: "O-1", amount: "70" });
   await o.context().setOffline(true); await o.locator("#i-save").click(); await sleep(2500);
   const offMsg = (await H.toastText(o)) + " " + (await errText(o, "#i-err")) + " " + (await o.locator("body").innerText()).match(/offline|connection|couldn.t save|not saved|retry/i);
@@ -129,7 +129,7 @@ async function makeFiles() {
   check("…and the person is sent to sign in again, never shown a raw error", /sent to sign-in|sign in/i.test(exMsg) && !/Unexpected token|JSON/.test(exMsg), exMsg);
 
   // ---- two tabs editing the same record ----
-  await o.goto(H.BASE + "/home"); await openTab(o, "closeout");
+  await o.goto(H.BASE + "/projects"); await openTab(o, "closeout");
   await clForm(o, T + "Two tabs"); await save(o, "#cl-save");
   const tid = await waitFor(() => clId(T + "Two tabs"));
   const o2 = await o.context().newPage(); o2.errs = []; o2.on("pageerror", (e) => o2.errs.push(e.message));
@@ -169,7 +169,7 @@ async function makeFiles() {
   await o2.close();
 
   // ---- uploads on a closeout item ----
-  await o.goto(H.BASE + "/home"); await openTab(o, "closeout"); await openCl(o, tid);
+  await o.goto(H.BASE + "/projects"); await openTab(o, "closeout"); await openCl(o, tid);
   const att = () => ((row(CL(tid)) || {}).attachments || []);
   const up = async (f, wait = 60000) => { await o.locator("#modal .ub-att input[type=file]").setInputFiles(path.join(FX, f));
     await waitFor(async () => (await o.locator("#modal .ub-att .bar").count()) === 0, wait, 500); await sleep(500); };

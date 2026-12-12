@@ -5,7 +5,9 @@ import { getT } from "@/lib/i18n/server";
 import PrefsForm from "./PrefsForm";
 import PasswordForm from "./PasswordForm";
 import { MyBackground } from "@/components/LookSettings";
-import { lockedFor, menuItems } from "@/lib/menu";
+import { lockedFor, menuItems, menuPerson, staffMenuPages } from "@/lib/menu";
+import { BUILT_SLOTS, mapSavedMenu } from "@/lib/menu-def";
+import { supabaseServer } from "@/lib/supabase/server";
 import { LangSwitch } from "@/components/I18n";
 export async function generateMetadata() { return { title: (await getT())("off.me.title") }; }
 
@@ -13,6 +15,12 @@ export default async function Me() {
   const ctx = await getCtx();
   const locked = lockedFor(ctx.active?.role);
   const t = await getT();
+  // Menu: staff hide / reorder the one menu (its Hub tabs, pages and Tools; old saved addresses mapped, nothing lost);
+  // guests their own short website menu. Field crew: the money switch decides whether the Money entries are listed.
+  const money = ctx.active?.role === "field" ? (await (await supabaseServer()).rpc("my_money", { p_company: ctx.active.id })).data === true : true;
+  const menu = ctx.active ? staffMenuPages({ ...menuPerson(ctx, money), slots: BUILT_SLOTS }, t.lang)
+    : menuItems(ctx, t.lang).map(({ href, label }) => ({ href, label, locked: locked.includes(href) }));
+  const prefs = ctx.active ? { ...ctx.prefs, ...(ctx.prefs.menu ? { menu: mapSavedMenu(ctx.prefs.menu) } : {}) } : ctx.prefs;
   return (
     <>
       <div className="top"><h1 style={{ fontSize: 18 }}>{t("off.me.title")}</h1></div>
@@ -25,8 +33,7 @@ export default async function Me() {
             <LangSwitch />
           </div>
         </section>
-        <PrefsForm name={ctx.name} email={ctx.email} prefs={ctx.prefs}
-          menu={menuItems(ctx, t.lang).map(({ href, label }) => ({ href, label, locked: locked.includes(href) }))} />
+        <PrefsForm name={ctx.name} email={ctx.email} prefs={prefs} menu={menu} />
         {(ctx.active || ctx.guestOf[0]) && (
           <section id="background" className="sbox">
             <div className="section-title"><h2>{t("off.me.bg")}</h2></div>
@@ -43,7 +50,7 @@ export default async function Me() {
           <div className="card">
             <table className="t"><tbody>
               {ctx.companies.map((c) => <tr key={c.id}><td style={{ fontWeight: 600 }}>{c.name}</td><td className="muted">{roleL(t, c.role)}</td>
-                <td style={{ textAlign: "right" }}>{(c.role === "owner" || c.role === "admin") && c.id === ctx.active?.id && <Link className="btn sm" href="/settings/company">{t("off.me.rename")}</Link>}</td></tr>)}
+                <td style={{ textAlign: "right" }}>{(c.role === "owner" || c.role === "admin") && c.id === ctx.active?.id && <Link className="btn sm" style={{ whiteSpace: "normal", textAlign: "center" }} href="/settings/company">{t("off.me.rename")}</Link>}</td></tr>)}
               {ctx.guestOf.map((g) => <tr key={g.project_id}><td style={{ fontWeight: 600 }}>{g.project_name}</td><td className="muted">{guestL(t, g.role)} · {t("off.me.invitedBy", { company: g.company_name })}</td><td /></tr>)}
             </tbody></table>
           </div>

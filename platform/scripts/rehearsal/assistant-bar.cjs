@@ -1,9 +1,10 @@
 // Rehearsal: the assistant in the TOP BAR (owner approved 2026-12-07). Fake data only; the fake model (fake-claude.mjs)
 // and the real function code (assistant-host.mjs) answer, as in assistant.cjs.
-// Checks: the owner sees "✦ Ask" in the top bar on Home, My Work, Time and every Hub tab, on a computer and a phone;
+// Checks: the owner sees "✦ Ask" in the top bar on the website pages (Time, Projects, Client Portals: one menu, the Hub's
+// top bar, owner 2026-12-11) and every Hub tab, on a computer and a phone;
 // it opens (computer: side card that narrows the page; phone: bottom sheet), sends a message, closes with Esc, the
 // close button, dragging the sheet down and tapping outside; ⌘J/Ctrl+J toggles; the Hub passes the open project and
-// tab; nothing is covered while it's closed (Hub "+ New", the item drawer's buttons, bottom bars, Home pill); field,
+// tab; nothing is covered while it's closed (Hub "+ New", the item drawer's buttons, bottom bars); field,
 // office (not in NEXT_PUBLIC_ASSISTANT_ROLES) and guests don't get it; /assistant/embed needs sign-in, can be framed
 // only by this website, and every other page still refuses to be framed.
 // Screenshots: $REHEARSAL_DIR/shots/assistant-bar/ (or $AI_BAR_SHOTS).
@@ -75,50 +76,57 @@ const WIDE = { width: 1700, height: 950 };
   const b = await chromium.launch();
 
   // ================= owner, computer: website pages =================
+  // one menu (owner 2026-12-11): website pages have the Hub's top bar, with the same ✦ Ask as the Hub (#ub-ask, panel
+  // #ub-ai with the assistant in its frame); /home and /my-work now open Today in the Hub
   const o = await login(b, "owner");
-  for (const path of ["/home", "/my-work", "/time"]) {
-    await o.goto(BASE + path); await o.waitForSelector(".gbar");
-    check(`Computer ${path}: ✦ Ask in the top bar`, await visible(o, ".gbar .gask") && (await o.locator(".gbar .gask").innerText()).includes("Ask"));
-    check(`Computer ${path}: no floating assistant button`, (await o.locator(".ai-fab").count()) === 0);
+  const SITE = ["/time", "/projects", "/portals"];   // (not Messages: the rehearsal stack runs without realtime)
+  for (const path of SITE) {
+    await o.goto(BASE + path); await o.waitForSelector("#ubm");
+    check(`Computer ${path}: ✦ Ask in the top bar (one menu)`, await visible(o, "header.topbar #ub-ask") && (await o.locator("#ub-ask").innerText()).includes("Ask") && (await o.locator("#ub-ask").count()) === 1);
+    check(`Computer ${path}: no floating assistant button, no second Ask`, (await o.locator(".ai-fab, .gask, #ai-dock").count()) === 0);
   }
-  await o.goto(BASE + "/home"); await o.waitForSelector(".gbar .gask"); await sleep(600);
-  await o.screenshot({ path: SH + "home-desktop-closed.png" });
-  check("Home closed: nothing of the assistant catches clicks", (await nothingCatches(o)) === true);
-  const padBefore = await o.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".gshell")).paddingRight));
-  await o.click(".gbar .gask"); await o.waitForSelector('#ai-dock[data-open="true"]'); await sleep(450);
-  check("Click opens the side panel", await isOpen(o, "#ai-dock"));
-  const gbarBottom = await o.evaluate(() => document.querySelector(".gbar .gask").getBoundingClientRect().bottom);
-  check("1300 px computer: the panel slides over the page, below the top bar", (await o.locator("#ai-dock").boundingBox()).y >= gbarBottom + 4 && (await onTop(o, ".gbar .gask")) === true && (await onTop(o, ".gbar .gsearch")) === true);
-  check("Message box has focus", await o.evaluate(() => document.activeElement?.closest(".ai-compose") !== null));
-  check("✦ Ask still visible and shows it's open", await visible(o, ".gbar .gask") && (await o.getAttribute(".gbar .gask", "aria-expanded")) === "true");
-  const hello = await askIn(o, "hello");
+  await o.goto(BASE + "/time"); await o.waitForSelector("#ub-ask"); await sleep(600);
+  await o.screenshot({ path: SH + "site-desktop-closed.png" });
+  check("Website page closed: nothing of the assistant catches clicks", (await nothingCatches(o)) === true);
+  const padBefore = await o.evaluate(() => parseFloat(getComputedStyle(document.body).paddingRight));
+  await o.click("#ub-ask"); await o.waitForSelector('#ub-ai[data-open="true"]');
+  const sf = hubFrame(o); await sf.locator(".ai-compose textarea").waitFor({ timeout: 15000 }); await sleep(450);
+  check("Click opens the side panel", await isOpen(o, "#ub-ai"));
+  check("1300 px computer: the panel slides over the page, below the top bar; ✦ and the clock stay usable",
+    (await o.locator("#ub-ai").boundingBox()).y >= (await o.locator("#ub-ask").boundingBox()).y + 44 && (await onTop(o, "#ub-ask")) === true && (await onTop(o, "#ub-clock")) === true);
+  check("✦ Ask still visible and shows it's open", await visible(o, "#ub-ask") && (await o.getAttribute("#ub-ask", "aria-expanded")) === "true");
+  const hello = await askIn(sf, "hello");
   check("Sends a message and the answer streams in", hello.includes("Hello from the rehearsal model."), hello.slice(0, 80));
-  await o.screenshot({ path: SH + "home-desktop-open.png" });
-  await o.keyboard.press("Escape");
-  check("Esc closes", await waitClosed(o, "#ai-dock"));
-  check("Closed: page width back", (await o.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".gshell")).paddingRight))) === padBefore);
+  await o.screenshot({ path: SH + "site-desktop-open.png" });
+  await sf.locator(".ai-compose textarea").click(); await o.keyboard.press("Escape");
+  check("Esc closes", await waitClosed(o, "#ub-ai"));
+  check("Closed: page width back", (await o.evaluate(() => parseFloat(getComputedStyle(document.body).paddingRight))) === padBefore);
   check("Closed: nothing of the assistant catches clicks", (await nothingCatches(o)) === true);
-  await o.keyboard.press("Control+j"); await sleep(400);
-  check("Ctrl+J opens", await isOpen(o, "#ai-dock"));
-  check("The chat is kept while closed", (await o.locator("#ai-dock .ai-msg").count()) >= 2);
-  await o.keyboard.press("Control+j");
-  check("Ctrl+J closes", await waitClosed(o, "#ai-dock"));
-  await o.keyboard.press("Meta+j"); await sleep(400);
-  check("⌘J opens", await isOpen(o, "#ai-dock"));
-  await o.click("#ai-dock button.ai-ibtn[aria-label=\"Close\"]");
-  check("Close button closes", await waitClosed(o, "#ai-dock"));
+  await o.keyboard.press("Control+j"); await sleep(500);
+  check("Ctrl+J opens", await isOpen(o, "#ub-ai"));
+  check("The chat is kept while closed", (await sf.locator(".ai-msg").count()) >= 2);
+  await sf.locator(".ai-compose textarea").click(); await o.keyboard.press("Control+j");
+  check("Ctrl+J closes", await waitClosed(o, "#ub-ai"));
+  await o.keyboard.press("Meta+j"); await sleep(500);
+  check("⌘J opens", await isOpen(o, "#ub-ai"));
+  await sf.locator('button.ai-ibtn[aria-label="Close"]').click();
+  check("Close button closes", await waitClosed(o, "#ub-ai"));
   // wide computer: the page narrows to make room instead of being covered
-  await o.setViewportSize(WIDE); await o.click(".gbar .gask"); await sleep(450);
-  const padOpen = await o.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".gshell")).paddingRight));
+  await o.setViewportSize(WIDE); await o.click("#ub-ask"); await sleep(600);
+  const padOpen = await o.evaluate(() => parseFloat(getComputedStyle(document.body).paddingRight));
   check("Wide computer: the page narrows to make room (not covered)", padOpen >= padBefore + 400, `${padBefore} → ${padOpen}`);
-  const dockBox = await o.locator("#ai-dock").boundingBox(), mainBox = await o.locator(".gmain").boundingBox();
+  const dockBox = await o.locator("#ub-ai").boundingBox(), mainBox = await o.locator(".gmain").boundingBox();
   check("Wide computer: panel and page don't overlap", mainBox.x + mainBox.width <= dockBox.x + 1, `main ends ${Math.round(mainBox.x + mainBox.width)}, panel starts ${Math.round(dockBox.x)}`);
-  await o.screenshot({ path: SH + "home-wide-open.png" });
-  await o.keyboard.press("Escape"); await waitClosed(o, "#ai-dock"); await o.setViewportSize(DESK.viewport);
+  await o.screenshot({ path: SH + "site-wide-open.png" });
+  await o.keyboard.press("Escape"); await waitClosed(o, "#ub-ai"); await o.setViewportSize(DESK.viewport);
   // narrower computer: slides over the page instead
-  await o.setViewportSize({ width: 1000, height: 800 }); await o.click(".gbar .gask"); await sleep(450);
-  check("Narrow computer: panel opens over the page (page width unchanged)", await isOpen(o, "#ai-dock") && (await o.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".gshell")).paddingRight))) === padBefore);
-  await o.keyboard.press("Escape"); await waitClosed(o, "#ai-dock"); await o.setViewportSize(DESK.viewport);
+  await o.setViewportSize({ width: 1000, height: 800 }); await o.click("#ub-ask"); await sleep(600);
+  check("Narrow computer: panel opens over the page (page width unchanged)", await isOpen(o, "#ub-ai") && (await o.evaluate(() => parseFloat(getComputedStyle(document.body).paddingRight))) === padBefore);
+  await o.keyboard.press("Escape"); await waitClosed(o, "#ub-ai"); await o.setViewportSize(DESK.viewport);
+  // the menu's Tools › Assistant opens the same panel on a website page (not a second one)
+  await o.click("#ubm-t-assistant"); await sleep(600);
+  check("Menu Tools › Assistant opens the same ✦ panel", await isOpen(o, "#ub-ai") && (await o.locator("#ub-ai").count()) === 1 && /\/time/.test(o.url()), o.url());
+  await o.keyboard.press("Escape"); await waitClosed(o, "#ub-ai");
 
   // ================= owner, computer: Project Hub =================
   await o.goto(BASE + "/hub"); await o.waitForSelector("#ub-ask"); await o.waitForFunction(() => { const s = document.getElementById("proj-sel"); return s && s.options.length > 1; });
@@ -204,7 +212,7 @@ const WIDE = { width: 1700, height: 950 };
   const r2 = await o.request.get(BASE + "/assistant/embed");
   const csp2 = r2.headers()["content-security-policy"] || "";
   check("/assistant/embed: framed only by this website", r2.status() === 200 && r2.headers()["x-frame-options"] === "SAMEORIGIN" && /frame-ancestors 'self'/.test(csp2) && !/frame-ancestors 'none'/.test(csp2), `${r2.headers()["x-frame-options"]} / ${(csp2.match(/frame-ancestors[^;]*/) || [])[0]}`);
-  for (const path of ["/hub", "/home", "/login", "/assistant/embedded", "/assistant", "/"]) {
+  for (const path of ["/hub", "/messages", "/time", "/login", "/assistant/embedded", "/assistant", "/"]) {
     const r = await o.request.get(BASE + path, { maxRedirects: 0 }).catch(() => null);
     const h = r ? r.headers() : {};
     check(`${path}: still refuses every frame`, h["x-frame-options"] === "DENY" && /frame-ancestors 'none'/.test(h["content-security-policy"] || ""), `${h["x-frame-options"]}`);
@@ -219,30 +227,29 @@ const WIDE = { width: 1700, height: 950 };
 
   // ================= owner, phone =================
   const ph = await login(b, "owner", PHONE);
-  for (const path of ["/home", "/my-work", "/time"]) {
-    await ph.goto(BASE + path); await ph.waitForSelector(".gbar");
-    check(`Phone ${path}: ✦ in the top bar`, await visible(ph, ".gbar .gask") && (await onTop(ph, ".gbar .gask")) === true);
+  for (const path of SITE) {
+    await ph.goto(BASE + path); await ph.waitForSelector("#ubm");
+    check(`Phone ${path}: ✦ in the top bar`, await visible(ph, "#ub-ask") && (await onTop(ph, "#ub-ask")) === true);
   }
-  await ph.goto(BASE + "/home"); await ph.waitForSelector(".gbar .gask"); await sleep(600);
-  check("Phone: ✦ sits next to search", await ph.evaluate(() => { const a = document.querySelector(".gbar .gask"); return a.previousElementSibling?.classList.contains("gsearch"); }));
-  check("Phone closed: bottom bar clickable", (await onTop(ph, ".gnav a")) === true, String(await onTop(ph, ".gnav a")));
+  await ph.goto(BASE + "/time"); await ph.waitForSelector("#ub-ask"); await sleep(600);
+  check("Phone: ✦ sits next to the clock", await ph.evaluate(() => { const a = document.getElementById("ub-ask"); return a.previousElementSibling?.id === "ub-clock"; }));
+  check("Phone closed: bottom bar clickable", (await onTop(ph, "#ubm .ubm-more")) === true, String(await onTop(ph, "#ubm .ubm-more")));
   check("Phone closed: nothing of the assistant catches taps", (await nothingCatches(ph)) === true);
-  await ph.screenshot({ path: SH + "home-phone-closed.png" });
-  await ph.tap(".gbar .gask"); await sleep(500);
-  const sheet = await ph.locator("#ai-dock").boundingBox();
-  check("Phone: opens as a bottom sheet (most of the screen)", await isOpen(ph, "#ai-dock") && Math.abs(sheet.y + sheet.height - 844) < 2 && sheet.height > 844 * 0.8 && sheet.width >= 389, JSON.stringify(sheet));
-  const phAns = await askIn(ph, "hello");
+  await ph.screenshot({ path: SH + "site-phone-closed.png" });
+  await ph.tap("#ub-ask"); const spf = hubFrame(ph); await spf.locator(".ai-compose textarea").waitFor({ timeout: 15000 }); await sleep(500);
+  const sheet = await ph.locator("#ub-ai").boundingBox();
+  check("Phone: opens as a bottom sheet (most of the screen)", await isOpen(ph, "#ub-ai") && Math.abs(sheet.y + sheet.height - 844) < 2 && sheet.height > 844 * 0.8 && sheet.width >= 389, JSON.stringify(sheet));
+  const phAns = await askIn(spf, "hello");
   check("Phone: sends a message", phAns.includes("Hello from the rehearsal model."));
-  await ph.locator(".ai-compose textarea").blur(); await sleep(200);
-  await ph.screenshot({ path: SH + "home-phone-open.png" });
-  await dragDown(ph, "#ai-dock .ai-grab");
-  check("Phone: dragging the sheet down closes it", await waitClosed(ph, "#ai-dock"));
-  await ph.tap(".gbar .gask"); await sleep(500);
-  await dragDown(ph, "#ai-dock .ai-grab", 40);
-  check("Phone: a short drag springs back (stays open)", await isOpen(ph, "#ai-dock"));
+  await ph.screenshot({ path: SH + "site-phone-open.png" });
+  await dragDown(ph, "#ub-ai .ub-ai-grab");
+  check("Phone: dragging the sheet down closes it", await waitClosed(ph, "#ub-ai"));
+  await ph.tap("#ub-ask"); await sleep(500);
+  await dragDown(ph, "#ub-ai .ub-ai-grab", 40);
+  check("Phone: a short drag springs back (stays open)", await isOpen(ph, "#ub-ai"));
   await ph.mouse.click(195, 30);
-  check("Phone: tapping the dimmed page closes it", await waitClosed(ph, "#ai-dock"));
-  check("Phone closed: bottom bar clickable again", (await onTop(ph, ".gnav a")) === true);
+  check("Phone: tapping the dimmed page closes it", await waitClosed(ph, "#ub-ai"));
+  check("Phone closed: bottom bar clickable again", (await onTop(ph, "#ubm .ubm-more")) === true);
 
   await ph.goto(BASE + "/hub"); await ph.waitForSelector("#ub-ask"); await sleep(1200);
   check("Phone Hub: ✦ in the top bar next to the clock", await visible(ph, "#ub-ask") && (await onTop(ph, "#ub-ask")) === true && (await onTop(ph, "#ub-clock")) === true);
@@ -272,8 +279,8 @@ const WIDE = { width: 1700, height: 950 };
   // ================= who doesn't get it =================
   for (const who of ["field", "office"]) {
     const p = await login(b, who);
-    await p.goto(BASE + "/home"); await p.waitForSelector(".gbar");
-    const site = await p.locator(".gask, .ai-fab, #ai-dock").count();
+    await p.goto(BASE + "/time"); await p.waitForSelector("#ubm");
+    const site = await p.locator(".gask, .ai-fab, #ai-dock, #ub-ask, #ub-ai").count();
     await p.goto(BASE + "/hub"); await sleep(1500);
     const hub = await p.locator("#ub-ask, #ub-ai").count();
     const emb = await p.request.get(BASE + "/assistant/embed");
@@ -283,7 +290,7 @@ const WIDE = { width: 1700, height: 950 };
   const g = await login(b, "sub");
   await g.goto(BASE + "/my-work"); await sleep(800);
   const gEmb = await g.request.get(BASE + "/assistant/embed");
-  check("Guest (sub): no assistant, embed page refused", (await g.locator(".gask, .ai-fab, #ai-dock").count()) === 0 && gEmb.status() === 404, String(gEmb.status()));
+  check("Guest (sub): no assistant, embed page refused", (await g.locator(".gask, .ai-fab, #ai-dock, #ub-ask, #ub-ai").count()) === 0 && gEmb.status() === 404, String(gEmb.status()));
 
   check("No page errors", !o.errs.length && !ph.errs.length && !g.errs.length, [...o.errs, ...ph.errs, ...g.errs].join(" | ").slice(0, 300));
   await b.close();

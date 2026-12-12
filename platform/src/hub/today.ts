@@ -4,11 +4,16 @@
 // only), every value escaped; shown above the overview and Company View only. The clock part follows the clock
 // panel live (src/hub/clock.ts updates [data-ub-clock-*]); the rest is as of page load.
 import { t, tn, type Lang } from "@/lib/i18n";
+import { isOverdue } from "@/lib/format";
+import type { MyWork } from "@/lib/my-work";
 
 export type TodayData = {
   clock: { on: boolean; project: string; since: string } | null;   // null: time tracking not set up
   crew: { name: string; project: string }[] | null;               // managers only
   work: { open: number; overdue: number };
+  /** My Work (the old /my-work page's sections, src/lib/my-work.ts) and the open projects' names; null: couldn't read */
+  myWork: MyWork | null;
+  projectNames: Record<string, string>;
   notes: { title: string; project: string; projectId: string; isNew: boolean }[];
   notesNew: number;
 };
@@ -41,6 +46,14 @@ main:has(> #v-overview:not([hidden])) > #ub-today,main:has(> #v-company:not([hid
 #ub-today .ubt-muted{color:rgba(255,255,255,.68)}
 #ub-today .ubt-foot{margin-top:auto;font-size:13px;color:rgba(255,255,255,.75)}
 #ub-today [hidden]{display:none!important}
+/* My Work: the person's own items, full width under the boxes (one menu, owner 2026-12-11: was the /my-work page) */
+#ub-today .ubt-work{grid-column:1/-1}
+#ub-today .ubt-work h4{margin:6px 0 2px;font:600 12.5px "IBM Plex Sans",system-ui,sans-serif;color:rgba(255,255,255,.8);display:flex;gap:8px;align-items:center}
+#ub-today .ubt-work h4 .n{font-weight:600;padding:0 7px;border-radius:999px;background:rgba(255,255,255,.1);font-size:11.5px}
+#ub-today .ubt-work h4.bad{color:#ff9d9d}
+#ub-today .ubt-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:4px 22px}
+#ub-today .ubt-row i{font-style:normal;font-size:12px;color:rgba(255,255,255,.68);flex:none}
+#ub-today .ubt-row i.ubt-bad{color:#ff9d9d}
 @media (max-width:760px){#ub-today{grid-template-columns:1fr;gap:10px;margin-bottom:12px}#ub-today .ubt{padding:12px 14px;border-radius:18px}}
 @media (pointer:coarse){#ub-today .ubt-go{height:44px}}
 @media print{#ub-today{display:none!important}}
@@ -57,14 +70,36 @@ export function todayHtml(d: TodayData, lang: Lang) {
     tiles.push(`<section class="ubt"><h3>${esc(t(lang, "hub.today.clock"))}</h3>${on}${off}${crew}</section>`);
   }
   const w = d.work;
-  tiles.push(`<section class="ubt"><h3>${esc(t(lang, "hub.today.myWork"))}</h3><div class="ubt-main"><span>${w.open
+  if (d.myWork) tiles.push(myWorkHtml(d, lang));
+  else tiles.push(`<section class="ubt"><h3>${esc(t(lang, "hub.today.myWork"))}</h3><div class="ubt-main"><span>${w.open
     ? `<span class="ubt-big">${w.open}</span> <span class="ubt-muted">${esc(t(lang, "hub.today.open"))}</span>${w.overdue ? ` · <b class="ubt-bad">${esc(tn(lang, "hub.today.overdue", w.overdue))}</b>` : ""}`
-    : `<span class="ubt-muted">${esc(t(lang, "hub.today.nothing"))}</span>`}</span><a class="ubt-go" href="/my-work">${esc(t(lang, "hub.today.see"))}</a></div></section>`);
+    : `<span class="ubt-muted">${esc(t(lang, "hub.today.nothing"))}</span>`}</span></div></section>`);
   if (d.notes.length) {
     const rows = d.notes.slice(0, 3).map((n) => `<a class="ubt-row" href="/projects/${ID.test(n.projectId) ? n.projectId : ""}/notes"><b>${esc(n.title)}</b><span>${esc(n.project)}</span>${n.isNew ? `<em>${esc(t(lang, "home.new"))}</em>` : ""}</a>`).join("");
     tiles.push(`<section class="ubt"><h3>${esc(t(lang, "home.guestH"))}<span class="n">${esc(d.notesNew ? t(lang, "home.nNew", { n: d.notesNew }) : t(lang, "home.nOpen", { n: d.notes.length }))}</span></h3>${rows}</section>`);
   }
   return `<div id="ub-today" aria-label="${esc(t(lang, "hub.today.title"))}" role="region">${tiles.join("")}</div>`;
+}
+
+// My Work: the sections of the old /my-work page (Overdue, Assigned to me, Waiting on my answer, Recently changed), each
+// item opening on its project page. Same items, same rules (src/lib/my-work.ts); 25 per section, as the page had.
+const SECTION: Record<string, Parameters<typeof t>[1]> = { overdue: "work.overdue", mine: "work.mine", waiting: "work.waiting", recent: "work.recent" };
+function myWorkHtml(d: TodayData, lang: Lang) {
+  const m = d.myWork!;
+  const day = (s: string) => { const x = new Date(s + "T12:00:00Z"); return isNaN(+x) ? s : x.toLocaleDateString(lang === "es" ? "es-US" : "en-US", { month: "short", day: "numeric", timeZone: "UTC" }); };
+  const row = (i: MyWork["sections"][number]["items"][number]) => {
+    const href = ID.test(i.project_id) && ID.test(i.id) ? `/projects/${i.project_id}?item=${i.id}` : "";
+    const late = isOverdue(i);
+    const inner = `<b>${esc(i.title || "")}</b><span>${esc(d.projectNames[i.project_id] ?? "")}</span>${i.due_date ? `<i${late ? ' class="ubt-bad"' : ""}>${esc(day(i.due_date))}</i>` : ""}`;
+    return href ? `<a class="ubt-row" href="${href}">${inner}</a>` : `<div class="ubt-row">${inner}</div>`;
+  };
+  const empty: Record<string, string> = { mine: t(lang, "work.mineEmpty"), recent: t(lang, "work.recentEmpty") };
+  const body = m.empty ? `<p class="ubt-muted" style="margin:0">${esc(t(lang, "work.emptyP"))}</p>`
+    : `<div class="ubt-cols">${m.sections.map((sec) => `<div class="ubt-sec" data-work="${sec.key}"><h4${sec.key === "overdue" ? ' class="bad"' : ""}>${esc(t(lang, SECTION[sec.key]))}<span class="n">${sec.items.length}</span></h4>${
+      sec.items.length ? sec.items.slice(0, 25).map(row).join("") : `<p class="ubt-muted" style="margin:2px 0 6px;font-size:13px">${esc(empty[sec.key] ?? "")}</p>`}${
+      sec.key === "mine" && m.nextDue.length ? `<p class="ubt-muted" style="margin:4px 0 0;font-size:12.5px">${esc(t(lang, "work.nextDue"))} ${esc(m.nextDue.join(", "))}</p>` : ""}</div>`).join("")}</div>`;
+  return `<section class="ubt ubt-work" id="ub-mywork"><h3>${esc(t(lang, "work.title"))}<span class="n">${esc(tn(lang, "work.openItems", m.open))}</span></h3>${body}
+<div class="ubt-foot"><a href="/settings/me#home">${esc(t(lang, "work.customize"))} ›</a></div></section>`;
 }
 
 /** Puts the Today boxes at the top of the Hub's main area (above the overview / Company View). Unchanged if the

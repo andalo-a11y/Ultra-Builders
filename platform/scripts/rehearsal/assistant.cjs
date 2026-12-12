@@ -23,7 +23,7 @@ async function login(b, who, vp = { width: 1300, height: 900 }) {
   await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
   await Promise.all([p.waitForURL(/home|my-work|hub/), p.click("form button.btn.primary")]);
   // staff land in the Project Hub since 2026-12-09; start from Home so a following "/hub#<tab>" is a fresh load
-  if (/\/hub/.test(p.url())) { await p.goto(BASE + "/home"); await sleep(300); }
+  if (/\/hub/.test(p.url())) { await p.goto(BASE + "/projects"); await sleep(300); }
   return p;
 }
 async function token(who) {
@@ -39,13 +39,15 @@ async function ask(tok, message, company = C1) {
   const text = body.split("\n\n").filter((l) => l.startsWith("data: ")).map((l) => JSON.parse(l.slice(6))).filter((e) => e.type === "text").map((e) => e.delta).join("");
   return { status: r.status, text, body };
 }
+// p: the panel (one menu, owner 2026-12-11: the top bar's ✦ Ask opens the assistant in its frame on every page)
 async function askInPanel(p, q) {
   const n = await p.locator(".ai-msg.assistant").count();
-  await p.fill(".ai-compose textarea", q); await p.keyboard.press("Enter");
-  await p.locator(".ai-msg.assistant").nth(n).waitFor();
-  await p.waitForSelector(".ai-send:not(.stop)", { timeout: 30000 });   // Send is back = the answer finished
+  await p.locator(".ai-compose textarea").fill(q); await p.locator(".ai-compose textarea").press("Enter");
+  await p.locator(".ai-msg.assistant").nth(n).waitFor({ timeout: 15000 });
+  await p.locator(".ai-send:not(.stop)").waitFor({ timeout: 30000 });   // Send is back = the answer finished
   return p.locator(".ai-msg.assistant").nth(n).innerText();
 }
+const panelOf = (p) => p.frameLocator("#ub-ai iframe");
 
 (async () => {
   sql(`delete from assistant_chats; delete from assistant_proposals; delete from assistant_usage; delete from assistant_settings;`);
@@ -56,16 +58,17 @@ async function askInPanel(p, q) {
 
   // ---- who sees it ----
   const field = await login(b, "field");
-  check("Field staff don't see the assistant while it is in testing", (await field.locator(".gask, .ai-fab").count()) === 0);
+  check("Field staff don't see the assistant while it is in testing", (await field.locator(".gask, .ai-fab, #ub-ask, #ub-ai").count()) === 0);
   const owner = await login(b, "owner");
-  check("Owner sees the assistant button in the top bar (no floating button)", (await owner.locator(".gbar .gask").count()) === 1 && (await owner.locator(".ai-fab").count()) === 0);
+  check("Owner sees the assistant button in the top bar (no floating button)", (await owner.locator("header.topbar #ub-ask").count()) === 1 && (await owner.locator(".ai-fab, .gask").count()) === 0);
   check("Owner has the Assistant page in the menu (no Suggestions inbox)", (await owner.locator('a[href="/assistant"]').count()) > 0 && (await owner.locator('a[href="/inbox"]').count()) === 0);
 
   // ---- chat in the panel ----
-  await owner.click(".gbar .gask");
-  const hello = await askInPanel(owner, "hello");
+  await owner.click("#ub-ask");
+  const P = panelOf(owner); await P.locator(".ai-compose textarea").waitFor({ timeout: 15000 });
+  const hello = await askInPanel(P, "hello");
   check("Answer streams into the panel", hello.includes("Hello from the rehearsal model."), hello.slice(0, 80));
-  const read = await askInPanel(owner, "READ " + INV);
+  const read = await askInPanel(P, "READ " + INV);
   check("Assistant reads a Hub record the owner may see", read.includes("Example Lumber"), read.slice(0, 120));
   check("Bank numbers are masked in what it read", !read.includes("102000021") && !read.includes("99887766554") && read.includes("0021"));
   const sent = fs.readFileSync(LOG, "utf8");
@@ -75,8 +78,8 @@ async function askInPanel(p, q) {
 
   // ---- suggestion → card in the chat → approve right there (0028) ----
   const before = sql(`select version from hub_docs where company_id='${C1}' and path='${INV}'`);
-  const sug = await askInPanel(owner, `SUGGEST ${INV} billStatus=open`);
-  const card = owner.locator(".ai-card").last();
+  const sug = await askInPanel(P, `SUGGEST ${INV} billStatus=open`);
+  const card = P.locator(".ai-card").last();
   await card.locator(".ai-card-b button").first().waitFor({ timeout: 10000 });
   check("Suggestion shown in the chat as a card with Approve / Edit / Reject", sug.includes("Suggested.") && (await card.getByRole("button", { name: "Approve", exact: true }).count()) === 1
     && (await card.getByRole("button", { name: "Edit", exact: true }).count()) === 1 && (await card.getByRole("button", { name: "Reject", exact: true }).count()) === 1, sug.slice(0, 160));
@@ -91,9 +94,9 @@ async function askInPanel(p, q) {
   check("Notes were kept (merge, not overwrite)", sql(`select data->>'notes' from hub_docs where company_id='${C1}' and path='${INV}'`).includes("Remit by wire"));
 
   // a suggestion made on an old version becomes stale instead of overwriting newer work
-  await askInPanel(owner, `SUGGEST ${INV} billStatus=paid`);
+  await askInPanel(P, `SUGGEST ${INV} billStatus=paid`);
   sql(`select private.hub_apply('${C1}', '${INV}', 'merge', '{"amount":"${4300 + Date.now() % 1000}.00"}'::jsonb, null, null, 'Office edit', 'web')`);
-  const card2 = owner.locator(".ai-card").last();
+  const card2 = P.locator(".ai-card").last();
   await card2.getByRole("button", { name: "Approve", exact: true }).click(); await sleep(2000);
   check("Stale card explains why nothing was saved", (await card2.innerText()).toLowerCase().includes("record changed"));
   check("Record changed since the suggestion → marked stale, not applied", sql(`select status from assistant_proposals order by created_at desc limit 1`) === "stale" && sql(`select data->>'billStatus' from hub_docs where company_id='${C1}' and path='${INV}'`) === "open");
@@ -115,16 +118,16 @@ async function askInPanel(p, q) {
   check("Usage recorded", Number(sql(`select count(*) from assistant_usage`)) >= 4);
 
   // ---- reopen and delete a chat ----
-  await owner.goto(BASE + "/home"); await owner.click(".gbar .gask"); await sleep(800);
-  const past = owner.locator(".ai-chat-row .ai-link");
+  await owner.goto(BASE + "/projects"); await owner.click("#ub-ask"); await P.locator(".ai-compose textarea").waitFor({ timeout: 15000 }); await sleep(800);
+  const past = P.locator(".ai-chat-row .ai-link");
   check("Past chats listed", (await past.count()) >= 1);
   await past.last().click(); await sleep(800);
-  check("Reopened chat shows its messages", (await owner.locator(".ai-msg").count()) >= 2);
-  await owner.locator(".ai-card").first().waitFor({ timeout: 5000 }).catch(() => {});
-  check("Reopened chat shows its cards with what happened", (await owner.locator(".ai-card").count()) >= 2 && (await owner.locator(".ai-card").first().innerText()).toLowerCase().includes("approved and saved"));
+  check("Reopened chat shows its messages", (await P.locator(".ai-msg").count()) >= 2);
+  await P.locator(".ai-card").first().waitFor({ timeout: 5000 }).catch(() => {});
+  check("Reopened chat shows its cards with what happened", (await P.locator(".ai-card").count()) >= 2 && (await P.locator(".ai-card").first().innerText()).toLowerCase().includes("approved and saved"));
   const nChats = Number(sql(`select count(*) from assistant_chats`));
-  await owner.getByRole("button", { name: "New chat" }).click(); await sleep(300);
-  await owner.locator(".ai-chat-row .ai-x").first().click(); await sleep(800);
+  await P.getByRole("button", { name: "New chat" }).click(); await sleep(300);
+  await P.locator(".ai-chat-row .ai-x").first().click(); await sleep(800);
   check("Chat deleted", Number(sql(`select count(*) from assistant_chats`)) === nChats - 1);
 
   // ---- monthly cap ----

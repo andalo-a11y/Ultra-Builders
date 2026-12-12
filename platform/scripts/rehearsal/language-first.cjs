@@ -76,8 +76,11 @@ async function pickerLooks(p, label) {
     check("Choosing Español saves it on the profile", langOf("owner") === "es", langOf("owner"));
     check("…and goes on to the Project Hub", new URL(o.url()).pathname === "/hub", o.url());
     check("…with the app in Spanish", await o.evaluate(() => document.documentElement.lang) === "es" && (await o.locator("body").innerText()).includes("Resumen"));
-    await o.goto(BASE + "/home"); await sleep(400);
-    check("Picker never shows again (/home)", new URL(o.url()).pathname === "/home", o.url());
+    // /home opens Today in the Hub (one menu, owner 2026-12-11); a website page shows straight away too
+    await o.goto(BASE + "/home"); await sleep(800);
+    check("Picker never shows again (/home → Today in the Hub)", new URL(o.url()).pathname === "/hub" && !PICKER.test(o.url()), o.url());
+    await o.goto(BASE + "/time"); await sleep(400);
+    check("Picker never shows again (a website page, /time)", new URL(o.url()).pathname === "/time", o.url());
     await o.goto(BASE + "/welcome/language?next=%2Fprojects"); await sleep(400);
     check("Opening the picker after choosing goes straight on", new URL(o.url()).pathname === "/projects", o.url());
     // My settings has the switch, labeled in both languages; it works

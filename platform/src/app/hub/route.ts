@@ -41,7 +41,7 @@ import { CREW_STYLE, crewHtml, withCrew } from "@/hub/crew";
 import { WT_NAV_STYLE, wtNavScript, wtPortalNavScript } from "@/hub/walkthrough";
 import { nameOf } from "@/lib/data";
 import { isClosed, isOverdue } from "@/lib/format";
-import type { Item } from "@/lib/types";
+import { myWork, WORK_COLS, type WorkItem } from "@/lib/my-work";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { HUB_WITH_GUESTS, HUB_WITH_RFIS, PAGE_ESTIMATOR, PAGE_GUEST, PAGE_JOBCOST, guestBundle, staffBundle, staffPage, type HubVariant } from "@/hub/bundle";
 import { MAIN_MARK } from "@/hub/speed";
@@ -94,6 +94,18 @@ const MONEY_TABS = ["invoices", "jobcost", "estimator", "estimates", "costbook",
 const FIELD_VIEW = `<style>${MONEY_TABS.map((t) => `.tab[data-tab="${t}"]`).join(",")},#top-inv,.plink:has([data-p-link="invoices"]),.plink:has([data-p-link="estimates"]),.plink:has([data-p-link="changeOrders"]),#doc-co,#x-co-amt-w{display:none!important}</style>`;
 const fieldHashGuard = (nonce: string) => `<script nonce="${nonce}">(function(){var m=${JSON.stringify(MONEY_TABS)};function g(){if(m.indexOf(location.hash.slice(1))>=0)history.replaceState(null,"","#overview");}g();addEventListener("hashchange",function(){if(m.indexOf(location.hash.slice(1))>=0){location.hash="overview";}});})();</script>`;
 
+// Old website addresses land in the right Hub place (one menu, owner 2026-12-11; src/lib/menu-def.ts STAFF_REDIRECTS).
+// Runs before the page's own code, which opens the project remembered in "ubp-project":
+//  ?go=today        Today: Company View on the overview (/home, /my-work, the menu's Today from other pages)
+//  ?project=<ref>   that project (/plans?ref=<ref> → Plans & Documents)
+//  ?dl=all          the Daily Log tab's "All Jobs" view (/daily-logs); a project is opened if Company View was remembered
+// The address is tidied to /hub#<tab> so a reload doesn't repeat it. Only ids go into this browser's storage.
+const landing = (nonce: string) => `<script nonce="${nonce}">(function(){try{var q=new URLSearchParams(location.search),h=location.hash,K="ubp-project";
+if(q.get("go")==="today"){localStorage.setItem(K,"__company");h="#overview";}
+var p=q.get("project");if(p&&/^[A-Za-z0-9_.~:@+-]{1,200}$/.test(p))localStorage.setItem(K,p);
+if(q.get("dl")==="all"){sessionStorage.setItem("ub-dl-mode","all");var c=localStorage.getItem(K);if(!c||c==="__company")localStorage.removeItem(K);h="#dailylog";}
+if(q.has("go")||q.has("project")||q.has("dl")){q.delete("go");q.delete("project");q.delete("dl");var r=q.toString();history.replaceState(null,"","/hub"+(r?"?"+r:"")+h);}}catch(e){}})();</script>`;
+
 // The Project Hub: the Projects artifact's own page, unchanged, on top of this site's database.
 export async function GET(req: NextRequest) {
   // Who is asking and whether they still have to pick a language: one database round trip together (speed, 2026-12-09).
@@ -142,17 +154,17 @@ export async function GET(req: NextRequest) {
   // Our field crew (role "field", foremen included; owner 2026-12-09, src/hub/crew.ts): big Clock and Messages buttons on
   // landing, and the menu in the order they use it. Office, owner and admin pages are unchanged.
   const crew = ctx.active.role === "field";
-  const [today, unread] = await Promise.all([todayData(sb, ctx.active.id, ctx.userId, manager), unreadMessages(sb, ctx.active.id)]);
+  const [today, unread] = await Promise.all([todayData(sb, ctx.active.id, ctx.userId, manager, ctx.active.role, ctx.prefs.home), unreadMessages(sb, ctx.active.id)]);
   const crewCfg = crew ? `window.__ubCrew=${JSON.stringify({ clock: !!today.clock, unread })};` : "";
   // The one menu (plan docs/plans/navigation.md step 2): this person's whole menu, from src/lib/menu-def.ts
-  const menuCfg = `window.__ubMenu=${JSON.stringify(hubMenu({ ...menuPerson(ctx, money), slots: BUILT_SLOTS }, lang, { clock: !!today.clock, unread })).replace(/</g, "\\u003c")};`;
+  const menuCfg = `window.__ubMenu=${JSON.stringify(hubMenu({ ...menuPerson(ctx, money), slots: BUILT_SLOTS }, lang, { clock: !!today.clock, unread, menu: ctx.prefs.menu })).replace(/</g, "\\u003c")};`;
   const { v, drawDraft } = staffPage(money, jobCost, estimator);
   const inl = (js: string) => `<script nonce="${nonce}">${js}</script>`;
   // Needs Your Call buttons (src/hub/needs.ts): who closes an item (id + name on the item, DATA-MAP) and whether this person
   // may add "Ignore everything from…" rules / say Yes to a delete (owners and admins; 0048 enforces the rules doc).
   const needsCfg = JSON.stringify({ uid: ctx.userId, name: ctx.name ?? "", admin: ctx.active.role === "owner" || ctx.active.role === "admin" }).replace(/</g, "\\u003c");
   const assist = assistantOn(ctx.active.role);   // the assistant's "✦ Ask" (NEXT_PUBLIC_ASSISTANT_ROLES)
-  const head = `${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">window.UB_CO_NAME=${jsStr(ctx.active.name)};window.__ubMoney=${money ? "true" : "false"};window.__ubCanStatus=${manager ? "true" : "false"};${crewCfg}${menuCfg}${hubI18nHead(lang)}${ADD_PROJECT_FLAG}${hubShim(ctx.name, null, cache)}</script>`;
+  const head = `${landing(nonce)}${field ? fieldHashGuard(nonce) : ""}<script nonce="${nonce}">window.UB_CO_NAME=${jsStr(ctx.active.name)};window.__ubMoney=${money ? "true" : "false"};window.__ubCanStatus=${manager ? "true" : "false"};${crewCfg}${menuCfg}${hubI18nHead(lang)}${ADD_PROJECT_FLAG}${hubShim(ctx.name, null, cache)}</script>`;
   const withToday1 = withToday(withCompanyName(v.shell, ctx.active.name, logoUrl(branding), lang), todayHtml(today, lang));
   const html = withMain(v, crew ? withCrew(withToday1, crewHtml({ clock: today.clock, unread }, lang)) : withToday1, head, nonce)
     .replace("</body>", () => `${inl(`${drawDraft ? `window.__ubMe=${jsStr(ctx.name ?? "")};window.__ubOffice=${manager ? "true" : "false"};` : ""}window.__ubAssist=${assist ? "true" : "false"};window.__ubNeedsCfg=${needsCfg};${slotsJs({
@@ -179,14 +191,16 @@ async function unreadMessages(sb: SupabaseClient, companyId: string): Promise<nu
 
 // What the "Today" boxes show (src/hub/today.ts), read as the signed-in person: the database's own rules apply.
 // A part that can't be read (e.g. time tracking not set up) is left out.
-async function todayData(sb: SupabaseClient, companyId: string, userId: string, manager: boolean): Promise<TodayData> {
+async function todayData(sb: SupabaseClient, companyId: string, userId: string, manager: boolean, role: string, home?: Parameters<typeof myWork>[4]): Promise<TodayData> {
   let onQ = sb.from("time_entries").select("user_id, project_name, clock_in").eq("company_id", companyId).is("clock_out", null).order("clock_in");
   if (!manager) onQ = onQ.eq("user_id", userId);
-  const [on, items, notes] = await Promise.all([
+  const [on, items, notes, projs] = await Promise.all([
     onQ.limit(200),
-    sb.from("items").select("status, due_date, assignee_ids").eq("company_id", companyId).contains("assignee_ids", [userId]).limit(500),
+    // My Work (src/lib/my-work.ts): the same read as the old /my-work page, newest change first
+    sb.from("items").select(WORK_COLS).eq("company_id", companyId).order("updated_at", { ascending: false }).limit(500),
     sb.from("guest_notes").select("project_id, title, status, projects(name)").eq("company_id", companyId).in("status", ["new", "seen"])
       .order("starts_on", { ascending: true, nullsFirst: false }).order("created_at").limit(30),
+    sb.from("projects").select("id, name").eq("company_id", companyId).neq("status", "closed").limit(1000),
   ]);
   const rows = (on.data ?? []) as { user_id: string; project_name: string; clock_in: string }[];
   const mine = rows.find((r) => r.user_id === userId);
@@ -197,12 +211,16 @@ async function todayData(sb: SupabaseClient, companyId: string, userId: string, 
     const by = new Map((prof ?? []).map((p) => [p.id as string, p]));
     crew = rows.map((r) => ({ name: nameOf(by.get(r.user_id) as { full_name: string | null; email: string | null } | undefined), project: r.project_name }));
   }
-  const open = ((items.data ?? []) as Pick<Item, "status" | "due_date">[]).filter((i) => !isClosed(i));
+  const all = (items.data ?? []) as WorkItem[];
+  const open = all.filter((i) => !isClosed(i) && (i.assignee_ids ?? []).includes(userId));
+  const projectNames = Object.fromEntries(((projs.data ?? []) as { id: string; name: string }[]).map((p) => [p.id, p.name]));
   const n = (notes.data ?? []) as unknown as { project_id: string; title: string; status: string; projects: { name: string } | null }[];
   return {
     clock: on.error ? null : { on: !!mine, project: mine?.project_name ?? "", since: mine?.clock_in ?? "" },
     crew,
     work: { open: open.length, overdue: open.filter(isOverdue).length },
+    myWork: items.error ? null : myWork(all, userId, role, Object.keys(projectNames).length, home),
+    projectNames,
     notes: n.map((x) => ({ title: x.title, project: x.projects?.name ?? "", projectId: x.project_id, isNew: x.status === "new" })),
     notesNew: n.filter((x) => x.status === "new").length,
   };

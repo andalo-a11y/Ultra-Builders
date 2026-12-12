@@ -25,7 +25,7 @@ async function login(b, who) {
   p.on("pageerror", (e) => p.errs.push(e.message)); p.on("console", (m) => m.type() === "error" && p.errs.push(m.text()));
   await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
   await Promise.all([p.waitForURL(/home|my-work|hub/), p.click("form button.btn.primary")]);
-  if (!/\/(home|my-work)/.test(p.url())) await p.goto(BASE + "/home");   // staff land in the Project Hub (2026-12-09); the site menu is on the other pages
+  if (/\/hub/.test(p.url())) await p.goto(BASE + "/projects");   // staff land in the Project Hub (2026-12-09); start on a website page (one menu, owner 2026-12-11)
   return p;
 }
 async function token(who) {

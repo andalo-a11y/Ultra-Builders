@@ -55,7 +55,7 @@ async function scan(p, label, extraAllow = []) {
     // buttons whose words don't fit: wider inside than out (scrollWidth > clientWidth), and it is the words that stick
     // out (a count badge placed over the corner on purpose doesn't count)
     const over = [];
-    document.querySelectorAll("button,a.btn,.chip,.lang-sw button,.side-btn,.gs-a,.gnav a,.gnav button,.tz-opt").forEach((b) => {
+    document.querySelectorAll("button,a.btn,.chip,.lang-sw button,.side-btn,.gs-a,.gnav a,.gnav button,.ubm-a,.tz-opt").forEach((b) => {
       if (!vis(b) || b.scrollWidth <= b.clientWidth + 1 || !b.innerText.trim()) return;
       const cs = getComputedStyle(b); if (cs.overflowX === "auto" || cs.overflowX === "scroll") return;
       const box = b.getBoundingClientRect(), tw = document.createTreeWalker(b, NodeFilter.SHOW_TEXT); let out = false;
@@ -120,10 +120,12 @@ async function hub(p, tab) {
       const dev = phone ? "phone" : "desktop";
       // ---- owner: every step-1 screen ----
       const o = await login(b, "owner", phone);
-      await go(o, "/home"); await sleep(1500);
-      await scan(o, `Home (owner, ${dev})`); await shot(o, `home-${dev}`);
-      await go(o, "/my-work"); await sleep(1200);
-      await scan(o, `My work (owner, ${dev})`); await shot(o, `my-work-${dev}`);
+      // one menu (owner 2026-12-11): /home and /my-work open Today in the Hub (My Work is a box there)
+      await go(o, "/home"); await o.waitForSelector("#ub-mywork", { timeout: 20000 }).catch(() => {}); await sleep(1500);
+      await scan(o, `Today with My Work (owner, ${dev})`); await shot(o, `home-${dev}`);
+      check(`/home opens Today with My Work in Spanish (${dev})`, /\/hub/.test(o.url()) && /Mi trabajo/i.test(await o.locator("#ub-mywork").innerText().catch(() => "")));
+      await go(o, "/messages"); await sleep(1200);
+      await scan(o, `Messages with the one menu (owner, ${dev})`); await shot(o, `my-work-${dev}`);
       await go(o, "/time"); await sleep(1500);
       await scan(o, `Time clock (owner, ${dev})`); await shot(o, `time-${dev}`);
       await go(o, "/no-such-page-xyz"); await sleep(800);
@@ -133,12 +135,11 @@ async function hub(p, tab) {
       await go(o, "/onboarding?new=1"); await sleep(1000);
       await scan(o, `New company (${dev})`, ["@rehearsal.test"]);
 
-      // account menu with the language switch
-      await go(o, "/home"); await sleep(1200);
-      if (phone) { await o.locator(".gnav-more").click(); await sleep(500); }
-      else { await o.locator(".gs-me").click(); await sleep(400); }
-      const sw = o.locator(phone ? ".gsheet-lang .lang-sw" : ".gs-lang .lang-sw");
-      check(`Language switch is in the ${phone ? "phone More sheet" : "account menu"}, ES pressed`, await sw.count() === 1 && await sw.locator('button[lang="es"]').getAttribute("aria-pressed") === "true");
+      // the language switch is on My Settings (one menu: Tools › More Tools › My Settings); the phone's More sheet
+      await go(o, "/settings/me"); await sleep(1200);
+      const sw = o.locator(".lang-sw");
+      check(`Language switch on My Settings, ES pressed (${dev})`, await sw.count() === 1 && await sw.locator('button[lang="es"]').getAttribute("aria-pressed") === "true");
+      if (phone) { await o.locator(".ubm-more").click(); await sleep(500); }
       await scan(o, `Menu open (${dev})`); await shot(o, `menu-${dev}`);
       await o.keyboard.press("Escape");
 
@@ -189,29 +190,28 @@ async function hub(p, tab) {
 
       // ---- office and field ----
       const of = await login(b, "office", phone);
-      await go(of, "/home"); await sleep(1500); await scan(of, `Home (office, ${dev})`);
+      await go(of, "/home"); await sleep(2500); await scan(of, `Today (office, ${dev})`);
       await hub(of, "punch"); await scan(of, `Hub punch list (office, ${dev})`);
       await of.context().close();
       const f = await login(b, "field", phone);
       await go(f, "/time"); await sleep(1500); await scan(f, `Time clock (field, ${dev})`); await shot(f, `time-field-${dev}`);
-      await go(f, "/home"); await sleep(1500); await scan(f, `Home (field, ${dev})`);
+      await go(f, "/home"); await sleep(2500); await scan(f, `Today (field, ${dev})`);
       await hub(f, "punch"); await scan(f, `Hub punch list (field, ${dev})`); await shot(f, `hub-punch-field-${dev}`);
       await hub(f, "rfis"); await scan(f, `Hub RFIs (field, ${dev})`, [RFI_SUBJ]);
       await hub(f, "inspections"); await scan(f, `Hub inspections (field, ${dev})`);
       await f.context().close();
     }
 
-    // ---- back to English from the account menu ----
+    // ---- back to English from My Settings ----
     const o = await login(b, "owner", false);
-    await go(o, "/home"); await sleep(1200);
-    await o.locator(".gs-me").click(); await sleep(300);
+    await go(o, "/settings/me"); await sleep(1200);
     o.who = null;   // from here on the profile keeps what the switch saved
-    await o.locator('.gs-lang .lang-sw button[lang="en"]').click();
-    await o.waitForFunction(() => document.documentElement.lang === "en" && /My Work/.test(document.body.innerText), null, { timeout: 20000 }).catch(() => {});
+    await o.locator('.lang-sw button[lang="en"]').click();
+    await o.waitForFunction(() => document.documentElement.lang === "en" && /Messages/.test((document.getElementById("ubm") || document.body).innerText), null, { timeout: 20000 }).catch(() => {});
     await sleep(800);
     check("Switching to EN saves it on the profile", sql(`select lang from profiles where id = (select id from auth.users where email = 'owner@rehearsal.test')`) === "en");
-    const txt = await o.locator("body").innerText();
-    check("…and the app is English again (menu, Home)", /My Work/.test(txt) && /Project Hub/.test(txt) && !/Mi trabajo/.test(txt), txt.slice(0, 160).replace(/\s+/g, " "));
+    const txt = await o.locator("#ubm").innerText().catch(() => "");
+    check("…and the app is English again (the menu)", /Today/.test(txt) && /Messages/.test(txt) && !/Mensajes/.test(txt), txt.slice(0, 160).replace(/\s+/g, " "));
     await hub(o, "punch");
     const tabs = await o.evaluate(() => [...document.querySelectorAll(".side-btn[data-tab]")].map((b) => b.getAttribute("aria-label")));
     check("…and the Project Hub is English again", tabs.includes("Punch List") && (await o.locator("#v-punch").innerText()).length > 0 && await o.evaluate(() => document.documentElement.lang) === "en", tabs.join(", "));

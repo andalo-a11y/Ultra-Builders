@@ -72,8 +72,8 @@ export const MENU: MenuEntry[] = [
   { id: "punch", group: "field", label: "hub.tab.punch", icon: "punch", tab: "punch", who: "everyone" },
   // "Changes": change orders without prices (docs/plans/change-orders-field.md; Hub tab src/hub/cofield.ts, 0041).
   { id: "fieldChanges", group: "field", label: "menu.fieldChanges", icon: "changes", tab: "cofield", slot: true, who: "staff" },
-  // Daily Log per project (docs/plans/daily-logs.md; Hub tab src/hub/dailylog.ts, 0042). Every job at once is the
-  // website page /daily-logs (owner / admin / office; SITE_ONLY dailyLogsAll below).
+  // Daily Log per project (docs/plans/daily-logs.md; Hub tab src/hub/dailylog.ts, 0042). Every job at once is the tab's
+  // "All Jobs" view (owner / admin / office; the old page /daily-logs opens it).
   { id: "dailyLogs", group: "field", label: "menu.dailyLogs", icon: "log", tab: "dailylog", slot: true, who: "staff" },
   // Inspections per project (docs/plans/inspections.md; Hub tab src/hub/inspections.ts, 0046): staff only, after Daily Log.
   // Not a slot: the Hub shows a tab entry only when the page has the tab.
@@ -156,33 +156,56 @@ export function menuFor(p: MenuFor): [MenuGroup, MenuEntry[]][] {
     .filter(([, l]) => l.length);
 }
 
-// ---- The website's menu until plan step 3 draws MENU there too (no visible change in step 1) ----
-// Website entries the new menu merges away (Home and My Work → Today, Project Hub, Plans → Plans & Documents; steps 3–5).
+// ---- One menu everywhere (plan step 3, simplified; owner 2026-12-11) ----
+// Staff see this menu on every page: the Hub draws it from its own buttons (src/hub/nav.ts); website pages and the Hub's
+// stand-alone pages draw the same entries as links (src/hub/sitemenu.ts). The old website "Main" menu is gone; each of
+// its entries is in the Hub menu (Home, My Work → Today; Plans → Plans & Documents; Daily Logs, every job → the Daily
+// Log tab's "All Jobs" view). Guests (clients, subs and architects without a portal) keep their own short website menu.
+
+/** The key a person's own menu (My Settings → Menu, prefs.menu) uses for an entry: its address, or /hub#<tab>. */
+export const menuKey = (e: MenuEntry) => e.href ?? (e.tab ? `/hub#${e.tab}` : `#${e.id}`);
+/** Old website addresses saved in personal menus before the one menu, and where they live now (nothing lost). */
+export const OLD_KEYS: Record<string, string> = {
+  "/home": "/hub", "/my-work": "/hub", "/plans": "/hub#documents", "/inbox": "/assistant", "/daily-logs": "/hub#dailylog",
+};
+/** A saved personal menu with the old addresses mapped to the new entries (first one wins, no duplicates). */
+export function mapSavedMenu(menu?: { hidden?: unknown; order?: unknown } | null): { hidden: string[]; order: string[] } {
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter((h): h is string => typeof h === "string") : []);
+  const map = (l: string[]) => [...new Set(l.map((h) => OLD_KEYS[h] ?? h))];
+  // an old page that became Today was "hidden" (e.g. My Work): Today itself is never hidden
+  return { hidden: map(list(menu?.hidden)).filter((h) => h !== "/hub"), order: map(list(menu?.order)) };
+}
+/** Entries that can't be hidden: Today for everyone; Time for field crew (owner decision 2026-12-06). */
+export const lockedKeys = (role?: string | null) => (role === "field" ? ["/hub", "/time"] : ["/hub"]);
+/** The person's menu with their own choices: hidden entries left out (never a locked one), the saved order applied
+ *  inside each group. Display only: hidden pages still open from links. */
+export function personalMenu(p: MenuFor, menu?: { hidden?: unknown; order?: unknown } | null): [MenuGroup, MenuEntry[]][] {
+  const { hidden, order } = mapSavedMenu(menu);
+  const locked = lockedKeys(p.role);
+  const rank = (e: MenuEntry) => { const i = order.indexOf(menuKey(e)); return i < 0 ? order.length : i; };
+  return menuFor(p).map(([g, l]) => [g, l.map((e, i) => ({ e, i })).filter(({ e }) => !hidden.includes(menuKey(e)) || locked.includes(menuKey(e)))
+    .sort((a, b) => rank(a.e) - rank(b.e) || a.i - b.i).map(({ e }) => e)] as [MenuGroup, MenuEntry[]]).filter(([, l]) => l.length);
+}
+
+/** Old website addresses for staff, and the Hub place each opens now (the pages redirect; guests keep their own). */
+export const STAFF_REDIRECTS: Record<string, string> = {
+  "/home": "/hub?go=today",
+  "/my-work": "/hub?go=today",
+  "/plans": "/hub#documents",            // ?ref=<hub project> → /hub?project=<ref>#documents
+  "/daily-logs": "/hub?dl=all#dailylog", // owner / admin / office (the database decides what the list shows)
+};
+
+// ---- Guests' website menu (clients, subs and architects; unchanged) ----
 export const SITE_ONLY: MenuEntry[] = [
-  { id: "home", group: "", label: "nav.home", icon: "home", href: "/home", who: "staff" },
-  { id: "myWork", group: "", label: "nav.myWork", icon: "work", href: "/my-work", who: "everyone" },
-  { id: "hub", group: "", label: "nav.hub", icon: "hub", href: "/hub", who: "staff" },
-  { id: "plans", group: "", label: "nav.plans", icon: "plans", href: "/plans", who: "everyone" },
-  // Daily logs, every job (0042): owner / admin / office, after Portals (each project's own log is the Hub's Daily Log tab)
-  { id: "dailyLogsAll", group: "", label: "nav.dailyLogs", icon: "plans", href: "/daily-logs", who: "manager" },
+  { id: "myWork", group: "", label: "nav.myWork", icon: "work", href: "/my-work", who: "guest" },
+  { id: "plans", group: "", label: "nav.plans", icon: "plans", href: "/plans", who: "guest" },
 ];
-export type SiteGroup = "main" | "projects" | "company";
-/** [id, website group, website word, owner/admin word] in the website's current order. */
-export const SITE_NOW: [string, SiteGroup, Key?, Key?][] = [
-  ["home", "main"], ["messages", "main"], ["time", "main"], ["myWork", "main"], ["assistant", "main", "nav.assistant"],
-  ["hub", "projects"], ["projects", "projects"], ["plans", "projects"], ["portals", "projects", "nav.portals"], ["dailyLogsAll", "projects"],
-  ["team", "company", "nav.company", "nav.team"],
-];
-/** Guests (no active company) on the website today: their own short menu. */
+/** Guests (no active company) on the website: their own short menu. */
 export const SITE_GUEST_NOW = ["myWork", "messages", "projects", "plans"];
-export interface SiteEntry { id: string; href: string; label: Key; icon: string; group: SiteGroup; plain?: boolean }
-/** The website menu for this person, before their own hide / reorder (src/lib/nav.ts applyMenu). */
+export interface SiteEntry { id: string; href: string; label: Key; icon: string }
+/** The website menu for a guest, before their own hide / reorder (src/lib/nav.ts applyMenu). Staff: none (the one menu). */
 export function siteMenu(p: MenuFor): SiteEntry[] {
+  if (p.staff) return [];
   const all = [...MENU, ...SITE_ONLY];
-  const find = (id: string) => all.find((e) => e.id === id)!;
-  if (!p.staff) return SITE_GUEST_NOW.map((id) => { const e = find(id); return { id, href: e.href!, label: e.label, icon: e.icon, group: "main" as SiteGroup }; });
-  const admin = p.role === "owner" || p.role === "admin";
-  return SITE_NOW.map(([id, group, label, adminLabel]) => [find(id), group, label, adminLabel] as const)
-    .filter(([e]) => shows(e, p))
-    .map(([e, group, label, adminLabel]) => ({ id: e.id, href: e.href!, label: (admin && adminLabel) || label || e.label, icon: e.icon, group, ...(e.id === "hub" ? { plain: true } : {}) }));
+  return SITE_GUEST_NOW.map((id) => { const e = all.find((x) => x.id === id)!; return { id, href: e.href!, label: e.label, icon: e.icon }; });
 }
