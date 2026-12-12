@@ -522,6 +522,7 @@ const en = {
   "crew.inAll": "CLOCK IN",
   "crew.outAll": "CLOCK OUT",
   "crew.notIn": "Not in yet",
+  "crew.look": "To clock people in or out, first tap Me and read the location notice.",
   "crew.lunch": "Lunch",
   "crew.at": "Which job?",
   "crew.already": "Already recorded",

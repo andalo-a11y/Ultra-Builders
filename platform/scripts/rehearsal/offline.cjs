@@ -217,12 +217,14 @@ async function openLog(p) {
   // a phone whose clock is set wrong (owner 2026-12-12): the server corrects the tapped time by how far off the phone
   // was when it sent the tap; a phone more than a day off is refused
   const post = (body) => f.evaluate(async (b) => { const r = await fetch("/api/time/offline", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }); return { status: r.status, j: await r.json().catch(() => ({})) }; }, body);
-  const realIn = Date.now() - 20 * 60e3, back = 3 * 3600e3;   // tapped 20 min ago, on a phone set 3 hours behind
+  await sleep(1500);
+  const realIn = Date.now(), back = 3 * 3600e3;   // tapped just now (after the clock-out above), on a phone set 3 hours behind
   const sk = await post({ action: "in", at: new Date(realIn - back).toISOString(), now: new Date(Date.now() - back).toISOString(), project: PROJ });
   const skRow = offRows().find((r) => r.clock_out === null);
   check("Phone clock set 3 h behind: the tap is recorded at the real time (corrected by the server)", sk.status === 200 && !!skRow && Math.abs(Date.parse(skRow.clock_in) - realIn) < 90e3, JSON.stringify({ sk, skRow }));
+  await sleep(2500);
   const sk2 = await post({ action: "out", at: new Date(Date.now() - back).toISOString(), now: new Date(Date.now() - back).toISOString() });
-  check("…and its clock-out too (the shift is 20 minutes, not 3 h 20)", sk2.status === 200 && offRows().every((r) => r.clock_out !== null), JSON.stringify(sk2));
+  check("…and its clock-out too (recorded now, not 3 hours ago)", sk2.status === 200 && offRows().every((r) => r.clock_out !== null), JSON.stringify(sk2));
   const far = await post({ action: "in", at: new Date(Date.now() - 3 * 86400e3).toISOString(), now: new Date(Date.now() - 3 * 86400e3).toISOString(), project: PROJ });
   check("A phone clock more than a day off: refused with 'Your phone's clock is wrong', nothing recorded", far.status === 400 && /phone's clock is wrong/.test(far.j.error || "") && offRows().length === 2, JSON.stringify(far));
   // the office sees the mark; so does the person

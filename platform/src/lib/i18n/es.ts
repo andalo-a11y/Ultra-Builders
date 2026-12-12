@@ -507,6 +507,7 @@ const es: Record<Key, string> = {
   "crew.inAll": "ENTRAR",
   "crew.outAll": "SALIR",
   "crew.notIn": "No ha entrado",
+  "crew.look": "Para marcar la entrada o salida de otros, primero toque Yo y lea el aviso de ubicación.",
   "crew.lunch": "Almuerzo",
   "crew.at": "¿En qué obra?",
   "crew.already": "Ya lo marcaron",

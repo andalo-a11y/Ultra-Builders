@@ -245,6 +245,8 @@ export default function TimeClock(props: {
     </div>
   );
 
+  // the crew list is still there to look at before the notice is read (nothing is recorded by looking)
+  if (!agreed && tab === "crew" && crew) return <div className="tz-wrap">{header}<Crew rows={crew} projects={projects} lang={lang} look /></div>;
   if (!agreed) {
     return (
       <div className="tz-wrap">{header}

@@ -15,7 +15,8 @@ export type CrewRow = { user_id: string; name: string; foreman: boolean; entry_i
 const C = { es: section("es", "crew."), en: section("en", "crew.") };
 const ini = (n: string) => n.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
-export default function Crew({ rows, projects, lang }: { rows: CrewRow[]; projects: Proj[]; lang: Lang }) {
+// look: view only (an office manager who hasn't read the location notice yet: clocking others in records their own location)
+export default function Crew({ rows, projects, lang, look }: { rows: CrewRow[]; projects: Proj[]; lang: Lang; look?: boolean }) {
   const router = useRouter();
   const toast = useToast();
   const [pending, start] = useTransition();
@@ -55,12 +56,12 @@ export default function Crew({ rows, projects, lang }: { rows: CrewRow[]; projec
   return (
     <div className="h-panel tz-card">
       <div className="tz-stoph"><div className="tz-q">{c.crew}</div>
-        <button className="tz-link" onClick={() => setSel(sel.length === rows.length ? [] : rows.map((r) => r.user_id))}>{sel.length === rows.length ? c.none : c.all}</button></div>
+        {!look && <button className="tz-link" onClick={() => setSel(sel.length === rows.length ? [] : rows.map((r) => r.user_id))}>{sel.length === rows.length ? c.none : c.all}</button>}</div>
       <ul className="tz-crew">
         {rows.map((r) => (
           <li key={r.user_id}>
             <label>
-              <input type="checkbox" checked={sel.includes(r.user_id)} onChange={() => setSel((x) => (x.includes(r.user_id) ? x.filter((y) => y !== r.user_id) : [...x, r.user_id]))} />
+              {!look && <input type="checkbox" checked={sel.includes(r.user_id)} onChange={() => setSel((x) => (x.includes(r.user_id) ? x.filter((y) => y !== r.user_id) : [...x, r.user_id]))} />}
               <span className="h-av green">{ini(r.name)}</span>
               <span className="tz-cn"><b>{r.name}</b>{r.entry_id && <span className="faint"><Where e={r} tag={t["other.tag"]} /> · {dur(r.today_min)}</span>}</span>
               <span className={`h-pill ${r.on_lunch ? "p-amber" : r.entry_id ? "p-green" : "p-grey"}`}>{r.on_lunch ? c.lunch : r.entry_id ? fmtTime(r.clock_in!, lang) : c.notIn}</span>
@@ -68,9 +69,10 @@ export default function Crew({ rows, projects, lang }: { rows: CrewRow[]; projec
           </li>
         ))}
       </ul>
+      {look ? <div className="tz-small">{c.look}</div> : <>
       <div className="tz-small">{sel.length} {c.sel}</div>
       <button className="tz-btn go" disabled={pending || !toIn.length} onClick={() => setStep("in")}><Ic k="play" />{c.inAll}{toIn.length ? ` · ${toIn.length}` : ""}</button>
-      <button className="tz-btn stop" disabled={pending || !toOut.length} onClick={() => setStep("out")}><Ic k="stop" />{c.outAll}{toOut.length ? ` · ${toOut.length}` : ""}</button>
+      <button className="tz-btn stop" disabled={pending || !toOut.length} onClick={() => setStep("out")}><Ic k="stop" />{c.outAll}{toOut.length ? ` · ${toOut.length}` : ""}</button></>}
     </div>
   );
 }

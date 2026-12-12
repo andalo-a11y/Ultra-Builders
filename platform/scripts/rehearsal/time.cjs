@@ -18,7 +18,7 @@ const PHONE = { width: 390, height: 844 };
 async function login(b, who, geo, vp = { width: 1300, height: 900 }, locale = "en-US") {
   const ctx = await b.newContext({ viewport: vp, locale, ...(geo ? { geolocation: geo, permissions: ["geolocation"] } : {}) });
   const p = await ctx.newPage(); p.errs = [];
-  p.on("pageerror", (e) => p.errs.push(e.message)); p.on("dialog", (d) => d.accept(p.answer || ""));
+  p.on("pageerror", (e) => p.errs.push(new URL(p.url()).pathname + ": " + e.message.slice(0, 60))); p.on("dialog", (d) => d.accept(p.answer || ""));
   await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
   await Promise.all([p.waitForURL(/home|my-work|hub/), p.click("form button.btn.primary")]);
   return p;
@@ -172,9 +172,12 @@ const pickJob = async (p, name) => {
   await field.screenshot({ path: SH + "t2-other-on-es.png", fullPage: true });
   // office sees it on the Time page's Crew list (who is on the clock now; the old Home page is now Hub Today, one menu 2026-12-12)
   await owner.goto(BASE + "/time"); await sleep(1500);
-  await owner.locator(".tz-top .seg button").nth(1).click().catch(() => {}); await sleep(800);
-  const home = await owner.locator("main").innerText();
-  check("Office Crew list shows the place (Other location)", home.includes("Home Depot Montrose") && /Other location|Otro lugar/.test(home), home.slice(0, 300));
+  await owner.waitForSelector(".tz-top .seg button", { timeout: 15000 }).catch(() => {});
+  await owner.locator(".tz-top .seg button").nth(1).click().catch(() => {}); await sleep(1200);
+  const home = await owner.locator("body").innerText();
+  check("Office Crew list shows the place (Other location)", home.includes("Home Depot Montrose") && /Other location|Otro lugar/.test(home), (await owner.locator("main").innerText().catch(() => "")).slice(0, 600));
+  await owner.screenshot({ path: SH + "t2-office-crew.png", fullPage: true });
+  check("…view only until the office reads the location notice (no clock-in buttons, a line saying why)", /first tap Me and read the location notice/.test(home) && (await owner.locator(".tz-crew input[type=checkbox]").count()) === 0);
   // a place is never billed on a draw: the draw-labor feed lists it separately, office only
   sql(`update time_entries set clock_in = ${ago('40 minutes')} where user_id='${F}' and clock_out is null`);
   await field.reload(); await sleep(800);
