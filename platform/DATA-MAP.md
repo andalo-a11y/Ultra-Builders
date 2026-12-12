@@ -1188,9 +1188,9 @@ tapped needs a database function, which the owner has not OK'd. It is **not buil
   (browser offline mode: lists from the copy, waiting saves land, conflict dialog, photo uploads later, money refused,
   sign-out wipes, field without the switch has no money fields on the device, a guest has no store).
 - **Owner to decide:** the 14-day expiry; whether the Hub page itself should open with no signal at all (stores more
-  personal data on the device). Offline clock-in with the tapped time: **owner yes 2026-12-12, built (§8ap)**.
+  personal data on the device). Offline clock-in with the tapped time: **owner yes 2026-12-12, LIVE (§8ap)**.
 
-### 8ap. Clock in / out with no signal, keeping the tapped time (owner "yes" 2026-12-12; plan `docs/plans/offline-and-local-copy.md` decision 1) — `0054_offline_clock_and_speed.sql` — **SQL not run yet**
+### 8ap. Clock in / out with no signal, keeping the tapped time (owner "yes" 2026-12-12; plan `docs/plans/offline-and-local-copy.md` decision 1) — `0054_offline_clock_and_speed.sql` — **LIVE 2026-12-12 (SQL run by owner; deploy 6b1cbd31e35df4ad9cb04ce9)**
 
 No new table. Two new columns on `time_entries`, one new flag value, one new function (`time_clock_offline`). Same
 readers as every time entry (§8d): the person and owner/admin/office; not coworkers, clients, subs or other companies.
@@ -1214,7 +1214,7 @@ readers as every time entry (§8d): the person and owner/admin/office; not cowor
 
 - Owner decisions 2026-12-12 (plan `docs/plans/offline-and-local-copy.md`): the phone also sends its clock at sending time (not stored; used only to correct the tapped time when the phone is set wrong, a phone more than a day off is refused); only the Hub clock works offline; clock taps are refused after 12 hours.
 
-### 8aq. Real-phone Hub speed timer (owner "yes" 2026-12-12; `docs/runbooks/hub-speed.md` "Step 3") — `0054_offline_clock_and_speed.sql` — **SQL not run yet**
+### 8aq. Real-phone Hub speed timer (owner "yes" 2026-12-12; `docs/runbooks/hub-speed.md` "Step 3") — `0054_offline_clock_and_speed.sql` — **LIVE 2026-12-12 (SQL run by owner; deploy 6b1cbd31e35df4ad9cb04ce9)**
 
 | Data | Example | Where | Class | Who can read | Who writes | Retention |
 |---|---|---|---|---|---|---|
