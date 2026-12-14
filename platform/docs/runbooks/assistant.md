@@ -32,13 +32,15 @@ appear only for the roles listed in `NEXT_PUBLIC_ASSISTANT_ROLES` at deploy time
 2. **AI key.** Create an API key in the Anthropic Console (console.anthropic.com → API Keys; set a monthly spend
    limit there too). Supabase → Edge Functions → Secrets → add `ANTHROPIC_API_KEY`. Never paste it anywhere else.
 3. **Function.** Supabase → Edge Functions → Deploy a new function → name `assistant`; upload
-   `supabase/functions/assistant/index.ts`, `agent.ts`, `mask.ts` and `supabase/functions/_shared/ai.ts`
-   (keep the `_shared` folder name). Leave **Verify JWT ON**.
+   `supabase/functions/assistant/index.ts`, `agent.ts`, `lookups.ts`, `update.ts`, `mask.ts` and
+   `supabase/functions/_shared/ai.ts`, `_shared/cache.ts` (keep the `_shared` folder name). Leave **Verify JWT ON**.
    (Or, from a computer with the Supabase CLI, inside the `platform` folder:
    `supabase functions deploy assistant --project-ref owxqtppmlwajfxphromd`, which bundles `_shared` itself and
    keeps Verify JWT on. If the dashboard won't take the `_shared` folder — `index.ts` and `agent.ts` import
-   `../_shared/ai.ts` — use the one-file copy: `node scripts/assistant-onefile.mjs out.ts` folds agent.ts, mask.ts and
-   `_shared/ai.ts` into a single `index.ts` to paste into the dashboard editor; re-run it after any change to those files.)
+   `../_shared/ai.ts` — use the one-file copy: `node scripts/assistant-onefile.mjs out.ts` folds agent.ts, lookups.ts,
+   update.ts, mask.ts, `_shared/ai.ts` and `_shared/cache.ts` into a single `index.ts` to paste into the dashboard editor;
+   re-run it after any change to those files. Before 2026-12-14 the one-file copy left out update.ts, so a pasted copy
+   could not start; fixed.)
    Owner checklist with click-by-click steps: `docs/runbooks/assistant-turn-on-checklist.md`.
 4. **Website.** Deploy with the assistant turned on for owner and admins:
    `NEXT_PUBLIC_ASSISTANT_ROLES=owner,admin bash scripts/deploy.sh`. A plain `bash scripts/deploy.sh` leaves it off.
@@ -47,6 +49,28 @@ appear only for the roles listed in `NEXT_PUBLIC_ASSISTANT_ROLES` at deploy time
 6. **Later, to open it to more people:** redeploy with `NEXT_PUBLIC_ASSISTANT_ROLES=owner,admin,office`
    (then `,field`). Do this only after the test month. (The site is built by `scripts/deploy.sh`, so a Netlify
    setting alone doesn't change it.)
+
+## Speed update (built 2026-12-14, owner OK "I want to make it faster", items 1–5) — what the owner must do
+Built and tested on the rehearsal copy only; **not deployed**. No database change, no new secret, no new stored data.
+- **What changes:** "medium" thinking by default with a **Think harder** switch above the message box (one question at a
+  time); the tool list and the conversation are cached between rounds (cheaper and faster from the second round); four
+  fast lookups (unpaid bills, billed and not funded, money summary, this week's schedule) so the common questions take
+  1–2 rounds; live steps in the chat ("Reading invoices on 306 N Willow…", folded when the answer is done). The model
+  stays `claude-opus-5-5`. Field staff without the money switch get no money from the lookups (refused before anything
+  is read, and the database leaves money out anyway).
+- **1. Measure first (optional, costs a few dollars):** with the function still on the old version, run
+  `scripts/assistant-timing.mjs` (instructions at the top of the file: the function's address, your login token from
+  the website, the company id; `--label before`). It asks 10 fixed questions and writes a table.
+- **2. Deploy the function:** exactly as in step 3 above (CLI `supabase functions deploy assistant --project-ref
+  owxqtppmlwajfxphromd`, or upload the seven files, or paste the one-file copy from `node scripts/assistant-onefile.mjs
+  out.ts`). Verify JWT stays ON. Nothing else in Supabase changes.
+- **3. Deploy the website:** `NEXT_PUBLIC_ASSISTANT_ROLES=owner,admin bash scripts/deploy.sh` (as step 4) so the chat
+  shows Think harder and the live steps. The order of 2 and 3 doesn't matter: an old page ignores the new step events,
+  and the new page works with the old function (it just shows no steps).
+- **4. Measure again** with `--label after` and compare the two tables (time to first words, total, rounds, cost).
+- **Check:** ask "Which bills on 306 are billed and not funded?" — the steps show "Checking billed and not funded on
+  306 …", the answer starts with the total, then the table. Supabase → Edge Functions → assistant → Logs show
+  `rounds`, `effort`, `cached` and `cacheWrite` counts (no text).
 
 ## Check it works
 - Ask "Which bills on 306 are billed and not funded?" → it answers with sources.
@@ -65,8 +89,12 @@ own database and don't change.
 
 ## Tests
 - `bash scripts/test-db.sh` (includes `supabase/tests/assistant.sql`: access walls, approvals, retention).
-- `node --experimental-strip-types supabase/functions/assistant/agent.test.mjs` (loop, masking, guards).
+- `node --experimental-strip-types supabase/functions/assistant/agent.test.mjs` (loop, masking, guards; 2026-12-14: medium
+  effort by default and high with Think harder, cache marks on the last tool and the latest message only (never more
+  than 4), each fast lookup's numbers and its money gating for a login without the money switch, step events).
 - `node --experimental-strip-types supabase/functions/assistant/update.test.mjs` (Daily Logs "Draft it for me": `mode:"client_update"`, plain JSON `{title, body}`, no tools, no chat saved, counted in the monthly budget; masking, injection guard, no_logs / not_allowed / off). Needs migration 0042 and a redeploy of the `assistant` function.
+- `scripts/assistant-timing.mjs`: the 10-question timing run (costs money against the real function; the assistant
+  rehearsal suite runs 3 of the questions against the fake model to keep it working).
 - Rehearsal: `scripts/rehearsal/assistant-page.cjs` (page, cards, edit/undo, per-person walls by API) and
   `scripts/rehearsal/assistant.cjs` (runs nightly; uses the real function code with a scripted
   stand-in model, so no key and no cost).

@@ -26,6 +26,31 @@ section … push connector notifications or content boxes, exactly like you do h
    tighter answers (lead with the answer, then the table).
 5. Measure before/after on 10 real questions (time to first words, total time, cost). Costs a few dollars.
 
+**As built 2026-12-14** (owner, 2026-12-14: "I want to make it faster" → yes to items 1–5; NOT approved: a cheaper or
+faster model for some questions, so the model stays `claude-opus-5-5`). Rehearsal only, not deployed; runbook
+`docs/runbooks/assistant.md` "Speed update".
+- 1 (formatted answers) was built before this; 2 (sources as chips) is not part of this change (still open).
+- 3 **Live steps:** the function sends a `step` event per tool call (tool, checked collection, project name, a few search
+  words) and `step_done` (ok / not); the chat lists them above the answer while it works and folds them to "Steps (n)"
+  when done (`Assistant.tsx` Steps; words `ai.step.*`, `ai.col.*` in English and Spanish; motion tokens `--dur-pop` /
+  `--ease-out`, no height animation, Reduce Motion honored). Web search / fetch show as steps too.
+- 4 **Speed:** effort `medium` by default, **Think harder** switch (per question) sends `high`
+  (`index.ts` `think` → `runAgent` → `ai.turn`); the translator, Daily Logs draft and walkthrough keep their own
+  settings. Prompt caching: besides the system prompt, the last tool definition and the last block of the latest
+  message are marked each round (`_shared/cache.ts`; 3 of the API's 4 marks, on copies only); only the assistant chat
+  asks for it (`cacheConversation`). Usage still adds fresh + cache-read + cache-write tokens into `assistant_usage_add`
+  `p_in`, and the cost prices each kind at its rate (Claude Opus 5.5 cache reads $0.20 / M, writes 1.25 × input).
+  Fast lookups (`assistant/lookups.ts`): `unpaid_bills` (project / vendor), `billed_not_funded`, `money_summary`
+  (budget lines vs bills, owed, billing status, draws, change orders), `week_schedule` (phases, events, inspections,
+  Monday–Sunday). They read through the existing `hub_read` and `hub_read_many` (0038) as the person; the money ones
+  refuse before reading when the person has no money switch; outputs are field whitelists; the Hub's own rules
+  (owedOf, billStatus following the draw, EAS Framing as our crew). No new SQL function, permission or stored data.
+  The prompt now says to use the lookups first, ask for several things per round, and lead with the answer, then the
+  table.
+- 5 **Measure:** `scripts/assistant-timing.mjs` (10 fixed questions; time to first words, total, rounds, tokens, cost;
+  JSON + Markdown). The function's `done` event now carries counts only (`stats`: rounds, effort, tokens, cost) for it.
+  Not yet run against the real model (costs money; the owner runs it before and after deploying).
+
 ### B. Does things in the website (actions)
 The assistant fills in the change and shows it as a **card in the chat** with **Approve / Edit / Cancel**; approving
 saves it with history "Name (approved assistant)". Same permission rules as the person asking (field staff can't touch

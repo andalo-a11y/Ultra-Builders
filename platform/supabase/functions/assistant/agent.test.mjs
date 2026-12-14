@@ -1,5 +1,7 @@
 // Offline checks for the assistant loop (no AI key, no database): node --experimental-strip-types agent.test.mjs
-import { parseContext, runAgent, runTool, systemPrompt, TOOLS } from "./agent.ts";
+import { parseContext, runAgent, runTool, stepOf, systemPrompt, TOOLS } from "./agent.ts";
+import { withCacheBreakpoints, countBreakpoints, MAX_BREAKPOINTS } from "../_shared/cache.ts";
+import { NO_MONEY, weekOf, owedCents } from "./lookups.ts";
 import { maskC3 } from "./mask.ts";
 let fails = 0;
 const ok = (c, why) => { if (!c) { fails++; console.log("FAIL:", why); } };
@@ -38,7 +40,10 @@ const script = [
                                 { type: "tool_use", id: "t4", name: "nope", input: {} }] },
   { stop: "end_turn", content: [{ type: "text", text: "Done: one suggestion is waiting for approval." }] },
 ];
-const ai = { name: "fake", async turn({ messages, onText }) {
+const turnOpts = [];
+const ai = { name: "fake", async turn(opts) {
+  const { messages, onText } = opts;
+  turnOpts.push({ effort: opts.effort, cacheConversation: opts.cacheConversation, n: messages.length });
   sentToModel.push(JSON.stringify(messages));
   const r = script.shift();
   for (const b of r.content) if (b.type === "text") onText(b.text);
@@ -128,6 +133,125 @@ ok(systemPrompt({ ...base, decided: [{ summary: "Add punch", status: "applied" }
 const crew = systemPrompt(base);
 ok(/Mexican and Latin American construction crews/.test(crew) && /Spanglish/.test(crew) && /not word by word/.test(crew), "crew-Spanish note missing from the assistant prompt");
 ok(/ask one short question back in the language the person wrote in before/.test(crew), "assistant does not ask back when unclear");
+
+// ---- speed (owner OK 2026-12-14): effort, caching, lookups, live steps ----
+// effort: "medium" by default, "high" only when the person turns on Think harder; caching asked for on every round
+ok(turnOpts.length === 3 && turnOpts.every((t) => t.effort === "medium" && t.cacheConversation === true), "default effort is not medium / caching not asked: " + JSON.stringify(turnOpts));
+const hiOpts = [];
+const one = (effortCheck) => ({ name: "f", async turn(o) { effortCheck.push(o.effort); return { content: [{ type: "text", text: "ok" }], stop: "end_turn", usage: { input: 1, output: 1, cacheRead: 2, cacheWrite: 3 } }; } });
+const oh = await runAgent({ ai: one(hiOpts), db, files, model: "f", system: "s", company: "c", chat: null, history: [], question: "q", emit: () => {}, deadline: Date.now() + 60000, effort: "high" });
+ok(hiOpts[0] === "high" && oh.effort === "high", "Think harder did not send effort high");
+const bad = [];
+await runAgent({ ai: one(bad), db, files, model: "f", system: "s", company: "c", chat: null, history: [], question: "q", emit: () => {}, deadline: Date.now() + 60000, effort: "max" });
+ok(bad[0] === "medium", "an unknown effort was passed through");
+ok(oh.usage.cacheRead === 2 && oh.usage.cacheWrite === 3 && oh.rounds === 1, "cache usage not added up");
+
+// cache marks: last tool, last block of the latest message, never on earlier messages, never more than the limit
+const tl = [{ name: "a" }, { name: "b" }];
+const msgs = [{ role: "user", content: "first question" }, { role: "assistant", content: [{ type: "thinking", thinking: "", signature: "x" }, { type: "text", text: "hi" }, { type: "tool_use", id: "t", name: "a", input: {} }] },
+  { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: "r1" }] }];
+const before = JSON.stringify(msgs);
+const cc = withCacheBreakpoints(tl, msgs);
+ok(cc.tools[1].cache_control?.type === "ephemeral" && !("cache_control" in cc.tools[0]), "cache mark not on the last tool only");
+ok(cc.messages[2].content[0].cache_control?.type === "ephemeral", "cache mark not on the latest message");
+ok(!JSON.stringify(cc.messages.slice(0, 2)).includes("cache_control"), "cache mark on an earlier message");
+ok(JSON.stringify(msgs) === before && !("cache_control" in tl[1]), "the caller's conversation or tools were changed");
+ok(countBreakpoints({ system: [{ type: "text", text: "s", cache_control: { type: "ephemeral" } }], ...cc }) === 3 && 3 <= MAX_BREAKPOINTS, "breakpoints over the limit");
+const qm = withCacheBreakpoints([], [{ role: "user", content: "only a question" }]);
+ok(qm.messages[0].content[0].type === "text" && qm.messages[0].content[0].text === "only a question" && qm.messages[0].content[0].cache_control, "a plain question isn't marked");
+const th = withCacheBreakpoints([], [{ role: "assistant", content: [{ type: "text", text: "a" }, { type: "thinking", thinking: "", signature: "s" }] }]);
+ok(th.messages[0].content[0].cache_control && !th.messages[0].content[1].cache_control, "a thinking block was marked");
+// over many rounds the count never grows (marks live only on copies)
+let conv = [{ role: "user", content: "q" }];
+for (let i = 0; i < 20; i++) { conv.push({ role: "assistant", content: [{ type: "tool_use", id: "t" + i, name: "a", input: {} }] }, { role: "user", content: [{ type: "tool_result", tool_use_id: "t" + i, content: "r" }] });
+  const r = withCacheBreakpoints(tl, conv); ok(countBreakpoints({ system: [{ cache_control: {} }], ...r }) === 3, "breakpoints grew at round " + i); }
+// the agent loop hands the provider an unmarked conversation (the provider adds the marks on copies)
+ok(!sentToModel.join("").includes("cache_control"), "the loop put cache marks into its own conversation");
+
+// lookups: a small company (made-up records). Money person sees money; field (no money switch) gets NO money fields.
+const today = "2026-12-14";   // a Monday
+const HUB = {
+  projects: [{ doc_id: "306-n-willow", data: { name: "306 N Willow", address: "306 N Willow St", categories: [{ id: "c1", name: "Framing", budget: 10000 }, { id: "c2", name: "Roof", budget: "5,000" }] } },
+             { doc_id: "ar54", data: { name: "AR54", categories: [] } }],
+  "projects/306-n-willow/invoices": [
+    { id: "i1", data: { vendor: "Stone Ridge", invoiceNo: "7", amount: 637.5, paidAmount: 0, dueDate: "2026-12-01", drawId: "d1", notes: "Routing 102000021" } },
+    { id: "i2", data: { vendor: "Stone Ridge", invoiceNo: "8", amount: 1000, paidAmount: 1000, billStatus: "paid" } },
+    { id: "i3", data: { vendor: "EAS Framing", invoiceNo: "E1", amount: 4000, paidAmount: 0, billStatus: "open" } },
+    { id: "i4", data: { vendor: "Valley Electric", invoiceNo: "V3", amount: "$2,000.00", paidAmount: 500, billStatus: "unbilled", dueDate: "2026-12-20" } },
+    { id: "i5", data: { vendor: "Apex Roofing", invoiceNo: "A1", amount: 300, apOff: true, billStatus: "open" } }],
+  "projects/306-n-willow/draws": [{ id: "d1", data: { number: 25, status: "submitted", requestedAmount: 5000 } }, { id: "d0", data: { number: 24, status: "funded", requestedAmount: 2000, fundedAmount: 2000 } }],
+  "projects/306-n-willow/changeOrders": [{ id: "co1", data: { status: "approved", amount: 1200 } }, { id: "co2", data: { status: "submitted", amount: 300 } }],
+  "projects/306-n-willow/phases": [{ id: "ph1", data: { name: "Framing", start: "2026-12-10", finish: "2026-12-16" } }, { id: "ph2", data: { name: "Drywall", start: "2027-01-04", finish: "2027-01-20" } }],
+  "projects/306-n-willow/events": [
+    { id: "e1", data: { title: "Truss delivery", date: "2026-12-15", type: "delivery", amount: 999, secretCost: 5 } },
+    { id: "e2", data: { title: "Framing inspection", date: "2026-12-17", type: "inspection", stage: "scheduled", agency: "City", permitNo: "B-1", inspector: { name: "Pat", phone: "555-0100", email: "p@x.test" } } },
+    { id: "e3", data: { title: "Old meeting", date: "2026-12-01", type: "meeting" } }],
+};
+const MONEY_PARENTS = /\/(invoices|estimates|draws|changeOrders|review|jobcost)$/;
+const hubDb = (money) => { const log = []; return { log, async rpc(fn, a) {
+  log.push(fn);
+  if (fn === "hub_read" && a.p_parent === "projects") return HUB.projects.map((p) => ({ doc_id: p.doc_id, data: money ? p.data : { name: p.data.name, address: p.data.address } }));
+  if (fn === "hub_read_many") return Object.fromEntries(a.p_parents.filter((p) => HUB[p] && (money || !MONEY_PARENTS.test(p))).map((p) => [p, HUB[p].map((r) => ({ ...r, v: 1 }))]));
+  throw new Error("unexpected rpc " + fn);
+} }; };
+const lctx = (money, d = hubDb(money)) => ({ db: d, files, company: "c", chat: null, sources: new Set(), proposals: [], today, money, names: new Map() });
+
+const own = lctx(true);
+const ub = JSON.parse(await runTool("unpaid_bills", { project_id: "306-n-willow" }, own));
+ok(ub.count === 2 && ub.total === 2137.5 && ub.bills.map((b) => b.invoiceNo).join() === "7,V3", "unpaid bills wrong: " + JSON.stringify(ub).slice(0, 300));
+ok(ub.bills[0].daysPastDue === 13 && ub.bills[0].billing === "Billed and Not Funded" && ub.bills[0].draw === "25", "unpaid bill details wrong (due, billing follows the draw)");
+ok(/EAS Framing/.test(ub.ourCrewLeftOut ?? "") && !ub.bills.some((b) => /EAS/.test(b.vendor)), "EAS Framing listed as an unpaid bill (it is our crew)");
+ok(!JSON.stringify(ub).includes("notes") && !JSON.stringify(ub).includes("102000021"), "lookup returned fields outside its list");
+ok(JSON.parse(await runTool("unpaid_bills", { vendor: "valley" }, own)).count === 1, "vendor filter");
+const bnf = JSON.parse(await runTool("billed_not_funded", {}, own));
+ok(bnf.count === 2 && bnf.bills.map((b) => b.invoiceNo).sort().join() === "7,A1" && bnf.total === 937.5, "billed and not funded wrong: " + JSON.stringify(bnf.bills));
+const ms = JSON.parse(await runTool("money_summary", { project_id: "306-n-willow" }, own)).projects[0];
+ok(ms.budget === 15000 && ms.spent === 7937.5 && ms.remaining === 7062.5 && ms.stillOwedToVendors === 2137.5 && ms.ourCrewEAS === 4000, "money summary wrong: " + JSON.stringify(ms));
+ok(ms.draws.submittedNotFunded === 5000 && ms.draws.funded === 2000 && ms.changeOrders.approved === 1200 && ms.changeOrders.pending === 300, "draws / change orders wrong");
+ok(owedCents({ amount: 100, apOn: true, apAmount: 40 }) === 4000, "the Unpaid Bills sheet's own owed amount not used");
+let threw = false; try { await runTool("unpaid_bills", { project_id: "../x" }, own); } catch { threw = true; } ok(threw, "bad project id accepted by a lookup");
+threw = false; try { await runTool("money_summary", { project_id: "nope" }, own); } catch { threw = true; } ok(threw, "unknown project accepted by a lookup");
+
+// field login (no money switch): every money lookup refuses BEFORE reading anything; the schedule has no money fields
+for (const t of ["unpaid_bills", "billed_not_funded", "money_summary"]) {
+  const fd = hubDb(false), r = await runTool(t, { project_id: "306-n-willow" }, lctx(false, fd));
+  ok(r === NO_MONEY && fd.log.length === 0, `${t}: a field login got money or the database was read`);
+  const und = hubDb(true); const r2 = await runTool(t, {}, { ...lctx(true, und), money: undefined });
+  ok(r2 === NO_MONEY && und.log.length === 0, `${t}: a missing money switch counted as money`);
+}
+const wk = JSON.parse(await runTool("week_schedule", {}, lctx(false)));
+ok(wk.week.from === "2026-12-14" && wk.week.to === "2026-12-20", "week is not Monday to Sunday");
+ok(wk.phases.length === 1 && wk.phases[0].name === "Framing" && wk.events.length === 1 && wk.events[0].title === "Truss delivery" && wk.inspections.length === 1, "this week's schedule wrong: " + JSON.stringify(wk).slice(0, 300));
+const wj = JSON.stringify(wk);
+ok(!/amount|secretCost|budget|categories|999|555-0100|p@x\.test/.test(wj), "schedule lookup returned money fields or inspector phone/email: " + wj.slice(0, 200));
+ok(wk.inspections[0].inspector === "Pat" && wk.inspections[0].permitNo === "B-1", "inspection details missing");
+ok(JSON.parse(await runTool("week_schedule", { include: "inspections", week_of: "2026-12-31" }, lctx(false))).inspections.length === 0, "week_of not used");
+ok(weekOf("2026-12-20").from === "2026-12-14" && weekOf("2026-12-21").from === "2026-12-21", "Sunday/Monday week edges");
+threw = false; try { await runTool("week_schedule", { week_of: "next week" }, lctx(false)); } catch { threw = true; } ok(threw, "bad week_of accepted");
+ok(TOOLS.slice(0, 4).map((t) => t.name).join() === "unpaid_bills,billed_not_funded,money_summary,week_schedule", "lookups are not first in the tool list");
+const sp = systemPrompt(base);
+ok(/FAST lookups first/.test(sp) && /Lead with the answer/.test(sp), "prompt doesn't prefer the lookups / lead with the answer");
+
+// live steps: one per tool call, with the project's name, then done (ok or not)
+const ev2 = [];
+const s2 = [
+  { stop: "tool_use", content: [{ type: "tool_use", id: "a", name: "list_projects", input: {} }] },
+  { stop: "tool_use", content: [{ type: "tool_use", id: "b", name: "read_collection", input: { project_id: "306-n-willow", collection: "invoices" } },
+                                { type: "tool_use", id: "c", name: "unpaid_bills", input: { project_id: "306-n-willow" } },
+                                { type: "tool_use", id: "d", name: "get_records", input: { paths: ["bad"] } }] },
+  { stop: "end_turn", content: [{ type: "text", text: "Two bills are unpaid." }] },
+];
+const dbStep = { async rpc(fn, a) { if (fn === "hub_read" && a.p_parent !== "projects") return []; return hubDb(true).rpc(fn, a); } };
+const o4 = await runAgent({ ai: { name: "s", async turn({ onText }) { const r = s2.shift(); for (const b of r.content) if (b.type === "text") onText(b.text); return { content: r.content, stop: r.stop, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 } }; } },
+  db: dbStep, files, model: "f", system: "s", company: "c", chat: null, history: [], question: "q", emit: (e) => ev2.push(e), deadline: Date.now() + 60000, money: true, today });
+const steps = ev2.filter((e) => e.type === "step"), done = ev2.filter((e) => e.type === "step_done");
+ok(steps.length === 4 && done.length === 4 && o4.rounds === 3, "not one step per tool call: " + JSON.stringify(steps));
+ok(steps[1].tool === "read_collection" && steps[1].collection === "invoices" && steps[1].project === "306 N Willow", "step without the project's name: " + JSON.stringify(steps[1]));
+ok(steps[2].tool === "unpaid_bills" && done[2].ok === true && done[3].ok === false && done[3].id === steps[3].id, "step results wrong");
+ok(ev2.findIndex((e) => e.type === "step") < ev2.findIndex((e) => e.type === "text"), "steps don't come before the answer");
+ok(stepOf("search", { query: "x".repeat(500) + " <b>" }, {}).query.length === 60, "search words in a step not cut short");
+ok(stepOf("read_collection", { project_id: "../etc", collection: "passwords" }, {}).project === undefined && stepOf("read_collection", { project_id: "../etc", collection: "passwords" }, {}).collection === undefined, "unchecked values in a step");
+ok(stepOf("evil_tool", {}, {}).tool === "other", "unknown tool name passed to the page");
 
 console.log(fails ? `${fails} FAILED` : "ALL ASSISTANT LOOP CHECKS PASSED");
 process.exit(fails ? 1 : 0);

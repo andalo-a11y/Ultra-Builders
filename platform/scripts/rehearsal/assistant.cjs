@@ -130,6 +130,57 @@ const panelOf = (p) => p.frameLocator("#ub-ai iframe");
   await P.locator(".ai-chat-row .ai-x").first().click(); await sleep(800);
   check("Chat deleted", Number(sql(`select count(*) from assistant_chats`)) === nChats - 1);
 
+  // ---- speed (owner OK 2026-12-14): effort, prompt caching, fast lookups, live steps ----
+  const reqs = () => fs.readFileSync(LOG, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((j) => Array.isArray(j.tools) && j.tools.length);
+  fs.unlinkSync(LOG);
+  const lk = await askInPanel(P, "LOOKUP unpaid_bills");
+  check("A fast lookup answers in one call (unpaid bills)", lk.includes("unpaid bills") && reqs().length === 2, lk.slice(0, 160));
+  const stepsBox = P.locator(".ai-msg.assistant").last().locator(".ai-steps");
+  check("Live steps: the answer shows its steps, folded when done", (await stepsBox.count()) === 1 && /Steps \(1\)/.test(await stepsBox.innerText()) && (await stepsBox.locator(".ai-steps-h").getAttribute("aria-expanded")) === "false");
+  await stepsBox.locator(".ai-steps-h").click();
+  check("Live steps open on a tap and read in plain words", /Checking unpaid bills/.test(await stepsBox.innerText()) && (await stepsBox.locator('.ai-step[data-state="ok"]').count()) === 1, (await stepsBox.innerText()).slice(0, 120));
+  const r1 = reqs();
+  check("Default effort is medium on every round", r1.every((j) => j.output_config?.effort === "medium"), r1.map((j) => j.output_config?.effort).join());
+  const marks = (j) => [...(j.system ?? []), ...j.tools, ...j.messages.flatMap((m) => (Array.isArray(m.content) ? m.content : []))].filter((x) => x && x.cache_control).length;
+  const lastBlock = (j) => { const m = j.messages.at(-1); return Array.isArray(m.content) ? m.content.at(-1) : null; };
+  check("Prompt caching: the tool list, the system prompt and the latest message are marked (at most 4)",
+    r1.every((j) => j.tools.at(-1).cache_control && j.system[0].cache_control && lastBlock(j)?.cache_control && marks(j) === 3 && !j.tools.slice(0, -1).some((t) => t.cache_control)), r1.map(marks).join());
+  check("The fast lookups are offered to the model first", r1[0].tools.slice(0, 4).map((t) => t.name).join() === "unpaid_bills,billed_not_funded,money_summary,week_schedule");
+  fs.unlinkSync(LOG);
+  await P.locator(".ai-think").click();
+  check("Think harder switch turns on", (await P.locator(".ai-think").getAttribute("aria-checked")) === "true");
+  await askInPanel(P, "hello");
+  check("Think harder sends effort high for that question", reqs().at(-1)?.output_config?.effort === "high");
+  check("Think harder turns itself off after the question", (await P.locator(".ai-think").getAttribute("aria-checked")) === "false");
+  await askInPanel(P, "hello");
+  check("The next question is back to medium", reqs().at(-1)?.output_config?.effort === "medium");
+  await owner.screenshot({ path: SH + "ai-3-steps.png" });
+  // money gating of the lookups, through the real function and the real database walls
+  const tF = await token("field"), tO = await token("owner");
+  for (const tool of ["unpaid_bills", "billed_not_funded", "money_summary"]) {
+    const f = await ask(tF, "LOOKUP " + tool);
+    check(`Field (no money switch): ${tool} gives no money`, /limited to people with money access/.test(f.text) && !/"amount"|"owed"|"budget"|"total"/.test(f.text), f.text.slice(0, 120));
+  }
+  const fw = await ask(tF, 'LOOKUP week_schedule {"include":"all"}');
+  check("Field: this week's schedule works, with no money fields", /this week's schedule/.test(fw.text) && !/"amount"|"budget"|"owed"|categories/.test(fw.text), fw.text.slice(0, 160));
+  const om = await ask(tO, "LOOKUP money_summary");
+  check("Owner: money summary per project", /money summary per project/.test(om.text) && /"budget"/.test(om.text) && /"stillOwedToVendors"/.test(om.text), om.text.slice(0, 160));
+  const ob = await ask(tO, "LOOKUP billed_not_funded");
+  const evs = ob.body.split("\n\n").filter((l) => l.startsWith("data: ")).map((l) => JSON.parse(l.slice(6)));
+  const st = evs.find((e) => e.type === "step"), dn = evs.find((e) => e.type === "done");
+  check("Stream: a step event per tool call, then done with counts", st?.tool === "billed_not_funded" && evs.some((e) => e.type === "step_done" && e.id === st.id && e.ok) && dn?.stats?.rounds === 2 && dn.stats.effort === "medium", JSON.stringify(dn).slice(0, 160));
+  check("Stream: the done counts hold no text", dn && Object.keys(dn.stats).sort().join() === "cacheRead,cacheWrite,cost,effort,in,out,rounds");
+  // the timing script (scripts/assistant-timing.mjs) runs against this fake assistant (free), with a rehearsal login
+  const tdir = DIR + "/timing";
+  let timingOut = "";
+  try { timingOut = execSync(`node scripts/assistant-timing.mjs ${tdir} --only 1,4,10 --label rehearsal`, { env: { ...process.env, ASSISTANT_URL: FN, ASSISTANT_COMPANY: C1,
+    SUPABASE_URL: API, ASSISTANT_ANON_KEY: PUB, ASSISTANT_EMAIL: "owner@rehearsal.test", ASSISTANT_PASSWORD: "Rehearsal-Pass-2026", ASSISTANT_TOKEN: "" } }).toString(); } catch (e) { timingOut = String(e.stdout ?? e); }
+  const tj = fs.readdirSync(tdir).filter((f) => f.endsWith(".json")).sort().at(-1);
+  const tr = tj ? JSON.parse(fs.readFileSync(tdir + "/" + tj, "utf8")) : null;
+  check("Timing script runs against the rehearsal assistant: 3 questions, times, rounds, tokens, cost, a table",
+    tr?.rows?.length === 3 && tr.rows.every((r) => !r.error && r.firstWordsMs !== null && r.totalMs >= r.firstWordsMs && r.rounds === 1 && r.tokens && typeof r.costUsd === "number")
+    && fs.existsSync(tdir + "/" + tj.replace(/\.json$/, ".md")) && !fs.readFileSync(tdir + "/" + tj, "utf8").includes("Rehearsal-Pass"), timingOut.slice(-200));
+
   // ---- monthly cap ----
   sql(`insert into assistant_settings (company_id, monthly_cap_usd) values ('${C1}', 0) on conflict (company_id) do update set monthly_cap_usd = 0`);
   const capped = await ask(tOwner, "hello");
