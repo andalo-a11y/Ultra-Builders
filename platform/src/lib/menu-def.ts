@@ -92,8 +92,9 @@ export const MENU: MenuEntry[] = [
   // Company (no picker needed)
   { id: "projects", group: "company", label: "nav.projects", icon: "projects", href: "/projects", who: "everyone" },
   { id: "subs", group: "company", label: "hub.subs.nav", icon: "subs", href: "/hub/subs", who: "staff" },
-  // Leads (docs/plans/leads.md): owner / admin / office (plan question 8). Not built here: a slot its page fills.
-  { id: "leads", group: "company", label: "menu.leads", icon: "leads", slot: true, who: "manager" },
+  // Leads (docs/plans/leads.md, owner OK 2026-12-14): owner / admin / office only (plan question 4; the database
+  // gives leads to nobody else, 0055). Right after Subcontractor Contacts; page src/hub/leads.ts.
+  { id: "leads", group: "company", label: "menu.leads", icon: "leads", href: "/hub/leads", slot: true, who: "manager" },
   // Cost Book: all staff (owner 2026-12-09 with 0036: "everyone should be able to see the cost book"; this overrides
   // plan question 8's "money switch only"). The Hub button (src/hub/estimator.ts) exists only when the database lets
   // the person read a cost book, so the menu shows it only when that button is there (no link fallback).
@@ -111,7 +112,7 @@ export const MENU: MenuEntry[] = [
 export const byId = (id: string) => MENU.find((e) => e.id === id);
 /** Reserved slots whose page now exists. A project that builds one (e.g. Field › Changes, docs/plans/change-orders-field.md)
  *  gives its entry an `href` (or `tab`) above and adds its id here; until then the entry stays hidden everywhere. */
-export const BUILT_SLOTS: string[] = ["fieldChanges", "dailyLogs", "selections"];
+export const BUILT_SLOTS: string[] = ["fieldChanges", "dailyLogs", "selections", "leads"];
 
 /** The Hub menu's groups: [group, [tab ids]] — Hub tabs only, in MENU order (src/hub/nav.ts). */
 export function hubTabOrder(): [MenuGroup, string[]][] {

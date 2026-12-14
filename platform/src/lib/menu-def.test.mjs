@@ -71,6 +71,10 @@ ok(MENU.find((e) => e.id === "dailyLogs").tab === "dailylog", "Daily Logs slot i
 ok(MENU.find((e) => e.id === "inspections").tab === "inspections" && MENU.find((e) => e.id === "inspections").who === "staff", "Inspections: staff-only tab after Daily Log (0046)");
 ok(!ids(P.guest).join().includes("inspections"), "guests see Inspections");
 ok(MENU.find((e) => e.id === "selections").tab === "selections", "Selections slot is the selections tab");
+// Leads (owner OK 2026-12-14, 0055): the /hub/leads page, Company group right after Subcontractor Contacts, managers only
+ok(MENU.find((e) => e.id === "leads").href === "/hub/leads" && MENU.find((e) => e.id === "leads").who === "manager", "Leads slot is /hub/leads for managers");
+for (const r of ["owner", "admin", "office"]) ok(ids({ ...P[r], slots: BUILT_SLOTS }).some((g) => /^company:projects,subs,leads,/.test(g)), `${r}: Leads right after Subcontractor Contacts`);
+for (const r of ["field", "fieldMoney", "guest"]) ok(!ids({ ...P[r], slots: BUILT_SLOTS }).join().includes("leads"), `${r} sees Leads`);
 // one menu item for plans (owner 2026-12-11): the sheets are Plans & Documents › Plans & Drawings › Sheets, no Plans entry
 ok(!MENU.some((e) => e.tab === "plans" || e.id === "planSheets" || e.id === "plans"), "a separate Plans menu entry is back (one item: Plans & Documents)");
 ok(MENU.filter((e) => e.tab === "documents").length === 1, "Plans & Documents listed once");
