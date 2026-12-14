@@ -85,6 +85,14 @@ files, videos, large plan sets, screenshots" — for staff, subs, the owner, who
   the office uses "Add to this punch item"; "Add to Site Photos" makes a `photos/web_<YYYYMMDD>` day the client's
   share then shows; "Mark handled"; staff "+ Add photos" on Site Photos; field staff see the inbox; phone fits.
 
+### Copy job built (owner OK 2026-12-14: "Photo copy job: still wanted? - yes"), not running yet
+- `scripts/photos-copy.mjs` (dry run by default, `--apply`, `--max`, `--project`, `--to-dropbox`); Hub Photos tab hooks
+  `src/hub/photoscopy.ts`; runbook `docs/runbooks/photos-copy.md` (Dropbox App Console steps, secure-form key, dry run,
+  nightly); DATA-MAP §8ar. The job's key has `files.content.write` too (only to ADD website photos, step 4 above).
+- No migration: it uses the existing sync functions (0003/0004) and the 0031 previews.
+- Tests: `scripts/photos-copy.test.mjs` (script-units) and rehearsal suite `photos-copy`.
+- HEIC: the bundled image library can't read HEVC HEIC; those stay in Dropbox and are counted.
+
 ### Built (2026-12-07, not deployed)
 - Guests: upload button on each shared punch item and RFI ("Your photos & files" lists theirs), "Add your site
   photos" on a shared Site Photos page, and a **"Send files to us"** tab (`/projects/<id>/send`) with a note.

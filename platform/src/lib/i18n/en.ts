@@ -1389,6 +1389,13 @@ const en = {
   "hub.pho.inFolder": "{n} in the folder",
   "hub.pho.fullSize": "Full size in Dropbox ↗",
   "hub.pho.dayFolder": "Day folder ↗",
+  // Site Photos copied to our site by scripts/photos-copy.mjs (src/hub/photoscopy.ts, owner OK 2026-12-14)
+  "hub.pho.more": "more",
+  "hub.pho.seeAll": "See every photo of this day",
+  "hub.pho.video.one": "video in Dropbox",
+  "hub.pho.video.other": "videos in Dropbox",
+  "hub.pho.fullHere": "Full size ↗",
+  "hub.pho.original": "Original in Dropbox ↗",
   // Punch List
   "hub.p.title": "Punch List",
   "hub.p.st.todo": "To Do",

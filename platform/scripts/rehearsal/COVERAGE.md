@@ -194,6 +194,7 @@ The sub and client columns are portal users (calendar screen on, every calendar 
 | RFIs: attach | attachments | — | attachments (sees it) | ✗ matrix-gaps | ✗ matrix-gaps |
 | RFIs: delete a draft (sent can't be) | rfis | — | rfis | ✗ matrix-gaps | ✗ matrix-gaps |
 | Site photos: upload / open (GPS stripped) | uploads | roles | roles | uploads | — |
+| Site photos copied from Dropbox (photo copy job): every photo in the grid (640 px previews), no "+N in Dropbox" tile, viewer opens the 2,400 px copy on our site, Overview "+N more"; GPS gone; removed photo → review item; website photos → Dropbox add-only | photos-copy | — | photos-copy (opens preview and full copy) | n/a | n/a |
 | Site photos: missing file → retried, then "Photo not available yet" tile + Open in Dropbox ↗, no broken image | readable-notes | office-readable-notes | — | — | n/a |
 
 ## Sharing, guests, website items

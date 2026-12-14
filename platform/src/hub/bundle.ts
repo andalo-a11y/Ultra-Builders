@@ -16,6 +16,7 @@ import { withFacts, withFactsHeader } from "@/hub/facts";
 import { withStatus } from "@/hub/status";
 import { withBudgetLink } from "@/hub/budgetlink";
 import { withDocPhone } from "@/hub/docphone";
+import { withPhotosCopy } from "@/hub/photoscopy";
 import { ATTACH_SCRIPT, withAttachments } from "@/hub/attach";
 import { withGuests } from "@/hub/guests";
 import { SHARE_BUTTON_SCRIPT } from "@/hub/share";
@@ -56,7 +57,9 @@ export const HUB_WITH_GUESTS = withGuests(HUB_WITH_RFIS);
 // Budget ↔ estimates (src/hub/budgetlink.ts, 0053; owner 2026-12-11): Committed / Pending bids / Remaining, "Not on a line yet",
 // the Set up budget picker and the vendor → line rule in the invoice form. Money records only reach money people.
 // Plans & Documents cards fit a phone (src/hub/docphone.ts, owner 2026-12-11; CSS only, staff and guest pages).
-const HUB_BASE = withDocPhone(withBudgetLink(withStatus(withFacts(withPlans(withSelections(withInspections(withDailyLog(withCoField(withBillsLink(withNeeds(withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE)))))))))))));
+// Site Photos copied to our site by scripts/photos-copy.mjs (src/hub/photoscopy.ts, owner OK 2026-12-14): no "+N in
+// Dropbox" tiles on copied days, the viewer's main button opens our full copy; staff pages only (guests never get `copy`).
+const HUB_BASE = withPhotosCopy(withDocPhone(withBudgetLink(withStatus(withFacts(withPlans(withSelections(withInspections(withDailyLog(withCoField(withBillsLink(withNeeds(withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE))))))))))))));
 const HUB_WITH_JOBCOST = withJobCost(HUB_BASE);
 // The Estimate tab (src/hub/estimator.ts; money people only), on top of the Job Cost tab; null = the Hub loads without it.
 const HUB_WITH_ESTIMATOR = withEstimator(HUB_WITH_JOBCOST);

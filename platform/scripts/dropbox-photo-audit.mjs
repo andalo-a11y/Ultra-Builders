@@ -26,21 +26,23 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
-const NS = "ns:13387093169//", ROOT = "/Jobsite Progress Photos Hub/";
+export const NS = "ns:13387093169//", ROOT = "/Jobsite Progress Photos Hub/";
 export const JOBS = {
   "545 W Columbia": "545-w-columbia", "Peaks Unit 617": "peaks-617", "Peaks Hotel Unit 546-48": "peaks-546",
   "110 Lawson Overlook CABIN": "110-lawson-cabin", "225 N Willow": "225-n-willow", "150 Fox Farm Road": "150-fox-farm",
   "306 N Willow": "306-n-willow", "122 Adams Way": "122-adams-way", "103 Granite Ridge": "103-granite-ridge",
+  "811 Butcher Creek": "811-butcher-creek",   // RULES "Site photos", added 2026-12-10
   "40 Mt Wilson Way": (building) => (/^deck project$/i.test(building || "") ? "40-mt-wilson-deck" : "40-mt-wilson-bathroom"),
 };
-const IMG = /\.(jpe?g|png|heic|heif|webp)$/i, VID = /\.(mov|mp4|m4v|avi|3gp)$/i;
+export const IMG = /\.(jpe?g|png|heic|heif|webp)$/i, VID = /\.(mov|mp4|m4v|avi|3gp)$/i;
 const MONTH = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{4}$/i;
 const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
-const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-const enc = (p) => p.split("/").filter(Boolean).map(encodeURIComponent).join("/");
-const display = (ns) => ROOT + ns.slice(NS.length);
-const isMonth = (s) => MONTH.test(String(s).trim()) || /^novemeber\s+\d{4}$/i.test(String(s).trim());
+export const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+export const enc = (p) => p.split("/").filter(Boolean).map(encodeURIComponent).join("/");
+export const display = (ns) => ROOT + ns.slice(NS.length);
+export const isMonth = (s) => MONTH.test(String(s).trim()) || /^novemeber\s+\d{4}$/i.test(String(s).trim());
 
 // "05 - 28 - 26", "1-23-26 - Progress Pics", "2 -27 - 26", "12 - 7 - 26" → YYYY-MM-DD
 export function dayDate(name) {
@@ -207,9 +209,12 @@ async function apply(W) {
   if (failed) process.exitCode = 2;
 }
 
-const [mode, a, b] = process.argv.slice(2);
-if (mode === "audit" && a && b) { if (!URL_ || !KEY) { console.error("set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY"); process.exit(1); } await audit(a, b); }
+// Run only when started as a script: scripts/photos-copy.mjs imports JOBS / groupDays from here.
+const isMain = !!process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+const [mode, a, b] = isMain ? process.argv.slice(2) : [];
+if (!isMain) { /* imported */ }
+else if (mode === "audit" && a && b) { if (!URL_ || !KEY) { console.error("set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY"); process.exit(1); } await audit(a, b); }
 else if (mode === "apply" && a) { if (!URL_ || !KEY) { console.error("set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY"); process.exit(1); } await apply(a); }
-else if (process.argv[1] && process.argv[1].endsWith("dropbox-photo-audit.mjs")) {
+else {
   console.error("usage: node scripts/dropbox-photo-audit.mjs audit <listing.json> <workdir> | apply <workdir>"); process.exit(1);
 }

@@ -1367,6 +1367,13 @@ const es: Record<Key, string> = {
   "hub.pho.inFolder": "{n} en la carpeta",
   "hub.pho.fullSize": "Tamaño completo en Dropbox ↗",
   "hub.pho.dayFolder": "Carpeta del día ↗",
+  // Fotos de obra copiadas a nuestro sitio por scripts/photos-copy.mjs (src/hub/photoscopy.ts)
+  "hub.pho.more": "más",
+  "hub.pho.seeAll": "Ver todas las fotos de este día",
+  "hub.pho.video.one": "video en Dropbox",
+  "hub.pho.video.other": "videos en Dropbox",
+  "hub.pho.fullHere": "Tamaño completo ↗",
+  "hub.pho.original": "Original en Dropbox ↗",
   "hub.p.title": "Lista de pendientes",
   "hub.p.st.todo": "Por hacer",
   "hub.p.st.doing": "En progreso",
