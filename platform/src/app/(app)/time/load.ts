@@ -11,7 +11,11 @@ export async function loadClock(sb: SupabaseClient, ctx: { userId: string; activ
   const cid = ctx.active.id;
   await sb.rpc("time_sweep", { p_company: cid });   // closes shifts left open past the cutoff (also runs on a schedule)
   const since = fromLocal(addDays(mondayOf(today()), -7) + "T00:00").toISOString();
-  const [{ data: consent, error: notReady }, { data: mine }, projects, { data: sites }, { data: mem }, { data: rs }] = await Promise.all([
+  // Speed (2026-12-15): three trips to the database in a row instead of up to five — the sweep, then everything that
+  // doesn't depend on anything else (managers' crew list included), then what needs those answers (sent times of
+  // offline taps, names of whoever clocked me in, a foreman's crew list), together.
+  const manager = isManager(ctx.active.role);
+  const [{ data: consent, error: notReady }, { data: mine }, projects, { data: sites }, { data: mem }, { data: rs }, mgrCrew] = await Promise.all([
     sb.from("time_consents").select("agreed_at").eq("company_id", cid).eq("user_id", ctx.userId).maybeSingle(),
     sb.from("time_entries").select(ENTRY_COLS).eq("company_id", cid).eq("user_id", ctx.userId)
       .or(`clock_in.gte.${since},clock_out.is.null,out_status.eq.auto_closed`).order("clock_in", { ascending: false }).limit(200),
@@ -19,18 +23,21 @@ export async function loadClock(sb: SupabaseClient, ctx: { userId: string; activ
     sb.from("job_sites").select("project_ref").eq("company_id", cid),
     sb.from("company_members").select("foreman").eq("company_id", cid).eq("user_id", ctx.userId).maybeSingle(),
     sb.from("time_reminder_settings").select("clock_in_on, clock_in_at").eq("company_id", cid).maybeSingle(),
+    manager ? sb.rpc("time_crew", { p_company: cid }) : Promise.resolve({ data: null }),
   ]);
   if (notReady) return null;
   // morning clock-in reminder (0028): on at 8:00 unless the company changed it
   const rem = (rs ?? { clock_in_on: true, clock_in_at: "08:00:00" }) as { clock_in_on: boolean; clock_in_at: string };
   const inAt = rem.clock_in_on ? fmtClock(rem.clock_in_at, lang) : null;
-  const entries = await withSentTimes(sb, (mine ?? []) as TimeEntry[]);
-  const manager = isManager(ctx.active.role);
   const foreman = !!(mem as { foreman?: boolean } | null)?.foreman;
-  const { data: crew } = foreman || manager ? await sb.rpc("time_crew", { p_company: cid }) : { data: null };
+  const raw = (mine ?? []) as TimeEntry[];
   // name of whoever clocked me in (profiles of coworkers are visible to staff)
-  const byIds = [...new Set(entries.map((e) => e.clocked_by).filter(Boolean))] as string[];
-  const { data: who } = byIds.length ? await sb.from("profiles").select("id, full_name").in("id", byIds) : { data: [] };
+  const byIds = [...new Set(raw.map((e) => e.clocked_by).filter(Boolean))] as string[];
+  const [entries, { data: who }, { data: crew }] = await Promise.all([
+    withSentTimes(sb, raw),
+    byIds.length ? sb.from("profiles").select("id, full_name").in("id", byIds) : Promise.resolve({ data: [] as { id: string; full_name: string | null }[] }),
+    manager ? Promise.resolve(mgrCrew) : foreman ? sb.rpc("time_crew", { p_company: cid }) : Promise.resolve({ data: null }),
+  ]);
   const names = Object.fromEntries((who ?? []).map((p) => [p.id as string, (p.full_name as string) ?? ""]));
   const pinned = new Set((sites ?? []).map((s) => s.project_ref as string));
   return {

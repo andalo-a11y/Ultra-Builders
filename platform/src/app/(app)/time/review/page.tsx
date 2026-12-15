@@ -17,19 +17,23 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const from = fromLocal(week + "T00:00").toISOString(), to = fromLocal(addDays(week, 7) + "T00:00").toISOString();
   const sb = await supabaseServer();
   await sb.rpc("time_sweep", { p_company: ctx.active.id });
-  const [{ data: rows }, { data: stillOn }, team, projects] = await Promise.all([
+  const [{ data: rows }, { data: stillOn }, team, projects, { data: fm }] = await Promise.all([
     sb.from("time_entries").select(ENTRY_COLS).eq("company_id", ctx.active.id).gte("clock_in", from).lt("clock_in", to).order("clock_in").limit(5000),
     sb.from("time_entries").select(ENTRY_COLS).eq("company_id", ctx.active.id).is("clock_out", null).lt("clock_in", from).limit(500),
     teamNames(sb, ctx.active.id),
     hubProjects(sb, ctx.active.id),
+    sb.from("company_members").select("user_id, foreman").eq("company_id", ctx.active.id),
   ]);
-  const { data: fm } = await sb.from("company_members").select("user_id, foreman").eq("company_id", ctx.active.id);
   const isForeman = new Set((fm ?? []).filter((m) => m.foreman).map((m) => m.user_id as string));
-  const entries = await withSentTimes(sb, [...((stillOn ?? []) as TimeEntry[]), ...((rows ?? []) as TimeEntry[])]);
-  const ids = entries.map((e) => e.id);
-  const { data: ch } = ids.length
-    ? await sb.from("time_entry_changes").select("entry_id, action, reason, actor_name, at, before, after").in("entry_id", ids.slice(0, 1000)).order("at")
-    : { data: [] };
+  // sent times of offline taps and the change history, together (speed, 2026-12-15)
+  const raw = [...((stillOn ?? []) as TimeEntry[]), ...((rows ?? []) as TimeEntry[])];
+  const ids = raw.map((e) => e.id);
+  const [entries, { data: ch }] = await Promise.all([
+    withSentTimes(sb, raw),
+    ids.length
+      ? sb.from("time_entry_changes").select("entry_id, action, reason, actor_name, at, before, after").in("entry_id", ids.slice(0, 1000)).order("at")
+      : Promise.resolve({ data: [] }),
+  ]);
   return (
     <Review week={week} entries={entries} company={ctx.active.name} me={ctx.name} changes={(ch ?? []) as Change[]}
       // everyone on the team can be ticked as foreman (owner 2026-12-15; migration 0056 puts office and owner on the crew)

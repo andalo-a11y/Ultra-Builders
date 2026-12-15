@@ -4,7 +4,9 @@
 import { useEffect, useRef, useState } from "react";
 import { deleteCompanyView, saveCompanyView, saveViews } from "@/app/actions";
 import { useToast } from "@/components/Toast";
-import SortableList from "@/components/SortableList";
+import dynamic from "next/dynamic";
+// drag-to-reorder code (@dnd-kit, ~120 KB) loads only when the Fields panel opens (speed 2026-12-15)
+const SortableList = dynamic(() => import("@/components/SortableList"), { ssr: false }) as typeof import("@/components/SortableList").default;
 import { cleanPage, companyRowId, companyViews, COMPANY_PREFIX, defaultView, isHidden, orderedFields, sameSettings, settingsOf, LIMITS,
   type CompanyViewRow, type Field, type FilterOp, type PageViews, type View } from "@/lib/views";
 import Select from "@/components/Select";
