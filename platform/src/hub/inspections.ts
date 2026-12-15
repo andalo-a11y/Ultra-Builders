@@ -226,7 +226,10 @@ function write(pid, id, rec, base){
 window.__ubInspKeep = function(out, d){
   if (!d) return out;
   KEYS.forEach(function(k){ if (d[k] !== undefined && out[k] === undefined) out[k] = d[k]; });
-  if (d.stage && out.status && S2C[d.stage] !== out.status) out.stage = C2S[out.status] || d.stage;
+  // the calendar's copy of the record can be older than the stage the Inspections tab saved: an inspection always
+  // gets the stage that matches the status picked on the calendar (the save is a merge, so a missing stage kept the old one)
+  var insp = d.stage || out.type === "inspection" || d.type === "inspection";
+  if (insp && out.status && S2C[out.stage] !== out.status) out.stage = C2S[out.status] || out.stage || "scheduled";
   return out;
 };
 
