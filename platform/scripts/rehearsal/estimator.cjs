@@ -194,9 +194,8 @@ const EST_PROJ = "rehearsal-estimate-house-made-up";
     d = await post(o, { action: "takeoff_update", id: NID, status: "delivered" });
     d = await post(o, { action: "line_save", takeoff_id: NID, csi: "06 11 00", description: "after delivery", qty: "1", rate: "1" });
     check("delivered estimate: lines are locked", d.status === 403, JSON.stringify(d));
-    await o.goto(BASE + "/hub#estimator");
-    await o.evaluate((p) => { try { localStorage.setItem("ubp-project", p); } catch (e) {} }, EST_PROJ);
-    await o.goto(BASE + "/hub#estimator"); await sleep(2500);
+    // open this project the way links do (?project=); sign-in itself lands on All Projects (owner 2026-12-15)
+    await o.goto(BASE + "/hub?project=" + EST_PROJ + "#estimator"); await sleep(2500);
     const tabTxt = await o.locator("#v-estimator").textContent().catch(() => "");
     check("Hub: Estimate tab lists the project's estimate with a link", /Rehearsal Estimate House/.test(tabTxt) && (await o.locator('#v-estimator a[href*="/hub/estimate?id="]').count()) === 1, tabTxt.slice(0, 200));
     // owner 2026-12-08 (later): one menu entry "Estimate / Takeoff" (the Estimates & Proposals tab) with a switch

@@ -53,6 +53,8 @@ const pickerText = async (p) => { await p.locator("#ubp-btn").click(); await sle
   try {
     // ---------- owner: hidden by default, labels, Show closed ----------
     const o = await login(b, "owner", HOLD);
+    // sign-in always lands on All Projects (owner 2026-12-15); within the visit the remembered project opens again
+    await o.evaluate((v) => { try { localStorage.setItem("ubp-project", v); } catch (e) {} }, HOLD);
     await hub(o);
     check("Owner: the remembered project opens", (await o.locator("#tb-name").innerText()) === NAMES[HOLD], await o.locator("#tb-name").innerText());
     check("Header chip says On hold and can be tapped", (await o.locator("button#ub-ps-chip").innerText()).trim() === "On hold");

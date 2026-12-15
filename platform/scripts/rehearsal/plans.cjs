@@ -60,7 +60,9 @@ const waitFor = async (fn, ms = 20000) => { const t0 = Date.now(); while (Date.n
 // (old links, the viewer's back) lands there. #v-plans is the Sheets pane inside #v-documents.
 async function hubPlans(p) {
   await p.evaluate((ref) => { try { localStorage.setItem("ubp-project", ref); } catch (e) {} }, REF);
-  await p.goto(BASE + "/hub#plans"); await p.waitForLoadState("networkidle").catch(() => {});
+  // open the project the way links do (?project=): sign-in lands on All Projects (owner 2026-12-15) and can overwrite
+  // the remembered project if its page is still loading
+  await p.goto(BASE + "/hub?project=" + encodeURIComponent(REF) + "#plans"); await p.waitForLoadState("networkidle").catch(() => {});
   await waitFor(async () => p.locator("#v-plans").isVisible(), 15000);
   await waitFor(async () => !(await p.locator("#v-plans").isVisible()) || !/Loading plans/.test(await p.locator("#v-plans").innerText()), 10000);
   await sleep(800);
