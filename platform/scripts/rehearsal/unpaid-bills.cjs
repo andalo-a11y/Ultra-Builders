@@ -123,7 +123,8 @@ const money = (s) => Number(String(s).replace(/[$,]/g, ""));
     check("project filter from a link (?project=)", a2.total === 7735.06 && a2.count === 3 && (await o.locator("#proj").inputValue()) === "225 Test Ave", JSON.stringify(a2));
     await o.selectOption("#proj", ""); await sleep(300);
     check("All projects again", (await o.evaluate(() => window.__AP)).total === 9885.31);
-    check("back pill returns to the Hub", (await o.locator("#ub-hub").getAttribute("href")) === "/hub");
+    // the back pill gave way to the one menu (owner 2026-12-11, src/hub/sitemenu.ts withSiteMenu): no pill, the menu is on
+    check("the one menu replaces the back pill", (await o.locator("#ub-hub").count()) === 0 && await o.evaluate(() => document.documentElement.classList.contains("ubm-on")));
     check("tile matches the list: no catch-up note", await o.locator("#ap-tile").isHidden());
     setTile({ ...TILE, total: 9000 });
     await o.reload(); await sleep(400);
