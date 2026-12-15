@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { landingPath } from "@/lib/safe-next.mjs";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import Turnstile, { TURNSTILE_SITE_KEY } from "./Turnstile";
 import { useT } from "@/components/I18n";
@@ -36,7 +36,6 @@ export default function LoginForm({ next, error, invited }: { next: string; erro
   // Signed out (or the session ended): the Project Hub's copy of records in this browser goes (src/hub/shim.ts).
   useEffect(() => { forgetHubCopy(); }, []);
   const [msg, setMsg] = useState<{ bad: boolean; text: string } | null>(error ? { bad: true, text: errorText(t, error) } : null);
-  const router = useRouter();
   const sb = supabaseBrowser();
   // bot check (only when a Turnstile key is set): each token works once, so a new widget after every attempt
   const [captcha, setCaptcha] = useState<string | null>(null);
@@ -52,7 +51,9 @@ export default function LoginForm({ next, error, invited }: { next: string; erro
     </>
   );
 
-  function done() { router.replace(next); router.refresh(); }
+  // a full page load straight to where the sign-in lands (no extra round trip through the front door); the Hub is not
+  // a Next.js page, so the router would have done a full load after an extra server call anyway
+  function done() { try { sessionStorage.removeItem("ub-in"); } catch { /* private mode */ } window.location.replace(landingPath(next)); }
 
   // code mode, step 1: email a 6-digit code (new accounts only when following an invite)
   async function sendCode(e?: React.FormEvent) {

@@ -24,6 +24,17 @@ export async function updateSession(request: NextRequest, extraHeaders: Record<s
     url.pathname = "/auth/callback";
     return NextResponse.redirect(url);
   }
+  // Speed (owner 2026-12-15, "the login page just takes too long to get to"): no sign-in cookie at all means nobody is
+  // signed in, so a page that needs a sign-in goes straight to /login without asking Supabase first
+  const path0 = request.nextUrl.pathname;
+  const hasAuthCookie = request.cookies.getAll().some((c) => c.name.startsWith("sb-") && c.name.includes("-auth-token"));
+  if (!hasAuthCookie) {
+    if (PUBLIC.some((p) => path0.startsWith(p))) return next();
+    const url = request.nextUrl.clone();
+    url.pathname = "/login";
+    url.searchParams.set("next", path0);
+    return NextResponse.redirect(url);
+  }
   let response = next();
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,

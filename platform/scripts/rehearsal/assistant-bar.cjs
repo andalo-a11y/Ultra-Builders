@@ -31,6 +31,8 @@ async function login(b, who, opts = DESK) {
   p.on("pageerror", (e) => p.errs.push(e.message)); p.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && p.errs.push(m.text()));
   await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
   await Promise.all([p.waitForURL(/home|my-work|hub/), p.click("form button.btn.primary")]);
+  // sign-in opens All Projects every time (owner 2026-12-15); this suite works in one project: put it back and reopen
+  if (/\/hub/.test(p.url())) { await p.evaluate((x) => { try { localStorage.setItem("ubp-project", x); } catch (e) {} }, PROJ); await p.reload(); await p.waitForLoadState("domcontentloaded").catch(() => {}); }
   return p;
 }
 const visible = (p, sel) => p.locator(sel).first().isVisible().catch(() => false);

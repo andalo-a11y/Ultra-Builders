@@ -1,5 +1,5 @@
 // node src/lib/safe-next.test.mjs — where sign-in may send someone (?next=): only paths on this site (open-redirect fix, 2026-12-10)
-import { safeNextPath } from "./safe-next.mjs";
+import { landingPath, safeNextPath } from "./safe-next.mjs";
 
 let fail = 0, n = 0;
 const ok = (c, why) => { n++; if (!c) { fail++; console.log("FAIL", why); } };
@@ -59,6 +59,13 @@ allowed("/invite/0123456789abcdef");
 allowed("/hub?q=caf%C3%A9");
 allowed("/files/a%20b");
 allowed("/time");
+
+
+// where a sign-in lands (owner 2026-12-15): the front door decides for the usual pages; real links are kept
+for (const [from, to] of [["/", "/"], ["/home", "/"], ["/my-work", "/"], ["/hub", "/"], ["/hub?project=103", "/"], ["/hub#punch", "/"],
+  ["/invite/0123456789abcdef", "/invite/0123456789abcdef"], ["/plans/abc?from=hub", "/plans/abc?from=hub"], ["/hub/bills", "/hub/bills"], ["/time", "/time"]]) {
+  n++; const got = landingPath(from); if (got !== to) { fail++; console.log(`FAIL landingPath(${from}) = ${got}, want ${to}`); }
+}
 
 console.log(`${n - fail}/${n} safe-next checks passed`);
 if (fail) process.exit(1);

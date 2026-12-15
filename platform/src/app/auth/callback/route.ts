@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { ACTIVE_COMPANY_COOKIE } from "@/lib/context";
-import { safeNextPath } from "@/lib/safe-next.mjs";
+import { landingPath, safeNextPath } from "@/lib/safe-next.mjs";
 
 // Turn a sign-in failure into a fixed short code. The login page shows a fixed message per
 // code, so nothing from the URL is ever printed on the page.
@@ -35,8 +35,8 @@ function go(path: string, origin: string, company?: string) {
 // goes straight to the Project Hub unless they followed a specific link.
 async function finish(sb: Awaited<ReturnType<typeof supabaseServer>>, next: string, origin: string, defaulted: boolean) {
   const { data: joined } = await sb.rpc("join_company_by_domain");
-  if (typeof joined === "string") return go(defaulted ? "/hub" : next, origin, joined);
-  return go(next, origin);
+  if (typeof joined === "string") return go(defaulted ? "/hub?go=today" : landingPath(next), origin, joined);   // just joined: staff
+  return go(landingPath(next), origin);
 }
 
 export async function GET(request: NextRequest) {

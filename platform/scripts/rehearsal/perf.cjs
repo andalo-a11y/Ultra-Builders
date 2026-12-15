@@ -74,6 +74,8 @@ async function idle(page, ms = 1500) { await page.waitForLoadState("networkidle"
     page.on("pageerror", (e) => console.log("page error:", e.message));
     await page.goto(BASE + "/login"); await page.fill("input[type=email]", "owner@rehearsal.test"); await page.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
     await Promise.all([page.waitForURL(/home|hub/, { timeout: 30000 }), page.click("form button.btn.primary")]);
+    // sign-in opens All Projects every time (owner 2026-12-15); this suite works in one project: put it back and reopen
+    if (/\/hub/.test(page.url())) { await page.evaluate((x) => { try { localStorage.setItem("ubp-project", x); } catch (e) {} }, P1.id); await page.reload(); await page.waitForLoadState("domcontentloaded").catch(() => {}); }
     await idle(page, 500);
     const net = await throttle(page);
     const r = {};

@@ -98,11 +98,14 @@ const fieldHashGuard = (nonce: string) => `<script nonce="${nonce}">(function(){
 // Old website addresses land in the right Hub place (one menu, owner 2026-12-11; src/lib/menu-def.ts STAFF_REDIRECTS).
 // Runs before the page's own code, which opens the project remembered in "ubp-project":
 //  ?go=today        Today: Company View on the overview (/home, /my-work, the menu's Today from other pages)
+//  first Hub page of a visit (new tab, the phone app reopened; sessionStorage "ub-in", cleared at sign-in) with no
+//  project or tab asked for: Company View on the overview too (owner 2026-12-15: "the All Projects overview every time")
 //  ?project=<ref>   that project (/plans?ref=<ref> → Plans & Documents)
 //  ?dl=all          the Daily Log tab's "All Jobs" view (/daily-logs); a project is opened if Company View was remembered
 // The address is tidied to /hub#<tab> so a reload doesn't repeat it. Only ids go into this browser's storage.
 const landing = (nonce: string) => `<script nonce="${nonce}">(function(){try{var q=new URLSearchParams(location.search),h=location.hash,K="ubp-project";
-if(q.get("go")==="today"){localStorage.setItem(K,"__company");h="#overview";}
+var first=!sessionStorage.getItem("ub-in");sessionStorage.setItem("ub-in","1");
+if(q.get("go")==="today"||(first&&!q.has("project")&&!q.has("dl")&&(!h||h==="#"||h==="#overview"||h==="#today"))){localStorage.setItem(K,"__company");if(h!=="#overview"){h="#overview";history.replaceState(null,"",location.pathname+location.search+h);}}
 var p=q.get("project");if(p&&/^[A-Za-z0-9_.~:@+-]{1,200}$/.test(p))localStorage.setItem(K,p);
 if(q.get("dl")==="all"){sessionStorage.setItem("ub-dl-mode","all");var c=localStorage.getItem(K);if(!c||c==="__company")localStorage.removeItem(K);h="#dailylog";}
 if(q.has("go")||q.has("project")||q.has("dl")){q.delete("go");q.delete("project");q.delete("dl");var r=q.toString();history.replaceState(null,"","/hub"+(r?"?"+r:"")+h);}}catch(e){}})();</script>`;

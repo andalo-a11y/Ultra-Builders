@@ -6,5 +6,5 @@ import { getCtx } from "@/lib/context";
 // Today). Clients and subs keep their own start page (/home sends them on).
 export default async function Index() {
   const ctx = await getCtx();
-  redirect(ctx.active ? "/hub" : "/home");
+  redirect(ctx.active ? "/hub?go=today" : "/home");   // owner 2026-12-15: always the overview in All Projects
 }

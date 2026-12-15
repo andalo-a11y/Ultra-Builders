@@ -35,6 +35,8 @@ async function login(b, who, opts = {}) {
   // staff land in the Project Hub since 2026-12-09. Suites then open "/hub#<tab>", and a hash-only goto doesn't reopen
   // the page, so start them from Home as before; { stayInHub: true } keeps the landing (hub-today.cjs checks it)
   if (!stayInHub && /\/hub/.test(p.url())) { await p.goto(BASE + "/projects"); await sleep(300); }
+  // sign-in opens All Projects every time (owner 2026-12-15: ?go=today remembers "__company"); suites work in PROJ
+  if (!stayInHub) await p.evaluate((x) => { try { if (localStorage.getItem("ubp-project") === "__company") localStorage.setItem("ubp-project", x); } catch (e) {} }, PROJ);
   return p;
 }
 

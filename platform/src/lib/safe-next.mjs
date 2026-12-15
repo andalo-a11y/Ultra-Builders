@@ -35,3 +35,18 @@ export function safeNextPath(next, fallback = "/", origin = BASE) {
   if (u.origin !== base.origin) return fallback;
   return next;
 }
+
+/**
+ * Where a sign-in lands (owner 2026-12-15: "it needs to be the overview, and then the All Projects overview every
+ * time I join"). The front door, the old Home and a bare Project Hub address (what an expired session sends back as
+ * ?next=, without the tab) all go to the front door, which opens the Hub's overview in All Projects for staff; any other page asked for (an invite, a
+ * link from an email to a plan or a share) is kept. Takes a path that already passed safeNextPath.
+ * @param {string} next
+ * @returns {string}
+ */
+export function landingPath(next) {
+  const path = String(next || "/").split(/[?#]/)[0];
+  // "/" decides by who it is (src/app/page.tsx): staff → the Hub's overview in All Projects, clients and subs → their
+  // own start page (a guest sent to /hub would end up on onboarding)
+  return path === "/" || path === "/home" || path === "/my-work" || path === "/hub" ? "/" : next;
+}

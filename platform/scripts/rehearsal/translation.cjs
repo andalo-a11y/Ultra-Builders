@@ -53,6 +53,8 @@ async function login(b, who) {
   await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', PASS);
   await Promise.all([p.waitForURL(/home|my-work|hub|projects|portals/, { timeout: 25000 }).catch(() => {}), p.click("form button.btn.primary")]);
   await p.waitForLoadState("networkidle").catch(() => {}); await sleep(300);
+  // sign-in opens All Projects every time (owner 2026-12-15); this suite works in one project: put it back and reopen
+  if (/\/hub/.test(p.url())) { await p.evaluate((x) => { try { localStorage.setItem("ubp-project", x); } catch (e) {} }, HUBP); await p.reload(); await p.waitForLoadState("domcontentloaded").catch(() => {}); }
   return p;
 }
 async function openChat(p, conv) {
