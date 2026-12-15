@@ -30,4 +30,10 @@ const out = [
   "// ===== assistant/update.ts =====", update, "// ===== assistant/index.ts =====", index,
 ].join("\n");
 const dest = process.argv[2];
+// the files share one scope once joined: a name declared at the top of two of them breaks the deploy ("already been
+// declared", owner 2026-12-15 "Did not work"); refuse to write such a file
+const tops = {};
+for (const m of out.matchAll(/^(?:export\s+)?(?:async\s+)?(?:const|let|var|function\*?|class|type|interface)\s+([A-Za-z_$][\w$]*)/gm)) tops[m[1]] = (tops[m[1]] || 0) + 1;
+const twice = Object.keys(tops).filter((k) => tops[k] > 1);
+if (twice.length) { console.error("assistant-onefile: declared twice at the top level: " + twice.join(", ") + " (rename in one source file)"); process.exit(1); }
 if (dest) writeFileSync(dest, out); else process.stdout.write(out);

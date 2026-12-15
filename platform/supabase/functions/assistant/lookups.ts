@@ -26,7 +26,7 @@ type Row = { id: string; data: Record<string, unknown>; v?: number };
 export const MONEY_LOOKUPS = ["unpaid_bills", "billed_not_funded", "money_summary"];
 export const NO_MONEY = "Money records are limited to people with money access. This person can't see bills, draws or budgets, so this lookup returned nothing. Tell them so plainly.";
 const PID = /^[A-Za-z0-9_.~:@+-]{1,200}$/;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const LOOKUP_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const EAS = /\beas\s*framing\b/i;
 
 const s = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
@@ -104,7 +104,7 @@ const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + "T00:00
 async function bills(c: LookupCtx, input: Record<string, unknown>, which: "unpaid" | "bnf") {
   const match = vendorMatch(input.vendor);
   const { ps, L } = await load(c, input.project_id, (id) => [`projects/${id}/invoices`, `projects/${id}/draws`]);
-  const today = c.today && DAY.test(c.today) ? c.today : new Date().toISOString().slice(0, 10);
+  const today = c.today && LOOKUP_DAY.test(c.today) ? c.today : new Date().toISOString().slice(0, 10);
   const out: Record<string, unknown>[] = [];
   const byProject: Record<string, { project: string; count: number; total: number }> = {};
   let ourCrew = 0, total = 0;
@@ -122,7 +122,7 @@ async function bills(c: LookupCtx, input: Record<string, unknown>, which: "unpai
       const draw = draws.get(s(inv.drawId));
       out.push({ project: nameOf(p), path: `projects/${p.id}/invoices/${r.id}`, vendor: s(inv.vendor), invoiceNo: s(inv.invoiceNo),
         invoiceDate: s(inv.invoiceDate), dueDate: due, amount: usd(cents(inv.amount)), paidAmount: usd(cents(inv.paidAmount)),
-        ...(which === "unpaid" ? { owed: usd(owed), daysPastDue: DAY.test(due) && due < today ? daysBetween(due, today) : 0 } : {}),
+        ...(which === "unpaid" ? { owed: usd(owed), daysPastDue: LOOKUP_DAY.test(due) && due < today ? daysBetween(due, today) : 0 } : {}),
         billing: BILL_WORDS[bs], ...(draw ? { draw: s(draw.number) || s(draw.name) || s(inv.drawId), drawStatus: s(draw.status) } : {}) });
       const k = p.id; byProject[k] ??= { project: nameOf(p), count: 0, total: 0 };
       byProject[k].count++; byProject[k].total += amount; total += amount;
@@ -192,7 +192,7 @@ export function weekOf(day: string) {
   return { from: mon.toISOString().slice(0, 10), to: sun.toISOString().slice(0, 10) };
 }
 async function week(c: LookupCtx, input: Record<string, unknown>) {
-  const day = typeof input.week_of === "string" && DAY.test(input.week_of) ? input.week_of : (c.today && DAY.test(c.today) ? c.today : new Date().toISOString().slice(0, 10));
+  const day = typeof input.week_of === "string" && LOOKUP_DAY.test(input.week_of) ? input.week_of : (c.today && LOOKUP_DAY.test(c.today) ? c.today : new Date().toISOString().slice(0, 10));
   if (input.week_of !== undefined && input.week_of !== day) throw new Error("week_of must be a date YYYY-MM-DD");
   const want = typeof input.include === "string" ? input.include : "all";
   if (!["all", "phases", "events", "inspections"].includes(want)) throw new Error("include must be all, phases, events or inspections");
@@ -203,12 +203,12 @@ async function week(c: LookupCtx, input: Record<string, unknown>) {
   for (const p of ps) {
     for (const r of L[`projects/${p.id}/phases`] ?? []) {
       const x = r.data ?? {}, a = s(x.start), b = s(x.finish) || s(x.end) || a;
-      if (!DAY.test(a) || a > to || b < from) continue;
+      if (!LOOKUP_DAY.test(a) || a > to || b < from) continue;
       phases.push({ project: nameOf(p), path: `projects/${p.id}/phases/${r.id}`, name: s(x.name), start: a, finish: b, ...(s(x.status) ? { status: s(x.status) } : {}) });
     }
     for (const r of L[`projects/${p.id}/events`] ?? []) {
       const x = r.data ?? {}, a = s(x.date), b = s(x.endDate) || a;
-      if (!DAY.test(a) || a > to || b < from) continue;
+      if (!LOOKUP_DAY.test(a) || a > to || b < from) continue;
       const base = { project: nameOf(p), path: `projects/${p.id}/events/${r.id}`, title: s(x.title), date: a, ...(b !== a ? { endDate: b } : {}),
         ...(s(x.time) ? { time: s(x.time) } : {}), status: s(x.status) || "scheduled", ...(s(x.who) ? { who: s(x.who) } : {}), ...(s(x.location) ? { location: s(x.location) } : {}) };
       if (x.type === "inspection") {
