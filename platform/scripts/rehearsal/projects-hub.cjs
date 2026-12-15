@@ -58,7 +58,12 @@ async function login(b, who, opts = {}) {
   await o.goto(BASE + "/projects"); await sleep(800);
   check("The new website side doesn't show as unmatched", await o.locator(".pcard", { hasText: "150 Fox Farm" }).count() === 0);
 
-  // Match page: the owner matches the old website project; nothing deleted
+  // Match page: the owner matches the old website project; nothing deleted.
+  // Since the one menu, staff land in the Hub after sign-in and the Hub makes a project's website side on first open
+  // (api/hub/plans → project_for_hub, owner 2026-12-11 "It needs to just automatically work"), so 103 Granite Ridge
+  // already got an (empty) website side above. Back to "before" for the match target: only Fox Farm's side, made on
+  // purpose above, stays (it is the "already matched" one).
+  sql(`delete from projects where hub_ref is not null and hub_ref <> '150-fox-farm' and id <> '${OLD}'`);
   await o.goto(BASE + "/projects/match"); await sleep(1200);
   check("Match page lists the unmatched project", await o.getByText("Rehearsal website project").count() >= 1);
   // the match dropdown is src/components/Select.tsx (2026-12-09): a button with a list; matched projects are greyed out

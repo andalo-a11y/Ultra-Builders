@@ -38,16 +38,21 @@ async function login(b, who) {
   check("Sign out has a dark background on the photo", /rgba\(14, 14, 16, 0\.(8|9)/.test(so), so);
   await p.screenshot({ path: SH + "fixes-1-settings.png", fullPage: true });
 
-  // ---- the circle in the side menu opens My settings / Sign out ----
-  await p.goto(BASE + "/home"); await sleep(700);
-  check("Side menu has no Sign out until the circle is clicked", !(await p.locator(".gside").getByRole("menuitem", { name: "Sign out" }).count()));
-  await p.locator(".gside .gs-me").click(); await sleep(300);
-  const items = (await p.locator(".gs-memenu [role=menuitem]").allInnerTexts()).map((x) => x.trim());
-  check("Circle menu offers My settings and Sign out", items.join("|") === "My Settings|Sign Out", items.join("|"));
+  // ---- My Settings from the menu (was: the circle in the side menu with My settings / Sign out) ----
+  // One menu (owner 2026-12-11): the website's account circle is gone. My Settings sits in the menu's Tools › More Tools
+  // (as in the Hub) and Sign out is on My Settings itself (checked above). Same behaviour in its new place: the menu
+  // carries no Sign out, More Tools unfolds to show My Settings, Escape folds it away again, and My Settings opens.
+  await p.goto(BASE + "/projects"); await sleep(1000);
+  if (!(await p.evaluate(() => document.documentElement.classList.contains("ub-big")))) { await p.locator(".ubm-grow").click(); await sleep(400); }
+  check("Menu has no Sign out; My Settings stays folded under More Tools until it is pressed",
+    !(await p.locator("#ubm").getByText("Sign out", { exact: false }).count()) && (await p.locator(".gs-me, .gs-memenu").count()) === 0 && !(await p.locator("#ubm-t-me").isVisible()));
+  await p.locator(".ubm-moretools").click(); await sleep(300);
+  const items = (await p.locator("#ubm-mt .ubm-a:visible .ubm-l").allInnerTexts()).map((x) => x.trim());
+  check("More Tools offers My Settings", items.includes("My Settings") && (await p.locator(".ubm-moretools").getAttribute("aria-expanded")) === "true", items.join("|"));
   await p.keyboard.press("Escape"); await sleep(200);
-  check("Escape closes the circle menu", !(await p.locator(".gs-memenu").count()));
-  await p.locator(".gside .gs-me").click(); await sleep(300);
-  await Promise.all([p.waitForURL(/settings\/me/), p.locator(".gs-memenu").getByRole("menuitem", { name: "My settings" }).click()]);
+  check("Escape folds More Tools away", !(await p.locator("#ubm-t-me").isVisible()) && (await p.locator(".ubm-moretools").getAttribute("aria-expanded")) === "false");
+  await p.locator(".ubm-moretools").click(); await sleep(300);
+  await Promise.all([p.waitForURL(/settings\/me/), p.locator("#ubm-t-me").click()]);
 
   // ---- rename the company from My settings ----
   await p.getByRole("link", { name: "Rename company" }).click(); await p.waitForURL(/settings\/company/); await sleep(600);

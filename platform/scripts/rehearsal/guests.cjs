@@ -143,9 +143,11 @@ async function loginCode(b, who, opts) {
 
   // ===== staff =====
   const office = await loginPassword(b, "office");
-  await office.goto(`${BASE}/home`); await sleep(800);
-  const home = await office.locator("body").innerText();
-  check("Office Home shows new notes from clients and subs", home.includes("From clients and subs") && home.includes("In town for the walkthrough") && home.includes("Rough-in electrical"));
+  // one menu (owner 2026-12-11): /home opens Today in the Hub; the "From clients and subs" box is one of its Today boxes
+  // (src/hub/today.ts). textContent: the box heading is upper-cased by CSS.
+  await office.goto(`${BASE}/home`); await office.waitForSelector("#ub-today", { timeout: 15000 }).catch(() => {}); await sleep(800);
+  const home = await office.locator("#ub-today").textContent().catch(() => "");
+  check("Office Home (Hub Today) shows new notes from clients and subs", /\/hub/.test(office.url()) && home.includes("From clients and subs") && home.includes("In town for the walkthrough") && home.includes("Rough-in electrical"), home.slice(0, 300));
   await office.goto(NOTES); await sleep(700);
   const offText = await office.locator(".page").innerText();
   check("Office sees both notes with who sent them", offText.includes("Carla Client · Client") && offText.includes("Sam's Electric"), offText.slice(0, 300));
