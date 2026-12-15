@@ -7,6 +7,8 @@
 //   "SEARCH <words>"    → search, then answers "RESULT: <what the tool returned>"
 //   "SUGGEST <path> <field>=<value>" → reads <path>, suggests the change, then answers "Suggested."
 //   "ADD <project id> <collection> <title>" → add_record (a new punch item, event, … with that title), then "Suggested."
+//   "LOOKUP <tool> [json]" → one of the fast lookups (unpaid_bills, billed_not_funded, money_summary, week_schedule)
+//                         with that input, then answers "RESULT: <what the tool returned>"
 //   anything else       → "Hello from the rehearsal model."
 import http from "node:http";
 import fs from "node:fs";
@@ -88,6 +90,10 @@ function plan(messages) {
     if (results.length === 0) return [{ type: "tool_use", name: "add_record", input: { project_id: m[1], collection: m[2],
       fields: m[2] === "phases" ? { name: m[3] } : { title: m[3] }, summary: `Add ${m[2]}: ${m[3]}`, reason: "Rehearsal test draft" } }];
     return [{ type: "text", text: last.is_error ? "FAILED: " + lastText : "Suggested." }];
+  }
+  if ((m = q.match(/^LOOKUP (\w+)\s*(.*)$/s))) {
+    let input = {}; try { input = m[2].trim() ? JSON.parse(m[2]) : {}; } catch { /* empty input */ }
+    return results.length ? [{ type: "text", text: "RESULT: " + lastText }] : [{ type: "tool_use", name: m[1], input }];
   }
   return [{ type: "text", text: "Hello from the rehearsal model." }];
 }

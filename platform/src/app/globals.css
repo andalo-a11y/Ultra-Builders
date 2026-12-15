@@ -808,6 +808,40 @@ a.ai-ibtn { text-decoration: none; }
 .ai-dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: aidot 1.2s ease-in-out infinite; }
 .ai-dots i:nth-child(2) { animation-delay: .15s; } .ai-dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes aidot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+/* live steps above an answer (Assistant.tsx Steps, owner OK 2026-12-14): open while it works, folded when done. Each new
+   step rises in (--dur-pop, --ease-out: "what changed"); folding is instant (no height animation, MOTION.md rule 10);
+   the chevron turns with --dur-pop. Reduce Motion: the global rule below stops the rise and the turn. */
+.ai-steps { margin: 0 0 8px; font-size: 13px; color: rgba(255, 255, 255, .62); }
+.ai-steps-h { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 4px; margin-left: -4px; border: 0; border-radius: 8px;
+  background: none; color: inherit; font: inherit; cursor: pointer; transition: color .15s ease, background-color .15s ease; }
+@media (hover: hover) and (pointer: fine) { .ai-steps-h:hover { color: #fff; background: rgba(255, 255, 255, .06); } }
+.ai-steps-chev { display: grid; place-items: center; width: 14px; height: 14px; transition: transform var(--dur-pop) var(--ease-out); }
+.ai-steps-chev svg { width: 14px; height: 14px; }
+.ai-steps[data-open="true"] .ai-steps-chev { transform: rotate(90deg); }
+.ai-steps-l { list-style: none; margin: 2px 0 0; padding: 0 0 0 6px; border-left: 1px solid rgba(255, 255, 255, .12); display: flex; flex-direction: column; gap: 3px; }
+.ai-step { display: flex; align-items: center; gap: 8px; padding-left: 8px; min-height: 22px; animation: risein var(--dur-pop) var(--ease-out); }
+.ai-step-i { display: grid; place-items: center; width: 16px; flex: none; }
+.ai-step-i svg { width: 13px; height: 13px; }
+.ai-step-i .ai-dots i { width: 3.5px; height: 3.5px; }
+.ai-step-i .ai-dots { gap: 2px; }
+.ai-step[data-state="ok"] .ai-step-i { color: rgba(120, 220, 160, .9); }
+.ai-step[data-state="err"] .ai-step-i { color: rgba(255, 150, 150, .9); }
+.ai-step[data-state="run"] .ai-step-t { color: rgba(255, 255, 255, .85); }
+.ai-step-t { min-width: 0; overflow-wrap: anywhere; }
+/* "Think harder" (per question): a small switch above the message box */
+.ai-opts { display: flex; align-items: center; gap: 8px; }
+.ai-think { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px 0 8px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .14);
+  background: rgba(255, 255, 255, .05); color: rgba(255, 255, 255, .72); font: inherit; font-size: 12.5px; cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform var(--dur-press) var(--ease-out); }
+.ai-think:active:not(:disabled) { transform: scale(.97); }
+.ai-think:disabled { opacity: .45; cursor: default; }
+.ai-think-k { position: relative; width: 22px; height: 13px; border-radius: 999px; background: rgba(255, 255, 255, .22); transition: background-color .15s ease; }
+.ai-think-k::after { content: ""; position: absolute; top: 2px; left: 2px; width: 9px; height: 9px; border-radius: 50%; background: #fff;
+  transition: transform var(--dur-pop) var(--ease-out); }
+.ai-think[aria-checked="true"] { color: #fff; border-color: rgba(180, 150, 255, .5); background: rgba(180, 150, 255, .14); }
+.ai-think[aria-checked="true"] .ai-think-k { background: rgba(180, 150, 255, .9); }
+.ai-think[aria-checked="true"] .ai-think-k::after { transform: translateX(9px); }
+@media (hover: hover) and (pointer: fine) { .ai-think:not(:disabled):hover { color: #fff; background: rgba(255, 255, 255, .1); } }
 .ai-form { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
 .ai-about { align-self: flex-start; max-width: 100%; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 4px 0 11px; border-radius: 999px;
   background: rgba(106, 168, 255, .14); border: 1px solid rgba(106, 168, 255, .3); font-size: 12.5px; color: #dbe9ff; }
@@ -956,6 +990,8 @@ body:has(.clock-embed-root)::before { display: none !important; }
     scroll-behavior: auto !important; }
   .btn, .gask, .hc-day, .ub-switch::before { transition-property: background-color, border-color, color, filter !important; }
   .btn:active, .gask:active { transform: none !important; }
+  .ai-steps-chev, .ai-think, .ai-think-k::after { transition-property: background-color, border-color, color !important; }
+  .ai-think:active { transform: none !important; }
   .ai-dock { transform: none !important; opacity: 0; transition-property: opacity, visibility !important; }
   .ai-dock[data-open="true"] { opacity: 1; }
   ::view-transition-group(*) { animation: none !important; }
