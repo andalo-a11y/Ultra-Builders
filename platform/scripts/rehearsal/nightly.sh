@@ -63,7 +63,6 @@ suite notes node scripts/rehearsal/notes-e2e.mjs
 suite health node scripts/rehearsal/health-e2e.mjs
 suite files-shown node scripts/rehearsal/files-shown.cjs
 suite roles node scripts/rehearsal/roles.cjs
-suite landing node scripts/rehearsal/landing.cjs
 suite clicks node scripts/rehearsal/clicks.cjs
 suite time node scripts/rehearsal/time.cjs
 suite field-home node scripts/rehearsal/field-home.cjs
@@ -75,6 +74,7 @@ suite ui node scripts/rehearsal/ui.cjs
 suite views node scripts/rehearsal/views.cjs
 suite guests node scripts/rehearsal/guests.cjs
 suite shares node scripts/rehearsal/shares.cjs
+suite landing node scripts/rehearsal/landing.cjs
 suite fixes node scripts/rehearsal/owner-fixes.cjs
 suite layout node scripts/rehearsal/layout.cjs
 suite reorder node scripts/rehearsal/reorder.cjs

@@ -25,7 +25,7 @@ function suite(name) {
 }
 
 async function login(b, who, opts = {}) {
-  const { stayInHub, ...ctxOpts } = opts;
+  const { stayInHub, pick, ...ctxOpts } = opts;
   const c = await b.newContext({ viewport: { width: 1300, height: 900 }, acceptDownloads: true, ...ctxOpts });
   await c.addInitScript((p) => { try { if (!localStorage.getItem("ubp-project")) localStorage.setItem("ubp-project", p); } catch (e) {} }, PROJ);
   const p = await c.newPage(); p.errs = []; p.who = who;
@@ -36,6 +36,8 @@ async function login(b, who, opts = {}) {
   // the page, so start them from Home as before; { stayInHub: true } keeps the landing (hub-today.cjs checks it)
   if (!stayInHub && /\/hub/.test(p.url())) { await p.goto(BASE + "/projects"); await sleep(300); }
   // sign-in opens All Projects every time (owner 2026-12-15: ?go=today remembers "__company"); suites work in PROJ
+  // { stayInHub: true, pick: true }: stay in the Hub but with PROJ open (a sign-in opens All Projects)
+  if (stayInHub && pick && /\/hub/.test(p.url())) { await p.evaluate((x) => { try { localStorage.setItem("ubp-project", x); } catch (e) {} }, PROJ); await p.reload(); await sleep(300); }
   if (!stayInHub) await p.evaluate((x) => { try { if (localStorage.getItem("ubp-project") === "__company") localStorage.setItem("ubp-project", x); } catch (e) {} }, PROJ);
   return p;
 }

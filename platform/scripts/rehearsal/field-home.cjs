@@ -40,7 +40,7 @@ const overflow = (p) => p.evaluate(() => [...document.querySelectorAll(":is(#ub-
 
 async function landing(b, who, size, label) {
   const [name, viewport, extra] = size;
-  const p = await H.login(b, who, { stayInHub: true, viewport, ...extra, geolocation: SITE, permissions: ["geolocation"] });
+  const p = await H.login(b, who, { stayInHub: true, pick: true, viewport, ...extra, geolocation: SITE, permissions: ["geolocation"] });
   await p.waitForURL((u) => u.pathname === "/hub", { timeout: 20000 }).catch(() => {});
   await p.waitForSelector("#ub-crew-msg", { timeout: 15000 }).catch(() => {}); await sleep(1500);
   const l = await onLanding(p);
@@ -160,14 +160,14 @@ async function landing(b, who, size, label) {
 
     // ---- office and owner: unchanged ----
     for (const who of ["owner", "office"]) {
-      const d = await H.login(b, who, { stayInHub: true });
+      const d = await H.login(b, who, { stayInHub: true, pick: true });
       await d.waitForSelector("nav.side.ub-nav", { timeout: 15000 }).catch(() => {}); await sleep(1500);
       const side = await sideOrder(d);
       // one menu (step 2): Today and Messages on top, then the Project group
       check(`${who} desktop: no crew buttons, menu starts Today, Messages, Overview, Calendar`, (await d.locator("#ub-crew").count()) === 0 && (await d.locator("#ub-nav-clock").count()) === 0 &&
         !(await d.evaluate(() => document.body.classList.contains("ub-crew"))) && side.slice(0, 4).join() === "ub-nav-today,ub-nav-messages,overview,calendar", side.slice(0, 4).join(" "));
       errs.push(...d.errs); await d.context().close();
-      const ph = await H.login(b, who, { stayInHub: true, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const ph = await H.login(b, who, { stayInHub: true, pick: true, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
       await ph.waitForSelector("nav.side.ub-nav", { timeout: 15000 }).catch(() => {}); await sleep(1500);
       const bar = (await phoneBar(ph)).map((x) => x.id);
       check(`${who} phone: bar unchanged (Overview · Calendar · Site Photos · Punch List · More)`, JSON.stringify(bar) === JSON.stringify(["overview", "calendar", "photos", "punch", "more"]), bar.join(" "));
@@ -178,7 +178,7 @@ async function landing(b, who, size, label) {
     sql(`update profiles set lang = 'es' where id = '${F}'`);
     for (const size of [SIZES[0], SIZES[2]]) {
       const [name, viewport, extra] = size;
-      const p = await H.login(b, "field", { stayInHub: true, viewport, ...extra });
+      const p = await H.login(b, "field", { stayInHub: true, pick: true, viewport, ...extra });
       await p.waitForSelector("#ub-crew-msg", { timeout: 15000 }).catch(() => {}); await sleep(1500);
       const txt = (await p.locator("#ub-crew").innerText()).replace(/\s+/g, " ");
       check(`Spanish ${name}: the big buttons are in Spanish`, /Marcar entrada/.test(txt) && /Mensajes/.test(txt), txt);

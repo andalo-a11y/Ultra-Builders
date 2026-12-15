@@ -66,7 +66,7 @@ async function pickerLooks(p, label) {
     // ---- owner, computer: lands on the picker, picks Español, goes on to the Project Hub in Spanish ----
     // (owner 2026-12-09: staff land in the Hub after sign-in, not on Home)
     const o = await login(b, "owner", false);
-    check("Owner (no language yet) lands on the picker after sign-in (next = /hub)", PICKER.test(o.url()) && nextOf(o) === "/hub", o.url());
+    check("Owner (no language yet) lands on the picker after sign-in (next = the Hub, All Projects)", PICKER.test(o.url()) && /^\/hub(\?go=today)?$/.test(nextOf(o)), o.url());
     await sleep(600); await pickerLooks(o, "Picker, computer");
     await o.screenshot({ path: SH + "picker-desktop.png" });
     await o.locator(".lp-opt[data-lang=es]").hover(); await o.screenshot({ path: SH + "picker-desktop-hover.png" });
@@ -102,7 +102,7 @@ async function pickerLooks(p, label) {
     await sleep(600); await pickerLooks(f, "Picker, phone");
     await f.screenshot({ path: SH + "picker-phone.png" });
     await f.goto(BASE + "/hub#punch"); await sleep(500);
-    check("Going to the Project Hub first also shows the picker (next = /hub)", PICKER.test(f.url()) && nextOf(f) === "/hub", f.url());
+    check("Going to the Project Hub first also shows the picker (next = /hub)", PICKER.test(f.url()) && /^\/hub(\?go=today)?$/.test(nextOf(f)), f.url());
     await Promise.all([f.waitForURL(/\/hub/, { timeout: 20000 }).catch(() => {}), f.locator(".lp-opt[data-lang=es]").tap()]);
     await f.waitForSelector("#v-punch:not([hidden])", { timeout: 20000 }).catch(() => {}); await sleep(1500);
     const fu = new URL(f.url());
@@ -119,7 +119,7 @@ async function pickerLooks(p, label) {
 
     // ---- office, computer, signing in straight to the Hub: picker, English, back to /hub ----
     const of = await login(b, "office", false, "/hub");
-    check("Office signing in to /hub lands on the picker (next = /hub)", PICKER.test(of.url()) && nextOf(of) === "/hub", of.url());
+    check("Office signing in to /hub lands on the picker (next = the Hub, All Projects)", PICKER.test(of.url()) && /^\/hub(\?go=today)?$/.test(nextOf(of)), of.url());
     await Promise.all([of.waitForURL(/\/hub/, { timeout: 20000 }).catch(() => {}), of.click(".lp-opt[data-lang=en]")]);
     await sleep(1500);
     check("Office picks English → back on /hub in English", new URL(of.url()).pathname === "/hub" && langOf("office") === "en"

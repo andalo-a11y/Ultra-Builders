@@ -104,6 +104,10 @@ async function hub(b, who, size) {
   await sleep(800);
   // guests land on their own start page first; open the Hub once that has settled (a redirect can abort the first try)
   for (let i = 0; i < 3 && !/\/hub/.test(p.url()); i++) await p.goto(BASE + "/hub").catch(() => sleep(1000));
+  // sign-in opens All Projects (owner 2026-12-15); the menu checks below are with a project picked, so pick PROJ again
+  // (inside the visit the Hub keeps it: landing.cjs)
+  await p.evaluate((x) => { try { localStorage.setItem("ubp-project", x); } catch (e) {} }, H.PROJ).catch(() => {});
+  await p.reload().catch(() => {});
   await p.waitForSelector("nav.side.ub-nav", { timeout: 20000 }).catch(() => {});
   await sleep(2500);
   return p;

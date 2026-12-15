@@ -39,6 +39,9 @@ const alpha = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c || ""); if (!m) retur
     check("…and no Old Home page link, Home pill or Back to Website (one menu)", (await o.locator('#ub-today a[href="/home"], #ub-home').count()) === 0 &&
       !(await o.locator("nav.side").innerText()).includes("Back to Website"));
     await o.screenshot({ path: SH + "today-owner-desktop.png" });
+    // signing in / the site root open All Projects (owner 2026-12-15, landing.cjs); the checks below are on a project
+    check("…in All Projects (Company View)", await o.evaluate(() => localStorage.getItem("ubp-project") === "__company"));
+    await o.evaluate((p) => localStorage.setItem("ubp-project", p), PROJ); await o.reload(); await sleep(2000);
 
     // ---- a quieter top bar: project picker, clock, Ask; the rest under Tools in the side menu ----
     const barItems = (p) => p.evaluate(() => [...document.querySelectorAll("header.topbar button, header.topbar a, header.topbar label")]
@@ -129,7 +132,7 @@ const alpha = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c || ""); if (!m) retur
     await op.keyboard.press("Escape").catch(() => {}); await sleep(300);
 
     // ---- the clock inside the Hub (field worker on a phone) ----
-    const f = await H.login(b, "field2", { stayInHub: true, viewport: PHONE, isMobile: true, hasTouch: true, geolocation: SITE, permissions: ["geolocation"] });
+    const f = await H.login(b, "field2", { stayInHub: true, pick: true, viewport: PHONE, isMobile: true, hasTouch: true, geolocation: SITE, permissions: ["geolocation"] });
     await f.waitForURL((u) => u.pathname !== "/" && !/\/login/.test(u.pathname), { timeout: 20000 }).catch(() => {});
     check("Field worker (phone) signs in → Project Hub", new URL(f.url()).pathname === "/hub", f.url());
     await f.waitForSelector("#ub-clock", { timeout: 15000 }).catch(() => {}); await sleep(1500);
