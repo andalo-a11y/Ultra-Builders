@@ -1891,7 +1891,7 @@ const es: Record<Key, string> = {
   "hub.notes.photoMissing": "Foto aún no disponible",
   "hub.notes.openDropbox": "Abrir en Dropbox",
   "hub.notes.email": "Correo",
-  "hub.notes.emailTip": "Se abre en el correo de Ricky — solo oficina",
+  "hub.notes.emailTip": "Se abre en el correo de la oficina — solo oficina",
   "hub.notes.file": "Archivo",
   "hub.notes.open": "Abrir",
   "hub.notes.more": "Mostrar más",

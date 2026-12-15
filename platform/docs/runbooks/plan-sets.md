@@ -1,6 +1,6 @@
 # Runbook: plan sets and punch-item drawings (owner request 2026-12-06)
 
-1. **Find (read-only).** Helpers search Gmail (Ricky's mailbox, incl. Trash) and the project Dropbox folders,
+1. **Find (read-only).** Helpers search Gmail (the admin mailbox, incl. Trash) and the project Dropbox folders,
    download plan sets / drawings / spec books into a staging folder and write `<staging>/<project>/manifest.json`
    (format in the helper brief: files with title/discipline/rev/date/from/source/status, `existingDocId` when the
    Hub already has a record for it, punch matches with page numbers and confidence, and a needsInput list).

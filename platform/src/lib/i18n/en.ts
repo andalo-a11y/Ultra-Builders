@@ -1915,7 +1915,7 @@ const en = {
   "hub.notes.photoMissing": "Photo not available yet",
   "hub.notes.openDropbox": "Open in Dropbox",
   "hub.notes.email": "Email",
-  "hub.notes.emailTip": "Opens in Ricky's mailbox — office only",
+  "hub.notes.emailTip": "Opens in the office mailbox — office only",
   "hub.notes.file": "File",
   "hub.notes.open": "Open",
   "hub.notes.more": "Show more",

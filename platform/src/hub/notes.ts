@@ -155,7 +155,7 @@ function chip(raw){
   var h = u.hostname.toLowerCase(), lab, tip = "";
   var is = function(d){ return h === d || h.slice(-(d.length + 1)) === "." + d; };
   if (own) lab = W("file", "File");
-  else if (h === "mail.google.com") { lab = W("email", "Email"); tip = W("emailTip", "Opens in Ricky's mailbox — office only"); }
+  else if (h === "mail.google.com") { lab = W("email", "Email"); tip = W("emailTip", "Opens in the office mailbox — office only"); }
   else if (is("qbo.intuit.com")) lab = "QuickBooks";
   else if (is("dropbox.com") || is("dropboxusercontent.com")) lab = "Dropbox";
   else if (h === "drive.google.com" || h === "docs.google.com") lab = "Drive";

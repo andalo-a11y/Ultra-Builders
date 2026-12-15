@@ -9,10 +9,10 @@ Owner of every judgement call: **Nick**. The app's **Needs Your Call** list is h
 ## 1. Hard stops — no exceptions, no "probably"
 
 1. **Never invent** a number, date, project, vendor, status, link, check number, clause or due date. If it is not in a document, an email, QuickBooks (for amounts and payments only) or an answer from Nick, it is unknown. Leave it blank and say so.
-2. **Every change has a source.** Each write carries a source (a Gmail message URL in the `authuser=ricky@ultrabuildersllc.com` form, a QuickBooks bill URL `https://app.qbo.intuit.com/app/bill?txnId=<id>`, or "Nick, review <id>") in the record's notes and in the run log.
+2. **Every change has a source.** Each write carries a source (a Gmail message URL in the `authuser=admin@ultrabuildersllc.com` form (older records keep their `authuser=ricky@…` links), a QuickBooks bill URL `https://app.qbo.intuit.com/app/bill?txnId=<id>`, or "Nick, review <id>") in the record's notes and in the run log.
 3. **Never delete a record automatically.** Removals, merges and re-assignments go to Needs Your Call. The one exception is applying Nick's own "Yes, Do It" on a removal item.
 4. **Never overwrite a human edit.** A record's `updatedAt` may be newer than its `autoAt` (the last time a run wrote it). If so, a person changed it. Do not overwrite the fields they touched. If the new source disagrees, raise a `conflict` item instead.
-5. **Read-only outside the app.** Gmail is Ricky's mailbox: never send, reply, draft, forward, label or trash. QuickBooks: never create, edit, pay or void. Dropbox and Notion: read only (photo thumbnails are copied into the app's asset store — that is the only Dropbox-derived upload allowed). Never publish the app page or delete an artifact. The only allowed exceptions:
+5. **Read-only outside the app.** Gmail is the admin mailbox (owner 2026-12-15: every team mailbox forwards to admin@, and all email-based work uses admin only): never send, reply, draft, forward, label or trash. QuickBooks: never create, edit, pay or void. Dropbox and Notion: read only (photo thumbnails are copied into the app's asset store — that is the only Dropbox-derived upload allowed). Never publish the app page or delete an artifact. The only allowed exceptions:
    - uploading files onto project records (§8: every email attachment for a project goes on its record);
    - the `ops/` files, when Nick changes a rule.
 6. **The Unpaid Bills sheet** (https://claude.ai/artifact/VMeh5h9nuMeq6pdD48jhYB) belongs to the Daily A/P update. Read it; never write to it.
@@ -253,7 +253,7 @@ website shows the question first, then the summary, then Facts / Assumptions / O
 
 ## 8. Files and notes (owner, 2026-12-08 — standing rule)
 
-**Every attachment goes into the project.** Most staff can't open Ricky's mailbox, so a Gmail link alone is useless to them.
+**Every attachment goes into the project.** Most staff can't open the admin mailbox, so a Gmail link alone is useless to them.
 - Whenever a run sees an email (or Drive/Dropbox link) with a file for a project — plans, drawings, permits, reports,
   contracts, specs, submittals, change orders, bids/estimates, invoices, pay apps, lien waivers, draw packages — it
   **uploads the actual file onto the record** (`attachments`), the same run. The Gmail link stays only as the source.

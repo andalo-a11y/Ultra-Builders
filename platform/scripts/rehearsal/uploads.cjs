@@ -172,7 +172,7 @@ const guestDocs = () => JSON.parse(sql(`select coalesce(json_agg(data || jsonb_b
 
   // ---- office: From clients & subs ----
   const o = await login(b, "owner");
-  await o.goto(BASE + "/hub#guests"); await sleep(2500);
+  await o.goto(BASE + "/hub?project=" + REF + "#guests"); await sleep(2500);
   check("The Hub has a “From clients & subs” tab with 3 new", (await o.locator("#c-gst").textContent().catch(() => "")) === "3", await o.locator("#c-gst").textContent().catch(() => "none"));
   await o.locator('.side-btn[data-tab="guests"]').click(); await sleep(1000);
   check("…listing all three", await o.locator("#v-guests article.gst").count() === 3);
@@ -213,7 +213,7 @@ const guestDocs = () => JSON.parse(sql(`select coalesce(json_agg(data || jsonb_b
 
   // ---- field staff see the inbox and can open the files ----
   const f = await login(b, "field");
-  await f.goto(BASE + "/hub#guests"); await sleep(2500);
+  await f.goto(BASE + "/hub?project=" + REF + "#guests"); await sleep(2500);
   await f.locator('.side-btn[data-tab="guests"]').click().catch(() => {}); await sleep(800);
   check("Field staff see “From clients & subs” (all handled: “All Caught Up”)", await f.locator("#v-guests h3", { hasText: "All Caught Up" }).count() === 1);
   await f.locator('#v-guests [data-gst-show="all"]').click(); await sleep(300);

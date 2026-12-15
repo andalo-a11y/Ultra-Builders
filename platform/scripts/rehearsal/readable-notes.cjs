@@ -54,7 +54,7 @@ const cleanup = () => { for (const [c, id] of Object.entries(MINE)) H.wipe(c, `d
   const heads = (await rv.locator(".ubn-h").allTextContents()).map((h) => h.trim());
   check("…with the labels in bold (Math:, Missing:, Job to confirm:) and the Facts / Opinion headings", ["Math:", "Missing:", "Job to confirm:"].every((x) => bold.includes(x)) && heads.join() === "Facts,Opinion", bold.join(" | ") + " / " + heads.join());
   const email = rv.locator(".ubn-lines a.ubn-chip", { hasText: "Email ↗" });
-  check("Gmail link → an 'Email ↗' chip with the office-only tip", (await email.count()) === 1 && /Ricky's mailbox — office only/.test(await email.getAttribute("title")) && (await email.getAttribute("href")) === GMAIL);
+  check("Gmail link → an 'Email ↗' chip with the office-only tip", (await email.count()) === 1 && /office mailbox — office only/.test(await email.getAttribute("title")) && (await email.getAttribute("href")) === GMAIL);
   const qb = rv.locator(".ubn-lines a.ubn-chip", { hasText: "QuickBooks ↗" });
   check("QuickBooks link → a 'QuickBooks ↗' chip that opens the bill", (await qb.count()) === 1 && (await qb.getAttribute("href")) === QBO && (await qb.getAttribute("target")) === "_blank");
   const raw = await rv.locator(".rv-d").innerText();

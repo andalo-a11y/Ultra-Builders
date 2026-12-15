@@ -126,7 +126,7 @@ for (const [p, d] of recs) {
     if (/^javascript:/i.test(u) || /^http:\/\//i.test(u)) out.links.push({ path: p, url: u.slice(0, 80) });
   }
   if (["punch", "closeout", "events", "phases", "rfis"].includes(col) && GMAIL.test(JSON.stringify(d)) && !realFiles(d).length && (d.links || d.link || d.source || "").toString().match(GMAIL)) {
-    out.mailOnly.push({ path: p, why: "field-visible record whose only link is Ricky's mailbox" });
+    out.mailOnly.push({ path: p, why: "field-visible record whose only link is the office mailbox" });
   }
   // shape
   const need = ({ documents: ["title"], invoices: ["vendor", "amount"], events: ["title", "date"], draws: ["number"], estimates: ["vendor"], changeOrders: ["number"], punch: ["title"] })[col]?.slice();

@@ -1,7 +1,7 @@
 // Attaches files pulled from email (or Dropbox / Google Drive) to existing Project Hub records.
 // Owner rule 2026-12-08: "Anytime you are scanning the email and you see attachments for a project,
 // especially plans, drawings ... it needs to be physically uploaded into the project, not just the link
-// to the email." Most staff can't open Ricky's mailbox, so the file itself goes on the record.
+// to the email." Most staff can't open the office mailbox, so the file itself goes on the record.
 //
 // Only ADDS: appends to the record's `attachments` list. Never deletes, never changes any other field,
 // never adds the same file twice (same sha256 or same name + size already on the record), every write is
