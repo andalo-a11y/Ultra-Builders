@@ -52,7 +52,7 @@ input,select,textarea{font:inherit}
 select option{background:#2a2829;color:#fff}
 .tabs{display:flex;gap:6px;overflow-x:auto;padding:12px 0 2px;scrollbar-width:none}
 .tabs::-webkit-scrollbar,.chips::-webkit-scrollbar{display:none}
-.tabs button,.chips button,.btn{flex:none;min-height:38px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:rgba(14,14,16,.95);color:#fff;font:500 13px var(--font);cursor:pointer;white-space:nowrap;
+.tabs button,.chips button,.btn{flex:none;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:rgba(14,14,16,.95);color:#fff;font:500 13px var(--font);cursor:pointer;white-space:nowrap;
   transition:transform var(--dur-press) var(--ease-out),background-color var(--dur-press) ease}
 .tabs button:active,.chips button:active,.btn:active{transform:scale(.97)}
 .tabs button[aria-selected="true"],.chips button[aria-pressed="true"]{background:#f2f2f4;color:#141416;border-color:#f2f2f4}
@@ -100,6 +100,7 @@ select option{background:#2a2829;color:#fff}
 .bcard.lifted{position:fixed!important;z-index:1000;margin:0;pointer-events:none;cursor:grabbing;box-shadow:0 26px 54px -16px rgba(0,0,0,.8),0 0 0 2px rgba(106,168,255,.6);background:rgba(30,29,33,.98);rotate:1deg;scale:1.03}
 .ph{border:2px dashed rgba(94,230,154,.85);background:rgba(94,230,154,.07);border-radius:14px;flex:none}
 body.dragging,body.dragging *{cursor:grabbing!important}
+body.dragging .board{scroll-snap-type:none}
 /* contacts */
 .cgrid{display:grid;grid-template-columns:1fr;gap:10px}
 .ccard{padding:14px}
@@ -112,7 +113,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 /* the lead card: side sheet (computer), full screen (phone) */
 dialog{color:var(--t1);border:1px solid var(--line);background:rgba(20,19,21,.98);padding:0}
 dialog::backdrop{background:rgba(0,0,0,.55)}
-dialog.sheet{position:fixed;inset:0 0 0 auto;margin:0;width:min(580px,100vw);height:100dvh;max-height:100dvh;border-radius:22px 0 0 22px;overflow-y:auto}
+dialog.sheet{position:fixed;inset:0 0 0 auto;margin:0;width:min(580px,100vw);max-width:100vw;height:100dvh;max-height:100dvh;border-radius:22px 0 0 22px;overflow-y:auto}
 dialog.sheet[open]{animation:sheetin var(--dur-panel) var(--ease-drawer)}
 dialog.sheet.out{animation:sheetout var(--dur-panel-out) var(--ease-out) forwards}
 @keyframes sheetin{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
@@ -293,7 +294,7 @@ function fact(k,v,cls){return v?h("div",null,[h("b",{text:L(k)}),h("span",{cls:c
 function row(r){var l=r.data,sc=score(l),pst=isPast(l);
   return h("button",{type:"button",cls:"box lrow","data-id":r.id,onclick:function(){openCard(r.id);}},[h("h2",{text:str(l.title)}),
     h("div",{cls:"meta"},[stageChip(l.stage),l.town?h("span",{cls:"chip",text:str(l.town)}):null,h("span",{cls:"chip",text:L("ty."+l.type)}),h("span",{cls:"chip sc",text:L("score",{n:sc})}),
-      list(l.dupes||[]).length?h("span",{cls:"chip dup",text:L("dupShort")}):null]),
+      Array.isArray(l.dupes)&&l.dupes.length?h("span",{cls:"chip dup",text:L("dupShort")}):null]),
     l.nextStep?h("p",{cls:"nextstep",text:str(l.nextStep)}):null,
     h("div",{cls:"facts"},[fact("nextDate",l.nextDate?fmtDate(l.nextDate)+(pst?" · "+L("past"):""):L("none2"),pst?"past":null),fact("owner",str(l.owner)||L("none2")),
       fact("heard",l.source?L("src."+l.source):L("src.none")),fact("last",fmtDate(lastAct(l))||L("none2"))])]);}

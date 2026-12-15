@@ -139,6 +139,7 @@ suite estimator node scripts/rehearsal/estimator.cjs
 suite costbook node scripts/rehearsal/costbook.cjs
 # Subcontractors page (owner 2026-12-09): import, staff only, EAS under Our crew, search/filters, version-checked edits
 suite subs node scripts/rehearsal/subs.cjs
+suite leads node scripts/rehearsal/leads.cjs
 # Messages and plan markup (0029, owner 2026-12-09): chats, walls between subs, deleted/removed text, oversight, push text;
 # plan sheets prepared in the browser, zoom/swipe/pinch, markup → RFI (Submitted) and Send to…, guests without plans
 suite messages node scripts/rehearsal/messages.cjs

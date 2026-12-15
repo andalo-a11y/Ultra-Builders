@@ -333,6 +333,9 @@ Proposed as **§8x. Leads, contacts and email campaigns** — no new table if al
 
 1. **The admin mailbox.** It is not connected; only Ricky's is. Should we connect the admin Google account to Claude
    (read only), or set a Gmail rule that BCCs blasts and new-work emails to Ricky?
+   **Answer (owner, 2026-12-15):** the owner set up automatic forwarding so everything goes to the admin mailbox.
+   All email-based work (the phase-2 email import, blasts, scheduled tasks that read email) uses the **admin mailbox
+   only**. Phase 2 is not built yet; this is recorded for it.
 2. **Notion or Hub?** After a short trial, may the Hub become the one true lead list, with Notion kept as a read-only
    archive and the weekly research feeding the Hub?
 3. **Ricky's inbox today:** I found 2 new project leads (one call booked Wed Dec 9, 1 pm; one quote request from Dec 7
@@ -344,6 +347,12 @@ Proposed as **§8x. Leads, contacts and email campaigns** — no new table if al
 6. **Blasts:** should the app only *record* blasts (recommended for now), or later also help *send* them? And does
    your blast template show the company's mailing address?
 7. **Keeping closed leads:** OK to remove names and contact details 2 years after a lead is Lost or Not a fit?
+
+Other answers (owner, 2026-12-14, with "Leads plan: build it? - yes"): **Q2** Notion stays the source of truth for a
+two-week trial; the import is re-runnable and never overwrites a lead staff edited in the Hub. **Q4** managers only
+(owner, admin, office; 0055). **Q5** lenders and partners stay in Leads with type "Partner". **Q7** yes, remove names
+and contact details 2 years after Lost / Not a fit (rule in DATA-MAP §8ar; no automatic job in phase 1). Q1, Q3 and
+Q6 belong to phase 2 (email import, campaigns).
 
 ---
 

@@ -69,6 +69,14 @@ function seedAll() {
     addresses: [{ label: X, text: X, source: X }], website: { url: JS2, source: X }, contacts: [{ name: X, role: X, source: X }], projects: [X, PROJ] };
   sql(`insert into hub_docs (company_id, path, parent, doc_id, data, money, version) values ('${CO_ID}', 'subs/a14x_s', 'subs', 'a14x_s', ${lit(JSON.stringify(sub))}::jsonb, false, 0)
        on conflict (company_id, path) do update set data = excluded.data`);
+  // Leads (leads/*, lead_contacts/*, /hub/leads, managers only): every text field hostile, script links where a link is drawn
+  const ld = { title: X, stage: X, type: X, town: X, lot: X, source: X, referredBy: X, contactRoute: X, nextStep: X, nextDate: today, owner: X, origin: "staff",
+    people: [{ name: X, role: X, firm: X, email: JS, phone: JS2, source: X, contactId: "a14x_lc" }], architectId: "a14x_lc", contactIds: ["a14x_lc", X], dupes: [X],
+    evidence: [{ url: JS, label: X }, { url: JS2, label: X }], timeline: [{ date: today, kind: X, text: X, by: X }, { date: X, kind: "stage", text: X + " → " + X, by: X }] };
+  const lc = { name: X, kind: X, firm: X, website: JS2, notes: X, nextStep: X, owner: X, origin: "staff", emails: [{ address: JS, source: X }], phones: [{ label: X, number: JS, source: X }], timeline: [{ date: today, kind: X, text: X, by: X }] };
+  for (const [coll, id, d] of [["leads", "a14x_l", ld], ["lead_contacts", "a14x_lc", lc]])
+    sql(`insert into hub_docs (company_id, path, parent, doc_id, data, money, version) values ('${CO_ID}', '${coll}/${id}', '${coll}', '${id}', ${lit(JSON.stringify(d))}::jsonb, false, 0)
+         on conflict (company_id, path) do update set data = excluded.data`);
 }
 function clean() {
   // the drop zone's hostile new bid (section 11b): jobs, estimates, website project, Hub records, uploaded PDFs
@@ -358,7 +366,7 @@ const apiFrom = (p, url, init) => p.evaluate(async ([url, init]) => { const r = 
 
   // ======================================================== 11. stored XSS: every role, the Hub and the website
   for (const who of ["owner", "office", "field"]) await hubSweep(people[who], who);
-  await pageSweep(people.owner, "owner", ["/hub/subs", "/home", "/my-work", "/projects", `/projects/${WEB_PROJ}`, `/projects/hub/${PROJ}`, `/projects/${WEB_PROJ}/client-view`]);
+  await pageSweep(people.owner, "owner", ["/hub/subs", "/hub/leads", "/hub/leads?view=board", "/hub/leads?view=contacts", "/hub/leads?lead=a14x_l", "/home", "/my-work", "/projects", `/projects/${WEB_PROJ}`, `/projects/hub/${PROJ}`, `/projects/${WEB_PROJ}/client-view`]);
   await pageSweep(people.field, "field", ["/hub/subs", "/home", "/my-work", `/projects/${WEB_PROJ}`]);
   for (const who of ["client", "sub"]) await pageSweep(people[who], who, ["/home", `/projects/${WEB_PROJ}`, `/projects/${WEB_PROJ}/shared/hub-punch`]);
   await H.openTab(people.owner, "punch");

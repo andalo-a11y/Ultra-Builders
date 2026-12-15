@@ -12,7 +12,7 @@ const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch:
 
 // signed-in pages (owner); /login and /onboarding are checked signed out / as a new person below
 const PAGES = ["/home", "/time", "/time/review", "/time/report", "/time/sites", "/time/reminders", "/assistant", "/settings/me", "/settings/company",
-  "/settings/assistant", "/settings/push-keys", "/portals", "/hub/bills", "/hub/subs", "/hub", "/hub/costbook", "/hub/estimate", "/my-work", "/projects", "/inbox"];
+  "/settings/assistant", "/settings/push-keys", "/portals", "/hub/bills", "/hub/subs", "/hub/leads", "/hub", "/hub/costbook", "/hub/estimate", "/my-work", "/projects", "/inbox"];
 const ONLY = (process.env.BOXES_ONLY || "").split(",").filter(Boolean);
 
 // every visible text without an opaque box behind it: [text, where]
