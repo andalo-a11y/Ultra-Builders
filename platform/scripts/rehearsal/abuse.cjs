@@ -81,8 +81,13 @@ async function makeFiles() {
   }
   const good = await H.apiWrite(o, INV("abuse_srv"), "set", { vendor: T + "Server check", amount: "4200.00", paidAmount: "", invoiceDate: H.days(-2), dueDate: "" });
   check("Server-side: a normal invoice (amount as text, blank paid amount and due date) is accepted", good.status === 200 && !!row(INV("abuse_srv")), `status ${good.status} ${good.body}`);
-  // a save based on an old version: 409 at once (no retry loop), the record unchanged
-  const stale = await o.evaluate(async (path) => { const t = Date.now(); const r = await fetch("/api/hub/write", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path, op: "merge", data: { vendor: "stale" }, base: 1 }) }); return { status: r.status, ms: Date.now() - t, body: (await r.text()).slice(0, 160) }; }, INV("abuse_srv"));
+  // a save based on an old version: 409 at once (no retry loop), the record unchanged. Save once more first, so the
+  // version the stale save names is really behind (on a fresh record the version is 1, and base 1 would be current)
+  const v1 = (() => { try { return JSON.parse(good.body).version; } catch { return null; } })();
+  const bump = await H.apiWrite(o, INV("abuse_srv"), "merge", { vendor: T + "Server check" });
+  const oldV = Number.isInteger(v1) ? v1 : 1;
+  check("Server-side: a second save moves the record to a newer version", bump.status === 200, `status ${bump.status} ${bump.body}`);
+  const stale = await o.evaluate(async ([path, OLD]) => { const t = Date.now(); const r = await fetch("/api/hub/write", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path, op: "merge", data: { vendor: "stale" }, base: OLD }) }); return { status: r.status, ms: Date.now() - t, body: (await r.text()).slice(0, 160) }; }, [INV("abuse_srv"), oldV]);
   check("Server-side: a save based on an old version gets 409 at once and changes nothing", stale.status === 409 && stale.ms < 5000 && row(INV("abuse_srv")).vendor === T + "Server check", JSON.stringify(stale));
   H.wipe("invoices", `doc_id = 'abuse_srv'`);
 
