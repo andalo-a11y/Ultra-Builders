@@ -2833,7 +2833,7 @@ const es: Record<Key, string> = {
   "off.me.home.recent": "Cambiados hace poco",
   "off.me.menu": "Menú",
   "off.me.reset": "Restablecer",
-  "off.me.menuP": "Apaga páginas para esconderlas de tu menú, y arrastra el ⋮⋮ (o usa las flechas) para cambiar el orden. Las páginas escondidas se siguen abriendo desde la búsqueda. En el teléfono, las primeras cuatro salen en la barra de abajo.",
+  "off.me.menuP": "Apaga páginas para esconderlas de tu menú, y arrastra el ⋮⋮ (o usa las flechas) para cambiar el orden. Las páginas escondidas se siguen abriendo desde la búsqueda. El orden se aplica dentro de cada sección del menú.",
   "off.me.showIn": "Mostrar {page} en mi menú",
   "off.me.always": "siempre visible",
   "off.me.pwMin": "Usa al menos {n} caracteres.",

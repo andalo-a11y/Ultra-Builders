@@ -2857,7 +2857,7 @@ const en = {
   "off.me.home.recent": "Recently changed",
   "off.me.menu": "Menu",
   "off.me.reset": "Reset",
-  "off.me.menuP": "Turn pages off to hide them from your menu, and drag the ⋮⋮ handle (or use the arrows) to change the order. Hidden pages still open from search. On phones, your first four show in the bottom bar.",
+  "off.me.menuP": "Turn pages off to hide them from your menu, and drag the ⋮⋮ handle (or use the arrows) to change the order. Hidden pages still open from search. The order applies within each section of the menu.",
   "off.me.showIn": "Show {page} in my menu",
   "off.me.always": "always shown",
   "off.me.pwMin": "Use at least {n} characters.",
