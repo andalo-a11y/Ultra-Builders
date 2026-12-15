@@ -1,4 +1,7 @@
 // Rehearsal, part 5: personal menu and motion (docs/adr/plan-views-and-motion.md steps 1–2, docs/design/MOTION.md).
+// One menu (owner 2026-12-11): the website's own side menu is gone; every page has the Project Hub's menu (#ubm,
+// src/hub/sitemenu.ts) and its top bar with ✦ Ask (#ub-ask, panel #ub-ai, src/hub/assistant.ts). The same checks run
+// there: the personal menu (My Settings → Menu) hides / reorders entries of the one menu, motion on Ask and its panel.
 // Records a short video of the interactions to $REHEARSAL_DIR/shots/ui-*.webm for the owner to review.
 require("./media-guard.cjs");   // broken pictures / file links fail the suite
 const { chromium } = require("playwright");
@@ -16,11 +19,15 @@ async function login(b, who, opts = {}) {
   p.on("pageerror", (e) => p.errs.push(e.message));
   await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
   await Promise.all([p.waitForURL(/home|my-work|hub/), p.click("form button.btn.primary")]);
-  // staff land in the Project Hub now (owner 2026-12-09); this suite is about the website's own menu, so open Home
-  await p.goto(BASE + "/home"); await sleep(400);
+  // staff land in the Project Hub (owner 2026-12-09) and /home opens it too; this suite checks the menu on a website
+  // page, so open Projects (a website page with the one menu)
+  await p.goto(BASE + "/projects"); await sleep(400);
   return p;
 }
-const menuLabels = (p) => p.locator(".gside .gs-a .gs-l").allInnerTexts();
+// the one menu's entries (its groups, not Tools), as shown on a website page
+// My Settings → Menu names each entry with its group ("Field › Time"); the field crew's Time sits in their top group
+const TIME_SW = /^Show (Field › )?Time in my menu$/;
+const menuLabels = (p) => p.locator("#ubm .ubm-list > .ubm-grp:not(.ubm-tools) .ubm-a .ubm-l").allTextContents();
 
 (async () => {
   sql(`update user_preferences set prefs = prefs - 'menu'`);
@@ -31,32 +38,35 @@ const menuLabels = (p) => p.locator(".gside .gs-a .gs-l").allInnerTexts();
   check("Side menu shows the default pages", before.includes("Time") && before.includes("Projects"), before.join(", "));
 
   // ---- motion: press squeeze and tokens ----
-  // the assistant's button is "✦ Ask" in the top bar since it moved there (assistant-bar.cjs; the floating .ai-fab is
-  // gone) and its card (.ai-dock) slides in with a transition on the drawer curve
-  const btn = p.locator(".gbar .gask");
+  // the assistant's button is "✦ Ask" in the one menu's top bar (#ub-ask, assistant-bar.cjs) and its card (#ub-ai) slides
+  // in with a transition on the drawer curve
+  const btn = p.locator("#ub-ask");
   const box = await btn.boundingBox();
   await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.mouse.down(); await sleep(200);
   const pressed = await btn.evaluate((e) => getComputedStyle(e).transform);
   await p.mouse.up();
   check("Buttons squeeze while pressed", pressed.startsWith("matrix(0.9"), pressed);
   check("Motion tokens are defined once", await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--ease-out").includes("cubic-bezier")));
-  await p.locator('.ai-dock[data-open="true"] .ai-panel').waitFor(); await sleep(400);   // the press above was a click: the panel opened
-  check("Assistant panel slides in on the drawer curve", (await p.locator(".ai-dock").evaluate((e) => getComputedStyle(e).transitionTimingFunction)).includes("0.32, 0.72"));
-  await p.locator(".ai-top button[aria-label=Close]").click(); await sleep(300);
+  await p.locator('#ub-ai[data-open="true"] iframe').waitFor(); await sleep(400);   // the press above was a click: the panel opened
+  check("Assistant panel slides in on the drawer curve", (await p.locator("#ub-ai").evaluate((e) => getComputedStyle(e).transitionTimingFunction)).includes("0.32, 0.72"));
+  await btn.click(); await sleep(400);   // Ask again closes it
+  check("…and Ask again closes it", (await p.locator("#ub-ai").getAttribute("data-open")) === "false");
 
   // ---- personal menu ----
   await p.goto(BASE + "/settings/me"); await sleep(800);
   await p.locator("#menu").scrollIntoViewIfNeeded(); await sleep(400);
-  await p.getByRole("switch", { name: "Show Time in my menu" }).click(); await sleep(1500);
+  await p.getByRole("switch", { name: TIME_SW }).click(); await sleep(1500);
   check("Hiding Time saves to my preferences", sql(`select prefs->'menu'->'hidden' from user_preferences up join auth.users u on u.id = up.user_id where u.email='owner@rehearsal.test'`).includes("/time"));
   check("Time is gone from my menu", !(await menuLabels(p)).includes("Time"));
-  check("Home can't be turned off", await p.getByRole("switch", { name: "Show Home in my menu" }).isDisabled());
-  // two places up (the menu gained the Assistant page in 2026-12; compare with the order before, not a fixed neighbour)
+  // Home is Today in the one menu (/home opens it): the entry nobody can turn off
+  check("Home (Today) can't be turned off", await p.getByRole("switch", { name: "Show Today in my menu" }).isDisabled());
+  // The one menu keeps its groups, so a saved order applies inside a group (src/lib/menu-def.ts personalMenu): move
+  // Subcontractor Contacts one place up, past Projects (both in the Company group); compare with the order before
   const before2 = await menuLabels(p);
-  await p.getByRole("button", { name: "Move Projects up" }).click(); await sleep(1200);
-  await p.getByRole("button", { name: "Move Projects up" }).click(); await sleep(1200);
+  await p.getByRole("button", { name: "Move Company › Subcontractor Contacts up" }).click(); await sleep(1500);
   const after = await menuLabels(p);
-  check("Moving Projects up changes my menu order", after.indexOf("Projects") === before2.indexOf("Projects") - 2 && after.length === before2.length, before2.join(", ") + " → " + after.join(", "));
+  const SUBS = "Subcontractor Contacts";
+  check("Moving an entry up changes my menu order", before2.indexOf(SUBS) === before2.indexOf("Projects") + 1 && after.indexOf(SUBS) === before2.indexOf("Projects") && after.indexOf("Projects") === before2.indexOf(SUBS) && after.length === before2.length, before2.join(", ") + " → " + after.join(", "));
   await p.screenshot({ path: SH + "ui-1-menu-editor.png" });
 
   await p.goto(BASE + "/time"); await sleep(600);
@@ -76,15 +86,18 @@ const menuLabels = (p) => p.locator(".gside .gs-a .gs-l").allInnerTexts();
        on conflict (user_id) do update set prefs = user_preferences.prefs || '{"menu":{"hidden":["/time"]}}'::jsonb`);
   const field = await login(b, "field");
   await field.evaluate(() => { localStorage.setItem("ub-hub-menu", "big"); }); await field.reload(); await sleep(600);
-  check("Field crew always see Time in the menu", (await menuLabels(field)).includes("Time"));
+  // (in the crew's one menu Time is the "Time Clock" entry on top, which opens the clock when time tracking is on)
+  const fm = await menuLabels(field);
+  check("Field crew always see Time in the menu", fm.includes("Time") || fm.includes("Time Clock"), fm.join(", "));
   await field.goto(BASE + "/settings/me"); await sleep(800);
-  check("Field crew can't switch Time off", await field.getByRole("switch", { name: "Show Time in my menu" }).isDisabled());
+  check("Field crew can't switch Time off", await field.getByRole("switch", { name: TIME_SW }).isDisabled());
   sql(`update user_preferences set prefs = prefs - 'menu' where user_id = (select id from auth.users where email='field@rehearsal.test')`);
 
-  // phone bar follows my order
+  // phone bar: the one menu's bar is the Hub's four sections + More (src/hub/sitemenu.ts PHONE_MAIN), not the first four
+  // of the saved order any more; what carries over is that it is built from my menu (a hidden page never shows there)
   const phone = await login(b, "owner", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  const bar = await phone.locator(".gnav a span").allInnerTexts();
-  check("Phone bar shows my first pages in my order", !bar.includes("Time") && bar.length > 0, bar.join(", "));
+  const bar = await phone.evaluate(() => [...document.querySelectorAll("#ubm .ubm-a.ubm-main, #ubm .ubm-more")].filter((e) => e.getClientRects().length).map((e) => (e.querySelector(".ubm-l, span") || e).textContent.trim()));
+  check("Phone bar shows my menu's sections (+ More), never a hidden page", !bar.includes("Time") && bar.length >= 2 && bar.length <= 5, bar.join(", "));
   await phone.screenshot({ path: SH + "ui-2-phone.png" });
 
   // reset
@@ -95,8 +108,8 @@ const menuLabels = (p) => p.locator(".gside .gs-a .gs-l").allInnerTexts();
 
   // ---- Reduce Motion ----
   const calm = await login(b, "owner", { reducedMotion: "reduce" });
-  await calm.locator(".gbar .gask").click(); await calm.locator('.ai-dock[data-open="true"]').waitFor(); await sleep(100);
-  const d = await calm.locator(".ai-dock").evaluate((e) => { const cs = getComputedStyle(e); return cs.transform + " / " + cs.transitionProperty; });
+  await calm.locator("#ub-ask").click(); await calm.locator('#ub-ai[data-open="true"]').waitFor(); await sleep(100);
+  const d = await calm.locator("#ub-ai").evaluate((e) => { const cs = getComputedStyle(e); return cs.transform + " / " + cs.transitionProperty; });
   check("Reduce Motion: panel appears without sliding", d.startsWith("none / ") && !/transform/.test(d), d);
 
   check("No page errors", !p.errs.length && !office.errs.length && !phone.errs.length && !field.errs.length, [...p.errs, ...office.errs, ...phone.errs, ...field.errs].join(" | ").slice(0, 300));

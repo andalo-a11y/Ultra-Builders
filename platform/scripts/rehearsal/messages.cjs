@@ -182,9 +182,12 @@ function cleanup() {
 
     // ---------- Fiona on her phone: badge, list, chat ----------
     const fiona = await login(b, "field", true);
-    await fiona.goto(BASE + "/home"); await fiona.waitForLoadState("networkidle").catch(() => {}); await sleep(1500);
-    const badge = await fiona.locator(".gnav .gbadge").first().innerText().catch(() => "");
-    check("Phone bottom bar has Messages with an unread badge", (await fiona.locator('.gnav a[href="/messages"]').count()) === 1 && Number(badge) >= 1, badge);
+    // one menu (owner 2026-12-11): /home opens Today in the Hub; the crew's phone bar there (src/hub/nav.ts) has Messages
+    // in a bottom-bar slot with the unread number on it (data-n, the same msg_unread count the website menu used)
+    await fiona.goto(BASE + "/home"); await fiona.waitForSelector("#ub-nav-messages", { timeout: 15000 }).catch(() => {}); await sleep(1500);
+    const mb = await fiona.evaluate(() => { const a = document.getElementById("ub-nav-messages"); if (!a) return null; const r = a.getBoundingClientRect();
+      return { href: a.getAttribute("href"), n: a.getAttribute("data-n") || "", bar: a.classList.contains("ub-main") && r.width > 0 && r.top >= innerHeight / 2 && r.bottom <= innerHeight + 1 }; });
+    check("Phone bottom bar has Messages with an unread badge", !!mb && /\/hub/.test(fiona.url()) && mb.href === "/messages" && mb.bar && Number(mb.n) >= 1, JSON.stringify(mb));
     await openMessages(fiona);
     check("Fiona's list shows Everyone with its unread count", (await fiona.locator(`a.mg-row[data-conv="${ids.E}"] .mg-badge`).count()) === 1);
     await shot(fiona, "messages-phone-list");

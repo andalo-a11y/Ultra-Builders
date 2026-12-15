@@ -131,7 +131,8 @@ nav.addEventListener("click",function(e){
   if(a){var ask=document.getElementById("ub-ask");if(ask){e.preventDefault();if(ask.getAttribute("aria-expanded")!=="true")ask.click();}}
   if(e.target.closest&&e.target.closest("a.ubm-a,[data-ub-clock],[data-ubm-ask]"))close();
 });
-addEventListener("keydown",function(e){if(e.key==="Escape")close();});
+// Escape folds More Tools first (as the Hub's More Tools pop-up closes on Escape), then the sheet / slide-over
+addEventListener("keydown",function(e){if(e.key!=="Escape")return;if(mt&&mp&&!mp.hidden){mp.hidden=true;mt.setAttribute("aria-expanded","false");return;}close();});
 addEventListener("resize",function(){if(!phone()&&nav.classList.contains("ubm-open"))sheet(false);});
 // the selected entry in view when the menu is longer than the screen (e.g. Unpaid Bills, low in Money); the menu box only
 var cur=phone()?null:nav.querySelector('.ubm-a[aria-current="page"]');

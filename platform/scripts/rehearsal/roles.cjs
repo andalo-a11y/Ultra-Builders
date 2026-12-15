@@ -23,7 +23,9 @@ async function login(browser, who, opts = {}) {
 // use the Hub page's own data API (the same calls its buttons make)
 const hubCall = (p, fn, arg) => p.evaluate(async ([src, a]) => { const db = await window.claude.use("db"); const assets = await window.claude.use("assets"); try { return { ok: true, v: await (eval(src))(db, a, assets) }; } catch (e) { return { ok: false, err: e.message }; } }, [fn.toString(), arg]);
 async function openHub(p, tab) {
-  await p.goto(BASE + "/home"); await p.evaluate((id) => localStorage.setItem("ubp-project", id), PROJ);
+  // leave the Hub first (/projects), so "/hub#<tab>" below is a fresh page load (a hash-only goto doesn't reopen it);
+  // /home itself now opens Today in the Hub (one menu, 2026-12-11)
+  await p.goto(BASE + "/projects"); await p.evaluate((id) => localStorage.setItem("ubp-project", id), PROJ);
   await p.goto(BASE + "/hub#" + tab); await p.waitForFunction(() => window.claude, null, { timeout: 15000 }); await sleep(2500);
 }
 
@@ -34,23 +36,31 @@ async function openHub(p, tab) {
   const owner = await login(b, "owner"), office = await login(b, "office"), field = await login(b, "field"), sub = await login(b, "sub"), outsider = await login(b, "outsider");
   for (const [n, p] of Object.entries({ owner, office, field, sub, outsider })) check(`${n} can sign in`, !/\/login/.test(new URL(p.url()).pathname), new URL(p.url()).pathname);
 
-  // 2. Home dashboard
-  await owner.goto(BASE + "/home");
-  const kpis = await owner.locator(".h-kpi .big").allTextContents();
-  check("Owner Home shows the dashboard numbers", kpis.length === 4 && Number(kpis[3]) > 0, "KPIs " + kpis.join(" / "));
-  const cards = await owner.locator(".h-cards > *").count();
-  check("Owner Home shows project photo cards", cards > 0, cards + " cards");
-  const dayWithDots = owner.locator(".hc-day:has(.hc-dots i)").first();
-  if (await dayWithDots.count()) { await dayWithDots.hover(); await sleep(400); const li = await owner.locator(".hc-pop li").count(); check("Calendar hover box lists the day's items", li > 0, li + " bullets"); await owner.screenshot({ path: SHOTS + "home-owner.png", fullPage: true }); }
+  // 2. Home dashboard. One menu (owner 2026-12-11): /home opens Today in the Hub, i.e. All Projects (Company View) with the
+  // Today boxes on top. The old Home's numbers, project photo cards and month calendar live there now: the Company View's
+  // four KPI tiles (Jobs, unpaid / owed, overdue, Needs Your Call), its Projects box (one row per job) and Latest Site
+  // Photos box, and the mini calendar whose days show the same hover box (.calpop) listing that day's items.
+  const toToday = async (p) => {
+    await p.goto(BASE + "/home"); await p.waitForURL(/\/hub/, { timeout: 15000 }).catch(() => {});
+    await p.waitForFunction(() => window.__hubAPI && window.__hubAPI.pid === "__company", null, { timeout: 15000 }).catch(() => {});
+    await p.waitForSelector("#v-company .kpis", { timeout: 15000 }).catch(() => {}); await sleep(1500);
+  };
+  await toToday(owner);
+  const kpis = await owner.locator("#v-company .kpis .kpi .big").allTextContents();
+  check("Owner Home (Hub Today / All Projects) shows the dashboard numbers", /\/hub/.test(owner.url()) && kpis.length === 4 && Number(kpis[0]) > 0, "KPIs " + kpis.join(" / "));
+  const cards = await owner.locator("#v-company #cb-proj .lrow[data-pick]").count(), photoBox = await owner.locator("#v-company #cb-photos").count();
+  check("Owner Home (Hub Today) shows every project (Projects box) and the Latest Site Photos box", cards > 0 && photoBox === 1, cards + " project rows, photo box " + photoBox);
+  const dayWithDots = owner.locator("#v-company .cb-cal .cday:not(.other):has(.cdots .cdot)").first();
+  if (await dayWithDots.count()) { await dayWithDots.hover(); await sleep(400); const li = await owner.locator(".calpop:not([hidden]) li").count(); check("Calendar hover box lists the day's items", li > 0, li + " bullets"); await owner.screenshot({ path: SHOTS + "home-owner.png", fullPage: true }); }
   else check("Calendar has items this month", false, "no dots in the current month");
-  await field.goto(BASE + "/home"); check("Field worker sees Home", (await field.locator(".h-kpi").count()) === 4);
-  await sub.goto(BASE + "/home"); await sub.waitForURL(/\/projects/, { timeout: 10000 }).catch(() => {}); await sleep(500); check("Sub gets its project list, not the company dashboard", (await sub.locator(".h-kpi").count()) === 0 && /\/projects$/.test(sub.url()) && (await (async () => { const t = await sub.locator("main").innerText(); return sql("select p.name from project_guests g join auth.users u on u.id = g.user_id join projects p on p.id = g.project_id where u.email = 'sub@rehearsal.test'").split("\n").filter(Boolean).every((n) => t.includes(n)); })()), sub.url());
+  await toToday(field); check("Field worker sees Home (Hub Today: the Today boxes)", /\/hub/.test(field.url()) && await field.locator("#ub-today").isVisible());
+  await sub.goto(BASE + "/home"); await sub.waitForURL(/\/projects/, { timeout: 10000 }).catch(() => {}); await sleep(500); check("Sub gets its project list, not the company dashboard", (await sub.locator("#ub-today, #v-company .kpis").count()) === 0 && /\/projects$/.test(sub.url()) && (await (async () => { const t = await sub.locator("main").innerText(); return sql("select p.name from project_guests g join auth.users u on u.id = g.user_id join projects p on p.id = g.project_id where u.email = 'sub@rehearsal.test'").split("\n").filter(Boolean).every((n) => t.includes(n)); })()), sub.url());
 
   // phone layout
   const phone = await login(b, "field", { ...devices["iPhone 14"] });
-  await phone.goto(BASE + "/home"); await sleep(500);
+  await toToday(phone);
   const overflow = await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-  check("Home fits a phone screen (no sideways scroll)", overflow <= 1, "overflow " + overflow + "px"); await phone.screenshot({ path: SHOTS + "home-phone.png" });
+  check("Home (Hub Today) fits a phone screen (no sideways scroll)", overflow <= 1, "overflow " + overflow + "px"); await phone.screenshot({ path: SHOTS + "home-phone.png" });
 
   // 3. Hub access
   await openHub(owner, "punch"); await openHub(office, "punch"); await openHub(field, "punch");
