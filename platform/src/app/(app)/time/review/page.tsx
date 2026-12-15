@@ -32,8 +32,9 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
     : { data: [] };
   return (
     <Review week={week} entries={entries} changes={(ch ?? []) as Change[]}
+      // everyone on the team can be ticked as foreman (owner 2026-12-15; migration 0056 puts office and owner on the crew)
       people={team.members.map((m) => ({ id: m.id, name: m.name }))}
-      crew={team.members.filter((m) => m.role === "field").map((m) => ({ id: m.id, name: m.name, foreman: isForeman.has(m.id) }))}
+      crew={team.members.map((m) => ({ id: m.id, name: m.name, role: m.role, foreman: isForeman.has(m.id) }))}
       projects={projects.map((p) => ({ id: p.id, name: p.name }))} />
   );
 }

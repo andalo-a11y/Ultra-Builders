@@ -110,11 +110,18 @@ const pickJob = async (p, name) => {
   const fname2 = sql(`select full_name from profiles where id='${F2}'`);
   await owner.locator("details li", { hasText: fname2 }).locator("input[type=checkbox]").click(); await sleep(2500);
   check("Office turns on Foreman for a worker", sql(`select foreman from company_members where user_id='${F2}'`) === "t");
+  // 0056 (owner 2026-12-15): everyone invited is on the foreman list, office/PM included (with their role shown)
+  const OFF = uid("office"), offName = sql(`select coalesce(nullif(full_name, ''), split_part(email, '@', 1)) from profiles where id='${OFF}'`);
+  const offRow = owner.locator("details li", { hasText: offName });
+  check("Foreman list includes the office / PM (can be ticked)", await offRow.count() > 0 && await offRow.locator("input[type=checkbox]").count() > 0 &&
+    /Office \/ PM/.test(await offRow.first().innerText().catch(() => "")), (await owner.locator("details", { hasText: "Foremen" }).innerText().catch(() => "")).slice(0, 300));
 
   // ---- foreman clocks worker 1 in from the crew screen ----
   await f2.reload(); await sleep(1000);
   await tap(f2, "Crew", 600);
   await f2.screenshot({ path: SH + "t2-crew.png", fullPage: true });
+  check("Foreman's crew list includes the office / PM (so they can be clocked in)", await f2.locator(".tz-crew li", { hasText: offName }).count() > 0,
+    (await f2.locator(".tz-crew").innerText().catch(() => "")).slice(0, 300));
   const fname = sql(`select full_name from profiles where id='${F}'`);
   await f2.locator(".tz-crew li", { hasText: fname }).locator("input").check();
   await f2.getByRole("button", { name: /^CLOCK IN · 1/ }).click(); await sleep(400);

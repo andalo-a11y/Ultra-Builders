@@ -2907,7 +2907,7 @@ const es: Record<Key, string> = {
   "off.rv.foremanOn": "Capataz activado",
   "off.rv.foremanOff": "Capataz desactivado",
   "off.rv.foremen": "Capataces",
-  "off.rv.foremenP": "un capataz puede marcar la entrada y salida de los trabajadores desde su teléfono",
+  "off.rv.foremenP": "cualquier persona del equipo puede ser capataz; un capataz puede marcar la entrada y salida del equipo (campo, oficina y PM) desde su teléfono",
   "off.rv.foreman": "Capataz",
   "off.rv.history": "Historial ({n})",
   "off.rv.actBy": "{what} por {who}",

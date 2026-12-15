@@ -133,9 +133,9 @@ select pg_temp.blocked($q$select public.time_set_foreman('8c000000-0000-0000-000
 select pg_temp.login('80000000-0000-0000-0000-0000000000a2');
 select pg_temp.allowed($q$select public.time_set_foreman('8c000000-0000-0000-0000-000000000001','80000000-0000-0000-0000-0000000000a5',true)$q$, 'office sets foreman');
 select pg_temp.login('80000000-0000-0000-0000-0000000000a5');
-select pg_temp.check((select count(*) from public.time_crew('8c000000-0000-0000-0000-000000000001')) = 3, 'crew board should list the 3 field people');
+select pg_temp.check((select count(*) from public.time_crew('8c000000-0000-0000-0000-000000000001')) = 5, 'crew board should list all 5 people on the team (0056: office and owner too)');
+select pg_temp.check((select count(*) from public.time_crew('8c000000-0000-0000-0000-000000000001') where user_id in ('80000000-0000-0000-0000-0000000000a1','80000000-0000-0000-0000-0000000000a2')) = 2, 'crew board is missing the owner or the office');
 select pg_temp.check((select count(*) from public.time_entries where user_id <> '80000000-0000-0000-0000-0000000000a5') = 0, 'foreman can read others'' entries');
-select pg_temp.blocked($q$select public.time_crew_in('8c000000-0000-0000-0000-000000000001','willow',array['80000000-0000-0000-0000-0000000000a2']::uuid[],null,null,null)$q$, 'foreman clocked in the office');
 select pg_temp.blocked($q$select public.time_crew_in('8c000000-0000-0000-0000-000000000001','willow',array['80000000-0000-0000-0000-0000000000a6']::uuid[],null,null,null)$q$, 'foreman clocked in another company');
 select pg_temp.check(public.time_crew_in('8c000000-0000-0000-0000-000000000001','willow',array['80000000-0000-0000-0000-0000000000a3','80000000-0000-0000-0000-0000000000a4']::uuid[],37.93,-107.81,8) = 2, 'crew clock in');
 select pg_temp.check((select count(*) from public.time_crew('8c000000-0000-0000-0000-000000000001') where entry_id is not null) = 3, 'crew board status wrong');
@@ -150,6 +150,9 @@ update public.time_entries set clock_in = now() - case when private.day_has_lunc
 -- they already had a lunch earlier today, so no question for them; a fresh day would need it
 set role authenticated; select pg_temp.login('80000000-0000-0000-0000-0000000000a5');
 select pg_temp.check(public.time_crew_out('8c000000-0000-0000-0000-000000000001',array['80000000-0000-0000-0000-0000000000a3','80000000-0000-0000-0000-0000000000a4']::uuid[],37.93,-107.81,8,null) = 2, 'crew clock out');
+-- 0056: a PM or office person on site can be clocked in and out by the foreman like anyone on the crew
+select pg_temp.check(public.time_crew_in('8c000000-0000-0000-0000-000000000001','willow',array['80000000-0000-0000-0000-0000000000a2']::uuid[],null,null,null) = 1, 'foreman could not clock in the office person');
+select pg_temp.check(public.time_crew_out('8c000000-0000-0000-0000-000000000001',array['80000000-0000-0000-0000-0000000000a2']::uuid[],null,null,null,null) = 1, 'foreman could not clock out the office person');
 select pg_temp.login('80000000-0000-0000-0000-0000000000a3');
 select pg_temp.blocked($q$select public.time_crew_in('8c000000-0000-0000-0000-000000000001','willow',array['80000000-0000-0000-0000-0000000000a4']::uuid[],null,null,null)$q$, 'worker clocked in a coworker');
 

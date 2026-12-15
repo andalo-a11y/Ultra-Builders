@@ -2931,7 +2931,7 @@ const en = {
   "off.rv.foremanOn": "Foreman on",
   "off.rv.foremanOff": "Foreman off",
   "off.rv.foremen": "Foremen",
-  "off.rv.foremenP": "a foreman can clock field workers in and out from their phone",
+  "off.rv.foremenP": "anyone on the team can be a foreman; a foreman can clock the crew (field, office and PMs) in and out from their phone",
   "off.rv.foreman": "Foreman",
   "off.rv.history": "History ({n})",
   "off.rv.actBy": "{what} by {who}",

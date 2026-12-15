@@ -381,27 +381,27 @@ select pg_temp.blocked($q$select count(*) from public.daily_log_weather$q$, '7 o
 select pg_temp.blocked($q$select count(*) from public.daily_log_reminders$q$, '7 owner reads the reminder table');
 reset role;
 set role service_role;
-select pg_temp.check((select count(*) = 1 and bool_and(lat = 39.74 and lng = -104.99) from public.daily_log_weather_todo(pg_temp.d1())), '7 the weather job does not get the pin rounded to 2 decimals');
+select pg_temp.check((select count(*) = 1 and bool_and(lat = 39.74 and lng = -104.99) from public.daily_log_weather_todo(pg_temp.d1()) where company_id = pg_temp.co()), '7 the weather job does not get the pin rounded to 2 decimals');
 select pg_temp.check(public.daily_log_weather_put(pg_temp.co(), 'j1', pg_temp.d2(), null) = 'retry', '7 a first miss is not "retry"');
 select pg_temp.check(public.daily_log_weather_put(pg_temp.co(), 'j1', pg_temp.d2(), null) = 'unavailable', '7 a second miss is not "unavailable"');
 select pg_temp.check(public.daily_log_weather_put(pg_temp.co(), 'j1', pg_temp.d1(), '{"cond":"Sunny","hi":71,"lo":44,"precip":0,"wind":12,"station":"KDEN","stationName":"Denver Intl"}') = 'ok', '7 the weather was not stored');
 select pg_temp.blocked($q$select public.daily_log_weather_put(pg_temp.co(), 'j1', pg_temp.d1(), '{"cond":"Sunny","name":"Dana"}')$q$, '7 extra data in the weather summary');
-select pg_temp.check((select count(*) from public.daily_log_weather_todo(pg_temp.d1())) = 0, '7 the weather job asks again for a day it has');
+select pg_temp.check((select count(*) from public.daily_log_weather_todo(pg_temp.d1()) where company_id = pg_temp.co()) = 0, '7 the weather job asks again for a day it has');
 reset role;
 set role authenticated; select pg_temp.login('d1000000-0000-0000-0000-0000000000a3');
 select pg_temp.check(public.daily_log_get(pg_temp.co(), 'j1', pg_temp.d2())->'weather'->>'status' = 'unavailable', '7 the log does not say weather not available');
 reset role;
--- 4:30 pm reminder: Monday 2026-12-14; the foreman clocked in on J that day; field e too (not a foreman)
+-- 4:30 pm reminder: Monday 2026-11-16; the foreman clocked in on J that day; field e too (not a foreman)
 insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values
  ('d1000000-0000-0000-0000-0000000000a3', 'https://fcm.googleapis.com/fcm/send/dl-d', repeat('B', 87), repeat('a', 22)),
  ('d1000000-0000-0000-0000-0000000000a4', 'https://fcm.googleapis.com/fcm/send/dl-e', repeat('B', 87), repeat('a', 22));
 insert into public.time_entries (company_id, user_id, project_ref, project_name, clock_in, clock_out) values
- (pg_temp.co(),'d1000000-0000-0000-0000-0000000000a3','j1','J job','2026-12-14 07:00 America/Denver','2026-12-14 15:00 America/Denver'),
- (pg_temp.co(),'d1000000-0000-0000-0000-0000000000a4','j1','J job','2026-12-14 07:00 America/Denver','2026-12-14 15:00 America/Denver');
-select pg_temp.check((select count(*) from private.push_claim_dl('2026-12-14 16:00 America/Denver')) = 0, '7 reminder before 4:30');
-select pg_temp.check((select count(*) from private.push_claim_dl('2026-12-12 16:45 America/Denver')) = 0, '7 reminder on a Saturday');
-select pg_temp.check((select count(*) = 1 and bool_and(endpoint ~ 'dl-d' and project_name = 'J job') from private.push_claim_dl('2026-12-14 16:45 America/Denver')), '7 the foreman did not get one reminder');
-select pg_temp.check((select count(*) from private.push_claim_dl('2026-12-14 17:00 America/Denver')) = 0, '7 a second reminder the same day');
+ (pg_temp.co(),'d1000000-0000-0000-0000-0000000000a3','j1','J job','2026-11-16 07:00 America/Denver','2026-11-16 15:00 America/Denver'),
+ (pg_temp.co(),'d1000000-0000-0000-0000-0000000000a4','j1','J job','2026-11-16 07:00 America/Denver','2026-11-16 15:00 America/Denver');
+select pg_temp.check((select count(*) from private.push_claim_dl('2026-11-16 16:00 America/Denver')) = 0, '7 reminder before 4:30');
+select pg_temp.check((select count(*) from private.push_claim_dl('2026-11-14 16:45 America/Denver')) = 0, '7 reminder on a Saturday');
+select pg_temp.check((select count(*) = 1 and bool_and(endpoint ~ 'dl-d' and project_name = 'J job') from private.push_claim_dl('2026-11-16 16:45 America/Denver') where endpoint ~ '/dl-'), '7 the foreman did not get one reminder');  -- other suites' people can share that fixed date
+select pg_temp.check((select count(*) from private.push_claim_dl('2026-11-16 17:00 America/Denver')) = 0, '7 a second reminder the same day');
 
 -- ======================================================================= 8. deleting the company takes everything
 delete from public.companies where id = pg_temp.co();

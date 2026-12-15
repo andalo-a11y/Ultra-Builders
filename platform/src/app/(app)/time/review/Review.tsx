@@ -36,7 +36,7 @@ export function needs(e: TimeEntry, t: T): { text: string; tone: "red" | "amber"
 }
 const km = (m: number | null) => (m == null ? "" : m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`);
 
-export default function Review({ week, entries, changes, people, projects, crew }: { week: string; entries: TimeEntry[]; changes: Change[]; people: P[]; projects: P[]; crew: (P & { foreman: boolean })[] }) {
+export default function Review({ week, entries, changes, people, projects, crew }: { week: string; entries: TimeEntry[]; changes: Change[]; people: P[]; projects: P[]; crew: (P & { foreman: boolean; role?: string })[] }) {
   const router = useRouter();
   const toast = useToast();
   const t = useT();
@@ -197,14 +197,14 @@ function NeedsLook({ entries, name, pending, onAccept, onFix }: { entries: TimeE
   );
 }
 
-function Foremen({ crew, pending, onSet }: { crew: (P & { foreman: boolean })[]; pending: boolean; onSet: (id: string, on: boolean) => void }) {
+function Foremen({ crew, pending, onSet }: { crew: (P & { foreman: boolean; role?: string })[]; pending: boolean; onSet: (id: string, on: boolean) => void }) {
   const t = useT();
   if (!crew.length) return null;
   return (
     <details className="h-panel" style={{ marginTop: 16 }}>
       <summary><b>{t("off.rv.foremen")}</b> <span className="faint">({crew.filter((c) => c.foreman).length}) · {t("off.rv.foremenP")}</span></summary>
       <ul className="t-list">{crew.map((c) => (
-        <li key={c.id} className="t-l1"><span style={{ flex: 1 }}>{c.name}</span>
+        <li key={c.id} className="t-l1"><span style={{ flex: 1 }}>{c.name}{c.role && c.role !== "field" && <span className="faint"> · {t(`off.role.${c.role as "owner" | "admin" | "office"}`)}</span>}</span>
           <label className="t-check"><input type="checkbox" checked={c.foreman} disabled={pending} onChange={(ev) => onSet(c.id, ev.target.checked)} /> {t("off.rv.foreman")}</label></li>
       ))}</ul>
     </details>

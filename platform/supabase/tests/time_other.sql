@@ -115,7 +115,6 @@ select pg_temp.blocked($q$select public.time_crew_in('32c00000-0000-0000-0000-00
 select pg_temp.blocked($q$select public.time_crew_in('32c00000-0000-0000-0000-000000000001','_other',array['32000000-0000-0000-0000-0000000000a4']::uuid[],null,null,null,'acct 102000021 routing')$q$, 'C3: foreman crew-in with a routing number');
 select pg_temp.blocked($q$select public.time_crew_in('32c00000-0000-0000-0000-000000000001','fox',array['32000000-0000-0000-0000-0000000000a4']::uuid[],null,null,null,'Home Depot')$q$, 'foreman crew-in: a place on a real project');
 select pg_temp.blocked($q$select public.time_crew_in('32c00000-0000-0000-0000-000000000001','_other',array['32000000-0000-0000-0000-0000000000a7']::uuid[],null,null,null,'Shop')$q$, 'foreman crew-in of another company''s worker at Other');
-select pg_temp.blocked($q$select public.time_crew_in('32c00000-0000-0000-0000-000000000001','_other',array['32000000-0000-0000-0000-0000000000a2']::uuid[],null,null,null,'Shop')$q$, 'foreman crew-in of the office at Other');
 select pg_temp.check((select count(*) from public.time_crew('32c00000-0000-0000-0000-000000000001') where project_ref = '_other') = 0, 'a refused crew-in left an entry');
 select pg_temp.login('32000000-0000-0000-0000-0000000000a4');
 select pg_temp.blocked($q$select public.time_crew_in('32c00000-0000-0000-0000-000000000001','_other',array['32000000-0000-0000-0000-0000000000a4']::uuid[],null,null,null,'Shop')$q$, 'worker (not foreman) crew-in at Other');
