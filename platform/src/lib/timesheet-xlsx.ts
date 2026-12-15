@@ -1,12 +1,13 @@
 // The weekly timesheet workbook (Time → Review → "Download timesheets (Excel)"), owner 2026-12-15: "well organized
 // like an actual timesheet ... highly professional" for project managers and payroll. Layout from real timesheets
 // (job × day grid per employee, a summary of every employee × day, a labor-by-job view like the DOL WH-347 grid, a daily
-// in/out log, exceptions and signature lines; research notes in docs/plans/timesheet-export.md):
+// in/out log, exceptions and signature lines). Owner 2026-12-15 on the sample: "simplify it just a bit ... a bit busy":
+// no separate Labor by Job tab (Summary's Hours by Job covers it), a short subtitle, three totals instead of the
+// overtime breakdown, no Jobs column, one overtime note (on the Summary only).
 //   1. Summary      — every employee × Mon–Sun, Regular / Overtime / Total, jobs, approval; Hours by Job; to review;
 //                     sign-off lines.
-//   2. Labor by Job — for each job: who worked which day (PMs, job costing, draws). Hours only.
-//   3. One sheet per employee — header block, Hours by Job and Day grid with daily totals, overtime box, the daily
-//      detail (in / out / lunch / hours / work done / notes), items to review, certification and signature lines.
+//   2. One sheet per employee — header block, Hours by Job and Day grid with daily totals, regular / overtime / total, the daily
+//      detail (in / out / lunch / hours / work done / notes), items to review and signature lines.
 // Hours are decimal (0.25 = 15 min); every total is a formula with its cached value. No pay rates or wages anywhere
 // (crew pay never goes to PMs or clients). Overtime follows the Colorado COMPS Order (over 40 h in the workweek, over
 // 12 h in a workday or 12 consecutive hours; the greater applies) — shown for payroll to check, not a pay calculation.
@@ -136,7 +137,7 @@ export async function buildTimesheets(inp: TimesheetInput): Promise<Uint8Array> 
   const days = DAYS.map((_, i) => addDays(week, i));
   const period = `${mdy(days[0])} – ${mdy(days[6])}`;
   const gen = new Date(inp.generatedAt).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Denver" });
-  const sub = `Workweek Mon 12:00 AM – Sun 11:59 PM (Mountain Time)  ·  Hours in decimals (0.25 = 15 min)  ·  Prepared ${gen} by ${inp.generatedBy}`;
+  const sub = `Hours in decimals (0.25 = 15 min)  ·  Prepared ${gen} by ${inp.generatedBy}`;
   const name = new Map(inp.people.map((p) => [p.id, p]));
   const ids = [...new Set(inp.entries.map((e) => e.user_id))];
   const calcs = ids.map((id) => calc(name.get(id) ?? { id, name: "Unknown person" }, inp.entries.filter((e) => e.user_id === id).sort((a, b) => a.clock_in.localeCompare(b.clock_in)), week))
@@ -148,13 +149,13 @@ export async function buildTimesheets(inp: TimesheetInput): Promise<Uint8Array> 
   // ======================= 1. Summary =======================
   const sm = book.addSheet("Summary");
   sm.tabColor = B.orange;
-  // A employee · B role · C–I Mon–Sun · J regular · K overtime · L total · M jobs · N status
-  const LAST = 14;
+  // A employee · B role · C–I Mon–Sun · J regular · K overtime · L total · M status
+  const LAST = 13;
   top(sm, LAST, company, `Pay period ${period}`, "Weekly Timesheet Summary", sub);
-  [30, 12, 9, 9, 9, 9, 9, 9, 9, 10.5, 10.5, 10.5, 7, 16].forEach((w, i) => sm.width(i + 1, w));
+  [30, 12, 9, 9, 9, 9, 9, 9, 9, 10.5, 10.5, 10.5, 16].forEach((w, i) => sm.width(i + 1, w));
   let r = 6;
   sm.set(r, 1, "Employee", S.hdrL); sm.set(r, 2, "Role", S.hdr); dayHeader(sm, r, 3, days);
-  ["Regular", "Overtime", "Total", "Jobs", "Status"].forEach((t, i) => sm.set(r, 10 + i, t, S.hdr));
+  ["Regular", "Overtime", "Total", "Status"].forEach((t, i) => sm.set(r, 10 + i, t, S.hdr));
   sm.height(r, 30);
   const first = r + 1;
   calcs.forEach((c, i) => {
@@ -165,15 +166,14 @@ export async function buildTimesheets(inp: TimesheetInput): Promise<Uint8Array> 
     sm.set(r, 11, h(c.ot) || null, num(alt, false, { font: { b: true, color: c.ot ? B.saddle : "2B211C" } }));
     sm.formula(r, 12, `SUM(C${r}:I${r})`, h(c.total), num(alt, false, { font: { b: true } }));
     sm.formula(r, 10, `L${r}-K${r}`, h(c.regular), num(alt));
-    sm.set(r, 13, c.byJob.size, cell(alt, { h: "center" }));
     const st = c.open ? "Still clocked in" : c.approved ? "Approved" : c.review.length ? "To review" : "Not approved yet";
-    sm.set(r, 14, st, cell(alt, c.approved && !c.open ? S.okPill : S.waitPill));
+    sm.set(r, 13, st, cell(alt, c.approved && !c.open ? S.okPill : S.waitPill));
   });
   const last = r;
   r++;
   sm.set(r, 1, "Total — all employees", S.total); sm.fill(r, 2, 2, S.total);
   for (let c = 3; c <= 12; c++) sm.formula(r, c, `SUM(${colName(c)}${first}:${colName(c)}${last})`, r2(calcs.reduce((s, x) => s + (c <= 9 ? h(x.dayMin[c - 3]) : c === 10 ? h(x.regular) : c === 11 ? h(x.ot) : h(x.total)), 0)), c === 12 ? S.grand : S.totalN);
-  sm.fill(r, 13, 14, S.total);
+  sm.fill(r, 13, 13, S.total);
   sm.height(r, 20);
   sm.freeze = { row: 6, col: 1 };
 
@@ -209,40 +209,13 @@ export async function buildTimesheets(inp: TimesheetInput): Promise<Uint8Array> 
   }
   // notes + sign-off
   r += 2;
-  sm.set(r, 1, "Overtime follows the Colorado COMPS Order: hours over 40 in the workweek, over 12 in a workday, or over 12 consecutive hours — whichever gives more overtime. Shown for payroll to check; this file has no pay rates or wages.", S.note).merge(r, 1, r + 1, LAST);
+  sm.set(r, 1, "Overtime (Colorado rule): over 40 hours in the week or over 12 in a day, whichever is more. For payroll to check. No pay rates in this file.", S.note).merge(r, 1, r, LAST);
   r += 3;
   signLines(sm, r, [[1, 2, "Reviewed by (project manager)"], [3, 6, "Date"], [8, 11, "Approved for payroll"], [12, 14, "Date"]]);
   printSetup(sm, company, "Summary", LAST, [6, 6]);
   sm.print.area = `A1:${colName(LAST)}${r + 1}`;
 
-  // ======================= 2. Labor by Job =======================
-  const lj = book.addSheet("Labor by Job");
-  lj.tabColor = B.walnut;
-  const LL = 10;
-  top(lj, LL, company, `Pay period ${period}`, "Labor by Job", `Who worked on each job, by day. Hours only, no pay rates.  ·  Prepared ${gen}`);
-  [36, 9, 9, 9, 9, 9, 9, 9, 11, 14].forEach((w, i) => lj.width(i + 1, w));
-  r = 6;
-  for (const [j, x] of jobList) {
-    lj.set(r, 1, j, { fill: B.espresso, font: { b: true, color: B.paper, sz: 10.5 }, v: "center", indent: 1 }); lj.fill(r, 2, LL, { fill: B.espresso });
-    lj.set(r, LL, `${x.crew.size} ${x.crew.size === 1 ? "person" : "people"}`, { fill: B.espresso, font: { color: B.wheat, sz: 9 }, h: "right", v: "center" });
-    lj.height(r, 20);
-    r++; lj.set(r, 1, "Employee", S.hdrL); dayHeader(lj, r, 2, days); lj.set(r, 9, "Total", S.hdr); lj.set(r, 10, "Role", S.hdr); lj.height(r, 30);
-    const f = r + 1;
-    calcs.filter((c) => c.byJob.has(j)).forEach((c, i) => {
-      r++; const alt = i % 2 === 1; const m = c.byJob.get(j)!;
-      lj.set(r, 1, c.person.name, cell(alt, { indent: 1 }));
-      m.forEach((v, d) => lj.set(r, 2 + d, h(v) || null, num(alt, d >= 5)));
-      lj.formula(r, 9, `SUM(B${r}:H${r})`, h(m.reduce((a, b) => a + b, 0)), num(alt, false, { font: { b: true } }));
-      lj.set(r, 10, ROLE[c.person.role ?? ""] ?? "", cell(alt, { h: "center", font: { color: B.taupe, sz: 9 } }));
-    });
-    r++; lj.set(r, 1, `Total — ${j}`, S.total);
-    for (let c = 2; c <= 8; c++) lj.formula(r, c, `SUM(${colName(c)}${f}:${colName(c)}${r - 1})`, h(x.min[c - 2]), S.totalN);
-    lj.formula(r, 9, `SUM(I${f}:I${r - 1})`, h(x.min.reduce((a, b) => a + b, 0)), S.grand); lj.fill(r, 10, 10, S.total);
-    r += 2;
-  }
-  printSetup(lj, company, "Labor by Job", LL, [1, 4]);
-
-  // ======================= 3. One sheet per employee =======================
+  // ======================= 2. One sheet per employee =======================
   for (const c of calcs) {
     const s = book.addSheet(tabOf.get(c.person.id)!);
     // A job/date · B day · C–I Mon–Sun · J total   (the detail log reuses the same columns)
@@ -271,22 +244,19 @@ export async function buildTimesheets(inp: TimesheetInput): Promise<Uint8Array> 
     s.set(r, 1, "Daily total", S.total); s.fill(r, 2, 2, S.total); s.merge(r, 1, r, 2);
     for (let d = 0; d < 7; d++) s.formula(r, 3 + d, jl.length ? `SUM(${colName(3 + d)}${gf}:${colName(3 + d)}${r - 1})` : "0", h(c.dayMin[d]), S.totalN);
     s.formula(r, 10, `SUM(C${tr}:I${tr})`, h(c.total), S.grand); s.height(r, 20);
-    // overtime box (right-aligned under the grid)
+    // three totals under the grid (right side): regular, overtime, total
     r += 2;
-    const box: [string, number, Style][] = [
-      ["Total hours worked", h(c.total), S.totalN],
-      ["Overtime — over 40 h in the week", h(c.weekOT), num(false)],
-      ["Overtime — over 12 h in a day / 12 consecutive h", h(c.dayOT), num(true)],
-      ["Overtime hours (the greater of the two)", h(c.ot), num(false, false, { font: { b: true, color: c.ot ? B.saddle : "2B211C" } })],
-      ["Regular hours", h(c.regular), S.grand],
+    const box: [string, number, string | null, Style][] = [
+      ["Regular hours", h(c.regular), `J${r + 2}-J${r + 1}`, num(false, false, { font: { b: true } })],
+      ["Overtime hours", h(c.ot), null, num(true, false, { font: { b: true, color: c.ot ? B.saddle : "2B211C" } })],
+      ["Total hours", h(c.total), `J${tr}`, S.grand],
     ];
-    box.forEach(([k, v, sty], i) => {
-      const rr = r + i;
-      s.set(rr, 6, k, i === 0 || i === 4 ? S.total : cell(i % 2 === 0, { indent: 1 })); s.fill(rr, 7, 9, i === 0 || i === 4 ? S.total : cell(i % 2 === 0)); s.merge(rr, 6, rr, 9);
-      if (i === 4) s.formula(rr, 10, `J${r}-J${r + 3}`, v, sty); else if (i === 0) s.formula(rr, 10, `J${tr}`, v, sty); else s.set(rr, 10, v, sty);
+    box.forEach(([k, v, f, sty], i) => {
+      const rr = r + i, tot = i === 2;
+      s.set(rr, 7, k, tot ? S.total : cell(i % 2 === 1, { indent: 1, font: { b: true } })); s.fill(rr, 8, 9, tot ? S.total : cell(i % 2 === 1)); s.merge(rr, 7, rr, 9);
+      if (f) s.formula(rr, 10, f, v, sty); else s.set(rr, 10, v, sty);
     });
-    s.set(r, 1, "Overtime follows the Colorado COMPS Order (over 40 h in the workweek, over 12 h in a workday or 12 consecutive hours; the greater applies). For payroll to check.", S.note).merge(r, 1, r + 3, 4);
-    r += 6;
+    r += 4;
     // daily detail: A job · B day · C in · D out · E lunch · F hours · G–J work done and notes
     s.set(r, 1, "Daily Detail", S.section); s.fill(r, 2, L, S.section); s.height(r, 22);
     r++;
@@ -320,18 +290,15 @@ export async function buildTimesheets(inp: TimesheetInput): Promise<Uint8Array> 
         s.set(r, 6, h(c.dayMin[d]), S.daySubN); s.fill(r, 7, L, S.daySub);
       }
     }
-    r++;
-    s.set(r, 1, "Week total", S.total); s.fill(r, 2, 5, S.total); s.formula(r, 6, `J${tr}`, h(c.total), S.grand); s.fill(r, 7, L, S.total);
+
     // to review
     if (c.review.length) {
       r += 2; s.set(r, 1, `To review (${c.review.length})`, S.section); s.fill(r, 2, L, S.section); s.height(r, 22);
       c.review.forEach((x) => { r++; s.set(r, 1, `${DAYS[days.indexOf(x.day)]} ${md(x.day)}`, { font: { sz: 9, b: true, color: B.saddle }, indent: 1 }); s.set(r, 2, x.text, S.flag); s.merge(r, 2, r, L); });
     }
     // certification
-    r += 2;
-    s.set(r, 1, "I certify that the hours above are a true and complete record of the time I worked this week.", { font: { sz: 9, i: true, color: B.espresso } }).merge(r, 1, r, L);
     r += 3;
-    signLines(s, r, [[1, 2, "Employee signature"], [3, 5, "Date"], [6, 9, "Supervisor / PM approval"], [10, 10, "Date"]]);
+    signLines(s, r, [[1, 2, "Employee signature (these hours are correct)"], [3, 5, "Date"], [6, 9, "Supervisor / PM approval"], [10, 10, "Date"]]);
     printSetup(s, company, c.person.name, L, [1, 4]);
     s.print.fitPage = r < 75;   // one page per employee unless the week is unusually long
     s.print.area = `A1:${colName(L)}${r + 1}`;

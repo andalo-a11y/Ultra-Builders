@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/Toast";
-import { WORK_LABEL, offlineTaps, addDays, csv, dayOf, download, dur, fmtDay, fmtTime, hrs, overtime, spanMin, toLocal, today, mondayOf, workedMin, type TimeEntry } from "@/lib/time";
+import { WORK_LABEL, offlineTaps, addDays, dayOf, dur, fmtDay, fmtTime, hrs, overtime, spanMin, toLocal, today, mondayOf, workedMin, type TimeEntry } from "@/lib/time";
 import { accept, addEntry, approveWeek, correct, deleteEntry, setForeman } from "../actions";
 import { Flag, OTHER, Where, cleanPlace, placeOk } from "../TimeClock";
 import Select from "@/components/Select";
@@ -36,7 +36,7 @@ export function needs(e: TimeEntry, t: T): { text: string; tone: "red" | "amber"
 }
 const km = (m: number | null) => (m == null ? "" : m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`);
 
-export default function Review({ week, entries, changes, people, projects, crew }: { week: string; entries: TimeEntry[]; changes: Change[]; people: P[]; projects: P[]; crew: (P & { foreman: boolean; role?: string })[] }) {
+export default function Review({ week, entries, changes, people, projects, crew, company, me }: { company: string; me: string; week: string; entries: TimeEntry[]; changes: Change[]; people: P[]; projects: P[]; crew: (P & { foreman: boolean; role?: string })[] }) {
   const router = useRouter();
   const toast = useToast();
   const t = useT();
@@ -70,14 +70,21 @@ export default function Review({ week, entries, changes, people, projects, crew 
   });
   const ask = (q: string) => { const r = window.prompt(q); return r && r.trim().length >= 5 ? r.trim() : (r !== null && toast.show(t("off.rv.giveReason")), null); };
 
-  const payroll = () => {
-    const head = ["Employee", "Date", "Job", "Start", "End", "Break (min)", "Hours", "Location at clock-in", "Location at clock-out", "Approved", "Work done", "Notes", "Lunch", "No-lunch reason", "Entered by", "Status"];
-    const body = [...entries].filter((e) => e.clock_out).sort((a, b) => name(a.user_id).localeCompare(name(b.user_id)) || a.clock_in.localeCompare(b.clock_in))
-      .map((e) => [name(e.user_id), dayOf(e.clock_in), e.project_ref === OTHER ? `Other location (not a project): ${e.project_name}` : e.project_name, fmtTime(e.clock_in), fmtTime(e.clock_out!), e.break_min, hrs(workedMin(e)), e.in_flag, e.out_flag, e.approved_at ? "yes" : "no",
-        (e.work ?? []).map((k) => WORK_LABEL.en[k] ?? k).join("; "), e.notes, e.lunch_answer === "tapped" ? `${lunchMin(e) ?? ""} min (tapped)` : e.lunch_answer ?? "", e.no_lunch_reason ?? "",
-        e.source === "foreman" ? `foreman (${name(e.clocked_by ?? "")})` : e.source === "worker" ? "worker, after the fact" : e.source === "manual" ? "office" : "self",
-        e.out_status === "auto_closed" ? "auto-closed, needs end time" : e.out_status === "reported" ? "worker-reported end" : ""]);
-    download(`hours-${week}.csv`, csv([head, ...body]));
+  // The weekly timesheet workbook (owner 2026-12-15, replaces the CSV): Summary + one sheet per employee, hours only,
+  // no pay rates (src/lib/timesheet-xlsx.ts). Built in the browser from this week's entries; loaded on first click.
+  const [xl, setXl] = useState(false);
+  const payroll = async () => {
+    setXl(true);
+    try {
+      const { buildTimesheets } = await import("@/lib/timesheet-xlsx");
+      const roles = new Map(crew.map((c) => [c.id, c.role]));
+      const ids = [...new Set(entries.map((e) => e.user_id))];
+      const bytes = await buildTimesheets({ company, week, entries, generatedAt: new Date().toISOString(), generatedBy: me,
+        people: ids.map((id) => ({ id, name: name(id), role: roles.get(id) })) });
+      const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      const a = document.createElement("a"); a.href = url; a.download = `Timesheets ${week}.xlsx`; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch { toast.show(t("off.rv.xlFail")); } finally { setXl(false); }
   };
 
   return (
@@ -88,7 +95,7 @@ export default function Review({ week, entries, changes, people, projects, crew 
           <Link className="btn sm" href={`/time/review?w=${addDays(week, -7)}`}>{t("off.rv.prev")}</Link>
           {week !== mondayOf(today()) && <Link className="btn sm" href="/time/review">{t("off.rv.thisWeek")}</Link>}
           <Link className="btn sm" href={`/time/review?w=${addDays(week, 7)}`}>{t("off.rv.next")}</Link>
-          <button className="btn sm" onClick={payroll} disabled={!entries.length}>{t("off.rv.csv")}</button>
+          <button className="btn sm" onClick={payroll} disabled={!entries.length || xl}>{t(xl ? "off.rv.xlBusy" : "off.rv.csv")}</button>
           <button className="btn sm primary" onClick={() => setAdding((a) => !a)}>{adding ? t("off.rv.close") : t("off.rv.add")}</button>
         </div>
       </div>

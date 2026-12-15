@@ -31,7 +31,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
     ? await sb.from("time_entry_changes").select("entry_id, action, reason, actor_name, at, before, after").in("entry_id", ids.slice(0, 1000)).order("at")
     : { data: [] };
   return (
-    <Review week={week} entries={entries} changes={(ch ?? []) as Change[]}
+    <Review week={week} entries={entries} company={ctx.active.name} me={ctx.name} changes={(ch ?? []) as Change[]}
       // everyone on the team can be ticked as foreman (owner 2026-12-15; migration 0056 puts office and owner on the crew)
       people={team.members.map((m) => ({ id: m.id, name: m.name }))}
       crew={team.members.map((m) => ({ id: m.id, name: m.name, role: m.role, foreman: isForeman.has(m.id) }))}

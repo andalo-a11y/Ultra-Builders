@@ -247,6 +247,21 @@ const pickJob = async (p, name) => {
   await owner.getByRole("button", { name: new RegExp(fname) }).first().click(); await sleep(300);
   await owner.locator(".t-tr", { hasText: fname }).getByRole("button", { name: "Approve week" }).click(); await sleep(2500);
   check("Office approves a week", sql(`select count(*) from time_entries where user_id='${F}' and approved_at is null`) === "0");
+  // the weekly timesheet workbook (owner 2026-12-15, replaces the CSV): Summary + one sheet per person, hours only
+  {
+    const [dl] = await Promise.all([owner.waitForEvent("download", { timeout: 20000 }).catch(() => null), owner.getByRole("button", { name: /Download timesheets/ }).click()]);
+    const file = dl && await dl.path().catch(() => null);
+    let sheets = [], text = "", ok = false;
+    if (file) {
+      const zip = await require("jszip").loadAsync(require("fs").readFileSync(file));
+      const wb = await zip.file("xl/workbook.xml").async("string");
+      sheets = [...wb.matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1]);
+      for (const f of Object.keys(zip.files).filter((n) => /^xl\/(worksheets\/sheet\d+|sharedStrings)\.xml$/.test(n))) text += await zip.file(f).async("string");
+      ok = true;
+    }
+    check("Review downloads the Excel timesheet (Summary + a sheet per person)", ok && /\.xlsx$/.test(dl.suggestedFilename()) && sheets[0] === "Summary" && sheets.includes(fname.slice(0, 28)), sheets.join(", "));
+    check("The timesheet has the week's hours and no pay rates", /Weekly Timesheet Summary/.test(text) && /Daily Detail/.test(text) && !/\$|\brates?\b|\bwages?\b/i.test(text.replace(/No pay rates in this file/g, "")), text.length);
+  }
   await owner.goto(BASE + "/time/report?p=150-fox-farm&from=2020-01-01&to=2030-01-01"); await sleep(1500);
   check("Client hours report shows work done", /Paint/.test(await owner.locator("body").innerText()));
   // (app)/loading.tsx streams the page, so the server's redirect arrives in the stream and is applied in the browser
