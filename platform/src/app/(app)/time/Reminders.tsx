@@ -1,14 +1,14 @@
 "use client";
 import { useEffect, useState } from "react";
 import { pushOff, pushOn } from "./actions";
-import { section } from "@/lib/i18n";
+import { sections } from "@/lib/i18n";
 
 // Opt-in clock-out reminder for THIS device (migration 0010). Off until the person taps the button.
 // At 5:30 pm, if they're still clocked in, the phone shows one reminder that opens the Time page.
 // 0028: also one in the morning (the company's time, work days) if they haven't clocked in yet. inAt = that time,
 // shown in the words; null when the company turned the morning reminder off.
 // words: src/lib/i18n (keys "remind.…")
-const TXT = { en: section("en", "remind."), es: section("es", "remind.") };
+const TXT = sections("remind.");
 type State = "loading" | "off" | "on" | "denied" | "ios" | "none";
 const FN = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/clock-out-reminders`;
 

@@ -51,6 +51,20 @@ export function section<P extends string>(lang: Lang, prefix: P): Record<Strip<K
   return out as Record<Strip<Key, P>, string>;
 }
 
+/** Both languages' sections for a screen, built on first use (not when the code loads: in the browser the word list
+ *  arrives as its own file, src/lib/i18n/dicts.client.ts) and kept once it has words. Use as TABLE[lang].word. */
+export function sections<P extends string>(prefix: P): Record<Lang, Record<Strip<Key, P>, string>> {
+  const memo: Partial<Record<Lang, Record<Strip<Key, P>, string>>> = {};
+  const get = (lang: Lang) => {
+    const hit = memo[lang];
+    if (hit) return hit;
+    const out = section(lang, prefix);
+    if (Object.keys(out).length) memo[lang] = out;
+    return out;
+  };
+  return { get en() { return get("en"); }, get es() { return get("es"); } };
+}
+
 // Dates: Intl in the person's language. A plain day ("2026-12-07") is shown as that day wherever you are.
 export function fmtDate(lang: Lang, d: Date | string, opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" }) {
   const day = typeof d === "string" && d.length === 10;

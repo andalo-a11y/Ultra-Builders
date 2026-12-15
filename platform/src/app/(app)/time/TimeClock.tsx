@@ -5,7 +5,7 @@ import { shortAddress } from "@/lib/short-address";
 import { useToast } from "@/components/Toast";
 import { FLAG_LABEL, offlineTaps, NOTICE, NOTICE_ES, WORK, WORK_LABEL, addDays, dayOf, dur, fmtDay as fmtDayIn, fmtTime as fmtTimeIn, fromLocal, mondayOf, today, toLocal, workedMin, type TimeEntry } from "@/lib/time";
 import { addStop, agree, clockIn, dispute, finish, lunch, reportOut, setWork, switchTo } from "./actions";
-import { section } from "@/lib/i18n";
+import { sections } from "@/lib/i18n";
 import { useSwitchLang, useT } from "@/components/I18n";
 import { hasKey as hasWord, type Key as WordKey } from "@/lib/i18n";
 import Crew, { type CrewRow } from "./Crew";
@@ -48,7 +48,7 @@ export function Where({ e, tag }: { e: { project_ref: string | null; project_nam
 }
 
 // The words live in the app's word list (src/lib/i18n/en.ts / es.ts, keys "time.…").
-export const TX = { es: section("es", "time."), en: section("en", "time.") };
+export const TX = sections("time.");
 type T = (typeof TX)["es"];
 const LUNCH: ["30" | "45" | "60" | "none", keyof T][] = [["30", "l30"], ["45", "l45"], ["60", "l60"], ["none", "lno"]];
 const WHY: ["busy" | "ate_working" | "other", keyof T][] = [["busy", "busy"], ["ate_working", "ate"], ["other", "other"]];

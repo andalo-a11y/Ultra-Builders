@@ -3,7 +3,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/Toast";
 import { dur, fmtTime } from "@/lib/time";
-import { section } from "@/lib/i18n";
+import { sections } from "@/lib/i18n";
 import { crewIn, crewOut } from "./actions";
 import { Ic, JobPick, LunchQ, OTHER, TX, Where, cleanPlace, getLocation, placeOk, type Lang, type Proj } from "./TimeClock";
 import { runAction } from "@/lib/action-call";
@@ -12,7 +12,7 @@ import { runAction } from "@/lib/action-call";
 export type CrewRow = { user_id: string; name: string; foreman: boolean; entry_id: string | null; project_ref: string | null; project_name: string | null;
   clock_in: string | null; on_lunch: boolean; source: string | null; today_min: number };
 // words: src/lib/i18n (keys "crew.…")
-const C = { es: section("es", "crew."), en: section("en", "crew.") };
+const C = sections("crew.");
 const ini = (n: string) => n.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
 // look: view only (an office manager who hasn't read the location notice yet: clocking others in records their own location)
