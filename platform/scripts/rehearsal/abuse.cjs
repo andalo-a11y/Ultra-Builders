@@ -85,11 +85,11 @@ async function makeFiles() {
   // version the stale save names is really behind (on a fresh record the version is 1, and base 1 would be current)
   const v1 = (() => { try { return JSON.parse(good.body).version; } catch { return null; } })();
   const oldV = Number.isInteger(v1) ? v1 : 1;
-  // the second save names the version it read (a versioned save), so the record moves past oldV
-  const bump = await o.evaluate(async ([path, base, vendor]) => { const r = await fetch("/api/hub/write", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path, op: "merge", data: { vendor }, base }) }); return { status: r.status, body: (await r.text()).slice(0, 160) }; }, [INV("abuse_srv"), oldV, T + "Server check"]);
+  // the second save names the version it read and changes the vendor (a save that changes nothing keeps the version)
+  const bump = await o.evaluate(async ([path, base, vendor]) => { const r = await fetch("/api/hub/write", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path, op: "merge", data: { vendor }, base }) }); return { status: r.status, body: (await r.text()).slice(0, 160) }; }, [INV("abuse_srv"), oldV, T + "Server check 2"]);
   check("Server-side: a second save moves the record to a newer version", bump.status === 200 && /"version":\s*(\d+)/.test(bump.body) && Number(bump.body.match(/"version":\s*(\d+)/)[1]) > oldV, `status ${bump.status} ${bump.body} (read version ${oldV})`);
   const stale = await o.evaluate(async ([path, OLD]) => { const t = Date.now(); const r = await fetch("/api/hub/write", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path, op: "merge", data: { vendor: "stale" }, base: OLD }) }); return { status: r.status, ms: Date.now() - t, body: (await r.text()).slice(0, 160) }; }, [INV("abuse_srv"), oldV]);
-  check("Server-side: a save based on an old version gets 409 at once and changes nothing", stale.status === 409 && stale.ms < 5000 && row(INV("abuse_srv")).vendor === T + "Server check", JSON.stringify(stale));
+  check("Server-side: a save based on an old version gets 409 at once and changes nothing", stale.status === 409 && stale.ms < 5000 && row(INV("abuse_srv")).vendor === T + "Server check 2", JSON.stringify(stale));
   H.wipe("invoices", `doc_id = 'abuse_srv'`);
 
   // ---- very long text and emoji ----
