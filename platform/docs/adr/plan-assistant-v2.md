@@ -50,6 +50,12 @@ faster model for some questions, so the model stays `claude-opus-5-5`). Rehearsa
 - 5 **Measure:** `scripts/assistant-timing.mjs` (10 fixed questions; time to first words, total, rounds, tokens, cost;
   JSON + Markdown). The function's `done` event now carries counts only (`stats`: rounds, effort, tokens, cost) for it.
   Not yet run against the real model (costs money; the owner runs it before and after deploying).
+- **Round 2 (owner 2026-12-15: "make the speed extremely fast", same model):** the reads asked for in one round now run
+  at the same time (suggestion cards still one at a time, after the reads, in the order asked; results go back in the
+  model's order); a lookup on one project is ONE database call (hub_read_many reads the project list and its lists
+  together); the function asks who-is-asking, money switch, budget and the chat's history/cards all at once after the
+  sign-in check (one wait instead of up to eight in a row), and saves the question while the model already starts.
+  Not done (would cost money or change the model): cache pre-warming when the panel opens, a faster model, fast mode.
 
 ### B. Does things in the website (actions)
 The assistant fills in the change and shows it as a **card in the chat** with **Approve / Edit / Cancel**; approving

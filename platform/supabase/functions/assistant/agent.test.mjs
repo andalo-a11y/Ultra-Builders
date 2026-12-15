@@ -191,7 +191,8 @@ const MONEY_PARENTS = /\/(invoices|estimates|draws|changeOrders|review|jobcost)$
 const hubDb = (money) => { const log = []; return { log, async rpc(fn, a) {
   log.push(fn);
   if (fn === "hub_read" && a.p_parent === "projects") return HUB.projects.map((p) => ({ doc_id: p.doc_id, data: money ? p.data : { name: p.data.name, address: p.data.address } }));
-  if (fn === "hub_read_many") return Object.fromEntries(a.p_parents.filter((p) => HUB[p] && (money || !MONEY_PARENTS.test(p))).map((p) => [p, HUB[p].map((r) => ({ ...r, v: 1 }))]));
+  if (fn === "hub_read_many") return Object.fromEntries(a.p_parents.filter((p) => HUB[p] && (money || !MONEY_PARENTS.test(p))).map((p) => [p,
+    p === "projects" ? HUB.projects.map((x) => ({ id: x.doc_id, data: money ? x.data : { name: x.data.name, address: x.data.address }, v: 1 })) : HUB[p].map((r) => ({ ...r, v: 1 }))]));
   throw new Error("unexpected rpc " + fn);
 } }; };
 const lctx = (money, d = hubDb(money)) => ({ db: d, files, company: "c", chat: null, sources: new Set(), proposals: [], today, money, names: new Map() });
@@ -203,6 +204,9 @@ ok(ub.bills[0].daysPastDue === 13 && ub.bills[0].billing === "Billed and Not Fun
 ok(/EAS Framing/.test(ub.ourCrewLeftOut ?? "") && !ub.bills.some((b) => /EAS/.test(b.vendor)), "EAS Framing listed as an unpaid bill (it is our crew)");
 ok(!JSON.stringify(ub).includes("notes") && !JSON.stringify(ub).includes("102000021"), "lookup returned fields outside its list");
 ok(JSON.parse(await runTool("unpaid_bills", { vendor: "valley" }, own)).count === 1, "vendor filter");
+const one1 = hubDb(true); await runTool("unpaid_bills", { project_id: "306-n-willow" }, lctx(true, one1));
+const all1 = hubDb(true); await runTool("unpaid_bills", {}, lctx(true, all1));
+ok(one1.log.join() === "hub_read_many" && all1.log.join() === "hub_read,hub_read_many", "lookup database calls not minimal: " + one1.log + " / " + all1.log);
 const bnf = JSON.parse(await runTool("billed_not_funded", {}, own));
 ok(bnf.count === 2 && bnf.bills.map((b) => b.invoiceNo).sort().join() === "7,A1" && bnf.total === 937.5, "billed and not funded wrong: " + JSON.stringify(bnf.bills));
 const ms = JSON.parse(await runTool("money_summary", { project_id: "306-n-willow" }, own)).projects[0];
@@ -247,7 +251,35 @@ const o4 = await runAgent({ ai: { name: "s", async turn({ onText }) { const r = 
 const steps = ev2.filter((e) => e.type === "step"), done = ev2.filter((e) => e.type === "step_done");
 ok(steps.length === 4 && done.length === 4 && o4.rounds === 3, "not one step per tool call: " + JSON.stringify(steps));
 ok(steps[1].tool === "read_collection" && steps[1].collection === "invoices" && steps[1].project === "306 N Willow", "step without the project's name: " + JSON.stringify(steps[1]));
-ok(steps[2].tool === "unpaid_bills" && done[2].ok === true && done[3].ok === false && done[3].id === steps[3].id, "step results wrong");
+const doneOf = (st) => done.find((d) => d.id === st.id);
+ok(steps[2].tool === "unpaid_bills" && doneOf(steps[2])?.ok === true && doneOf(steps[3])?.ok === false, "step results wrong");
+
+// reads in one round run at the same time; suggestions run after them, one at a time, in the order asked
+const order = [];
+const slowDb = { async rpc(fn, a) {
+  if (fn === "assistant_search") { order.push("start:" + a.p_query); await new Promise((r) => setTimeout(r, 150)); order.push("end:" + a.p_query); return []; }
+  if (fn === "assistant_get") { order.push("get"); return a.p_paths.map((p) => ({ path: p, version: 1, data: {} })); }
+  if (fn === "assistant_propose") { order.push("propose:" + a.p_summary); return "p-" + a.p_summary; }
+  throw new Error("unexpected " + fn);
+} };
+const s3 = [
+  { stop: "tool_use", content: [
+    { type: "tool_use", id: "w1", name: "suggest_change", input: { path: "projects/p/punch/a", op: "merge", data: { x: 1 }, summary: "A", reason: "r" } },
+    { type: "tool_use", id: "r1", name: "search", input: { query: "one" } },
+    { type: "tool_use", id: "r2", name: "search", input: { query: "two" } },
+    { type: "tool_use", id: "r3", name: "search", input: { query: "three" } },
+    { type: "tool_use", id: "w2", name: "suggest_change", input: { path: "projects/p/punch/b", op: "merge", data: { x: 2 }, summary: "B", reason: "r" } }] },
+  { stop: "end_turn", content: [{ type: "text", text: "ok" }] },
+];
+let sentBack = null;
+const t0 = Date.now();
+const o5 = await runAgent({ ai: { name: "s", async turn({ messages }) { const r = s3.shift(); if (!s3.length) sentBack = messages.at(-1).content; return { content: r.content, stop: r.stop, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 } }; } },
+  db: slowDb, files, model: "f", system: "s", company: "c", chat: null, history: [], question: "q", emit: () => {}, deadline: Date.now() + 60000 });
+const took = Date.now() - t0;
+ok(took < 400, "reads in one round did not run at the same time: " + took + " ms");
+ok(order.slice(0, 3).every((x) => x.startsWith("start:")), "reads did not all start together: " + order.join());
+ok(order.indexOf("propose:A") > order.lastIndexOf("end:one") && order.indexOf("propose:A") < order.indexOf("propose:B"), "suggestions not after the reads, in order: " + order.join());
+ok(sentBack?.map((b) => b.tool_use_id).join() === "w1,r1,r2,r3,w2" && o5.proposals.map((p) => p.summary).join() === "A,B", "results not in the order asked");
 ok(ev2.findIndex((e) => e.type === "step") < ev2.findIndex((e) => e.type === "text"), "steps don't come before the answer");
 ok(stepOf("search", { query: "x".repeat(500) + " <b>" }, {}).query.length === 60, "search words in a step not cut short");
 ok(stepOf("read_collection", { project_id: "../etc", collection: "passwords" }, {}).project === undefined && stepOf("read_collection", { project_id: "../etc", collection: "passwords" }, {}).collection === undefined, "unchecked values in a step");

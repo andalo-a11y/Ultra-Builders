@@ -260,6 +260,9 @@ const STATUS: Record<string, string> = { list_projects: "Looking at projects", r
   billed_not_funded: "Checking billed and not funded", money_summary: "Adding up the money", week_schedule: "Checking the week",
   web_search: "Searching the web", web_fetch: "Reading a web page" };
 
+// Tools that file a suggestion (a card): run one at a time, after the reads of the same round.
+const WRITES = new Set(["suggest_change", "add_record", "attach_file"]);
+
 // One live step for the chat ("Reading invoices on 306 N Willow…"). Only checked, short values: the tool name, a
 // collection from the fixed list, a project NAME (from what was read) or a tidied id, a few words of a search. The chat
 // turns it into words in the person's language (src/lib/i18n "ai.step.*"); it is shown as text, never as HTML.
@@ -313,20 +316,26 @@ export async function runAgent(o: {
     if (r.stop === "refusal" || r.stop === "max_tokens") { if (r.stop === "max_tokens") answer += "\n\n(Answer cut off: too long.)"; break; }
     const calls = (r.content as Block[]).filter((b) => b.type === "tool_use");
     if (r.stop !== "tool_use" || !calls.length) break;
-    const results = [];
-    for (const c of calls) {
+    // Speed: every read in a round runs at the same time (one round of 4 lookups takes as long as the slowest one).
+    // Suggestions (cards) still run one after the other, after the reads, so their order and the next RFI number
+    // stay the same as before. Results go back in the order the model asked for them (the API pairs them by id).
+    const results: Record<string, unknown>[] = new Array(calls.length);
+    const run = async (c: Block, i: number) => {
       const input = (c.input ?? {}) as Record<string, unknown>;
       const id = ++step;
       o.emit({ type: "status", text: STATUS[c.name ?? ""] ?? "Working" });   // older pages show this one line
       o.emit({ type: "step", id, ...stepOf(c.name ?? "", input, ctx) });
       try {
-        results.push({ type: "tool_result", tool_use_id: c.id, content: await runTool(c.name ?? "", input, ctx) });
+        results[i] = { type: "tool_result", tool_use_id: c.id, content: await runTool(c.name ?? "", input, ctx) };
         o.emit({ type: "step_done", id, ok: true });
       } catch (e) {
-        results.push({ type: "tool_result", tool_use_id: c.id, is_error: true, content: String((e as Error).message ?? e).slice(0, 500) });
+        results[i] = { type: "tool_result", tool_use_id: c.id, is_error: true, content: String((e as Error).message ?? e).slice(0, 500) };
         o.emit({ type: "step_done", id, ok: false });
       }
-    }
+    };
+    const idx = calls.map((c, i) => ({ c, i }));
+    await Promise.all(idx.filter(({ c }) => !WRITES.has(c.name ?? "")).map(({ c, i }) => run(c, i)));
+    for (const { c, i } of idx.filter(({ c }) => WRITES.has(c.name ?? ""))) await run(c, i);
     if (answer && !answer.endsWith("\n")) { answer += "\n\n"; o.emit({ type: "text", delta: "\n\n" }); }
     messages.push({ role: "user", content: results });
   }

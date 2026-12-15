@@ -60,18 +60,27 @@ export const BILL_WORDS: Record<string, string> = { paid: "Billed and Funded", o
 export const prettyId = (id: string) => id.split(/[-_]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
 
 // ---- reading ----
-async function projects(c: LookupCtx, only?: string) {
+type Proj = { id: string; data: Record<string, unknown> };
+// The projects and their lists. Speed: with one project asked for, ONE database call (hub_read_many reads the project
+// list and that project's lists together); for all projects, two (the list, then every project's lists in one call).
+async function load(c: LookupCtx, only: unknown, colsOf: (id: string) => string[]): Promise<{ ps: Proj[]; L: Record<string, Row[]> }> {
   if (only === "" || only === null) only = undefined;   // "" = all projects
   if (only !== undefined && (typeof only !== "string" || !PID.test(only) || only.startsWith("__"))) throw new Error("bad project_id (use list_projects for ids)");
-  const rows = await c.db.rpc("hub_read", { p_company: c.company, p_parent: "projects" }) as { doc_id: string; data: Record<string, unknown> }[];
-  const list = rows.map((r) => ({ id: r.doc_id, data: r.data ?? {} }));
+  let list: Proj[], L: Record<string, Row[]> = {};
+  if (typeof only === "string") {
+    L = await lists(c, ["projects", ...colsOf(only)]);
+    list = (L.projects ?? []).map((r) => ({ id: r.id, data: r.data ?? {} }));
+  } else {
+    const rows = await c.db.rpc("hub_read", { p_company: c.company, p_parent: "projects" }) as { doc_id: string; data: Record<string, unknown> }[];
+    list = rows.map((r) => ({ id: r.doc_id, data: r.data ?? {} }));
+  }
   for (const p of list) c.names?.set(p.id, s(p.data.name) || prettyId(p.id));
-  if (only) {
+  if (typeof only === "string") {
     const p = list.find((x) => x.id === only);
     if (!p) throw new Error(`project "${only}" not found (use list_projects for ids)`);
-    return [p];
+    return { ps: [p], L };
   }
-  return list;
+  return { ps: list, L: await lists(c, list.flatMap((p) => colsOf(p.id))) };
 }
 async function lists(c: LookupCtx, parents: string[]) {
   if (!parents.length) return {} as Record<string, Row[]>;
@@ -93,9 +102,8 @@ const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + "T00:00
 
 // ---- the lookups ----
 async function bills(c: LookupCtx, input: Record<string, unknown>, which: "unpaid" | "bnf") {
-  const ps = await projects(c, input.project_id as string | undefined);
   const match = vendorMatch(input.vendor);
-  const L = await lists(c, ps.flatMap((p) => [`projects/${p.id}/invoices`, `projects/${p.id}/draws`]));
+  const { ps, L } = await load(c, input.project_id, (id) => [`projects/${id}/invoices`, `projects/${id}/draws`]);
   const today = c.today && DAY.test(c.today) ? c.today : new Date().toISOString().slice(0, 10);
   const out: Record<string, unknown>[] = [];
   const byProject: Record<string, { project: string; count: number; total: number }> = {};
@@ -133,8 +141,7 @@ async function bills(c: LookupCtx, input: Record<string, unknown>, which: "unpai
 }
 
 async function moneySummary(c: LookupCtx, input: Record<string, unknown>) {
-  const ps = await projects(c, input.project_id as string | undefined);
-  const L = await lists(c, ps.flatMap((p) => [`projects/${p.id}/invoices`, `projects/${p.id}/draws`, `projects/${p.id}/changeOrders`]));
+  const { ps, L } = await load(c, input.project_id, (id) => [`projects/${id}/invoices`, `projects/${id}/draws`, `projects/${id}/changeOrders`]);
   const rows = ps.map((p) => {
     const cats = Array.isArray(p.data.categories) ? p.data.categories as Record<string, unknown>[] : [];
     const budget = cats.reduce((t, x) => t + cents(x?.budget), 0);
@@ -190,9 +197,8 @@ async function week(c: LookupCtx, input: Record<string, unknown>) {
   const want = typeof input.include === "string" ? input.include : "all";
   if (!["all", "phases", "events", "inspections"].includes(want)) throw new Error("include must be all, phases, events or inspections");
   const { from, to } = weekOf(day);
-  const ps = await projects(c, input.project_id as string | undefined);
-  const L = await lists(c, ps.flatMap((p) => [...(want === "all" || want === "phases" ? [`projects/${p.id}/phases`] : []),
-    ...(want !== "phases" ? [`projects/${p.id}/events`] : [])]));
+  const { ps, L } = await load(c, input.project_id, (id) => [...(want === "all" || want === "phases" ? [`projects/${id}/phases`] : []),
+    ...(want !== "phases" ? [`projects/${id}/events`] : [])]);
   const phases: Record<string, unknown>[] = [], events: Record<string, unknown>[] = [], inspections: Record<string, unknown>[] = [];
   for (const p of ps) {
     for (const r of L[`projects/${p.id}/phases`] ?? []) {

@@ -54,22 +54,34 @@ Deno.serve(async (req) => {
   };
   const db: Db = { rpc: (fn, args) => rest(`/rest/v1/rpc/${fn}`, { method: "POST", body: JSON.stringify(args) }) };
 
-  // who is asking, in which company, with what access
+  // who is asking, in which company, with what access. Speed (2026-12-14): after the sign-in check everything is asked
+  // at the same time (one wait instead of five or eight). Each read is the person's own (RLS), so asking early adds
+  // no access: a non-member's budget or chat reads fail or come back empty, and are refused right below anyway.
+  type Hist = { role: "user" | "assistant"; text: string };
   let me: { id: string }, member: { role: string; money: boolean }[], co: { name: string }[], prof: { full_name: string | null; lang: string | null }[];
+  let money: boolean, budgetRows: { spent_usd: number; cap_usd: number; model: string; instructions: string }[] | null;
+  let histRows: Hist[] | null = null, ownRows: unknown[] | null = null, decidedRows: { summary: string; status: string }[] = [];
   try {
     me = await rest("/auth/v1/user");
-    [member, co, prof] = await Promise.all([
+    const wantChat = chatIn && !updateAsk;
+    [member, co, prof, money, budgetRows, histRows, ownRows, decidedRows] = await Promise.all([
       rest(`/rest/v1/company_members?select=role,money&company_id=eq.${company}&user_id=eq.${me.id}`),
       rest(`/rest/v1/companies?select=name&id=eq.${company}`),
       rest(`/rest/v1/profiles?select=full_name,lang&id=eq.${me.id}`),
+      db.rpc("my_money", { p_company: company }).then((v) => v === true, () => false),
+      db.rpc("assistant_budget", { p_company: company }).catch(() => null) as Promise<typeof budgetRows>,
+      wantChat ? rest(`/rest/v1/assistant_messages?select=role,text&chat_id=eq.${chatIn}&order=id.desc&limit=30`).catch(() => null) : Promise.resolve(null),
+      wantChat ? rest(`/rest/v1/assistant_chats?select=id&id=eq.${chatIn}&company_id=eq.${company}`).catch(() => null) : Promise.resolve(null),
+      // the cards in this chat and what the person did with them (RLS: only their own), so the assistant knows
+      wantChat ? rest(`/rest/v1/assistant_proposals?select=summary,status&chat_id=eq.${chatIn}&order=created_at&limit=40`).catch(() => []) : Promise.resolve([]),
     ]);
   } catch { return json(401, { error: "Please sign in again." }); }
   if (!member?.length) return json(403, { error: "Not allowed." });
-  const money = await db.rpc("my_money", { p_company: company }).catch(() => false) as boolean;
 
   const ai = providerFor(env);
   if (!ai) return json(503, { error: "The assistant isn't set up yet (the AI key is missing in Supabase)." });
-  const [budget] = await db.rpc("assistant_budget", { p_company: company }) as { spent_usd: number; cap_usd: number; model: string; instructions: string }[];
+  if (!budgetRows?.length) return json(502, { error: "Something went wrong. Please try again." });
+  const [budget] = budgetRows;
   if (Number(budget.spent_usd) >= Number(budget.cap_usd)) {
     if (updateAsk) return json(429, { error: "budget" });
     return json(429, { error: `This month's assistant budget ($${budget.cap_usd}) is used up. The owner can raise it in Settings.` });
@@ -94,20 +106,19 @@ Deno.serve(async (req) => {
 
   // the chat: continue the person's own chat (RLS: only theirs) or start one
   let chat = chatIn;
-  let history: { role: "user" | "assistant"; text: string }[] = [];
+  let history: Hist[] = [];
   let decided: { summary: string; status: string }[] = [];
   if (chat) {
-    const rows = await rest(`/rest/v1/assistant_messages?select=role,text&chat_id=eq.${chat}&order=id.desc&limit=30`) as { role: "user" | "assistant"; text: string }[];
-    const own = await rest(`/rest/v1/assistant_chats?select=id&id=eq.${chat}&company_id=eq.${company}`) as unknown[];
-    if (!own.length) return json(404, { error: "Chat not found." });
-    history = rows.reverse().filter((r) => r.text);
-    // the cards in this chat and what the person did with them (RLS: only their own), so the assistant knows
-    decided = await rest(`/rest/v1/assistant_proposals?select=summary,status&chat_id=eq.${chat}&order=created_at&limit=40`)
-      .catch(() => []) as { summary: string; status: string }[];
+    if (!ownRows?.length || !histRows) return json(404, { error: "Chat not found." });
+    history = histRows.reverse().filter((r) => r.text);
+    decided = decidedRows ?? [];
   } else {
     chat = await db.rpc("assistant_chat_new", { p_company: company, p_title: message.slice(0, 80) }) as string;
   }
-  await db.rpc("assistant_chat_add", { p_chat: chat, p_role: "user", p_text: message, p_blocks: null, p_sources: [] });
+  // the question is saved while the model already starts on it (awaited before the answer is saved, so it keeps
+  // its place before the answer); a failure to save it stops the answer like before
+  const savedQuestion = db.rpc("assistant_chat_add", { p_chat: chat, p_role: "user", p_text: message, p_blocks: null, p_sources: [] });
+  savedQuestion.catch(() => {});
 
   const files = {
     async text(id: string) {
@@ -134,6 +145,7 @@ Deno.serve(async (req) => {
           role: member[0].role, money, today, lang: prof[0]?.lang ?? "en", instructions: budget.instructions ?? "", where, decided });
         const out = await runAgent({ ai, db, files, model: budget.model, system, company, chat, history, question: message,
           emit, deadline: Date.now() + 330_000, person, today: isoDay, money: money === true, effort });
+        await savedQuestion;
         for (const p of out.proposals) emit({ type: "proposal", ...(p as object) });
         await db.rpc("assistant_chat_add", { p_chat: chat, p_role: "assistant", p_text: out.text || "(no answer)", p_blocks: null, p_sources: out.sources });
         // p_in counts every input token (fresh + read from the cache + written to the cache); p_cost prices each kind

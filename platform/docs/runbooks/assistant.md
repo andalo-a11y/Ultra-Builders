@@ -56,7 +56,8 @@ Built and tested on the rehearsal copy only; **not deployed**. No database chang
   time); the tool list and the conversation are cached between rounds (cheaper and faster from the second round); four
   fast lookups (unpaid bills, billed and not funded, money summary, this week's schedule) so the common questions take
   1–2 rounds; live steps in the chat ("Reading invoices on 306 N Willow…", folded when the answer is done). The model
-  stays `claude-opus-5-5`. Field staff without the money switch get no money from the lookups (refused before anything
+  stays `claude-opus-5-5`. Round 2 (2026-12-15): reads in one round run at the same time, one-project lookups are one
+  database call, and the function's setup reads happen at once (fewer waits before the first words). Field staff without the money switch get no money from the lookups (refused before anything
   is read, and the database leaves money out anyway).
 - **1. Measure first (optional, costs a few dollars):** with the function still on the old version, run
   `scripts/assistant-timing.mjs` (instructions at the top of the file: the function's address, your login token from
