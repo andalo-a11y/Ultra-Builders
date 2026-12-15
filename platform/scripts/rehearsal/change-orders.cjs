@@ -78,9 +78,9 @@ async function changesForFieldAndSubs(b, of) {
   await openTab(f, "overview");
   await waitFor(async () => (await f.locator('.side-btn[data-tab="cofield"]').isVisible()), 8000);
   // the crew's menu (src/lib/menu-def.ts CREW_TOP) has Punch List on top; Changes sits in the Field group before Daily
-  // Log (0042, plan docs/plans/navigation.md: Changes, Daily Logs, Closeout) and Closeout
-  check("Field: Changes is in the Field part of the menu", await f.evaluate(() => { const c = document.querySelector('.side-btn[data-tab="cofield"]'), n = c && c.nextElementSibling; return !!c && !c.classList.contains("ub-cof-off") && c.offsetParent !== null && !!n && (n.dataset.tab === "closeout" || (n.dataset.tab === "dailylog" && !!n.nextElementSibling && n.nextElementSibling.dataset.tab === "closeout")); }));
-  check("Office: Changes comes right after Punch List", await of.evaluate(() => { const t = [...document.querySelectorAll(".side-btn[data-tab]")].map((x) => x.dataset.tab), i = t.indexOf("cofield"); return i > 0 && t[i - 1] === "punch" && (t[i + 1] === "closeout" || (t[i + 1] === "dailylog" && t[i + 2] === "closeout")); }));
+  // Log (0042, plan docs/plans/navigation.md: Changes, Daily Logs, Closeout), Inspections (0046) and Closeout
+  check("Field: Changes is in the Field part of the menu", await f.evaluate(() => { const c = document.querySelector('.side-btn[data-tab="cofield"]'), n = c && c.nextElementSibling; let k = n; while (k && (k.dataset.tab === "dailylog" || k.dataset.tab === "inspections")) k = k.nextElementSibling; return !!c && !c.classList.contains("ub-cof-off") && c.offsetParent !== null && !!k && k.dataset.tab === "closeout"; }));
+  check("Office: Changes comes right after Punch List", await of.evaluate(() => { const t = [...document.querySelectorAll(".side-btn[data-tab]")].map((x) => x.dataset.tab), i = t.indexOf("cofield"); let j = i + 1; while (t[j] === "dailylog" || t[j] === "inspections") j++; return i > 0 && t[i - 1] === "punch" && t[j] === "closeout"; }));
   const nNew = await waitFor(async () => { const t = (await f.locator("#c-cof").textContent()) || ""; return t !== "0" && t; }, 8000);
   check("Field: the menu entry shows the number of new signed changes", nNew === "2", nNew);
   await H.tab(f, "cofield"); await sleep(1200);
