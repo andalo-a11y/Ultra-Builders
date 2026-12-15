@@ -1,0 +1,9 @@
+{
+  "note": "MADE-UP email lead for rehearsal/leads.cjs.",
+  "leads": [
+    { "id": "e1", "title": "Sample remodel (email, made up)", "stage": "meeting", "type": "remodel", "source": "referral", "referredBy": "A made-up kitchen shop", "town": "Telluride",
+      "people": [{ "name": "Sam Sample", "role": "Owner", "email": "sam@sample.example", "phone": "970-555-0199", "source": "Wrote to us (made up), 2026-12-06" }],
+      "timeline": [{ "date": "2026-12-06", "kind": "email", "text": "Asked for a quote (made up)" }] }
+  ],
+  "contactNotes": [{ "contact": "n1", "date": "2026-12-07", "kind": "email", "text": "Offered to send plans (made up)" }]
+}

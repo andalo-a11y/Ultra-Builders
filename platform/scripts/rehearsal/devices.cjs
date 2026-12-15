@@ -29,7 +29,7 @@ for (const d of Object.values(DEVICES)) delete d.defaultBrowserType;   // chromi
 
 const MONEY_HUB = ["invoices", "draws", "changes", "estimates", "budget", "jobcost"];
 const STAFF_HUB = ["overview", "punch", "schedule", "calendar", "rfis", "photos", "documents", "closeout"];
-const OFFICE = ["/hub#overview", ...[...STAFF_HUB.slice(1), ...MONEY_HUB].map((t) => "/hub#" + t), "/hub/bills", "/hub/subs", "/hub/estimate", "/hub/estimate?view=proposals",
+const OFFICE = ["/hub#overview", ...[...STAFF_HUB.slice(1), ...MONEY_HUB].map((t) => "/hub#" + t), "/hub/bills", "/hub/subs", "/hub/leads", "/hub/estimate", "/hub/estimate?view=proposals",
   "/hub/costbook", "/home", "/my-work", "/projects", "/time", "/time/review", "/time/report", "/time/sites", "/time/reminders", "/messages", "/messages/new",
   "/plans", "/assistant", "/portals", "/settings/me", "/settings/company", "/settings/assistant"];
 const FIELD = ["/hub#overview", ...STAFF_HUB.slice(1).map((t) => "/hub#" + t), "/time", "/messages", "/my-work", "/plans", "/settings/me"];

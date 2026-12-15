@@ -78,7 +78,7 @@ plus the one website change the hourly run would have copied or asked anyway.
 ## Scripts that write through the sync door (rule, 2026-12-08)
 Every script that writes to the website with the sync key (`hub_sync_write`, change-log source "sync") — today
 `hub-attach`, `hub-add-files`, `hub-notes`, `dropbox-photo-audit`, inspection proof, records fixes, `ap-import`,
-`subs-import` — must do exactly one of these for every record it writes:
+`subs-import`, `leads-import` — must do exactly one of these for every record it writes:
 - **Tracked (the default):** nothing extra. `feed` picks up every sync-door write whose data isn't what this sync last
   agreed on (`feedRows`): new records and changes to tracked records reach the Projects app on the next hourly run.
   The sync's own writes match the fingerprint its commit recorded, so they never echo.
@@ -86,7 +86,8 @@ Every script that writes to the website with the sync key (`hub_sync_write`, cha
   `scripts/hub-twoway.mjs` (with the reason and owner decision) and a case in `hub-twoway.test.mjs`, in the same commit
   as the script. Today: `subs/*` (Subcontractors directory), `ops/apbills` (Unpaid Bills list; the Projects app reads
   the sheet itself), `ops/budget-line-names` (the company's list of typed budget line names, 2026-12-11; the lines
-  themselves travel in each project's `categories`), `projects/<id>/guestphotos/*` (guests' file inbox).
+  themselves travel in each project's `categories`), `projects/<id>/guestphotos/*` (guests' file inbox), `leads/*`, `lead_contacts/*` and the phase-2
+  `lead_campaigns/*`, `lead_optouts/*`, `lead_inbox/*` (Leads, managers only; owner OK 2026-12-14).
 Deletes through the sync door are not fed; the next full run asks "Deleted on the website" for a tracked record.
 
 Why: until 2026-12-08 `feed` ignored every sync-door write, so 241 records written by scripts since go-live (12/06

@@ -1,0 +1,25 @@
+{
+  "note": "MADE-UP rows in the shape of the Notion Leads export, for rehearsal/leads.cjs. No real person, firm, lot or number.",
+  "has_more": false,
+  "results": [
+    { "Lead ID": 1, "Name": "Juniper Rehearsal Architects", "Stage": "New", "Type": "Architect / planner", "Source": "Referral", "Town": "Telluride", "Owner": "Andy",
+      "Project or lot": null, "Email": "studio@juniper-arch.example", "Phone": "970-555-0111", "Contact route": "Office line", "Next step": "Send the thank-you note (made up)",
+      "date:Next date:start": null, "Owns lot": "__NO__", "Budget fits": "__NO__", "Has architect": "__NO__", "Starts within 18 months": "__NO__", "Evidence": null, "Notes": null, "createdTime": "2026-10-26 16:31:11Z" },
+    { "Lead ID": 2, "Name": "Rehearsal Realty", "Stage": "New", "Type": "Agent", "Source": "Listing agent", "Town": "Mountain Village", "Owner": "Ricky",
+      "Project or lot": "Lists two lots (made up).", "Email": "agent@rehearsal-realty.example", "Phone": null, "Contact route": null, "Next step": null,
+      "date:Next date:start": null, "Owns lot": "__NO__", "Budget fits": "__NO__", "Has architect": "__NO__", "Starts within 18 months": "__NO__", "Evidence": null, "Notes": null, "createdTime": "2026-10-26 16:31:11Z" },
+    { "Lead ID": 3, "Name": "Example Owner: Lot 901-X", "Stage": "New", "Type": "Owner building", "Source": "Mountain Village DRB", "Town": "Mountain Village", "Owner": "Andy",
+      "Project or lot": "Lot 901-X, 12 Test Lane: new house (made up)", "Email": "studio@juniper-arch.example", "Phone": "970-555-0111", "Contact route": "Juniper Rehearsal Architects",
+      "Next step": "Call the architect (made up)", "date:Next date:start": "2026-01-05", "Owns lot": "__YES__", "Budget fits": "__YES__", "Has architect": "__YES__", "Starts within 18 months": "__YES__",
+      "Evidence": "https://records.example/901", "Notes": "Seen at DRB (made up).\n2026-11-05: final review approved (made up)", "createdTime": "2026-10-26 16:31:11Z" },
+    { "Lead ID": 4, "Name": "Second Owner: 12 Test Lane", "Stage": "Contacted", "Type": "Owner building", "Source": "Referral", "Town": "Mountain Village", "Owner": "Ricky",
+      "Project or lot": "12 Test Lane (made up)", "Email": null, "Phone": null, "Contact route": "Juniper Rehearsal Architects (applicant)", "Next step": null,
+      "date:Next date:start": null, "Owns lot": "__YES__", "Budget fits": "__NO__", "Has architect": "__YES__", "Starts within 18 months": "__NO__", "Evidence": null, "Notes": null, "createdTime": "2026-11-16 10:00:00Z" },
+    { "Lead ID": 5, "Name": "Zeta Dev LLC: 77 Sample Rd", "Stage": "Nurture", "Type": "Developer", "Source": "Lot sale record", "Town": "Telluride", "Owner": "Ricky",
+      "Project or lot": "77 Sample Rd (made up)", "Email": null, "Phone": "970-555-0177", "Contact route": "Mailed letter", "Next step": null,
+      "date:Next date:start": null, "Owns lot": "__YES__", "Budget fits": "__NO__", "Has architect": "__NO__", "Starts within 18 months": "__NO__", "Evidence": null, "Notes": null, "createdTime": "2026-11-20 10:00:00Z" },
+    { "Lead ID": 6, "Name": "Town bid: Rehearsal library", "Stage": "New", "Type": "Public / government", "Source": "Public bid / RFP", "Town": "County", "Owner": "Andy",
+      "Project or lot": "Library roof (made up)", "Email": null, "Phone": null, "Contact route": null, "Next step": "Read the bid (made up)",
+      "date:Next date:start": "2027-03-01", "Owns lot": "__NO__", "Budget fits": "__NO__", "Has architect": "__NO__", "Starts within 18 months": "__YES__", "Evidence": null, "Notes": null, "createdTime": "2026-12-02 10:00:00Z" }
+  ]
+}

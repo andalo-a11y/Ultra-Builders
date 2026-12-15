@@ -36,6 +36,9 @@ console.log("hub-twoway decision tests passed");
   assert.ok(webOnly("ops/apbills"), "Unpaid Bills list stays on the website (ap-import.mjs)");
   assert.ok(webOnly("projects/ar54/guestphotos/g_1"), "guests' file inbox stays on the website");
   assert.ok(!webOnly("projects/ar54/photos/ph_20261208"));
+  // Leads stay on the website (managers only, 0055; owner OK 2026-12-14)
+  for (const p of ["leads/n12", "lead_contacts/n22", "lead_campaigns/x", "lead_optouts/x", "lead_inbox/x"]) assert.ok(webOnly(p), p);
+  assert.ok(!webOnly("projects/ar54/leads/x") && !webOnly("leadsx/y"));
   console.log("ok webOnly");
 }
 

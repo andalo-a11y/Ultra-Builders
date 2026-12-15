@@ -112,14 +112,14 @@ async function hub(b, who, size) {
 // staff roles: [login, label, expected headings, must have, must not have]
 const STAFF = [
   ["owner", "owner", ["", "Project", "Clients", "Field", "Money", "Company", "Tools"],
-    ["ub-nav-today", "ub-nav-messages", "overview", "guests", "ub-nav-portals", "ub-nav-share", "punch", "ub-nav-time", "invoices", "ub-nav-bills", "ub-nav-projects", "ub-nav-subs", "costbook", "ub-nav-team", "ub-t-search", "ub-t-bell"], ["ub-nav-clock"]],
+    ["ub-nav-today", "ub-nav-messages", "overview", "guests", "ub-nav-portals", "ub-nav-share", "punch", "ub-nav-time", "invoices", "ub-nav-bills", "ub-nav-projects", "ub-nav-subs", "ub-nav-leads", "costbook", "ub-nav-team", "ub-t-search", "ub-t-bell"], ["ub-nav-clock"]],
   ["office", "office", ["", "Project", "Clients", "Field", "Money", "Company", "Tools"],
-    ["ub-nav-today", "ub-nav-messages", "guests", "ub-nav-portals", "ub-nav-time", "ub-nav-bills", "costbook", "ub-nav-team", "ub-t-search"], []],
+    ["ub-nav-today", "ub-nav-messages", "guests", "ub-nav-portals", "ub-nav-time", "ub-nav-bills", "ub-nav-leads", "costbook", "ub-nav-team", "ub-t-search"], []],
   ["field", "field", ["", "Project", "Field", "Company", "Tools"],
     ["ub-nav-today", "schedule", "punch", "ub-nav-messages", "ub-nav-clock", "photos", "guests", "ub-nav-projects", "ub-nav-subs", "ub-nav-team"],
-    ["ub-nav-portals", "ub-nav-share", "ub-nav-bills", "invoices", "ub-t-search"]],
+    ["ub-nav-portals", "ub-nav-share", "ub-nav-bills", "invoices", "ub-t-search", "ub-nav-leads"]],
   ["field2", "field + money", ["", "Project", "Field", "Money", "Company", "Tools"],
-    ["ub-nav-today", "ub-nav-messages", "guests", "invoices", "ub-nav-bills", "costbook", "ub-t-search"], ["ub-nav-portals", "ub-nav-share"]],
+    ["ub-nav-today", "ub-nav-messages", "guests", "invoices", "ub-nav-bills", "costbook", "ub-t-search"], ["ub-nav-portals", "ub-nav-share", "ub-nav-leads"]],
 ];
 const TEAM_WORD = { owner: "Team & Settings", office: "Company", field: "Company", field2: "Company" };
 
@@ -143,8 +143,13 @@ const TEAM_WORD = { owner: "Team & Settings", office: "Company", field: "Company
     if (who !== "field" && who !== "field2") check(`${label} desktop: Today and Messages on top, From Clients & Subs under Clients`, m && m[0][0] === "" && m[0][1].join() === "ub-nav-today,ub-nav-messages" && groupOf(m, "guests") === "Clients", m && m[0][1].join(" "));
     else check(`${label} desktop: crew preset on top (Today, Schedule, Punch List, Messages, Time Clock, Site Photos), From Clients & Subs under Project`,
       m && m[0][1].join() === "ub-nav-today,schedule,punch,ub-nav-messages,ub-nav-clock,photos" && groupOf(m, "guests") === "Project", m && m[0][1].join(" "));
-    const reserved = await p.locator("#ub-nav-fieldChanges, #ub-nav-dailyLogs, #ub-nav-selections, #ub-nav-leads").count();
-    check(`${label} desktop: reserved slots not shown as stray links (Leads not built)`, reserved === 0);
+    const reserved = await p.locator("#ub-nav-fieldChanges, #ub-nav-dailyLogs, #ub-nav-selections").count();
+    check(`${label} desktop: built slots that are tabs never show as stray links`, reserved === 0);
+    // Company › Leads (/hub/leads, 0055): owner, admin and office only, next to Subcontractor Contacts
+    if (who === "owner" || who === "office") check(`${label} desktop: Leads under Company, after Subcontractor Contacts`, groupOf(m || [], "ub-nav-leads") === "Company"
+      && (() => { const l = (m.find(([h]) => h === "Company") || [null, []])[1]; return l.indexOf("ub-nav-leads") > l.indexOf("ub-nav-subs") && l.indexOf("ub-nav-subs") >= 0; })()
+      && (await p.locator("#ub-nav-leads").getAttribute("href")) === "/hub/leads", m && JSON.stringify(m.filter(([h, l]) => h === "Company" || l.includes("ub-nav-leads"))));
+    else check(`${label} desktop: no Leads link (managers only)`, (await p.locator("#ub-nav-leads").count()) === 0);
     // built slots: Field › Changes is the Hub's "cofield" tab (src/hub/cofield.ts, 0041)
     check(`${label} desktop: Changes (cofield) under Field`, groupOf(m || [], "cofield") === "Field", m && JSON.stringify(m));
     // Field › Daily Logs is the Hub's "dailylog" tab (src/hub/dailylog.ts, 0042), only for people on the job: field2 isn't
@@ -296,7 +301,7 @@ const TEAM_WORD = { owner: "Team & Settings", office: "Company", field: "Company
       check("owner desktop: an All Jobs row opens that job's Daily Log", /#dailylog/.test(o.url()) && (await o.locator("#v-dailylog [data-dl-all]").getAttribute("aria-pressed").catch(() => "")) === "false", o.url());
     }
     // website pages and stand-alone Hub pages: the one menu, no website menu, one clock and one Ask
-    for (const path of ["/messages", "/time", "/projects", "/portals", "/assistant", "/settings/me", "/settings/company", "/hub/bills", "/hub/subs", "/hub/costbook", "/hub/estimate"]) {
+    for (const path of ["/messages", "/time", "/projects", "/portals", "/assistant", "/settings/me", "/settings/company", "/hub/bills", "/hub/subs", "/hub/leads", "/hub/costbook", "/hub/estimate"]) {
       await o.goto(BASE + path); await sleep(path.startsWith("/hub/") ? 2500 : 1500);
       const r = await onPage(o);
       check(`owner ${size}: ${path} has the one menu (no website menu, no Main, no back pill), one clock, one Ask`, r.one && !r.old && !r.main && !r.home && r.clocks === 1 && r.asks === (path === "/assistant" ? r.asks : 1), JSON.stringify(r));

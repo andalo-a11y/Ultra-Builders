@@ -1246,6 +1246,42 @@ readers as every time entry (§8d): the person and owner/admin/office; not cowor
 - Tested: `scripts/photos-copy.test.mjs` (script-units; GPS/EXIF gone, never twice, skips, review item, nothing deleted,
   resume) and rehearsal `photos-copy` (real script, stand-in Dropbox, Hub Photos tab).
 
+### 8as. Leads and lead contacts (owner OK 2026-12-14, "Leads plan: build it? - yes"; plan `docs/plans/leads.md`) — `0055_leads_managers_only.sql` — **owner OK 2026-12-14; SQL not run yet**
+
+No new table: records in `hub_docs` (website only; the two-way sync skips every lead collection, `scripts/hub-twoway.mjs`
+`WEB_ONLY`). 0055 adds the **managers-only rule** (owner answer Q4): every lead collection — `leads/…`, `lead_contacts/…`,
+`lead_campaigns/…`, `lead_optouts/…`, `lead_inbox/…` — is read and written only by the company's **owner, admin and
+office** (`private.is_manager`) through `hub_read`, `hub_read_many`, `hub_changes_since`, the assistant (`assistant_visible`,
+`assistant_history`, proposals) and `private.hub_can_write`; field logins (with or without the money switch), guests
+(clients, subs, architects), other companies and signed-out visitors get nothing, and the page `/hub/leads` and its API
+`/api/hub/leads` answer 404 to anyone else. Phase 1 builds `leads/…` and `lead_contacts/…` only; the other three are
+phase 2 (email import, campaigns), already covered by the rule.
+
+| Data | Example (made up) | Where | Class | Who can read | Who writes | Retention |
+|---|---|---|---|---|---|---|
+| Lead: title, stage, type (incl. "Partner" for lenders, owner Q5), town, lot / address and description, how we heard, referred by, contact route, score boxes (owns lot, budget fits yes/no, starts within 18 months, has architect), next step and date, who follows up, evidence links (https only), possible-duplicate flags, Notion Lead ID / page id, closed date | "Example LLC: Lot 999-X" · Meeting · score 8 | `hub_docs` `leads/<id>`, history in `hub_changes` | **C1**; the job-site address of a private home is **C2** | Owner, admin, office of the company (0055); page `/hub/leads` | Managers on the page through `/api/hub/leads` (`hub_write_checked` with the record's version: a stale save is refused, 409); `scripts/leads-import.mjs` with the sync key (one-time Notion + email import, run by a person; never overwrites a lead staff edited, `origin: "staff"`) | Open leads: kept. **Lost / Not a fit: names and contact details removed 2 years after `closedAt`** (owner Q7). History 1 year like other Hub records |
+| People on a lead: name, role, firm, email, phone, contact link — each with its source | "Jane Doe · owner · jane@example.com · inquiry email 2026-12-07" | inside `leads/<id>` | **C2** | as above | as above | as above; deleted on request |
+| Lead contacts (architects, planners, agents, lenders): name, kind, firm, emails and phones each with its source, website, notes, next step and date, who follows up, Notion Lead ID | "Example Architects · architect · studio@example.com" | `hub_docs` `lead_contacts/<id>` | **C2** (business contact data of named people) | as above | as above | Kept while useful; deleted on request |
+| Timeline lines on a lead or contact: date, kind (note, stage change, added, email, meeting, call), short text, author | "2026-12-07: call booked for Dec 9" | inside the record | C2 (summaries of personal communications) | as above | Staff add notes and stage changes (the server writes the line; a save can't rewrite the history); the import | with the record |
+| Import data files (Notion export, leads found in email) | `docs/plans/leads-sources/private/*.json` | **outside git** (git-ignored folder), never under `public/` | C2 | People with the machine, not the repo | Claude, read only from Notion / Gmail | Deleted after the import is done and checked |
+
+- **C3 is refused** in every field (the Subcontractors page's check in `src/lib/leads-core.ts` and, again, the database
+  trigger `hub_docs_lead_c3` in 0055: tax IDs, SSNs, bank / routing / card numbers, insurance policy numbers). A county
+  parcel number (PIN) has a C3 shape, so the import replaces it with "parcel number on the county record".
+- **2-year rule (owner Q7):** recorded here only. Phase 1 has **no automatic job** and nothing deletes leads on its
+  own; a later step (a list of Lost / Not a fit leads closed more than 2 years ago, removed by a person) is still to
+  build. Until then a manager removes the names and contact details by hand.
+- **Notion stays the source of truth for the two-week trial (owner Q2):** the import can run again; each Notion row is
+  keyed by its Lead ID (the 2026-12-08 export has no Notion page ids; the field is kept for a later export); an unchanged
+  record is skipped; a record staff edited on the website is never overwritten. The 2 known duplicate pairs are flagged
+  on both records for a person to merge; nothing is merged or deleted by the import.
+- No budgets or prices are stored ("budget fits" is yes / no). No new outside service in phase 1.
+- Tested first (failed before 0055, pass after): `supabase/tests/leads.sql` (managers read and write all five
+  collections; field with and without money, client, sub, other company, stranger and anon get nothing through
+  `hub_read`, `hub_read_many`, the change feed, the assistant or direct table reads; no field writes or proposals; stale
+  version 409; C3 refused, also through the sync door) — plus `scripts/leads-import.test.mjs`, `src/lib/menu-def.test.mjs`
+  and rehearsal `leads`.
+
 ## 7. Services that receive data
 
 | Service | What it receives | Why | Status |

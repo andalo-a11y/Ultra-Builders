@@ -128,6 +128,11 @@ async function hub(p, tab) {
       await scan(o, `Messages with the one menu (owner, ${dev})`); await shot(o, `my-work-${dev}`);
       await go(o, "/time"); await sleep(1500);
       await scan(o, `Time clock (owner, ${dev})`); await shot(o, `time-${dev}`);
+      // Leads (/hub/leads, managers only; owner OK 2026-12-14): list, board and contacts in Spanish
+      await go(o, "/hub/leads"); await sleep(1500);
+      await scan(o, `Leads (owner, ${dev})`); await shot(o, `leads-es-${dev}`);
+      await go(o, "/hub/leads?view=board"); await sleep(1200);
+      await scan(o, `Leads board (owner, ${dev})`);
       await go(o, "/no-such-page-xyz"); await sleep(800);
       await scan(o, `Not found (${dev})`); await shot(o, `not-found-${dev}`);
       await go(o, "/invite/rehearsal-fake-token"); await sleep(1000);
