@@ -1292,6 +1292,9 @@ const es: Record<Key, string> = {
   "hub.cal.msEnd": "Fin: {t}",
   // marcar entrada / salida dentro del Centro de obras (src/hub/clock.ts)
   "hub.offline.money": "Sin conexión: los cambios de dinero necesitan conexión",
+  "hub.clock.loading": "Cargando el reloj…",
+  "hub.clock.failed": "El reloj no cargó. Revise su señal e inténtelo otra vez.",
+  "hub.clock.retry": "Intentar otra vez",
   "hub.clock.offline": "Sin señal: el reloj necesita conexión. Inténtelo otra vez cuando tenga señal.",
   "hub.clock.in": "Marcar entrada",
   "hub.clock.on": "Trabajando",

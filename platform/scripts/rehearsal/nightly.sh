@@ -121,6 +121,7 @@ suite calendar node scripts/rehearsal/calendar.cjs
 suite overview node scripts/rehearsal/overview.cjs
 suite readable-notes node scripts/rehearsal/readable-notes.cjs
 suite hub-today node scripts/rehearsal/hub-today.cjs
+suite clock-panel node scripts/rehearsal/clock-panel.cjs
 suite boxes node scripts/rehearsal/boxes.cjs
 # owner 2026-12-09: no "Pick a Project" anywhere (All Projects lists every section), one Estimate / Takeoff page, Cost Book in the phone menu
 suite allprojects node scripts/rehearsal/allprojects.cjs

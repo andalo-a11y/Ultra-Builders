@@ -1311,6 +1311,9 @@ const en = {
   "hub.cal.msEnd": "End: {t}",
   // clock in / out inside the Hub (src/hub/clock.ts)
   "hub.offline.money": "You’re offline: money changes need a connection",
+  "hub.clock.loading": "Loading the clock…",
+  "hub.clock.failed": "The clock didn't load. Check your signal, then try again.",
+  "hub.clock.retry": "Try again",
   "hub.clock.offline": "No signal: the clock needs a connection. Try again when you have signal.",
   "hub.clock.in": "Clock in",
   "hub.clock.on": "On the clock",

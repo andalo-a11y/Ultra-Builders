@@ -35,7 +35,7 @@ export class Sheet {
   autoFilter: string | null = null;
   tabColor: string | null = null;
   gridLines = false;
-  print: { area?: string; titleRows?: [number, number]; landscape?: boolean; fitWidth?: boolean; margin?: number; scale?: number } = {};
+  print: { area?: string; titleRows?: [number, number]; landscape?: boolean; fitWidth?: boolean; fitPage?: boolean; margin?: number; scale?: number } = {};
   footer: string | null = null;
   header: string | null = null;
   dataBars: { sqref: string; color: string }[] = [];
@@ -85,7 +85,7 @@ export class Sheet {
     this.dataBars.forEach((d, i) => out.push(`<conditionalFormatting sqref="${d.sqref}"><cfRule type="dataBar" priority="${i + 1}"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF${d.color}"/></dataBar></cfRule></conditionalFormatting>`));
     const m = this.print.margin ?? 0.4;
     out.push(`<printOptions horizontalCentered="1"/><pageMargins left="${m}" right="${m}" top="0.5" bottom="0.6" header="0.25" footer="0.25"/>`);
-    out.push(`<pageSetup paperSize="1" orientation="${this.print.landscape ? "landscape" : "portrait"}"${this.print.fitWidth ? ` fitToWidth="1" fitToHeight="0"` : ""}${this.print.scale ? ` scale="${this.print.scale}"` : ""}/>`);
+    out.push(`<pageSetup paperSize="1" orientation="${this.print.landscape ? "landscape" : "portrait"}"${this.print.fitWidth ? ` fitToWidth="1" fitToHeight="${this.print.fitPage ? 1 : 0}"` : ""}${this.print.scale ? ` scale="${this.print.scale}"` : ""}/>`);
     if (this.footer || this.header) out.push(`<headerFooter>${this.header ? `<oddHeader>${esc(this.header)}</oddHeader>` : ""}${this.footer ? `<oddFooter>${esc(this.footer)}</oddFooter>` : ""}</headerFooter>`);
     out.push("</worksheet>");
     return out.join("");

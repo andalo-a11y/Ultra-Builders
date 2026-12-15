@@ -44,6 +44,15 @@ export const CLOCK_STYLE = `<style>
 #ub-ck-off .ub-ck-chips button{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:#fff;font:500 14px "IBM Plex Sans",system-ui,sans-serif;cursor:pointer}
 #ub-ck-off .ub-ck-chips button[aria-pressed="true"]{background:#f4f1ec;color:#141316;border-color:#f4f1ec}
 #ub-ck iframe[hidden]{display:none}
+#ub-ck-ld{position:absolute;left:0;right:0;top:60px;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;color:rgba(255,255,255,.8);font:400 15px/1.45 "IBM Plex Sans",system-ui,sans-serif;pointer-events:none}
+#ub-ck-ld[hidden]{display:none}
+#ub-ck-ld[data-failed="true"]{pointer-events:auto}
+#ub-ck-ld .ub-ck-spin{width:28px;height:28px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:#f4f1ec;animation:ub-ck-spin .8s linear infinite}
+#ub-ck-ld[data-failed="true"] .ub-ck-spin{display:none}
+#ub-ck-ld .ub-ck-go{min-height:48px;padding:0 22px;border-radius:14px;border:0;background:#f4f1ec;color:#141316;font:600 15px "IBM Plex Sans",system-ui,sans-serif;cursor:pointer}
+#ub-ck-ld a{color:#fff;font-weight:500}
+@keyframes ub-ck-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#ub-ck-ld .ub-ck-spin{animation-duration:2.4s}}
 #ub-ck{position:fixed;top:calc(var(--ub-ck-gap) + env(safe-area-inset-top,0px));right:var(--ub-ck-gap);bottom:var(--ub-ck-gap);z-index:48;width:var(--ub-ck-w);max-width:calc(100vw - 2 * var(--ub-ck-gap));
   display:flex;flex-direction:column;overflow:hidden;border-radius:24px;background:rgba(20,19,21,.96);border:1px solid rgba(255,255,255,.12);
   box-shadow:0 30px 80px -24px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.06);
@@ -96,7 +105,7 @@ function paint(){btn.setAttribute("data-on",String(!!st.on));btn.setAttribute("d
   document.querySelectorAll("[data-ub-clock-project]").forEach(function(el){el.textContent=st.project||"";});
   document.querySelectorAll("[data-ub-clock-dot]").forEach(function(el){el.setAttribute("data-on",String(!!st.on));});}
 paint();setInterval(paint,30000);
-var open=false,dock=null,scrim=null,frame=null,panel=null,loaded=null,loadedAt=0,lunch=null,errMsg="";
+var open=false,dock=null,scrim=null,frame=null,panel=null,ld=null,loaded=null,loadedAt=0,ready=false,failT=0,lunch=null,errMsg="";
 function phone(){return matchMedia("(max-width:760px)").matches;}
 function pid(){var s=document.getElementById("proj-sel");var v=s&&s.value;return v&&v.indexOf("__")!==0?String(v).slice(0,200):"";}
 function src(){var p=pid();return "/clock/embed"+(p?"?project="+encodeURIComponent(p):"");}
@@ -109,16 +118,28 @@ function build(){
   var x=document.createElement("button");x.type="button";x.className="ub-ck-x";x.setAttribute("aria-label",L("hub.clock.close"));x.textContent="\\u2715";x.addEventListener("click",function(){show(false);});
   h.appendChild(b);h.appendChild(a);h.appendChild(x);
   frame=document.createElement("iframe");frame.title=L("hub.clock.title");frame.setAttribute("allow","geolocation");frame.setAttribute("referrerpolicy","same-origin");
+  // 2026-12-15 (owner: "must open every time"): a loading message until the clock inside says it is ready, and a
+  // "didn't load" message with Try again if it never does (slow signal, an expired sign-in, a server hiccup) —
+  // never an empty card. The frame is also loaded in the background once the Hub is idle, so it opens instantly.
+  ld=document.createElement("div");ld.id="ub-ck-ld";ld.hidden=true;ld.setAttribute("aria-live","polite");
+  frame.addEventListener("load",function(){if(!frame.getAttribute("src"))return;var ok=false;try{ok=frame.contentWindow.location.pathname.indexOf("/clock/embed")===0;}catch(e){}
+    if(!ok)fail();else{clearTimeout(failT);failT=setTimeout(function(){if(!ready)fail();},8000);}});
   panel=document.createElement("div");panel.id="ub-ck-off";panel.hidden=true;panel.setAttribute("aria-live","polite");
-  dock.appendChild(g);dock.appendChild(h);dock.appendChild(frame);dock.appendChild(panel);document.body.appendChild(scrim);document.body.appendChild(dock);drag(g);
+  dock.appendChild(g);dock.appendChild(h);dock.appendChild(frame);dock.appendChild(ld);dock.appendChild(panel);document.body.appendChild(scrim);document.body.appendChild(dock);drag(g);
 }
 function show(v){
   if(v===open)return;open=v;if(v&&!dock)build();
-  if(v){if(OB&&navigator.onLine===false)mode(true);else{mode(false);var s=src();if(loaded!==s||Date.now()-loadedAt>300000){loaded=s;loadedAt=Date.now();frame.src=s;}}var ask=document.getElementById("ub-ask");if(ask&&ask.getAttribute("aria-expanded")==="true")ask.click();}
+  if(v){if(OB&&navigator.onLine===false)mode(true);else{mode(false);var s=src();if(loaded!==s||!ready||Date.now()-loadedAt>300000)load(s);}var ask=document.getElementById("ub-ask");if(ask&&ask.getAttribute("aria-expanded")==="true")ask.click();}
   dock.setAttribute("data-open",String(v));scrim.setAttribute("data-open",String(v));dock.inert=!v;
   btn.setAttribute("aria-expanded",String(v));document.documentElement.classList.toggle("ub-ck-open",v);
   if(v){if(!phone())try{frame.focus();}catch(e){}}else if(dock.contains(document.activeElement)||document.activeElement===frame)btn.focus({preventScroll:true});
 }
+function load(s){ready=false;loaded=s;loadedAt=Date.now();clearTimeout(failT);
+  if(ld){ld.hidden=false;ld.removeAttribute("data-failed");ld.textContent="";ld.appendChild(el("div","ub-ck-spin"));ld.appendChild(el("p","",L("hub.clock.loading")));}
+  failT=setTimeout(function(){if(!ready)fail();},20000);frame.src=s;}
+function fail(){if(ready||!ld)return;clearTimeout(failT);ld.hidden=false;ld.setAttribute("data-failed","true");ld.textContent="";
+  ld.appendChild(el("p","",L("hub.clock.failed")));var b=el("button","ub-ck-go",L("hub.clock.retry"));b.type="button";
+  b.addEventListener("click",function(){load(src());});ld.appendChild(b);var a=el("a","",L("hub.clock.page"));a.href="/time";ld.appendChild(a);}
 function drag(g){
   var s=null;
   g.addEventListener("pointerdown",function(e){s={y:e.clientY,t:performance.now(),dy:0};g.setPointerCapture(e.pointerId);dock.style.transition="none";frame.style.pointerEvents="none";});
@@ -169,15 +190,18 @@ if(OB){
   addEventListener("ub-clock:sync",function(e){var d=e.detail||{};if(d.state&&typeof d.state==="object")server={on:d.state.on===true,project:String(d.state.project||"").slice(0,200),ref:String(d.state.ref||"").slice(0,200),since:String(d.state.since||"").slice(0,40)};
     errMsg=d.error?String(d.error).slice(0,300):"";loaded=null;applyPending();paint();if(open&&panel&&!panel.hidden)renderOff();});
   addEventListener("offline",function(){if(open)mode(true);});
-  addEventListener("online",function(){if(open&&panel&&!panel.hidden){mode(false);loaded=src();loadedAt=Date.now();frame.src=loaded;}});
+  addEventListener("online",function(){if(open&&panel&&!panel.hidden){mode(false);load(src());}});
 }
 function offline(){if(navigator.onLine!==false||OB)return false;var t=document.getElementById("toast");if(t){t.textContent=L("hub.clock.offline");t.hidden=false;setTimeout(function(){t.hidden=true;},6000);}return true;}
 btn.addEventListener("click",function(){if(!open&&offline())return;show(!open);});
 document.addEventListener("click",function(e){var t=e.target.closest&&e.target.closest("[data-ub-clock]");if(t){e.preventDefault();if(offline())return;show(true);}});
 addEventListener("message",function(e){
   if(e.origin!==O||!frame||e.source!==frame.contentWindow)return;var d=e.data||{};
-  if(d.type==="ub-clock:state"){server={on:d.on===true,project:typeof d.project==="string"?d.project.slice(0,200):"",ref:typeof d.ref==="string"?d.ref.slice(0,200):"",since:typeof d.since==="string"?d.since.slice(0,40):""};st=server;applyPending();paint();}
+  if(d.type==="ub-clock:state"){ready=true;clearTimeout(failT);if(ld)ld.hidden=true;server={on:d.on===true,project:typeof d.project==="string"?d.project.slice(0,200):"",ref:typeof d.ref==="string"?d.ref.slice(0,200):"",since:typeof d.since==="string"?d.since.slice(0,40):""};st=server;applyPending();paint();}
   else if(d.type==="ub-clock:close")show(false);
 });
 addEventListener("keydown",function(e){if(e.key==="Escape"&&open){show(false);}});
+// background load once the Hub is idle (not on phones with data saver, not offline), so the first open is instant
+setTimeout(function(){var c=navigator.connection;if(open||loaded||navigator.onLine===false||(c&&c.saveData))return;
+  (window.requestIdleCallback||function(f){setTimeout(f,1);})(function(){if(open||loaded)return;if(!dock){build();dock.inert=true;}load(src());});},2500);
 })();`;
