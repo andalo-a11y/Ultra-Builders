@@ -25,14 +25,16 @@ function cleanup() {
 async function login(b, who, open, opts = {}) {
   const c = await b.newContext({ viewport: { width: 1300, height: 900 }, ...opts });
   if (open) await c.addInitScript((p) => { try { if (!sessionStorage.getItem("ps-once")) { sessionStorage.setItem("ps-once", "1"); localStorage.setItem("ubp-project", p); } } catch (e) {} }, open);
-  const p = await c.newPage(); p.errs = [];
+  const p = await c.newPage(); p.errs = []; p.openProj = open;
   p.on("pageerror", (e) => p.errs.push(e.message));
   await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
   await Promise.all([p.waitForURL(/home|my-work|hub|projects|portal/, { timeout: 20000 }).catch(() => {}), p.click("form button.btn.primary")]);
   return p;
 }
 async function hub(p, hash = "overview") {
-  await p.goto(BASE + "/hub#" + hash);
+  // the project picked at sign-in opens by link the first time (sign-in lands on All Projects, owner 2026-12-15)
+  const proj = p.openProj; p.openProj = null;
+  await p.goto(BASE + "/hub" + (proj ? "?project=" + encodeURIComponent(proj) : "") + "#" + hash);
   await p.waitForFunction(() => window.__hubAPI && window.__hubAPI.pid && document.documentElement.classList.contains("ub-live"), null, { timeout: 20000 }).catch(() => {});
   await sleep(1500);
 }
