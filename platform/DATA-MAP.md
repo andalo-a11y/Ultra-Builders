@@ -1246,7 +1246,7 @@ readers as every time entry (§8d): the person and owner/admin/office; not cowor
 - Tested: `scripts/photos-copy.test.mjs` (script-units; GPS/EXIF gone, never twice, skips, review item, nothing deleted,
   resume) and rehearsal `photos-copy` (real script, stand-in Dropbox, Hub Photos tab).
 
-### 8as. Leads and lead contacts (owner OK 2026-12-14, "Leads plan: build it? - yes"; plan `docs/plans/leads.md`) — `0055_leads_managers_only.sql` — **owner OK 2026-12-14; SQL not run yet**
+### 8as. Leads and lead contacts (owner OK 2026-12-14, "Leads plan: build it? - yes"; plan `docs/plans/leads.md`) — `0055_leads_managers_only.sql` — **LIVE 2026-12-15** (owner ran 0055; website deploy 6b20f92a; first import 2026-12-15: 60 leads + 19 contacts, 79 records, 0 failed)
 
 No new table: records in `hub_docs` (website only; the two-way sync skips every lead collection, `scripts/hub-twoway.mjs`
 `WEB_ONLY`). 0055 adds the **managers-only rule** (owner answer Q4): every lead collection — `leads/…`, `lead_contacts/…`,
