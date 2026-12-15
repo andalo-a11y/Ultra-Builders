@@ -2,13 +2,16 @@
 // en.ts is the master list; es.ts must have every key (TypeScript fails the build otherwise).
 // Only fixed words go through here: what people type (notes, titles, names) is never translated.
 // Money always stays US dollars; dates use the person's language (es-US: "7 dic 2026").
-import en, { type Key } from "./en";
-import es from "./es";
+import type { Key } from "./en";
+// The word lists themselves: on the server ./dicts imports en.ts and es.ts; in the browser the build swaps in
+// ./dicts.client (next.config.ts), which reads the ONE list the page loaded as its own file (/i18n/<lang>.<hash>.js,
+// src/app/i18n/[file]) — so the ~470 KB of both lists is no longer inside every page's code (speed, 2026-12-15).
+import { DICT as LISTS } from "./dicts";
 
 export type Lang = "en" | "es";
 export type { Key };
 export const LANGS: Lang[] = ["en", "es"];
-export const DICT: Record<Lang, Record<Key, string>> = { en, es };
+export const DICT: Record<Lang, Record<Key, string>> = LISTS;
 export const LANG_COOKIE = "ub_lang";
 export const isLang = (v: unknown): v is Lang => v === "en" || v === "es";
 export const locale = (lang: Lang) => (lang === "es" ? "es-US" : "en-US");
@@ -16,13 +19,13 @@ export const locale = (lang: Lang) => (lang === "es" ? "es-US" : "en-US");
 type Vars = Record<string, string | number>;
 const fill = (s: string, vars?: Vars) => (vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s);
 
-export const hasKey = (k: string): k is Key => k in en;
+export const hasKey = (k: string): k is Key => k in DICT.en || k in DICT.es;
 /** A label for a stored code (e.g. "cal.t." + "inspection"), or the fallback when the code has no word yet. */
 export const labelOf = (lang: Lang, key: string, fallback: string) => (hasKey(key) ? t(lang, key) : fallback);
 
 /** One fixed text in the person's language. `{name}` placeholders are filled from vars. */
 export function t(lang: Lang, key: Key, vars?: Vars): string {
-  return fill(DICT[lang]?.[key] ?? en[key] ?? key, vars);
+  return fill(DICT[lang]?.[key] ?? DICT.en[key] ?? key, vars);
 }
 type Base<K> = K extends `${infer B}.one` ? B : never;
 type PluralBase = Base<Key>;

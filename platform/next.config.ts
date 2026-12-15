@@ -12,6 +12,16 @@ const FRAMEABLE = ["/assistant/embed", "/clock/embed"];
 
 const config: NextConfig = {
   poweredByHeader: false,
+  // Browser code gets src/lib/i18n/dicts.client.ts instead of dicts.ts: the word lists come as their own file
+  // (/i18n/<lang>.<hash>.js, loaded by the root layout), not inside every page's code (speed, 2026-12-15).
+  webpack(cfg, { isServer, webpack }) {
+    if (!isServer) {
+      cfg.plugins.push(new webpack.NormalModuleReplacementPlugin(/^\.\/dicts$/, (r: { context?: string; request: string }) => {
+        if (r.context && /[\\/]lib[\\/]i18n$/.test(r.context)) r.request = "./dicts.client";
+      }));
+    }
+    return cfg;
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

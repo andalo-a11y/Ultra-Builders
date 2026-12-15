@@ -88,6 +88,7 @@ suite spanish node scripts/rehearsal/spanish.cjs
 suite spanish-office node scripts/rehearsal/spanish-office.cjs
 suite portals node scripts/rehearsal/portals.cjs
 suite language-first node scripts/rehearsal/language-first.cjs
+suite words-file node scripts/rehearsal/words-file.cjs
 suite picker node scripts/rehearsal/picker.cjs
 # project status (0052, owner OK 2026-12-11): set / hidden / show closed / reopen / roles refused
 suite project-status node scripts/rehearsal/project-status.cjs

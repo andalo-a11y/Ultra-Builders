@@ -13,7 +13,7 @@ export async function middleware(request: NextRequest) {
   return response;
 }
 
-// fonts/: the self-hosted fonts. hub/a/: the Project Hub's code files, public code only (speed step 1, owner OK 2026-12-09; src/app/hub/a/[file]).
+// fonts/: the self-hosted fonts. i18n/: the word-list files (public fixed words, src/app/i18n/[file]). hub/a/: the Project Hub's code files, public code only (speed step 1, owner OK 2026-12-09; src/app/hub/a/[file]).
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|hub/a/|fonts/|favicon.ico|icon.svg|.*\\.(?:png|jpg|svg|webp)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|hub/a/|i18n/|fonts/|favicon.ico|icon.svg|.*\\.(?:png|jpg|svg|webp)$).*)"],
 };
