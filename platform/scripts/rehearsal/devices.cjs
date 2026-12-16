@@ -215,6 +215,29 @@ async function open(p, url) {
       }
       await p.context().close();
     }
+    // Computers with a mouse (owner 2026-12-16): the whole table fits, so no sideways scroll is needed to reach the file
+    // buttons. Every row, cell and button ends inside the table box and the screen.
+    const deskFits = () => { const wrap = document.querySelector("#doc-body .table-wrap"); if (!wrap) return { ok: false, why: "no table" };
+      const R = Math.min(wrap.getBoundingClientRect().right, innerWidth) + 0.5;
+      const over = [...document.querySelectorAll("#doc-body tr, #doc-body td, #doc-body td .btn, #doc-body td a")]
+        .filter((e) => e.getClientRects().length && e.getBoundingClientRect().right > R)
+        .map((e) => `${e.tagName.toLowerCase()} right=${Math.round(e.getBoundingClientRect().right)} "${(e.innerText || "").replace(/\s+/g, " ").slice(0, 24)}"`);
+      return { ok: wrap.scrollWidth <= wrap.clientWidth + 1 && !over.length, why: `table ${wrap.scrollWidth}/${wrap.clientWidth}px ${over.slice(0, 3).join(" | ")}`, n: document.querySelectorAll("#doc-body tr.sub").length }; };
+    for (const w of [1100, 1280, 1366, 1440, 1920]) {
+      const p = await H.login(b, "owner", { viewport: { width: w, height: 900 } });
+      await open(p, "/hub#documents"); await chip(p, "");
+      const r = await p.evaluate(deskFits);
+      check(`Documents fit a computer · ${w} px · whole table, file buttons on screen, no sideways scroll`, r.ok && r.n >= 3, r.why);
+      if (w === 1280 && SHOTS) await p.screenshot({ path: path.join(SHOTS, "documents-all-laptop.png") }).catch(() => {});
+      await p.context().close();
+    }
+    {   // iPad portrait: the table keeps its width and the box swipes sideways (the page itself does not)
+      const p = await H.login(b, "owner", DEVICES.ipad);
+      await open(p, "/hub#documents"); await chip(p, "");
+      const r = await p.evaluate(() => { const w = document.querySelector("#doc-body .table-wrap"); return { ox: w && getComputedStyle(w).overflowX, page: document.documentElement.scrollWidth, W: innerWidth }; });
+      check("Documents on an iPad · the table box swipes sideways, the page doesn't", r.ox === "auto" && r.page <= r.W + 1, JSON.stringify(r));
+      await p.context().close();
+    }
     wipeDocs();
   }
 
