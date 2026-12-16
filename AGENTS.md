@@ -14,19 +14,25 @@ The rules below apply to every agent. Codex reads this file; Claude Code reads `
 - `04-projects-app/AGENTS.md` holds briefs for the daily-run agents of the Projects app; it applies only to that work.
 
 ## Ask the owner before you do any of these
-Ask first, every time, and wait for a yes. A yes covers only the action it was given for.
+Ask first, every time, and wait for a yes. A yes covers only the action it was given for. Your review is how the
+owner avoids approving routine work (owner, 2026-12-16), so review carefully; it never replaces the owner's OK on
+this list.
 1. **Destructive commands**: anything that discards work or history (`git reset --hard`, `git clean`, `git checkout --`,
    `git restore .`, deleting branches or stashes, rewriting history), or overwrites or destroys data (`dd`, `shred`,
    `truncate`, `mkfs`).
 2. **Recursive deletions**: `rm -r` / `rm -rf` in any form, `find … -delete`, `rmdir` on trees, or a script that deletes
    folders. Deleting a single file you created in this task is fine.
-3. **Production deployments**: `platform/scripts/deploy.sh`, any `netlify` deploy/link/site command, `supabase functions
-   deploy`, or anything else that changes https://ultra-builders-app.netlify.app. (The "ultrabuilders" Netlify site is
-   off limits entirely.)
-4. **Git pushes and force pushes**: any `git push`, to any remote or branch. Never force-push someone else's branch.
+3. **Production deployments**: Codex never deploys. Claude deploys the website (`platform/scripts/deploy.sh`) only
+   after tests pass and Codex's review of the final change has no confirmed problem left open; anything else that
+   changes https://ultra-builders-app.netlify.app, and Edge Function deploys, needs the owner's OK. (The
+   "ultrabuilders" Netlify site is off limits entirely.)
+4. **Force pushes and main**: pushing your own `codex/<topic>` branch is fine. Force pushes, deleting remote
+   branches, rewriting history, and pushing or merging to `main` need the owner's OK. Never push to another agent's
+   branch.
 5. **Database modifications** on the production Supabase project (ref `owxqtppmlwajfxphromd`): `supabase db push`,
    linked migrations, `psql` against it, and any script run with `--apply`, `*_LIVE=yes` or `*_OWNER_OK=yes`, or one
-   that calls the `hub_sync_write` RPC. The owner runs production SQL. Local test stacks (`bash scripts/test-db.sh`,
+   that calls the `hub_sync_write` RPC. The owner runs production SQL. Exception: scheduled runs the owner has already
+   approved in a runbook (`platform/docs/runbooks/*`, e.g. the nightly supplier import) run as their runbook says. Local test stacks (`bash scripts/test-db.sh`,
    `scripts/rehearsal/*`) are normal testing and need no approval.
 6. **Credential changes**: secrets and environment variables (Supabase, Netlify, GitHub), sign-ins (`gh auth`,
    `netlify login`, `codex login`, `npm login`), SSH/GPG keys, git credential helpers, `.env*` files. Never print,

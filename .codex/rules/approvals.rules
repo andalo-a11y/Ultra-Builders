@@ -6,12 +6,22 @@
 # redirection, $(...), variables or loops) is checked as one whole script, so AGENTS.md repeats these rules in words.
 
 # ---- Git pushes and force pushes (any push, to any remote) ----
+# Plain pushes of your own codex/<topic> branch are allowed (owner 2026-12-16). Force pushes, deleting remote
+# branches and pushes to main ask first. A flag written after the branch name can't be matched here, so AGENTS.md
+# states the rule in words too.
 prefix_rule(
-    pattern = ["git", "push"],
+    pattern = ["git", "push", ["--force", "-f", "--force-with-lease", "--mirror", "--delete", "-d", "--prune"]],
     decision = "prompt",
-    justification = "Pushing to a remote, including a force push, needs the owner's approval.",
-    match = ["git push", "git push origin main", "git push --force origin x", "git push -f"],
-    not_match = ["git pull", "git status"],
+    justification = "Force pushes and deleting remote branches need the owner's approval.",
+    match = ["git push --force origin x", "git push -f", "git push --delete origin x"],
+    not_match = ["git push origin codex/x", "git push -u origin codex/x", "git pull"],
+)
+prefix_rule(
+    pattern = ["git", "push", ["origin", "upstream"], ["--force", "-f", "--force-with-lease", "--mirror", "--delete", "-d", "main", "master", "HEAD:main", "+main"]],
+    decision = "prompt",
+    justification = "Force pushes, deletions and pushes to main need the owner's approval.",
+    match = ["git push origin --force", "git push origin main", "git push origin --delete x"],
+    not_match = ["git push origin codex/x"],
 )
 
 # ---- Destructive git commands (throw away work or history) ----
@@ -78,6 +88,7 @@ prefix_rule(
 )
 
 # ---- Production deployments (the live website, its functions and hosting) ----
+# Codex never deploys: only Claude deploys, after tests pass and Codex's review is clean (owner 2026-12-16).
 prefix_rule(
     pattern = [["bash", "sh"], ["scripts/deploy.sh", "platform/scripts/deploy.sh", "./scripts/deploy.sh"]],
     decision = "prompt",
