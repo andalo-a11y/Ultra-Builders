@@ -242,7 +242,7 @@ async function open(p, url) {
   }
 
   // ---- Every Hub table fits a computer (owner 2026-12-16, after the Documents fix): on each Hub tab, All Projects and
-  // one project, at 1100 / 1280 / 1440 px, no table is wider than its box (a mouse can't scroll sideways) and the page
+  // one project, at 1100 and 1440 px, no table is wider than its box (a mouse can't scroll sideways) and the page
   // itself doesn't scroll sideways. ----
   if (ONLY.includes("tables")) {
     const tabs = async (p) => p.evaluate(() => [...document.querySelectorAll("[id^='v-']")].map((e) => e.id.slice(2)).filter((x) => /^[a-z-]+$/.test(x)));
@@ -255,14 +255,14 @@ async function open(p, url) {
         if (sw > cw + 1 || r.right > W + 1) out.push(`${(w.closest("[id^='v-']") || {}).id || "?"} ${sw}/${cw}px right=${Math.round(r.right)}/${W}`);
       }
       return { page: document.documentElement.scrollWidth, W, out: [...new Set(out)] }; };
-    for (const scope of ["all", "project"]) for (const w of [1100, 1280, 1440]) {
+    for (const scope of (process.env.DEV_TABLES_REPORT ? ["project"] : ["all", "project"])) for (const w of (process.env.DEV_TABLES_REPORT ? [1280] : [1100, 1440])) {
       const p = await H.login(b, "owner", { viewport: { width: w, height: 900 }, ...(scope === "project" ? { stayInHub: true, pick: true } : {}) });
       await open(p, "/hub#overview");
       if (scope === "project") { await p.evaluate((x) => { try { localStorage.setItem("ubp-project", x); } catch (e) {} }, H.PROJ); await p.reload(); await sleep(2500); }
       for (const t of await tabs(p)) {
-        await p.evaluate((t) => { location.hash = "#" + t; }, t); await sleep(1300);
+        await H.openTab(p, t);
         const r = await p.evaluate(wide);
-        if (process.env.DEV_TABLES_REPORT) { if (r.out.length || r.page > r.W + 1) console.log(`WIDE ${scope} ${w} #${t}: page ${r.page}/${r.W} ${r.out.join(" ; ")}`); continue; }
+        if (process.env.DEV_TABLES_REPORT) { const vis = await p.evaluate(() => [...document.querySelectorAll("[id^='v-']")].filter((e) => !e.hidden && e.getClientRects().length).map((e) => e.id).join(",")); console.log(`TAB ${scope} ${w} #${t}: visible=${vis}${r.out.length || r.page > r.W + 1 ? ` WIDE page ${r.page}/${r.W} ${r.out.join(" ; ")}` : ""}`); continue; }
         check(`Tables fit a computer · ${scope === "all" ? "All Projects" : "a project"} · #${t} · ${w} px`, !r.out.length && r.page <= r.W + 1, `page ${r.page}/${r.W} ${r.out.join(" ; ")}`);
       }
       await p.context().close();

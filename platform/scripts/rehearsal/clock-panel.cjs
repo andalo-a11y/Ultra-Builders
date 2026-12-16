@@ -75,6 +75,11 @@ async function closePanel(p) {
       await H.sleep(Math.max(0, 9300 - (Date.now() - t0)));
       const slowMsg = await p.locator("#ub-ck-ld").innerText().catch(() => "");
       check("owner: a slow load says it's still loading after 8 s", /Still loading|Sigue cargando/.test(slowMsg), slowMsg.slice(0, 120));
+      // audit F13: from 8 s on, Try again and the full Time page are offered (and can be tapped), not only after two slow tries
+      const esc = await p.evaluate(() => { const b = document.querySelector("#ub-ck-ld button"), a = document.querySelector("#ub-ck-ld a[href='/time']");
+        const hit = (e) => { if (!e) return false; const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!t && (t === e || e.contains(t)); };
+        return { b: !!b, a: !!a, tap: hit(b) && hit(a) }; });
+      check("owner: a slow load offers Try again and the Time page from 8 s, and both can be tapped", esc.b && esc.a && esc.tap, JSON.stringify(esc));
       const slowBack = await H.waitFor(async () => !!(await frameText(p)), 20000, 500);
       check("owner: closing and reopening while it loads doesn't start over (one request), and the clock arrives", slowBack && asked === 1, `requests ${asked}, ${Math.round((Date.now() - t0) / 1000)} s`);
       await p.unroute("**/clock/embed**");

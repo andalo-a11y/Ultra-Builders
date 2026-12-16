@@ -61,7 +61,7 @@ export async function setMyLang(lang: Lang): Promise<Result> {
   if (!isLang(lang)) return { ok: false, error: "Unknown language." };
   (await cookies()).set(LANG_COOKIE, lang, { path: "/", httpOnly: true, sameSite: "lax", secure: true, maxAge: 60 * 60 * 24 * 365 });
   const sb = await supabaseServer();
-  const { data: auth } = await sb.auth.getClaims(undefined, claimsOptions);
+  const { data: auth } = await sb.auth.getClaims(undefined, claimsOptions());
   if (auth?.claims?.sub) {
     const { error } = await sb.rpc("set_my_lang", { p_lang: lang });
     if (error) return fail(error);

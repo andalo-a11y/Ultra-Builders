@@ -47,6 +47,7 @@ export const CLOCK_STYLE = `<style>
 #ub-ck-ld{position:absolute;left:0;right:0;top:60px;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;color:rgba(255,255,255,.8);font:400 15px/1.45 "IBM Plex Sans",system-ui,sans-serif;pointer-events:none}
 #ub-ck-ld[hidden]{display:none}
 #ub-ck-ld[data-failed="true"]{pointer-events:auto}
+#ub-ck-ld .ub-ck-go,#ub-ck-ld a{pointer-events:auto}
 #ub-ck-ld .ub-ck-spin{width:28px;height:28px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:#f4f1ec;animation:ub-ck-spin .8s linear infinite}
 #ub-ck-ld[data-failed="true"] .ub-ck-spin{display:none}
 #ub-ck-ld .ub-ck-go{min-height:48px;padding:0 22px;border-radius:14px;border:0;background:#f4f1ec;color:#141316;font:600 15px "IBM Plex Sans",system-ui,sans-serif;cursor:pointer}
@@ -137,17 +138,20 @@ function show(v){
 // 2026-12-16 (owner: "still isn't loading in the side bar"; Netlify logs: a cold server copy takes 6-7 s to start and one
 // /clock/embed took 31 s): opening the card while the background load is still on its way no longer throws that load
 // away and starts again (the log showed it cancelled at 2.3 s and restarted); after 8 s the card says it is still
-// loading; a load that fails (no answer in 45 s, or a page that never says it's ready) is tried once more by itself
+// loading; a load that fails (no answer in 30 s, or a page that never says it's ready) is tried once more by itself
 // before "didn't load" shows.
 function load(s){ready=false;failed=false;loaded=s;loadedAt=Date.now();clearTimeout(failT);clearTimeout(slowT);
   if(ld){ld.hidden=false;ld.removeAttribute("data-failed");ld.textContent="";ld.appendChild(el("div","ub-ck-spin"));var m=el("p","",L(retried?"hub.clock.slow":"hub.clock.loading"));ld.appendChild(m);
-    slowT=setTimeout(function(){if(!ready)m.textContent=L("hub.clock.slow");},8000);}
-  failT=setTimeout(function(){if(!ready)fail();},45000);frame.src=s;}
+    slowT=setTimeout(function(){if(ready)return;m.textContent=L("hub.clock.slow");escape(ld);},8000);}
+  failT=setTimeout(function(){if(!ready)fail();},30000);frame.src=s;}
+// audit F13 (2026-12-16): from the 8 s "still loading" point the card also offers Try again and the full Time page, so
+// nobody waits out two slow tries (30 s each) before they can do something
+function escape(box){if(box.querySelector(".ub-ck-go"))return;var b=el("button","ub-ck-go",L("hub.clock.retry"));b.type="button";
+  b.addEventListener("click",function(){retried=false;load(src());});box.appendChild(b);var a=el("a","",L("hub.clock.page"));a.href="/time";box.appendChild(a);}
 function fail(){if(ready||!ld)return;clearTimeout(failT);clearTimeout(slowT);
   if(!retried&&navigator.onLine!==false){retried=true;load(src());return;}
   failed=true;ld.hidden=false;ld.setAttribute("data-failed","true");ld.textContent="";
-  ld.appendChild(el("p","",L("hub.clock.failed")));var b=el("button","ub-ck-go",L("hub.clock.retry"));b.type="button";
-  b.addEventListener("click",function(){retried=false;load(src());});ld.appendChild(b);var a=el("a","",L("hub.clock.page"));a.href="/time";ld.appendChild(a);}
+  ld.appendChild(el("p","",L("hub.clock.failed")));escape(ld);}
 function drag(g){
   var s=null;
   g.addEventListener("pointerdown",function(e){s={y:e.clientY,t:performance.now(),dy:0};g.setPointerCapture(e.pointerId);dock.style.transition="none";frame.style.pointerEvents="none";});
