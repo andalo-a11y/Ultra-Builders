@@ -1,0 +1,12 @@
+# Codex project settings for Ultra-Builders (owner request 2026-12-16).
+# Codex loads this file, and the rules in .codex/rules/, only after you have trusted this folder in Codex.
+# Settings in your own ~/.codex/config.toml (sign-in, model, provider) are not changed by this file.
+#
+# Day-to-day work (reading, editing files in this repo, builds, tests, local rehearsal stacks) runs without asking.
+# Risky commands always ask first: see .codex/rules/approvals.rules. AGENTS.md lists the same rules in plain words.
+
+# Codex may ask for approval when it needs to step outside the sandbox (for example, to reach the network).
+approval_policy = "on-request"
+
+# Codex may write inside this repository; writes elsewhere, and network access, need approval.
+sandbox_mode = "workspace-write"
