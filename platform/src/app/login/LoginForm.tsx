@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { landingPath } from "@/lib/safe-next.mjs";
-import { supabaseBrowser } from "@/lib/supabase/client";
+import { sendEmailCode, signInWithPassword, signUp, verifyEmailCode } from "@/lib/auth-lite";
 import Turnstile, { TURNSTILE_SITE_KEY } from "./Turnstile";
 import { useT } from "@/components/I18n";
 import { forgetDeviceCopy } from "@/lib/device-copy";
@@ -36,7 +36,6 @@ export default function LoginForm({ next, error, invited }: { next: string; erro
   // Signed out (or the session ended): the Project Hub's copy of records in this browser goes (src/hub/shim.ts).
   useEffect(() => { forgetHubCopy(); }, []);
   const [msg, setMsg] = useState<{ bad: boolean; text: string } | null>(error ? { bad: true, text: errorText(t, error) } : null);
-  const sb = supabaseBrowser();
   // bot check (only when a Turnstile key is set): each token works once, so a new widget after every attempt
   const [captcha, setCaptcha] = useState<string | null>(null);
   const [captchaRun, setCaptchaRun] = useState(0);
@@ -59,9 +58,8 @@ export default function LoginForm({ next, error, invited }: { next: string; erro
   async function sendCode(e?: React.FormEvent) {
     e?.preventDefault();
     setMsg(null); setBusy(true);
-    const { error } = await sb.auth.signInWithOtp({
-      email: email.trim(),
-      options: { shouldCreateUser: invited, data: invited && name.trim() ? { full_name: name.trim().slice(0, 120) } : undefined, captchaToken },
+    const { error } = await sendEmailCode({
+      email: email.trim(), shouldCreateUser: invited, data: invited && name.trim() ? { full_name: name.trim().slice(0, 120) } : undefined, captchaToken,
     });
     setBusy(false); nextCheck();
     if (error) {
@@ -75,7 +73,7 @@ export default function LoginForm({ next, error, invited }: { next: string; erro
   async function checkCode(e: React.FormEvent) {
     e.preventDefault();
     setMsg(null); setBusy(true);
-    const { error } = await sb.auth.verifyOtp({ email: email.trim(), token: code.replace(/\D/g, ""), type: "email" });
+    const { error } = await verifyEmailCode(email.trim(), code.replace(/\D/g, ""));
     setBusy(false);
     if (error) return setMsg({ bad: true, text: /expired|invalid/i.test(error.message) ? t("login.badCode") : friendly(error.message) });
     done();
@@ -90,21 +88,20 @@ export default function LoginForm({ next, error, invited }: { next: string; erro
     }
     setBusy(true);
     if (mode === "signin") {
-      const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password, options: { captchaToken } });
+      const { error } = await signInWithPassword({ email: email.trim(), password, captchaToken });
       setBusy(false); nextCheck();
       if (error) return setMsg({ bad: true, text: /invalid login/i.test(error.message) ? t("login.wrongPw") : friendly(error.message) });
       return done();
     }
-    const { data, error } = await sb.auth.signUp({
-      email: email.trim(), password,
-      options: { data: { full_name: name.trim().slice(0, 120) || undefined }, captchaToken },
+    const { session, error } = await signUp({
+      email: email.trim(), password, data: { full_name: name.trim().slice(0, 120) || undefined }, captchaToken,
     });
     setBusy(false); nextCheck();
     if (error) {
       if (/already registered|already exists/i.test(error.message)) { setMode("signin"); return setMsg({ bad: true, text: t("login.exists") }); }
       return setMsg({ bad: true, text: friendly(error.message) });
     }
-    if (data.session) return done();
+    if (session) return done();
     setMsg({ bad: false, text: t("login.created") });
     setMode("signin");
   }

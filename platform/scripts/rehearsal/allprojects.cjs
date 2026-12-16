@@ -186,6 +186,9 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth - 
     check("Estimates & Proposals: the proposals of every project, on this page", (await o.locator("#p-takeoff").isHidden()) && /Rehearsal AllP Roofing/.test(prTxt) && /Rehearsal AllP Drywall/.test(prTxt) && /150 Fox Farm/.test(prTxt));
     await o.selectOption("#pf", FOX); await sleep(300);
     const vis = await o.locator(".pr-item:not([hidden])").evaluateAll((xs) => xs.map((x) => x.getAttribute("data-project")));
+    // owner 2026-12-16 (screenshot "Line: {line}"): no word is left unfilled on a proposal card
+    const prText = await o.locator("#p-proposals").innerText().catch(() => "");
+    check("proposal cards show no unfilled {word}", !/\{[a-zA-Z]+\}/.test(prText), (prText.match(/.{0,40}\{[a-zA-Z]+\}.{0,20}/) || [""])[0]);
     check("the dropdown filters the proposals to that project", vis.length >= 1 && vis.every((x) => x === FOX) && /view=proposals/.test(o.url()) && /project=150-fox-farm/.test(o.url()), JSON.stringify(vis));
     await o.selectOption("#pf", ""); await sleep(200);
     // link a proposal to a takeoff

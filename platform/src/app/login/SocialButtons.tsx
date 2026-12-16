@@ -1,6 +1,4 @@
 "use client";
-import { useState } from "react";
-import { supabaseBrowser } from "@/lib/supabase/client";
 import { useT } from "@/components/I18n";
 import { Rich } from "@/lib/i18n/rich";
 
@@ -23,22 +21,10 @@ const FOR_EVERYONE = process.env.NEXT_PUBLIC_GOOGLE_FOR_EVERYONE === "1";
 
 export default function SocialButtons({ next }: { next: string }) {
   const providers = enabledProviders();
-  const [err, setErr] = useState<string | null>(null);
   const t = useT();
   if (!providers.includes("google")) return null;
-  async function go() {
-    setErr(null);
-    const site = process.env.NEXT_PUBLIC_SITE_URL || window.location.origin;
-    const { error } = await supabaseBrowser().auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: `${site}/auth/callback?next=${encodeURIComponent(next)}`,
-        // hd = show only company accounts in Google's account picker
-        queryParams: FOR_EVERYONE ? { prompt: "select_account" } : { hd: STAFF_DOMAIN, prompt: "select_account" },
-      },
-    });
-    if (error) setErr(t("login.googleDown"));
-  }
+  // started by the server (src/app/auth/google/route.ts) so this page needn't carry the Supabase toolkit (speed 2026-12-16)
+  const go = () => { window.location.assign(`/auth/google?next=${encodeURIComponent(next)}`); };
   return (
     <div className="stack" style={{ gap: 12 }}>
       <section className="signin-group staff" aria-labelledby="staff-h">
@@ -47,7 +33,6 @@ export default function SocialButtons({ next }: { next: string }) {
         <button type="button" className="btn primary block" onClick={go}>
           <GoogleMark /> {FOR_EVERYONE ? t("login.googleAny") : t("login.google")}
         </button>
-        {err && <div className="notice bad">{err}</div>}
       </section>
       <div className="row faint" style={{ gap: 8 }}><hr className="grow" style={{ border: 0, borderTop: "1px solid var(--line)" }} />{t("login.or")}<hr className="grow" style={{ border: 0, borderTop: "1px solid var(--line)" }} /></div>
       <div>

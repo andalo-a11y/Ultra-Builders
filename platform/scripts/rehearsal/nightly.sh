@@ -75,6 +75,7 @@ suite views node scripts/rehearsal/views.cjs
 suite guests node scripts/rehearsal/guests.cjs
 suite shares node scripts/rehearsal/shares.cjs
 suite landing node scripts/rehearsal/landing.cjs
+suite signin-lite node scripts/rehearsal/signin-lite.cjs
 suite fixes node scripts/rehearsal/owner-fixes.cjs
 suite layout node scripts/rehearsal/layout.cjs
 suite reorder node scripts/rehearsal/reorder.cjs
