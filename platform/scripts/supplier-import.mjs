@@ -27,6 +27,11 @@
 //   --hub <hub.json>                   optional read-only Hub export {projects:[{id,name}], draws:[{project, status,
 //                                      requestedDate}]}: marks the invoices dated after each project's last draw that
 //                                      went out (the NEXT draw) and lists those without a file
+//   --from-hub                         read projects, draws and existing invoice records live from the Hub (read-only)
+//   --jobs hub / --save-jobs <file>    read the job table from the Hub (ops/supplierjobs) / put a local one there
+//   --merge                            with --apply: add this run's invoices to ops/supplierbills, keep the rest (nightly)
+//   --skip-unplaced                    emailed invoices whose job is not in the table are listed ("NEEDS A JOB"), not written
+//   (a supplier with "hold" in the job table: its emailed invoices are listed "WAITING ON OWNER", not written)
 //   --report <file.md> --preview <file.json>   where the dry-run report / the records it would write go
 //
 // Reads only: the statement, the pictures, the QuickBooks export (QuickBooks and Gmail are never called from here).
@@ -160,14 +165,26 @@ export function buildPlan(o) {
     const supplier = supplierOf(J, e.supplier) || e.supplier, no = String(e.no);
     const on = items.find((x) => x.supplier === supplier && x.no === no);
     if (on) { if (!on.files.length && e.file) on.files = [e.file]; continue; }
-    const pl = place(J.statementJobs, jobName(e.job), J.noJob), amount = r2(Number(e.total));
+    // where it goes: a place the nightly run read off the invoice (e.project / e.other, from the job table, never a guess),
+    // else the supplier's one Other jobs place (sc.other: fuel), else the statement job rules on e.job
+    const sc = (J.suppliers || []).find((s) => s.name === supplier) || {};
+    const pl = e.project ? { project: String(e.project), other: null, flag: null, unplaced: false }
+      : e.other ? { project: null, other: String(e.other), flag: null, unplaced: false }
+      : sc.other ? { project: null, other: sc.other, flag: null, unplaced: false }
+      : place(J.statementJobs, jobName(e.job), J.noJob);
+    const amount = r2(Number(e.total)), paid = e.paid === true;
+    // a supplier on hold (owner question open): its emailed invoices are listed, not written
+    if (sc.hold) { issues.push(`WAITING ON OWNER: ${supplier} ${no} (${e.date || "no date"}, ${money(amount)}) not added: ${sc.hold}`); continue; }
+    // nightly runs (--skip-unplaced): an invoice whose job is not in the table is not written anywhere, only listed
+    if (o.skipUnplaced && pl.unplaced) { issues.push(`NEEDS A JOB: ${supplier} ${no} (${e.date || "no date"}, ${money(amount)}) job "${e.job || ""}" is not in the job table; not added`); continue; }
     after.push(no);
+    const flags = [pl.flag, paid && (e.paidNote || "Paid when bought (owner)")].filter(Boolean);
     items.push({ supplier, source: "email", job: e.job || "", no, type: amount < 0 ? "credit" : "invoice", date: e.date || "", due: e.due || "", amount,
-      remaining: amount, owed: amount, paid: false, ...pl, flags: pl.flag ? [pl.flag] : [], files: e.file ? [e.file] : [] });
+      remaining: amount, owed: paid ? 0 : amount, paid, paidOn: paid ? String(e.paidOn || "") : undefined, ...pl, flags, files: e.file ? [e.file] : [] });
   }
   if (after.length) {
     const xs = items.filter((x) => x.source === "email");
-    recon.push({ what: `Invoices emailed after the statement (${xs.length}; not in the statement totals, owed in full)`, expected: r2(xs.reduce((a, x) => a + x.amount, 0)),
+    recon.push({ what: `Invoices emailed after the statement (${xs.length}; not in the statement totals, owed in full unless marked paid)`, expected: r2(xs.reduce((a, x) => a + (x.paid ? 0 : x.amount), 0)),
       got: r2(xs.reduce((a, x) => a + x.owed, 0)), ok: true });
   }
   const qboTot = {};
@@ -266,6 +283,32 @@ export function rollups(items) {
     if (x.noFile && x.owed !== 0) g.noFile++;
   }
   return [...m.values()].sort((a, b) => a.supplier.localeCompare(b.supplier) || b.owed - a.owed);
+}
+
+/** Nightly (--merge) runs add to the Unpaid Bills roll-up instead of replacing it: each row (supplier × project or
+ *  Other jobs place) keeps the invoices it had, an invoice in this run replaces the one with the same id (or leaves
+ *  the row when it is no longer owed), and owed / count are worked out again. Rows nothing is owed on are dropped. */
+export function mergeRollup(existing, add, meta = {}) {
+  const key = (r) => `${r.supplier}|${r.projectId || ""}|${r.project || ""}`;
+  const rows = new Map(), ex = existing && Array.isArray(existing.rows) ? existing.rows : [];
+  for (const r of ex) rows.set(key(r), { ...r, items: Array.isArray(r.items) ? r.items.slice() : [] });
+  const touched = new Set();
+  for (const r of add.rows || []) for (const it of r.allItems || r.items || []) touched.add(it.id);
+  for (const r of rows.values()) r.items = r.items.filter((it) => !touched.has(it.id));   // an invoice lives in one row only
+  for (const r of add.rows || []) {
+    const k = key(r); if (!rows.has(k)) rows.set(k, { supplier: r.supplier, project: r.project, projectId: r.projectId, other: r.other, owed: 0, n: 0, items: [] });
+    const g = rows.get(k); for (const it of r.items || []) if (it.owed !== 0) g.items.push(it);
+  }
+  const out = [];
+  for (const r of rows.values()) {
+    const { allItems, ...row } = r;
+    row.items.sort((p, q) => String(q.date).localeCompare(String(p.date)) || String(p.no).localeCompare(String(q.no), undefined, { numeric: true }));
+    row.owed = r2(row.items.reduce((a, it) => a + Number(it.owed || 0), 0)); row.n = row.items.length;
+    if (row.owed !== 0 || row.n) out.push(row);
+  }
+  out.sort((a, b) => a.supplier.localeCompare(b.supplier) || b.owed - a.owed);
+  return { asOf: (existing && existing.asOf) || meta.asOf || "", suppliers: [...new Set([...((existing && existing.suppliers) || []), ...out.map((r) => r.supplier)])],
+    rows: out, source: { ...((existing && existing.source) || {}), ...(meta.email ? { email: meta.email } : {}) }, importedAt: meta.importedAt || new Date().toISOString() };
 }
 
 // ---- 4. records ----
@@ -509,31 +552,86 @@ async function apply(plan, o) {
   // the Unpaid Bills roll-up
   for (const g of rollups(plan.items)) {
     rows.push({ supplier: g.supplier, project: g.project || g.other, projectId: g.project ? pid(g.project) : null, other: !g.project, owed: g.owed, n: g.nOpen,
-      items: g.items.filter((x) => x.owed !== 0).map((x) => { const a = (x.att || []).find((f) => f && f.kind === "invoice"); return { id: x.id, path: x.path || null, no: x.no, date: x.date, due: x.due, amount: r2(x.amount), owed: x.owed, file: a ? a.url : null, fileType: a ? a.contentType : null }; }).sort((p, q) => String(q.date).localeCompare(String(p.date)) || String(p.no).localeCompare(String(q.no), undefined, { numeric: true })) });   // newest first, like the Invoices list
+      items: g.items.filter((x) => x.owed !== 0).map((x) => { const a = (x.att || []).find((f) => f && f.kind === "invoice"); return { id: x.id, path: x.path || null, no: x.no, date: x.date, due: x.due, amount: r2(x.amount), owed: x.owed, file: a ? a.url : null, fileType: a ? a.contentType : null }; }).sort((p, q) => String(q.date).localeCompare(String(p.date)) || String(p.no).localeCompare(String(q.no), undefined, { numeric: true })), ...(o.merge ? { allItems: g.items.map((x) => ({ id: x.id })) } : {}) });   // newest first, like the Invoices list
   }
-  const doc = { asOf: o.asOf || "", suppliers: [...new Set(plan.items.map((x) => x.supplier))], rows: rows.filter((r) => r.owed !== 0 || r.n), source: { statement: o.statementDate || "", qbo: o.qboDate || "" }, importedAt: new Date().toISOString() };
   const [cur] = await rpc("hub_sync_get", { p_paths: [OPS_PATH] });
+  const doc = o.merge ? mergeRollup(cur && cur.version !== -1 ? cur.data : null, { rows }, { email: o.today || new Date().toISOString().slice(0, 10) })
+    : { asOf: o.asOf || "", suppliers: [...new Set(plan.items.map((x) => x.supplier))], rows: rows.filter((r) => r.owed !== 0 || r.n), source: { statement: o.statementDate || "", qbo: o.qboDate || "" }, importedAt: new Date().toISOString() };
   await rpc("hub_sync_write", { p_path: OPS_PATH, p_op: "set", p_data: doc, p_base: cur && cur.version !== -1 ? Number(cur.version) : -1 });
-  console.log(`apply: ${wrote} record(s) written, ${same} unchanged, ${kept} left alone (edited in the Hub), ${uploaded} file(s) uploaded, ${lined} put on a budget line (one accepted proposal); ${OPS_PATH} written`);
+  console.log(`apply: ${wrote} record(s) written, ${same} unchanged, ${kept} left alone (edited in the Hub), ${uploaded} file(s) uploaded, ${lined} put on a budget line (one accepted proposal); ${OPS_PATH} ${o.merge ? "merged (new invoices added, the rest kept)" : "written"}`);
   if (missing.size) console.log(`no Hub project named: ${[...missing].join(", ")}`);
+}
+
+// ---- the job table in the Hub (ops/supplierjobs): a nightly session starts from a fresh clone with no local copy ----
+export const JOBS_PATH = "ops/supplierjobs";
+async function syncRpc() {
+  const URL_ = (process.env.SUPABASE_URL || "").replace(/\/$/, ""), KEY = process.env.SUPABASE_PUBLISHABLE_KEY || "";
+  if (!URL_ || !KEY) throw new Error("set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY");
+  const headers = { apikey: KEY, "content-type": "application/json", "x-hub-sync-token": process.env.HUB_SYNC_TOKEN || "proxy-injected" };
+  return { URL_, rpc: async (name, body) => {
+    const r = await fetch(`${URL_}/rest/v1/rpc/${name}`, { method: "POST", headers, body: JSON.stringify(body) });
+    const t = await r.text(); if (!r.ok) throw new Error(`${name} failed (${r.status}): ${t.slice(0, 300)}`); return t ? JSON.parse(t) : null; } };
+}
+/** --from-hub: the read-only Hub inputs a nightly run needs, read live: projects, draws (for the next-draw / billed
+ *  marks) and every invoice record already there (so an invoice already on a project is never written twice). */
+async function readHub() {
+  const { rpc } = await syncRpc();
+  const st = (await rpc("hub_sync_get", { p_paths: ["ops/hubsync"] }))[0];
+  const paths = new Set(Object.keys((st && st.data && st.data.h) || {}));
+  for (let seq = Number(st && st.data && st.data.seq) || 0; ;) {
+    const rows = await rpc("hub_sync_changes", { p_after: seq, p_limit: 1000 }); if (!rows.length) break;
+    for (const c of rows) { if (c.op === "delete") paths.delete(c.path); else paths.add(c.path); }
+    seq = rows[rows.length - 1].seq;
+  }
+  const want = [...paths].filter((p) => /^projects\/[^/]+(\/(invoices|draws)\/[^/]+)?$/.test(p)), docs = [];
+  for (let i = 0; i < want.length; i += 400) for (const r of await rpc("hub_sync_get", { p_paths: want.slice(i, i + 400) })) if (r.version !== -1 && r.data) docs.push(r);
+  const hub = { projects: [], draws: [] }, existing = [];
+  for (const r of docs) {
+    const [, id, kind] = r.path.split("/");
+    if (!kind) hub.projects.push({ id, name: String(r.data.name || ""), categories: Array.isArray(r.data.categories) ? r.data.categories : [] });
+    else if (kind === "draws") hub.draws.push({ ...r.data, project: id });
+    else existing.push({ path: r.path, vendor: String(r.data.vendor || r.data.supplierGroup || ""), no: String(r.data.invoiceNo || "") });
+  }
+  console.log(`Hub read: ${hub.projects.length} projects, ${hub.draws.length} draws, ${existing.length} invoice records`);
+  return { hub, existing };
+}
+
+/** --jobs hub: read the table from the Hub, then run as usual. --save-jobs <file>: put a local table into the Hub. */
+async function jobsHub(A) {
+  const { URL_, rpc } = await syncRpc();
+  const [cur] = await rpc("hub_sync_get", { p_paths: [JOBS_PATH] });
+  if (A.saveJobs) {
+    const t = JSON.parse(readFileSync(A.saveJobs, "utf8"));
+    if (!Array.isArray(t.suppliers) || !Array.isArray(t.statementJobs)) throw new Error("not a job table (needs suppliers and statementJobs)");
+    if (URL_.includes(PROD_REF) && process.env.SUPPLIER_IMPORT_OWNER_OK !== "yes") throw new Error("production: needs SUPPLIER_IMPORT_OWNER_OK=yes");
+    await rpc("hub_sync_write", { p_path: JOBS_PATH, p_op: "set", p_data: { ...t, updatedAt: new Date().toISOString() }, p_base: cur && cur.version !== -1 ? Number(cur.version) : -1 });
+    console.log(`${JOBS_PATH} saved (${t.suppliers.length} suppliers, ${t.statementJobs.length} statement jobs)`); return;
+  }
+  if (!cur || cur.version === -1 || !cur.data) throw new Error(`no job table in the Hub at ${JOBS_PATH} (save one with --save-jobs)`);
+  const argv = process.argv.slice(2), i = argv.indexOf("--jobs"); argv.splice(i, 2);
+  const B = args(argv); B.jobsJson = cur.data; return mainWith(B);
 }
 
 // ---- main ----
 function args(argv) {
-  const o = { images: [], dry: !argv.includes("--apply"), onlyFlags: argv.includes("--only-flags") };
+  const o = { images: [], dry: !argv.includes("--apply"), onlyFlags: argv.includes("--only-flags"), merge: argv.includes("--merge"), skipUnplaced: argv.includes("--skip-unplaced"), fromHub: argv.includes("--from-hub") };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], v = argv[i + 1];
     if (a === "--images") { o.images.push({ map: v }); i++; }
     else if (a === "--imgdir") { o.images[o.images.length - 1].dir = v; i++; }
-    else if (/^--(statement|qbo|files|jobs|paid-through|paid-on|projects|report|preview|hub|invoices|existing|today)$/.test(a)) { o[a.slice(2).replace(/-(\w)/g, (m, c) => c.toUpperCase())] = v; i++; }
+    else if (/^--(statement|qbo|files|jobs|paid-through|paid-on|projects|report|preview|hub|invoices|existing|today|save-jobs)$/.test(a)) { o[a.slice(2).replace(/-(\w)/g, (m, c) => c.toUpperCase())] = v; i++; }
   }
   return o;
 }
 async function main() {
   const A = args(process.argv.slice(2));
+  if (A.jobs === "hub" || A.saveJobs) return jobsHub(A);
+  return mainWith(A);
+}
+async function mainWith(A) {
   const jobsFile = A.jobs || resolve(dirname(new URL(import.meta.url).pathname), "supplier-jobs.json");
-  if (!existsSync(jobsFile)) { console.error(`no job table at ${jobsFile} (see scripts/supplier-jobs.example.json)`); process.exit(1); }
-  const jobs = JSON.parse(readFileSync(jobsFile, "utf8"));
+  if (!A.jobsJson && !existsSync(jobsFile)) { console.error(`no job table at ${jobsFile} (see scripts/supplier-jobs.example.json)`); process.exit(1); }
+  const jobs = A.jobsJson || JSON.parse(readFileSync(jobsFile, "utf8"));
   let statement = null, statementDate = "";
   if (A.statement) {
     const txt = /\.pdf$/i.test(A.statement) ? execFileSync("pdftotext", ["-layout", A.statement, "-"], { encoding: "utf8", maxBuffer: 64 << 20 }) : readFileSync(A.statement, "utf8");
@@ -543,11 +641,12 @@ async function main() {
   const images = A.images.map((x) => ({ map: JSON.parse(readFileSync(x.map, "utf8")), dir: resolve(x.dir || dirname(x.map)) }));
   const qbo = A.qbo ? JSON.parse(readFileSync(A.qbo, "utf8")) : [];
   const files = A.files ? JSON.parse(readFileSync(A.files, "utf8")) : {};
-  const hub = A.hub ? JSON.parse(readFileSync(A.hub, "utf8")) : null;   // read-only Hub export: projects + draws
+  const live = A.fromHub ? await readHub() : null;
+  const hub = live ? live.hub : A.hub ? JSON.parse(readFileSync(A.hub, "utf8")) : null;   // read-only Hub export: projects + draws
   const invoices = A.invoices ? JSON.parse(readFileSync(A.invoices, "utf8")) : [];
-  const existing = A.existing ? JSON.parse(readFileSync(A.existing, "utf8")) : [];   // read-only: invoice records already in the Hub [{path, vendor, no}]
-  const plan = buildPlan({ jobs, statement, images, qbo, files, invoices, existing, paidThrough: A.paidThrough, paidOn: A.paidOn, hub, today: A.today });
-  const o = { statementDate, paidOn: A.paidOn, today: A.today, ignoreBefore: ignoreBefore(A.today), onlyFlags: !!A.onlyFlags, asOf: statement ? statement.asOf : "", projects: A.projects ? JSON.parse(readFileSync(A.projects, "utf8")) : null,
+  const existing = live ? live.existing : A.existing ? JSON.parse(readFileSync(A.existing, "utf8")) : [];   // read-only: invoice records already in the Hub [{path, vendor, no}]
+  const plan = buildPlan({ jobs, statement, images, qbo, files, invoices, existing, skipUnplaced: A.skipUnplaced, paidThrough: A.paidThrough, paidOn: A.paidOn, hub, today: A.today });
+  const o = { statementDate, paidOn: A.paidOn, today: A.today, merge: A.merge, ignoreBefore: ignoreBefore(A.today), onlyFlags: !!A.onlyFlags, asOf: statement ? statement.asOf : "", projects: A.projects ? JSON.parse(readFileSync(A.projects, "utf8")) : null,
     creditsNote: jobs.creditsNote, answers: jobs._answers, noFileNote: "Builders FirstSource files are the invoice pictures inside the statements (all open ones found). For QuickBooks bills the file is the bill's attachment in QuickBooks (record keeps the bill id) and, for Ace Hardware, the store's e-mail \"Invoice <number>\" (the QuickBooks memo \"Fwd: Invoice …\" names it). They are not downloaded yet: download them read-only into a folder and list them with --files before --apply, or the records are made without a file and draws say \"No file\".",
     sources: [statement && `Builders FirstSource statement ${statementDate} (open items as of ${statement.asOf})`, qbo.length && `QuickBooks export (${qbo.length} unpaid bills)`, A.paidThrough && `items due on or before ${A.paidThrough} counted as paid ${A.paidOn || ""}`, invoices.length && `${invoices.length} emailed invoice copies`, hub && `Hub draws read-only (${(hub.draws || []).length} draws)`].filter(Boolean).join("; ") };
   const nLines = budgetLines(plan.items, hub); if (hub && hub.estimates) console.log(`budget lines: ${nLines} invoice(s) would go on a line automatically`);

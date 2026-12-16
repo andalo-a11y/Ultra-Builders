@@ -1,7 +1,7 @@
 // Unit tests for scripts/supplier-import.mjs (docs/plans/supplier-materials.md). Made-up data only: a fake statement in
 // the `pdftotext -layout` shape, a fake QuickBooks export and a fake job table.
 import assert from "node:assert/strict";
-import { parseStatement, buildPlan, rollups, recordOf, report, place, supplierOf, lastSentDraws, ignoreBefore, lineOf, budgetLines, hashOf } from "./supplier-import.mjs";
+import { parseStatement, buildPlan, rollups, recordOf, report, place, supplierOf, lastSentDraws, ignoreBefore, lineOf, budgetLines, hashOf, mergeRollup } from "./supplier-import.mjs";
 
 const pad = (s, n) => s + " ".repeat(Math.max(2, n - s.length));
 const txn = (d, type, desc, due, amt) => " " + pad(d, 16) + pad(type, 27) + pad(desc, 52) + pad(due || "", 23) + pad(amt, 30) + amt;
@@ -184,5 +184,44 @@ assert.match(md60, /STILL OWED \(1, \$160\.00\)[\s\S]*#OLD2/);
   assert.equal(hashOf(rec), hashOf({ ...rec, category: "intfin", lineAuto: false }), "a person moving the line is not a change to the import's own fields");
   assert.equal(items[1].line, null); assert.equal(items[2].line, undefined, "not on a Hub project: nothing");
   assert.match(report({ items: items.map((x) => ({ ...x, flags: [], owed: x.amount, type: "invoice", where: x.project || "Other", files: [] })), recon: [], issues: [] }, {}), /## Budget lines \(1 set automatically, 1 left in "Not on a line yet"\)[\s\S]*#9 · Made-Up House → Framing & Structural \(auto\)/);
+}
+
+// ---- nightly run: emailed invoices placed by the run, fuel to its one Other place, paid-by-card, and the merge ----
+{
+  const J = { ...JOBS, suppliers: [...JOBS.suppliers, { name: "Fuel Express", match: "fuel\\s*express", other: "All jobs (fuel)" }] };
+  const p = buildPlan({ jobs: J, statement: null, images: [], qbo: [], files: {}, invoices: [
+    { supplier: "Ace Hardware", no: "D9", date: "2026-12-12", due: "2027-01-10", job: "PO 225", project: "Rehearsal House", total: 12.5, file: "" },
+    { supplier: "Ace Hardware", no: "D10", date: "2026-12-13", due: "2027-01-10", job: "OFFICE", other: "Shop / no job", total: 7, paid: true, paidNote: "Paid by card at the store" },
+    { supplier: "Fuel Express", no: "F1", date: "2026-12-14", due: "2026-12-21", job: "", total: 40 },
+    { supplier: "Builders FirstSource", no: "B1", date: "2026-12-14", due: "2027-01-10", job: "NOPE-1", total: 5 },
+  ] });
+  const by = (n) => p.items.find((x) => x.no === n);
+  assert.equal(by("D9").project, "Rehearsal House");
+  assert.equal(by("D10").other, "Shop / no job"); assert.equal(by("D10").owed, 0); assert.equal(by("D10").paid, true);
+  assert.match(recordOf(by("D10"), {}).notes, /Paid by card/); assert.equal(recordOf(by("D10"), {}).apAmount, 0);
+  assert.equal(by("F1").other, "All jobs (fuel)", "fuel goes to its one Other jobs place");
+  assert.equal(by("B1").unplaced, true, "an unknown job is never guessed");
+  const q = buildPlan({ jobs: J, statement: null, images: [], qbo: [], files: {}, skipUnplaced: true, invoices: [
+    { supplier: "Builders FirstSource", no: "B1", date: "2026-12-14", job: "NOPE-1", total: 5 }, { supplier: "Builders FirstSource", no: "B2", date: "2026-12-14", job: "", total: 6 },
+    { supplier: "Builders FirstSource", no: "B3", date: "2026-12-14", job: "REHEARSAL ONE-1: 1 Test Way", total: 7 }] });
+  assert.deepEqual(q.items.map((x) => x.no), ["B3"], "nightly: only invoices with a known job are added");
+  assert.equal(q.issues.filter((i) => /^NEEDS A JOB/.test(i)).length, 2);
+  const h = buildPlan({ jobs: { ...J, suppliers: J.suppliers.map((x) => x.name === "Ace Hardware" ? { ...x, hold: "Capital One question" } : x) }, statement: null, images: [], qbo: [], files: {},
+    invoices: [{ supplier: "Ace Hardware", no: "D11", date: "2026-12-17", job: "OFFICE", other: "Shop / no job", total: 3 }] });
+  assert.equal(h.items.length, 0, "a supplier on hold is not written"); assert.match(h.issues[0], /^WAITING ON OWNER: Ace Hardware D11/);
+
+  const old = { asOf: "2026-11-25", suppliers: ["Builders FirstSource"], source: { statement: "2026-11-30" }, rows: [
+    { supplier: "Builders FirstSource", project: "Rehearsal House", projectId: "rh", other: false, owed: 30, n: 2, items: [{ id: "a", no: "1", date: "2026-11-01", owed: 10 }, { id: "b", no: "2", date: "2026-11-02", owed: 20 }] },
+    { supplier: "Ace Hardware", project: "Shop / no job", projectId: null, other: true, owed: 5, n: 1, items: [{ id: "c", no: "3", date: "2026-11-03", owed: 5 }] } ] };
+  const m = mergeRollup(old, { rows: [
+    { supplier: "Builders FirstSource", project: "Rehearsal House", projectId: "rh", other: false, items: [{ id: "d", no: "4", date: "2026-12-14", owed: 7 }, { id: "b", no: "2", date: "2026-11-02", owed: 15 }], allItems: [{ id: "d" }, { id: "b" }] },
+    { supplier: "Ace Hardware", project: "Shop / no job", projectId: null, other: true, items: [], allItems: [{ id: "c" }] } ] }, { email: "2026-12-16", importedAt: "T" });
+  const bfs = m.rows.find((r) => r.supplier === "Builders FirstSource");
+  assert.deepEqual(bfs.items.map((x) => x.id), ["d", "b", "a"], "old invoices kept, new one added, newest first");
+  assert.equal(bfs.owed, 32); assert.equal(bfs.n, 3);
+  assert.equal(m.rows.length, 1, "a row with nothing owed any more is dropped (c was paid)");
+  assert.equal(m.asOf, "2026-11-25"); assert.deepEqual(m.source, { statement: "2026-11-30", email: "2026-12-16" }); assert.equal(m.importedAt, "T");
+  assert.ok(!("allItems" in bfs));
+  assert.equal(mergeRollup(null, { rows: [] }).rows.length, 0);
 }
 console.log("supplier import tests passed");
