@@ -1294,6 +1294,7 @@ const es: Record<Key, string> = {
   "hub.offline.money": "Sin conexión: los cambios de dinero necesitan conexión",
   "hub.clock.loading": "Cargando el reloj…",
   "hub.clock.failed": "El reloj no cargó. Revise su señal e inténtelo otra vez.",
+  "hub.clock.slow": "Sigue cargando… la primera vez después de un rato puede tardar unos segundos.",
   "hub.clock.retry": "Intentar otra vez",
   "hub.clock.offline": "Sin señal: el reloj necesita conexión. Inténtelo otra vez cuando tenga señal.",
   "hub.clock.in": "Marcar entrada",

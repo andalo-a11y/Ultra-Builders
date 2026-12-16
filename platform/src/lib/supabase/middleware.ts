@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { claimsOptions } from "@/lib/supabase/jwks";
 
 const PUBLIC = ["/login", "/auth", "/invite", "/setup", "/manifest.webmanifest", "/sw.js"];
 
@@ -52,7 +53,7 @@ export async function updateSession(request: NextRequest, extraHeaders: Record<s
   );
   // getClaims checks the signed login token here (keys fetched once and cached), instead of asking
   // the auth server on every request; it refreshes an expired session the same way getUser did.
-  const { data: auth } = await supabase.auth.getClaims();
+  const { data: auth } = await supabase.auth.getClaims(undefined, claimsOptions);
   const user = auth?.claims?.sub ? auth.claims : null;
   const path = request.nextUrl.pathname;
   if (!user && !PUBLIC.some((p) => path.startsWith(p))) {

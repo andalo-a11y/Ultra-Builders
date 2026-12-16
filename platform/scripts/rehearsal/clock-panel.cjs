@@ -63,6 +63,21 @@ async function closePanel(p) {
       await p.locator("#ub-ck-ld button").click().catch(() => {});
       const back = await frameText(p);
       check("owner: Try again brings the clock back", !!back && await p.locator("#ub-ck-ld").isHidden());
+      // a slow server (2026-12-16: a cold server copy on Netlify takes 6-7 s, one load took 31 s): closing and opening
+      // the card again while it's still loading must not throw the load away and start over (the live log showed the
+      // first load cancelled at 2.3 s), and after 8 s the card says it's still loading instead of a bare spinner
+      await closePanel(p);
+      let asked = 0;
+      await p.route("**/clock/embed**", async (r) => { if (r.request().resourceType() === "document") asked++; await H.sleep(10000); await r.continue().catch(() => {}); });
+      await p.evaluate(() => window.dispatchEvent(new CustomEvent("ub-clock:sync", { detail: {} })));
+      const t0 = Date.now();
+      await openPanel(p); await H.sleep(800); await closePanel(p); await H.sleep(600); await openPanel(p);
+      await H.sleep(Math.max(0, 9300 - (Date.now() - t0)));
+      const slowMsg = await p.locator("#ub-ck-ld").innerText().catch(() => "");
+      check("owner: a slow load says it's still loading after 8 s", /Still loading|Sigue cargando/.test(slowMsg), slowMsg.slice(0, 120));
+      const slowBack = await H.waitFor(async () => !!(await frameText(p)), 20000, 500);
+      check("owner: closing and reopening while it loads doesn't start over (one request), and the clock arrives", slowBack && asked === 1, `requests ${asked}, ${Math.round((Date.now() - t0) / 1000)} s`);
+      await p.unroute("**/clock/embed**");
     }
     check(`${who}: no page errors`, !p.errs.filter((e) => !/ERR_FAILED|clock\/embed/.test(e)).length && !frameErrs.some((e) => /Minified React|hydrat|Refused|Content Security/i.test(e)), [...p.errs, ...frameErrs].join(" | ").slice(0, 300));
     await p.context().close();

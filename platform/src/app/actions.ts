@@ -7,6 +7,7 @@ import { ACTIVE_COMPANY_COOKIE, getCtx } from "@/lib/context";
 import type { CompanyRole, GuestRole, Item, Prefs, Visibility } from "@/lib/types";
 import { WALLPAPERS, type Branding } from "@/lib/branding";
 import { LANG_COOKIE, isLang, type Lang } from "@/lib/i18n";
+import { claimsOptions } from "@/lib/supabase/jwks";
 
 // Every action runs as the signed-in user. The database's company-wall rules decide
 // whether it is allowed; errors come back as plain messages for the screen.
@@ -60,7 +61,7 @@ export async function setMyLang(lang: Lang): Promise<Result> {
   if (!isLang(lang)) return { ok: false, error: "Unknown language." };
   (await cookies()).set(LANG_COOKIE, lang, { path: "/", httpOnly: true, sameSite: "lax", secure: true, maxAge: 60 * 60 * 24 * 365 });
   const sb = await supabaseServer();
-  const { data: auth } = await sb.auth.getClaims();
+  const { data: auth } = await sb.auth.getClaims(undefined, claimsOptions);
   if (auth?.claims?.sub) {
     const { error } = await sb.rpc("set_my_lang", { p_lang: lang });
     if (error) return fail(error);

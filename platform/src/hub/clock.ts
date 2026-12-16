@@ -105,7 +105,7 @@ function paint(){btn.setAttribute("data-on",String(!!st.on));btn.setAttribute("d
   document.querySelectorAll("[data-ub-clock-project]").forEach(function(el){el.textContent=st.project||"";});
   document.querySelectorAll("[data-ub-clock-dot]").forEach(function(el){el.setAttribute("data-on",String(!!st.on));});}
 paint();setInterval(paint,30000);
-var open=false,dock=null,scrim=null,frame=null,panel=null,ld=null,loaded=null,loadedAt=0,ready=false,failT=0,lunch=null,errMsg="";
+var open=false,dock=null,scrim=null,frame=null,panel=null,ld=null,loaded=null,loadedAt=0,ready=false,failT=0,slowT=0,failed=false,retried=false,lunch=null,errMsg="";
 function phone(){return matchMedia("(max-width:760px)").matches;}
 function pid(){var s=document.getElementById("proj-sel");var v=s&&s.value;return v&&v.indexOf("__")!==0?String(v).slice(0,200):"";}
 function src(){var p=pid();return "/clock/embed"+(p?"?project="+encodeURIComponent(p):"");}
@@ -123,23 +123,31 @@ function build(){
   // never an empty card. The frame is also loaded in the background once the Hub is idle, so it opens instantly.
   ld=document.createElement("div");ld.id="ub-ck-ld";ld.hidden=true;ld.setAttribute("aria-live","polite");
   frame.addEventListener("load",function(){if(!frame.getAttribute("src"))return;var ok=false;try{ok=frame.contentWindow.location.pathname.indexOf("/clock/embed")===0;}catch(e){}
-    if(!ok)fail();else{clearTimeout(failT);failT=setTimeout(function(){if(!ready)fail();},8000);}});
+    if(!ok)fail();else{clearTimeout(failT);failT=setTimeout(function(){if(!ready)fail();},12000);}});
   panel=document.createElement("div");panel.id="ub-ck-off";panel.hidden=true;panel.setAttribute("aria-live","polite");
   dock.appendChild(g);dock.appendChild(h);dock.appendChild(frame);dock.appendChild(ld);dock.appendChild(panel);document.body.appendChild(scrim);document.body.appendChild(dock);drag(g);
 }
 function show(v){
   if(v===open)return;open=v;if(v&&!dock)build();
-  if(v){if(OB&&navigator.onLine===false)mode(true);else{mode(false);var s=src();if(loaded!==s||!ready||Date.now()-loadedAt>300000)load(s);}var ask=document.getElementById("ub-ask");if(ask&&ask.getAttribute("aria-expanded")==="true")ask.click();}
+  if(v){if(OB&&navigator.onLine===false)mode(true);else{mode(false);var s=src();if(loaded!==s||failed||(ready&&Date.now()-loadedAt>300000)){retried=false;load(s);}}var ask=document.getElementById("ub-ask");if(ask&&ask.getAttribute("aria-expanded")==="true")ask.click();}
   dock.setAttribute("data-open",String(v));scrim.setAttribute("data-open",String(v));dock.inert=!v;
   btn.setAttribute("aria-expanded",String(v));document.documentElement.classList.toggle("ub-ck-open",v);
   if(v){if(!phone())try{frame.focus();}catch(e){}}else if(dock.contains(document.activeElement)||document.activeElement===frame)btn.focus({preventScroll:true});
 }
-function load(s){ready=false;loaded=s;loadedAt=Date.now();clearTimeout(failT);
-  if(ld){ld.hidden=false;ld.removeAttribute("data-failed");ld.textContent="";ld.appendChild(el("div","ub-ck-spin"));ld.appendChild(el("p","",L("hub.clock.loading")));}
-  failT=setTimeout(function(){if(!ready)fail();},20000);frame.src=s;}
-function fail(){if(ready||!ld)return;clearTimeout(failT);ld.hidden=false;ld.setAttribute("data-failed","true");ld.textContent="";
+// 2026-12-16 (owner: "still isn't loading in the side bar"; Netlify logs: a cold server copy takes 6-7 s to start and one
+// /clock/embed took 31 s): opening the card while the background load is still on its way no longer throws that load
+// away and starts again (the log showed it cancelled at 2.3 s and restarted); after 8 s the card says it is still
+// loading; a load that fails (no answer in 45 s, or a page that never says it's ready) is tried once more by itself
+// before "didn't load" shows.
+function load(s){ready=false;failed=false;loaded=s;loadedAt=Date.now();clearTimeout(failT);clearTimeout(slowT);
+  if(ld){ld.hidden=false;ld.removeAttribute("data-failed");ld.textContent="";ld.appendChild(el("div","ub-ck-spin"));var m=el("p","",L(retried?"hub.clock.slow":"hub.clock.loading"));ld.appendChild(m);
+    slowT=setTimeout(function(){if(!ready)m.textContent=L("hub.clock.slow");},8000);}
+  failT=setTimeout(function(){if(!ready)fail();},45000);frame.src=s;}
+function fail(){if(ready||!ld)return;clearTimeout(failT);clearTimeout(slowT);
+  if(!retried&&navigator.onLine!==false){retried=true;load(src());return;}
+  failed=true;ld.hidden=false;ld.setAttribute("data-failed","true");ld.textContent="";
   ld.appendChild(el("p","",L("hub.clock.failed")));var b=el("button","ub-ck-go",L("hub.clock.retry"));b.type="button";
-  b.addEventListener("click",function(){load(src());});ld.appendChild(b);var a=el("a","",L("hub.clock.page"));a.href="/time";ld.appendChild(a);}
+  b.addEventListener("click",function(){retried=false;load(src());});ld.appendChild(b);var a=el("a","",L("hub.clock.page"));a.href="/time";ld.appendChild(a);}
 function drag(g){
   var s=null;
   g.addEventListener("pointerdown",function(e){s={y:e.clientY,t:performance.now(),dy:0};g.setPointerCapture(e.pointerId);dock.style.transition="none";frame.style.pointerEvents="none";});
@@ -197,7 +205,7 @@ btn.addEventListener("click",function(){if(!open&&offline())return;show(!open);}
 document.addEventListener("click",function(e){var t=e.target.closest&&e.target.closest("[data-ub-clock]");if(t){e.preventDefault();if(offline())return;show(true);}});
 addEventListener("message",function(e){
   if(e.origin!==O||!frame||e.source!==frame.contentWindow)return;var d=e.data||{};
-  if(d.type==="ub-clock:state"){ready=true;clearTimeout(failT);if(ld)ld.hidden=true;server={on:d.on===true,project:typeof d.project==="string"?d.project.slice(0,200):"",ref:typeof d.ref==="string"?d.ref.slice(0,200):"",since:typeof d.since==="string"?d.since.slice(0,40):""};st=server;applyPending();paint();}
+  if(d.type==="ub-clock:state"){ready=true;failed=false;retried=false;clearTimeout(failT);clearTimeout(slowT);if(ld)ld.hidden=true;server={on:d.on===true,project:typeof d.project==="string"?d.project.slice(0,200):"",ref:typeof d.ref==="string"?d.ref.slice(0,200):"",since:typeof d.since==="string"?d.since.slice(0,40):""};st=server;applyPending();paint();}
   else if(d.type==="ub-clock:close")show(false);
 });
 addEventListener("keydown",function(e){if(e.key==="Escape"&&open){show(false);}});

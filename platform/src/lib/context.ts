@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { supabaseServer } from "./supabase/server";
 import type { Company, CompanyRole, Guest, Prefs } from "./types";
 import type { Branding } from "./branding";
+import { claimsOptions } from "@/lib/supabase/jwks";
 
 export const ACTIVE_COMPANY_COOKIE = "ub_company";
 // what companies looked like before logos and backgrounds existed (0015 gives existing companies the same)
@@ -23,7 +24,7 @@ export interface Ctx {
 export const getCtx = cache(async (): Promise<Ctx> => {
   const sb = await supabaseServer();
   // Signed login token, checked locally (no auth-server round trip). The database checks it again.
-  const { data: auth } = await sb.auth.getClaims();
+  const { data: auth } = await sb.auth.getClaims(undefined, claimsOptions);
   const claims = auth?.claims;
   if (!claims?.sub) redirect("/login");
   const user = { id: claims.sub, email: typeof claims.email === "string" ? claims.email : "" };

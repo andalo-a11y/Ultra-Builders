@@ -1313,6 +1313,7 @@ const en = {
   "hub.offline.money": "You’re offline: money changes need a connection",
   "hub.clock.loading": "Loading the clock…",
   "hub.clock.failed": "The clock didn't load. Check your signal, then try again.",
+  "hub.clock.slow": "Still loading… the first open after a while can take a few seconds.",
   "hub.clock.retry": "Try again",
   "hub.clock.offline": "No signal: the clock needs a connection. Try again when you have signal.",
   "hub.clock.in": "Clock in",
