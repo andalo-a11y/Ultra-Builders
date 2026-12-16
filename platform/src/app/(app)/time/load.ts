@@ -46,4 +46,22 @@ export async function loadClock(sb: SupabaseClient, ctx: { userId: string; activ
   let raw = (mine ?? []) as TimeEntry[], crewNow = mgrCrew;
   if (sweptSome) {
     const [again, crewAgain] = await Promise.all([mineQ(), manager ? sb.rpc("time_crew", { p_company: cid }) : Promise.resolve(mgrCrew)]);
-    if (again.error) throw new Error("time entries could not
+    if (again.error) throw new Error("time entries could not be read");
+    raw = (again.data ?? []) as TimeEntry[]; crewNow = crewAgain;
+  }
+  // name of whoever clocked me in (profiles of coworkers are visible to staff)
+  const byIds = [...new Set(raw.map((e) => e.clocked_by).filter(Boolean))] as string[];
+  const [entries, { data: who }, { data: crew }] = await Promise.all([
+    withSentTimes(sb, raw),
+    byIds.length ? sb.from("profiles").select("id, full_name").in("id", byIds) : Promise.resolve({ data: [] as { id: string; full_name: string | null }[] }),
+    manager ? Promise.resolve(crewNow) : foreman ? sb.rpc("time_crew", { p_company: cid }) : Promise.resolve({ data: null }),
+  ]);
+  const names = Object.fromEntries((who ?? []).map((p) => [p.id as string, (p.full_name as string) ?? ""]));
+  const pinned = new Set((sites ?? []).map((s) => s.project_ref as string));
+  return {
+    manager,
+    agreed: !!consent, entries, names, inAt,
+    crew: crew && (crew as CrewRow[]).length ? (crew as CrewRow[]) : null,
+    projects: projects.map((p) => ({ id: p.id, name: p.name, address: p.address, pinned: pinned.has(p.id) })),
+  };
+}
