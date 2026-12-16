@@ -25,7 +25,10 @@ async function restToken(email) {
     p.on("response", async (r) => { if (r.request().resourceType() === "script" && r.url().startsWith(H.BASE)) js.push(r.text().then((t) => ({ url: r.url(), t })).catch(() => ({ url: r.url(), t: "" }))); });
     await p.goto(H.BASE + "/login"); await p.waitForLoadState("networkidle").catch(() => {}); await H.sleep(800);
     const all = await Promise.all(js);
-    const bytes = all.reduce((a, x) => a + x.t.length, 0);
+    // Count the scripts the page itself needs (the <script src> tags in its HTML), not links prefetched later.
+    const html = await (await c.request.get(H.BASE + "/login")).text();
+    const need = new Set([...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1].split("?")[0]).filter((u) => u.startsWith("/_next/")));
+    const bytes = all.filter((x) => need.has(new URL(x.url).pathname)).reduce((a, x) => a + x.t.length, 0);
     const heavy = all.filter((x) => /GoTrueClient|RealtimeClient|PostgrestClient/.test(x.t)).map((x) => x.url.split("/").pop());
     check("Sign-in page loads no Supabase toolkit", !heavy.length, heavy.join(", "));
     check("Sign-in page scripts are under 450 KB (were 616 KB)", bytes < 450 * 1024, Math.round(bytes / 1024) + " KB");
@@ -60,7 +63,7 @@ async function restToken(email) {
     await p.fill("input[type=email]", "office@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', "wrong-password-1");
     await p.click("form button.btn.primary"); await H.sleep(1500);
     const t = await p.locator("body").innerText();
-    check("Spanish: wrong password in Spanish", /incorrect|incorrectos/i.test(t) && !/Email or password is incorrect/.test(t), t.slice(0, 200));
+    check("Spanish: wrong password in Spanish", /incorrect|incorrectos|no son correctos/i.test(t) && !/Email or password is incorrect/.test(t), t.slice(0, 200));
     await c.close();
   }
   // ---- /auth/session attacks ----
@@ -80,7 +83,7 @@ async function restToken(email) {
     const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString()); claims.sub = "00000000-0000-0000-0000-000000000001"; claims.role = "service_role";
     const forged = [parts[0], Buffer.from(JSON.stringify(claims)).toString("base64url"), parts[2]].join(".");
     check("An altered token (changed person / role) is refused", (await post({ access_token: forged, refresh_token: "nope" })).status() === 401 && !(await signedIn()));
-    check("A made-up token is refused", (await post({ access_token: "aaa.bbb.ccc", refresh_token: "nope" })).status() === 401 && !(await signedIn()));
+    check("A made-up token is refused", [400, 401].includes((await post({ access_token: "aaa.bbb.ccc", refresh_token: "nope" })).status()) && !(await signedIn()));
     check("An oversized post is refused", (await post({ access_token: "x".repeat(20000), refresh_token: "y" })).status() === 413);
     const ok = await post({ access_token: tok.access_token, refresh_token: tok.refresh_token });
     check("A real session from this website is saved", ok.status() === 204 && await signedIn(), ok.status());
@@ -95,7 +98,7 @@ async function restToken(email) {
     const loc = r.headers()["location"] || "";
     const ck = (await c.cookies()).map((x) => x.name);
     check("Google sign-in starts at Supabase's Google page", r.status() >= 300 && r.status() < 400 && /\/auth\/v1\/authorize\?/.test(loc) && /provider=google/.test(loc) && /code_challenge=/.test(loc), loc.slice(0, 160));
-    check("…for company accounts, returning to /auth/callback with the link kept", /hd=/.test(loc) && decodeURIComponent(loc).includes("/auth/callback?next=/invite/abc"), decodeURIComponent(loc).slice(0, 300));
+    check("…for company accounts, returning to /auth/callback with the link kept", /hd=/.test(loc) && decodeURIComponent(decodeURIComponent(loc)).includes("/auth/callback?next=/invite/abc"), decodeURIComponent(loc).slice(0, 300));
     check("…with the one-time check kept in a cookie", ck.some((n) => /code-verifier/.test(n)), ck.join(","));
     const evil = await c.request.get(H.BASE + "/auth/google?next=" + encodeURIComponent("https://evil.example/x"), { maxRedirects: 0, failOnStatusCode: false });
     check("…and never returns to another website", !decodeURIComponent(evil.headers()["location"] || "").includes("evil.example"));

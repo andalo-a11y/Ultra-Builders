@@ -22,8 +22,9 @@ export async function POST(req: NextRequest) {
   if (typeof access_token !== "string" || typeof refresh_token !== "string" || !access_token || !refresh_token
     || access_token.length > 8192 || refresh_token.length > 1024) return no(400);
   const sb = await supabaseServer();
-  const { data, error } = await sb.auth.setSession({ access_token, refresh_token });
-  if (error || !data.user) return no(401);
+  // A token that isn't a real JWT makes setSession throw; treat it like any other refused token.
+  const res = await sb.auth.setSession({ access_token, refresh_token }).catch(() => null);
+  if (!res || res.error || !res.data.user) return no(401);
   return no(204);
 }
 export const GET = () => no(405);

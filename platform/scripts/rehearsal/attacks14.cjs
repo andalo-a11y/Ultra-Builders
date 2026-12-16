@@ -206,7 +206,7 @@ const apiFrom = (p, url, init) => p.evaluate(async ([url, init]) => { const r = 
       await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
       await Promise.all([p.waitForURL(/home|my-work|hub|projects|welcome/, { timeout: 20000 }).catch(() => {}), p.click("form button.btn.primary")]);
       if (!/\/login/.test(p.url())) break;
-      console.log(`  (sign-in for ${who} refused, probably the sign-in rate limit; waiting 40 s)`); await sleep(40000);
+      console.log(`  (sign-in for ${who} refused, probably the sign-in rate limit; waiting 40 s) — ${((await p.locator("[role=alert], .notice").allInnerTexts().catch(() => [])).join(" | ") || "no message").slice(0, 200)}`); await sleep(40000);
     }
     check(`signed in as ${who}`, !/\/login/.test(p.url()), p.url());
     // someone else's test may have reset this person's language: answer "Choose your language" the way a person would
