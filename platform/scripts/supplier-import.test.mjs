@@ -208,6 +208,9 @@ assert.match(md60, /STILL OWED \(1, \$160\.00\)[\s\S]*#OLD2/);
   assert.equal(q.issues.filter((i) => /^NEEDS A JOB/.test(i)).length, 2);
   const h = buildPlan({ jobs: { ...J, suppliers: J.suppliers.map((x) => x.name === "Ace Hardware" ? { ...x, hold: "Capital One question" } : x) }, statement: null, images: [], qbo: [], files: {},
     invoices: [{ supplier: "Ace Hardware", no: "D11", date: "2026-12-17", job: "OFFICE", other: "Shop / no job", total: 3 }] });
+  const pc = buildPlan({ jobs: { ...J, suppliers: J.suppliers.map((x) => x.name === "Ace Hardware" ? { ...x, paidWhenBought: "Paid by card when bought" } : x) }, statement: null, images: [], qbo: [], files: {},
+    invoices: [{ supplier: "Ace Hardware", no: "D12", date: "2026-12-17", job: "PO 225", project: "Rehearsal House", total: 9 }] });
+  assert.equal(pc.items[0].owed, 0); assert.equal(pc.items[0].paid, true); assert.match(recordOf(pc.items[0], {}).notes, /Paid by card when bought/);
   assert.equal(h.items.length, 0, "a supplier on hold is not written"); assert.match(h.issues[0], /^WAITING ON OWNER: Ace Hardware D11/);
 
   const old = { asOf: "2026-11-25", suppliers: ["Builders FirstSource"], source: { statement: "2026-11-30" }, rows: [

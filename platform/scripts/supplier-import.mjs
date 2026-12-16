@@ -31,7 +31,8 @@
 //   --jobs hub / --save-jobs <file>    read the job table from the Hub (ops/supplierjobs) / put a local one there
 //   --merge                            with --apply: add this run's invoices to ops/supplierbills, keep the rest (nightly)
 //   --skip-unplaced                    emailed invoices whose job is not in the table are listed ("NEEDS A JOB"), not written
-//   (a supplier with "hold" in the job table: its emailed invoices are listed "WAITING ON OWNER", not written)
+//   (a supplier with "hold" in the job table: its emailed invoices are listed "WAITING ON OWNER", not written;
+//    with "paidWhenBought": "<note>", its emailed invoices are recorded paid, $0 owed, with that note)
 //   --report <file.md> --preview <file.json>   where the dry-run report / the records it would write go
 //
 // Reads only: the statement, the pictures, the QuickBooks export (QuickBooks and Gmail are never called from here).
@@ -172,13 +173,13 @@ export function buildPlan(o) {
       : e.other ? { project: null, other: String(e.other), flag: null, unplaced: false }
       : sc.other ? { project: null, other: sc.other, flag: null, unplaced: false }
       : place(J.statementJobs, jobName(e.job), J.noJob);
-    const amount = r2(Number(e.total)), paid = e.paid === true;
+    const amount = r2(Number(e.total)), paid = e.paid === true || (!!sc.paidWhenBought && amount > 0);   // sc.paidWhenBought: the owner says this supplier is paid by card at the counter
     // a supplier on hold (owner question open): its emailed invoices are listed, not written
     if (sc.hold) { issues.push(`WAITING ON OWNER: ${supplier} ${no} (${e.date || "no date"}, ${money(amount)}) not added: ${sc.hold}`); continue; }
     // nightly runs (--skip-unplaced): an invoice whose job is not in the table is not written anywhere, only listed
     if (o.skipUnplaced && pl.unplaced) { issues.push(`NEEDS A JOB: ${supplier} ${no} (${e.date || "no date"}, ${money(amount)}) job "${e.job || ""}" is not in the job table; not added`); continue; }
     after.push(no);
-    const flags = [pl.flag, paid && (e.paidNote || "Paid when bought (owner)")].filter(Boolean);
+    const flags = [pl.flag, paid && (e.paidNote || sc.paidWhenBought || "Paid when bought (owner)")].filter(Boolean);
     items.push({ supplier, source: "email", job: e.job || "", no, type: amount < 0 ? "credit" : "invoice", date: e.date || "", due: e.due || "", amount,
       remaining: amount, owed: paid ? 0 : amount, paid, paidOn: paid ? String(e.paidOn || "") : undefined, ...pl, flags, files: e.file ? [e.file] : [] });
   }
