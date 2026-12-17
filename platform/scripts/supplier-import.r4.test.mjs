@@ -46,7 +46,7 @@ const night = (H, invoices) => { const p = buildPlan({ jobs: J, hub, nightly: tr
 const month = (H, invoices) => { const p = buildPlan({ jobs: J, hub, skipUnplaced: true, invoices, existing: H.existing() }); p.issues.forEach((i) => console.log("issue: " + i)); return apply(p, MONTH).then(() => p); };
 const quiet = async (f) => { const log = console.log; const out = []; console.log = (...a) => out.push(a.join(" ")); try { await f(); } catch (e) { out.push("THREW " + e.message); } finally { console.log = log; } return out.join("\n"); };
 let failed = 0;
-const t = async (n, f) => { try { await f(); } catch (e) { failed++; console.log(`FAIL ${n}: ${e.message.split("\n")[0]}`); } };
+const t = async (n, f) => { try { await f(); } catch (e) { failed++; console.log(`FAIL ${n}: ${process.env.DBG ? e.message : e.message.split("\n")[0]}`); } };
 const find = (H, no) => H.list().find((it) => it.no === no);
 const ver = (H) => H.store.get(OPS).version;
 // a Builders FirstSource statement (monthly): lines with what is left to pay; paidThrough marks what the owner says is paid
@@ -71,7 +71,10 @@ await t("R4-01 older statement", async () => {
 });
 await t("R4-01 older document cannot settle", async () => {
   const H = fakeHub();
-  await quiet(() => night(H, [inv({ no: "X1", total: 10, date: "2026-12-01" })]));
+  // R5: what counts is a document's own date (an emailed invoice: its invoice date, no longer the night it was imported),
+  // so an email dated 12/01 is OLDER than a 12/15 statement. The case this test guards is kept: X1 was put on the list
+  // by a 12/20 statement (still owed), and the older 12/15 statement that shows it paid must not take it off
+  await quiet(() => monthStmt(H, stmt([{ no: "X1", remaining: 10, due: "2026-12-05" }]), "2026-12-20"));
   const out = await quiet(() => monthStmt(H, stmt([{ no: "X1", remaining: 10, due: "2026-12-05" }]), "2026-12-15", { paidThrough: "2026-12-10" }));
   assert.ok(find(H, "X1"), "a statement older than the email that put X1 on the list does not take it off"); assert.match(out, /OLDER DOCUMENT/);
   await quiet(() => monthStmt(H, stmt([{ no: "X1", remaining: 10, due: "2026-12-05" }]), "2026-12-31", { paidThrough: "2026-12-10" }));
@@ -160,27 +163,8 @@ await t("R4-04 flags only + failed reconciliation", async () => {
   assert.match(out, /THREW a total doesn't add up/); assert.equal(writes, 0);
 });
 
-// ---- generated scenarios over the invariants (seeded, repeatable) ----
-await t("generated", async () => {
-  let seed = 4242; const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
-  for (let run = 0; run < 25; run++) {
-    const H = fakeHub(rnd(2) ? legacy() : {});
-    for (let step = 0; step < 6; step++) {
-      const prev = new Map(H.list().map((it) => [it.no, it.owed])), v = ver(H), kind = rnd(4);
-      const nos = ["G1", "G2", "G-2", "G3"], pick = () => nos[rnd(nos.length)];
-      let ev = new Set(), invalid = false;
-      if (kind === 0) await quiet(() => night(H, []));
-      else if (kind === 1) { const xs = [inv({ no: pick(), total: rnd(3) ? 10 + rnd(5) : "bad" })]; invalid = xs[0].total === "bad"; await quiet(() => night(H, xs)); }
-      else { const ls = [...new Set([pick(), pick()])].map((no) => ({ no, remaining: 10 + rnd(3), due: rnd(2) ? "2026-12-01" : "2026-12-30" }));
-        const pt = rnd(2) ? "2026-12-15" : undefined; ls.forEach((l) => { if (pt && l.due <= pt) ev.add(l.no); });
-        await quiet(() => monthStmt(H, stmt(ls), ["2026-12-15", "2026-12-31", "2027-01-31"][rnd(3)], pt ? { paidThrough: pt } : {})); }
-      const nowNos = new Set(H.list().map((it) => it.no));
-      for (const [no] of prev) if (!nowNos.has(no)) assert.ok(ev.has(no), `run ${run} step ${step}: ${no} disappeared without a paid record of the same invoice`);
-      if (kind === 0 || invalid) { assert.equal(ver(H), v, `run ${run} step ${step}: empty/invalid import wrote the list`); }
-      const ids = H.list().map((it) => it.no); assert.equal(new Set(ids).size, ids.length, `run ${run}: an invoice is on the list twice`);
-    }
-  }
-});
+// generated scenarios: moved to scripts/supplier-import.gen.test.mjs (codex R5-04: the old LCG lost precision and produced
+// 149 empty imports out of 150; the new one is seeded mulberry32 over 8 seeds with coverage minimums and a model to compare to)
 
 if (failed) { console.log(`supplier import R4 tests: ${failed} scenario(s) failed`); process.exit(1); }
 console.log("supplier import R4 tests passed");

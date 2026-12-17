@@ -22,6 +22,25 @@ OKs each month).
 - Never put a supplier in Needs Your Call (owner rule). Questions go in the run summary only.
 - Never use the service-role key. The script uses `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and the sync key (proxy).
 
+## Who decides what is owed (money authority model, codex R5, 2026-12-17)
+Every invoice (supplier + invoice number, read the same with or without dashes) has ONE balance, kept the same on its
+project record and on Unpaid Bills, together with the date of the document that set it. The script follows these rules;
+anything it holds is listed in the run summary and nothing is written for that invoice:
+1. **The date that counts is the document's own date**: a statement's as-of date, a QuickBooks read, an emailed invoice's
+   invoice date. Never the night the import ran.
+2. **An original invoice only creates a balance.** If the invoice is already known (owed, part-paid or paid), a copy of
+   the original email changes nothing about the money; it can only add its file.
+3. **A statement / QuickBooks / paid record changes the balance only if it is newer** than the document behind it.
+   Older: `OLDER DOCUMENT`. Same date but another balance: `SAME DATE, DIFFERENT BALANCE`. Newer but HIGHER than before
+   (a reversed payment or a mistake): `BALANCE WENT UP`. All three are held for a person.
+4. A newer document with the same balance only moves the date forward; a newer, lower one lowers it or settles it.
+5. **What came off as paid is remembered** (`settled` in `ops/supplierbills`), so a later copy can't put it back.
+6. **A person's change in the Hub always wins**; a change made while the import runs is kept (`CHANGED WHILE IMPORTING`).
+7. Empty input writes nothing; the same input twice writes nothing the second time; a total that doesn't add up stops
+   the run before anything is written; an invoice missing from a statement stays owed (`NOT ON THE STATEMENT`).
+Tests: `scripts/supplier-import.r5.test.mjs` (each rule) and `scripts/supplier-import.gen.test.mjs` (1,280 generated
+imports compared with an independent model of these rules).
+
 ## 0. Set up
 ```bash
 cd platform

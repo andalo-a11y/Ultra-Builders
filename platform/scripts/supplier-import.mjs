@@ -61,6 +61,8 @@ export const OPS_PATH = "ops/supplierbills";
 const TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", pdf: "application/pdf" };
 // the fields this import owns on a record; a record whose fields no longer match the hash of our last write was
 // changed by a person, and the import leaves it alone
+// the money fields of a record: only a newer statement / QuickBooks / paid document changes them (R5)
+const MONEY = ["apOn", "apOff", "apAmount", "paidAmount", "paidDate"];
 const OWN = ["vendor", "invoiceNo", "invoiceDate", "amount", "dueDate", "dueOverride", "supplierGroup", "rollup", "apOn", "apOff", "apAmount", "apDue", "paidAmount", "paidDate", "drawId", "billStatus"];
 const canon = (x) => Array.isArray(x) ? `[${x.map(canon).join(",")}]` : x && typeof x === "object" ? `{${Object.keys(x).sort().map((k) => `${JSON.stringify(k)}:${canon(x[k])}`).join(",")}}` : JSON.stringify(x);
 export const hashOf = (r) => createHash("sha256").update(JSON.stringify(OWN.map((k) => (r && r[k] !== undefined ? r[k] : null)))).digest("hex").slice(0, 16);
@@ -77,6 +79,30 @@ export function savedOwed(have, fallback) {
 }
 /** The record id of an invoice. Short numbers keep the id they always had (sup-<supplier>-<number>); a number too
  *  long for the 40-character cut gets a hash of the WHOLE identity, so two long numbers never share a record (R2-01). */
+// ---- the money authority model (codex R5, docs/runbooks/supplier-daily.md "Who decides what is owed") ----
+// Each invoice (supplier + number) has ONE balance with the date of the document that set it ("seen"):
+//  - the date that counts is the document's own date: a statement's as-of date, the QuickBooks read date, an emailed
+//    invoice's invoice date. Never the day the import ran (R5-03).
+//  - an ORIGINAL invoice (emailed, not marked paid) only ever creates a balance; for an invoice already known it changes
+//    nothing, because a bill says nothing about payments made after it (R5-01).
+//  - a statement / QuickBooks / paid record changes the balance only if it is NEWER than the one behind the balance;
+//    older: "OLDER DOCUMENT"; same date, other balance: "SAME DATE, DIFFERENT BALANCE"; newer but higher than before
+//    (a reversed payment or a mistake): "BALANCE WENT UP" — all held for a person, nothing written anywhere (R5-02).
+//  - a newer document with the same balance moves the date forward (R5-03).
+//  - a person's change in the Hub always wins (checked before this, by supplierHash).
+export const seenOf = (x, o = {}) => x.source === "email" ? String(x.date || "") : x.source === "statement" ? String(o.asOf || o.statementDate || "") : String(o.qboDate || o.asOf || "");
+/** prior: {owed, seen} known before this document, or null. Returns {act:"accept"|"keep"|"hold", msg?}. */
+export function judge(prior, x, seen) {
+  if (!prior) return { act: "accept" };
+  const owed = Number(x.owed) || 0, was = Number(prior.owed) || 0, ps = String(prior.seen || "");
+  if (x.source === "email" && !x.paid) return { act: "keep" };
+  if (!seen) return { act: "hold", msg: `NO DATE: ${x.supplier} ${x.no} came in on a document with no date; ${money(was)} on record kept, a person decides` };
+  if (ps && seen < ps) return { act: "hold", msg: `OLDER DOCUMENT: ${x.supplier} ${x.no} came in on a document from ${seen}, older than the ${ps} one behind what is owed; kept as it is (${money(was)})` };
+  if (ps && seen === ps) return Math.abs(owed - was) < 0.005 ? { act: "keep" }
+    : { act: "hold", msg: `SAME DATE, DIFFERENT BALANCE: ${x.supplier} ${x.no} shows ${money(owed)} on a ${seen} document, but ${money(was)} came from another ${ps} document; kept as it is, a person decides` };
+  if (owed > was + 0.005) return { act: "hold", msg: `BALANCE WENT UP: ${x.supplier} ${x.no} shows ${money(owed)} on the ${seen} document, more than the ${money(was)} owed before${ps ? " (" + ps + ")" : ""}; kept as it is, a person decides (a reversed payment or a mistake)` };
+  return { act: "accept" };
+}
 export function invoiceId(supplier, no) {
   const whole = String(no).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), base = `sup-${slug(supplier)}-${slug(no)}`;
   return whole.length > 40 ? `${base}-${createHash("sha256").update(`${supplier}|${refKey(no)}`).digest("hex").slice(0, 10)}` : base;
@@ -438,10 +464,14 @@ const sameEntry = (a, b) => !!a && !!b && canon(a.row) === canon(b.row) && canon
 export function finalRollup(cur, snap, decisions, meta = {}) {
   const now = flatRows(cur), before = flatRows(snap), raw = rawOf(cur), issues = [], out = [];
   let settledN = 0, settledOwed = 0, added = 0, addedOwed = 0, delta = 0, changed = 0;
+  // what came off the list is remembered (doc.settled, by invoice), so a later copy of the original invoice can't put it
+  // back (R5-01); the Unpaid Bills page reads rows only
+  const paidMemo = { ...((cur && cur.settled) || {}) };
+  const memoOf = (supplier, d, it) => ({ supplier, no: it.no, amount: it.amount, seen: (d.it && d.it.seen) || "", why: d.why || "paid" });
   const keep = (es) => { for (const e of es) out.push(e); };
   for (const [k, es] of now) {
     const d = decisions.get(k);
-    if (!d) { keep(es); continue; }
+    if (!d || d.kind === "none") { keep(es); continue; }   // "none": an original invoice already known changes nothing (R5-01)
     if (es.length > 1) {
       issues.push(`DUPLICATE ON UNPAID BILLS: ${es[0].row.supplier} ${es.map((e) => `${e.it.no} (${money(Number(e.it.owed) || 0)})`).join(" and ")} read as the same invoice; every copy kept, nothing changed, a person decides`);
       keep(es); continue;
@@ -451,16 +481,25 @@ export function finalRollup(cur, snap, decisions, meta = {}) {
       issues.push(`CHANGED WHILE IMPORTING: ${e.row.supplier} ${e.it.no} on Unpaid Bills was changed by someone else while the import ran (now ${money(Number(e.it.owed) || 0)}, ${e.row.project}); their version kept, a person decides`);
       keep(es); continue;
     }
-    if (d.kind === "set" && sameEntry(e, { row: d.row, it: { ...d.it, seen: e.it.seen } })) { keep(es); continue; }   // identical import: no change (only the date seen differs)
+    if (d.kind === "set" && sameEntry(e, { row: d.row, it: { ...d.it, seen: e.it.seen } })) {   // identical: no change, unless it confirms it on a newer date (R5-03)
+      if (d.it.seen && String(d.it.seen) > String(e.it.seen || "")) { out.push({ row: d.row, it: d.it }); changed++; } else keep(es);
+      continue;
+    }
     if (e.it.seen && d.it && d.it.seen && String(d.it.seen) < String(e.it.seen)) {
       issues.push(`OLDER DOCUMENT: ${e.row.supplier} ${e.it.no} came in on a document from ${d.it.seen}, older than the ${e.it.seen} one behind Unpaid Bills; kept as it is (${money(Number(e.it.owed) || 0)})`);
       keep(es); continue;
     }
-    if (d.kind === "settle") { settledN++; settledOwed += Number(e.it.owed) || 0; changed++; continue; }
+    if (d.kind === "settle") { settledN++; settledOwed += Number(e.it.owed) || 0; changed++; paidMemo[k] = memoOf(e.row.supplier, d, e.it); continue; }
     out.push({ row: d.row, it: d.it }); delta += (Number(d.it.owed) || 0) - (Number(e.it.owed) || 0); changed++;
   }
   for (const [k, d] of decisions) {
+    if (d.kind === "settle" && !now.has(k)) {   // paid, and not on the list: remember it (once per newer document)
+      const m = paidMemo[k];
+      if (!m || String((d.it && d.it.seen) || "") > String(m.seen || "")) { paidMemo[k] = memoOf(d.supplier || (m && m.supplier) || "", d, d.it); changed++; }
+      continue;
+    }
     if (d.kind !== "set" || now.has(k)) continue;
+    if (paidMemo[k]) delete paidMemo[k];
     if (before.has(k)) { issues.push(`CHANGED WHILE IMPORTING: ${d.row.supplier} ${d.it.no} was taken off Unpaid Bills by someone else while the import ran; not put back, a person decides`); continue; }
     out.push({ row: d.row, it: d.it }); added++; addedOwed += Number(d.it.owed) || 0; changed++;
   }
@@ -483,7 +522,8 @@ export function finalRollup(cur, snap, decisions, meta = {}) {
   if (n !== expectN) bad.push(`${n} entries ≠ ${raw.n} on the list − ${settledN} settled + ${added} added`);
   if (Math.abs(total - expectOwed) >= 0.005) bad.push(`total ${money(total)} ≠ ${money(raw.owed)} on the list − ${money(settledOwed)} settled + ${money(addedOwed)} added + ${money(delta)} changed`);
   const doc = { asOf: meta.asOf != null ? meta.asOf : (cur && cur.asOf) || "", suppliers: [...new Set([...((cur && cur.suppliers) || []), ...(meta.suppliers || []), ...list.map((r) => r.supplier)])],
-    rows: list, source: { ...((cur && cur.source) || {}), ...(meta.source || {}) }, importedAt: meta.importedAt || new Date().toISOString() };
+    rows: list, source: { ...((cur && cur.source) || {}), ...(meta.source || {}) }, importedAt: meta.importedAt || new Date().toISOString(),
+    ...(Object.keys(paidMemo).length ? { settled: paidMemo } : {}) };
   return { doc, issues, bad, total, settled: settledN, unchanged: false };
 }
 
@@ -709,6 +749,18 @@ export async function apply(plan, o) {
       hold(x, `ALREADY ON UNPAID BILLS DIFFERENTLY: ${x.supplier} ${x.no} (${money(x.amount)}, ${x.project || x.other}) vs ${it.no} (${money(Number(it.amount))}, ${it.dest.slice(2)}); not written, a person decides`); continue;
     }
     if (prev.length && !id) x.id = prev[0].id;   // Other jobs: the same invoice keeps its id, so a rerun replaces it (Y-1 = Y1)
+    // money authority (R5): what is known before this document — the list entry, else the paid memory, else (below) the record
+    x.seen = seenOf(x, o);
+    const memo = ops0 && ops0.version !== -1 && ops0.data && ops0.data.settled ? ops0.data.settled[entryKey(x.supplier, x)] : null;
+    const prior0 = prev.length === 1 ? { owed: Number(prev[0].owed) || 0, seen: prev[0].seen || "" } : !prev.length && memo ? { owed: 0, seen: memo.seen || "" } : null;
+    const verdict = (prior) => {
+      if (o.onlyFlags) return true;
+      const j = judge(prior, x, x.seen);
+      if (j.act === "hold") { hold(x, j.msg); return false; }
+      if (j.act === "keep") { x.keep = true; x.owed = r2(Number(prior.owed) || 0); x.seen = prior.seen || ""; }
+      return true;
+    };
+    if (prior0 && !verdict(prior0)) continue;
     if (!id) { x.outcome = "list only"; continue; }
     const path = x.existingPath && x.existingPath.split("/")[1] === id ? x.existingPath : `projects/${id}/invoices/${x.id}`;
     delete x.line;
@@ -730,10 +782,17 @@ export async function apply(plan, o) {
         hold(x, `DATE DIFFERS: ${x.supplier} ${x.no} is dated ${x.date} here but ${have.invoiceDate} at ${path}; nothing changed`); fin = "held"; break; }
       if (have && have.invoiceDate && !x.date) x.date = have.invoiceDate;
       const want = recordOf(x, o);
+      if (x.keep && !have) { want.apAmount = r2(x.owed); if (!x.owed) { delete want.apOn; delete want.apAmount; delete want.apDue; want.apOff = true; } }
       // a record a person (or an earlier run) already put on a line keeps it: the line is only filled in, never changed
       if (have && have.category) { delete want.category; delete want.estimateId; delete want.lineAuto; }
       // a person changed our fields in the Hub since our last write (paid it, moved it, edited it): leave it alone
       if (have && have.supplierHash !== hashOf(have)) { kept++; x.path = path; x.att = have.attachments || []; x.owed = savedOwed(have, x.owed); x.outcome = "kept"; fin = "kept"; break; }
+      // no list entry and no paid memory: the saved record is what is known (R5-01: a replayed original can't reopen it)
+      if (!prior0 && have && attempt === 1 && !verdict({ owed: savedOwed(have, 0), seen: have.supplierSeen || "" })) { fin = "held"; break; }
+      if (x.keep && have) {   // nothing about the money changes: only a new file is added
+        want.supplierSeen = have.supplierSeen;
+        for (const k of MONEY) { if (have[k] === undefined) delete want[k]; else want[k] = have[k]; }
+      } else if (x.seen) want.supplierSeen = x.seen;
       if (o.onlyFlags) {   // only the 60-day flag: no other field, no file, no roll-up
         if (!have) { if (want.supplierIgnored) missing.add(`${path} (not in the Hub; flag not written)`); x.outcome = "flags"; fin = "none"; break; }
         const data = { ...have }; for (const k of FLAG) if (want[k] !== undefined) data[k] = want[k];
@@ -794,10 +853,12 @@ export async function apply(plan, o) {
     const row = { supplier: g.supplier, project: g.project || g.other, projectId: g.project ? pid(g.project) : null, other: !g.project };
     for (const x of g.items) {
       const a = (x.att || []).find((f) => f && f.kind === "invoice");
-      const it = { id: x.id, path: x.path || null, no: x.no, date: x.date, due: x.due, amount: r2(x.amount), owed: x.owed, file: a ? a.url : null, fileType: a ? a.contentType : null, ...(seen ? { seen } : {}) };
+      const s1 = x.seen !== undefined ? x.seen : seen;
+      const it = { id: x.id, path: x.path || null, no: x.no, date: x.date, due: x.due, amount: r2(x.amount), owed: x.owed, file: a ? a.url : null, fileType: a ? a.contentType : null, ...(s1 ? { seen: s1 } : {}) };
       const k = entryKey(g.supplier, it);
       if (decisions.has(k) || dupIn.has(k)) { dupIn.add(k); continue; }
-      decisions.set(k, x.owed !== 0 ? { kind: "set", row, it } : { kind: "settle", it, why: x.paid ? "paid" : "nothing left to pay" });
+      if (x.keep) { decisions.set(k, { kind: "none" }); continue; }   // an original invoice already known: the balance stays as it is
+      decisions.set(k, x.owed !== 0 ? { kind: "set", row, it } : { kind: "settle", it, supplier: g.supplier, why: x.paid ? "paid" : "nothing left to pay" });
     }
   }
   for (const k of dupIn) {

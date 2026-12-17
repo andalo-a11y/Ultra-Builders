@@ -44,9 +44,14 @@ const MONTH = { merge: false, projects, today: "2026-12-31", statementDate: "202
 const night = (H, invoices) => { const p = buildPlan({ jobs: J, hub, nightly: true, skipUnplaced: true, invoices, existing: H.existing() }); p.issues.forEach((i) => console.log("issue: " + i)); return apply(p, NIGHT).then(() => p); };
 // a monthly full run: everything the statement lists, written as the whole list (not --merge)
 const month = (H, invoices) => { const p = buildPlan({ jobs: J, hub, skipUnplaced: true, invoices, existing: H.existing() }); p.issues.forEach((i) => console.log("issue: " + i)); return apply(p, MONTH).then(() => p); };
+// a statement run (R5: since an original email for a known invoice changes nothing, the races below use a NEWER statement
+// that lowers the balance, so the import really tries to change the entry while a person corrects it)
+const stmt = (lines, total) => ({ items: lines.map((l) => ({ type: "invoice", job: "ALPHA-1", date: "2026-12-01", due: "2026-12-10", so: "", amount: l.remaining, ...l })),
+  pageTotals: [], total: total ?? Math.round(lines.reduce((a, l) => a + l.remaining, 0) * 100) / 100 });
+const monthStmt = (H, statement, date) => { const p = buildPlan({ jobs: J, hub, skipUnplaced: true, statement, existing: H.existing() }); p.issues.forEach((i) => console.log("issue: " + i)); return apply(p, { ...MONTH, statementDate: date }).then(() => p); };
 const quiet = async (f) => { const log = console.log; const out = []; console.log = (...a) => out.push(a.join(" ")); try { await f(); } catch (e) { out.push("THREW " + e.message); } finally { console.log = log; } return out.join("\n"); };
 let failed = 0;
-const t = async (n, f) => { try { await f(); } catch (e) { failed++; console.log(`FAIL scenario ${n}: ${e.message.split("\n")[0]}`); } };
+const t = async (n, f) => { try { await f(); } catch (e) { failed++; console.log(`FAIL scenario ${n}: ${process.env.DBG ? e.message : e.message.split("\n")[0]}`); } };
 const find = (H, no) => H.list().find((it) => it.no === no);
 
 // ---- R3-01: a monthly full run never drops an obligation because the incoming copy was held ----
@@ -88,7 +93,7 @@ await t(5, async () => { // before the first write: Other jobs Y1 $10 → someon
   const H = fakeHub();
   await quiet(() => night(H, [inv({ no: "Y1", job: "MISC" })]));
   H.onGet = (p, n) => { if (p === OPS && n === 4) H.edit(OPS, (d) => { d.rows[0].items[0].owed = 30; d.rows[0].items[0].amount = 30; d.rows[0].owed = 30; return d; }); };
-  const out = await quiet(() => night(H, [inv({ no: "Y1", job: "MISC" })]));
+  const out = await quiet(() => monthStmt(H, stmt([{ no: "Y1", job: "MISC", date: "2026-12-17", amount: 10, remaining: 4 }]), "2026-12-31"));
   H.onGet = null;
   assert.equal(find(H, "Y1").owed, 30, "the $30 correction survives the import");
   assert.match(out, /CHANGED WHILE IMPORTING/);
@@ -98,7 +103,7 @@ await t(6, async () => { // during a version-conflict retry: the list changes wh
   await quiet(() => night(H, [inv({ no: "Y1", job: "MISC" })]));
   let once = false;
   H.onWrite = (p) => { if (p === OPS && !once) { once = true; H.edit(OPS, (d) => { d.rows[0].items[0].owed = 30; d.rows[0].items[0].amount = 30; d.rows[0].owed = 30; return d; }); } };
-  const out = await quiet(() => night(H, [inv({ no: "Y1", job: "MISC" }), inv({ no: "Y2", job: "MISC", total: 3 })]));
+  const out = await quiet(() => monthStmt(H, stmt([{ no: "Y1", job: "MISC", date: "2026-12-17", amount: 10, remaining: 4 }, { no: "Y2", job: "MISC", remaining: 3 }]), "2026-12-31"));
   H.onWrite = null;
   assert.equal(find(H, "Y1").owed, 30, "retry re-validates: the correction made meanwhile is kept");
   assert.equal(find(H, "Y2").owed, 3, "the new invoice is still added");
