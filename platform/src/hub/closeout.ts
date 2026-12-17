@@ -58,23 +58,29 @@ const STYLE = `<style>
 @media (max-width:760px){.cb-scrim{padding:0;align-items:stretch}.cb-sheet{max-height:none;height:100%;border-radius:0}}
 </style>`;
 
+// the binder's on-screen words in Spanish too (src/lib/i18n "hub.cb.*"); the printed binder stays in English
+const CB_WORDS: Record<string, string> = {"1. Project team & contacts": "sec1", "2. Paint, stain & finishes by room": "sec2", "3. Materials, products & equipment": "sec3", "4. Warranties & manuals": "sec4", "Add company": "addCompany", "Add finish": "addFinish", "Add product": "addProduct", "Add warranty / manual": "addWarranty", "Company / role": "cCompanyRole", "Scope": "cScope", "Contacts": "cContacts", "Surface": "cSurface", "Item": "cItem", "Brand / product": "cBrand", "Color": "cColor", "Sheen": "cSheen", "Supplier / installer": "cInstaller", "Location": "cLocation", "Manufacturer / model": "cModel", "Description": "cDescription", "Supplier": "cSupplier", "Serial": "cSerial", "In binder": "cInBinder", "Notes": "cNotes", "Files": "cFiles", "Group": "lGroup", "Company": "lCompany", "Role": "lRole", "Mailing address": "lAddress", "Contacts (one per line: Name | title | phone | email)": "lContacts", "Warranty contact": "lWarranty", "Room": "lRoom", "Paper copy is in the binder": "lInBinder", "Finish": "kFinish", "Product": "kProduct", "Warranty / manual": "kWarranty", "Closeout binder": "title", "Everything about this job in one place: who worked on it, finishes, products and warranties. Print closeout makes the binder PDF with the warranty files at the back.": "intro", "Making the binder…": "making", "Print closeout": "print", "Import rows": "import", "Loading…": "loading", "Read only: the office keeps the binder up to date.": "readOnly", "Suggested from invoices": "suggested", "Add": "add", "Not needed": "notNeeded", "Nothing here yet.": "empty", "To be confirmed": "tbc", "Close": "close", "Remove": "remove", "Cancel": "cancel", "Save": "save", "Add file": "addFile", "Yes": "yes", "Warranty / manual files (printed at the back of the binder)": "filesW", "Warranty, manual or spec files (printed at the back of the binder)": "filesP", "Uploads aren't available here.": "noUploads", "Add the company name.": "needCompany", "Add the room and the surface.": "needRoom", "Add the item.": "needItem", "Saved": "saved", "Removed": "removed", "Remove this row from the binder?": "confirmRemove", "That file is too big for a binder import.": "tooBig", "That file isn't a binder import (.json).": "notImport", "{n} to check": "toCheck", "{n} rows": "rows", "1 row": "row1", "Billed us": "billedUs", "Invoice {no} from {vendor}": "invoiceFrom", "From {what}": "fromInv", "Add {what}": "addKind", "Uploading {name}…": "uploading", "The upload didn't work: {e}": "uploadFail", "Didn't save: {e}": "saveFail", "Didn't remove: {e}": "removeFail", "Warranty: {w}": "warrantyC"};
 const SCRIPT = String.raw`
 /* ---------- Closeout binder (src/hub/closeout.ts) ---------- */
 (function(){
 "use strict";
 %CORE%
 var PDFURL = "%PDFURL%", PDFSRI = "%PDFSRI%";
+var CB_W = %WORDS%;
+function T(en, v){ var k = CB_W[en], s = k && window.UBL ? String(window.UBL("hub.cb." + k, v)) : "";
+  if (!s || s === "hub.cb." + k){ s = en; if (v) Object.keys(v).forEach(function(x){ s = s.split("{" + x + "}").join(String(v[x])); }); }
+  return s; }
 var SEC = [
-  {kind:"team", title:"1. Project team & contacts", add:"Add company", cols:[["company", "Company / role"], ["scope", "Scope"], ["contacts", "Contacts"]], groupBy:"group"},
-  {kind:"finish", title:"2. Paint, stain & finishes by room", add:"Add finish", cols:[["surface", "Surface"], ["item", "Item"], ["brand", "Brand / product"], ["color", "Color"], ["sheen", "Sheen"], ["installer", "Supplier / installer"]], groupBy:"room"},
-  {kind:"product", title:"3. Materials, products & equipment", add:"Add product", cols:[["item", "Item"], ["location", "Location"], ["model", "Manufacturer / model"], ["description", "Description"], ["supplier", "Supplier"], ["serial", "Serial"]], groupBy:"group"},
-  {kind:"warranty", title:"4. Warranties & manuals", add:"Add warranty / manual", cols:[["inBinder", "In binder"], ["item", "Item"], ["notes", "Notes"], ["files", "Files"]], groupBy:null}
+  {kind:"team", title:T("1. Project team & contacts"), add:T("Add company"), cols:[["company", T("Company / role")], ["scope", T("Scope")], ["contacts", T("Contacts")]], groupBy:"group"},
+  {kind:"finish", title:T("2. Paint, stain & finishes by room"), add:T("Add finish"), cols:[["surface", T("Surface")], ["item", T("Item")], ["brand", T("Brand / product")], ["color", T("Color")], ["sheen", T("Sheen")], ["installer", T("Supplier / installer")]], groupBy:"room"},
+  {kind:"product", title:T("3. Materials, products & equipment"), add:T("Add product"), cols:[["item", T("Item")], ["location", T("Location")], ["model", T("Manufacturer / model")], ["description", T("Description")], ["supplier", T("Supplier")], ["serial", T("Serial")]], groupBy:"group"},
+  {kind:"warranty", title:T("4. Warranties & manuals"), add:T("Add warranty / manual"), cols:[["inBinder", T("In binder")], ["item", T("Item")], ["notes", T("Notes")], ["files", T("Files")]], groupBy:null}
 ];
-var LABEL = {group:"Group", company:"Company", role:"Role", address:"Mailing address", scope:"Scope", contacts:"Contacts (one per line: Name | title | phone | email)",
-  warranty:"Warranty contact", room:"Room", surface:"Surface", item:"Item", brand:"Brand / product", color:"Color", sheen:"Sheen", installer:"Supplier / installer",
-  location:"Location", model:"Manufacturer / model", description:"Description", supplier:"Supplier", serial:"Serial", inBinder:"Paper copy is in the binder", notes:"Notes"};
+var LABEL = {group:T("Group"), company:T("Company"), role:T("Role"), address:T("Mailing address"), scope:T("Scope"), contacts:T("Contacts (one per line: Name | title | phone | email)"),
+  warranty:T("Warranty contact"), room:T("Room"), surface:T("Surface"), item:T("Item"), brand:T("Brand / product"), color:T("Color"), sheen:T("Sheen"), installer:T("Supplier / installer"),
+  location:T("Location"), model:T("Manufacturer / model"), description:T("Description"), supplier:T("Supplier"), serial:T("Serial"), inBinder:T("Paper copy is in the binder"), notes:T("Notes")};
 var WIDE = {scope:1, contacts:1, description:1, notes:1, address:1, warranty:1};
-var KIND_EN = {team:"Company", finish:"Finish", product:"Product", warranty:"Warranty / manual"};
+var KIND_EN = {team:T("Company"), finish:T("Finish"), product:T("Product"), warranty:T("Warranty / manual")};
 var bs = {pid:null, rows:[], loaded:false, unsub:null, busy:false, prog:""};
 function mk(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; }
 function clear(e){ while (e.firstChild) e.removeChild(e.firstChild); }
@@ -117,11 +123,11 @@ function sid(key){ return "src_" + String(key).replace(/[^A-Za-z0-9_.~:@+-]/g, "
 function okUrl(u){ return /^\/_blob\/[0-9a-f]{32}$/.test(String(u || "")); }
 function same(r){ var t = CB.tidy(r); if (!t) return ""; delete t.createdAt; delete t.updatedAt; delete t.order; return JSON.stringify(t); }
 function importRows(file){
-  if (file.size > 2000000){ say("That file is too big for a binder import."); return; }
+  if (file.size > 2000000){ say(T("That file is too big for a binder import.")); return; }
   var rd = new FileReader();
   rd.onload = function(){
-    var list; try { list = JSON.parse(String(rd.result || "")); } catch(e){ say("That file isn't a binder import (.json)."); return; }
-    if (!Array.isArray(list)){ say("That file isn't a binder import (.json)."); return; }
+    var list; try { list = JSON.parse(String(rd.result || "")); } catch(e){ say(T("That file isn't a binder import (.json).")); return; }
+    if (!Array.isArray(list)){ say(T("That file isn't a binder import (.json).")); return; }
     var have = {}; bs.rows.forEach(function(r){ have[same(r)] = 1; });
     var add = [], bad = 0, dup = 0;
     list.slice(0, 1000).forEach(function(r){ var k = same(r); if (!k){ bad++; return; } if (have[k]){ dup++; return; } have[k] = 1; add.push(r); });
@@ -137,8 +143,8 @@ function importRows(file){
 }
 function cellText(r, f){
   if (f === "company") return [r.company, r.role, r.address].filter(Boolean).join("\n");
-  if (f === "contacts") return (r.contacts || []).map(function(c){ return [c.name + (c.title ? ", " + c.title : ""), c.phone, c.email].filter(Boolean).join("\n"); }).concat(r.warranty ? ["Warranty: " + r.warranty] : []).join("\n\n");
-  if (f === "inBinder") return r.inBinder ? "Yes" : "";
+  if (f === "contacts") return (r.contacts || []).map(function(c){ return [c.name + (c.title ? ", " + c.title : ""), c.phone, c.email].filter(Boolean).join("\n"); }).concat(r.warranty ? [T("Warranty: {w}", {w:r.warranty})] : []).join("\n\n");
+  if (f === "inBinder") return r.inBinder ? T("Yes") : "";
   if (f === "files") return (r.files || []).map(function(x){ return x.name; }).join("\n");
   return r[f] || "";
 }
@@ -148,16 +154,16 @@ function draw(){
   var s = sec(); if (!s || s.hidden) return;
   var y = window.scrollY; clear(s);
   var bar = mk("div", "toolbar"), g = mk("div", "grow");
-  g.appendChild(mk("h2", null, "Closeout binder"));
-  g.appendChild(mk("span", "muted", "Everything about this job in one place: who worked on it, finishes, products and warranties. Print closeout makes the binder PDF with the warranty files at the back."));
+  g.appendChild(mk("h2", null, T("Closeout binder")));
+  g.appendChild(mk("span", "muted", T("Everything about this job in one place: who worked on it, finishes, products and warranties. Print closeout makes the binder PDF with the warranty files at the back.")));
   bar.appendChild(g);
-  var pr = mk("button", "btn btn-primary", bs.busy ? "Making the binder…" : "Print closeout"); pr.type = "button"; pr.disabled = bs.busy || !bs.loaded; pr.setAttribute("data-cb-print", "");
+  var pr = mk("button", "btn btn-primary", bs.busy ? T("Making the binder…") : T("Print closeout")); pr.type = "button"; pr.disabled = bs.busy || !bs.loaded; pr.setAttribute("data-cb-print", "");
   pr.addEventListener("click", printBinder);
   if (CB_EDIT){
     // Import rows: a .json list of binder rows (e.g. prepared from a finished job's papers); every row goes through the
     // same checks as a typed one (CB.tidy), and a row that is already in the binder is skipped, so importing twice adds nothing
     var imf = mk("input"); imf.type = "file"; imf.accept = "application/json,.json"; imf.hidden = true; imf.setAttribute("data-cb-import-file", "");
-    var im = mk("button", "btn", "Import rows"); im.type = "button"; im.setAttribute("data-cb-import", ""); im.disabled = bs.busy || !bs.loaded;
+    var im = mk("button", "btn", T("Import rows")); im.type = "button"; im.setAttribute("data-cb-import", ""); im.disabled = bs.busy || !bs.loaded;
     im.addEventListener("click", function(){ imf.click(); });
     imf.addEventListener("change", function(){ var f = imf.files && imf.files[0]; if (f) importRows(f); imf.value = ""; });
     bar.appendChild(im); bar.appendChild(imf);
@@ -165,30 +171,30 @@ function draw(){
   bar.appendChild(pr);
   s.appendChild(bar);
   if (bs.prog) s.appendChild(mk("p", "cb-prog", bs.prog));
-  if (!bs.loaded){ s.appendChild(mk("p", "muted", "Loading…")); return; }
+  if (!bs.loaded){ s.appendChild(mk("p", "muted", T("Loading…"))); return; }
   // only people who handle money may change the binder (the database allows it to them only: private.hub_can_write);
   // field staff without money see it read-only (and print it)
   var sug = CB_EDIT ? CB.productSuggestions(invoices, bs.rows).concat(CB.teamSuggestions(invoices, bs.rows)) : [];
-  if (!CB_EDIT) s.appendChild(mk("p", "muted", "Read only: the office keeps the binder up to date."));
+  if (!CB_EDIT) s.appendChild(mk("p", "muted", T("Read only: the office keeps the binder up to date.")));
   if (sug.length) s.appendChild(suggestBox(sug));
   SEC.forEach(function(d){ s.appendChild(section(d)); });
   window.scrollTo(0, y);
 }
 function suggestBox(list){
   var box = mk("section", "cb-sec cb-sug"), h = mk("header");
-  h.appendChild(mk("h3", null, "Suggested from invoices")); h.appendChild(mk("span", "cb-n", list.length + " to check"));
+  h.appendChild(mk("h3", null, T("Suggested from invoices"))); h.appendChild(mk("span", "cb-n", T("{n} to check", {n:list.length})));
   box.appendChild(h);
   var ul = mk("ul");
   list.slice(0, 40).forEach(function(x){
     var li = mk("li"); li.setAttribute("data-cb-sug", x.sourceKey);
     li.appendChild(mk("span", "cb-chip", KIND_EN[x.kind]));
     var w = mk("span", "cb-what", x.kind === "team" ? x.company : (x.item + (x.model ? " · " + x.model : "")));
-    w.appendChild(mk("span", "cb-src", x.kind === "team" ? ("Billed us" + (x.scope ? ": " + x.scope : "")) : ("Invoice " + (x.source.no ? "#" + x.source.no + " " : "") + "from " + x.source.vendor)));
+    w.appendChild(mk("span", "cb-src", x.kind === "team" ? (T("Billed us") + (x.scope ? ": " + x.scope : "")) : T("Invoice {no} from {vendor}", {no:x.source.no ? "#" + x.source.no : "", vendor:x.source.vendor}).replace(/\s+/g, " ")));
     li.appendChild(w);
-    var a = mk("button", "btn btn-sm", "Add"); a.type = "button"; a.setAttribute("data-cb-accept", x.sourceKey);
+    var a = mk("button", "btn btn-sm", T("Add")); a.type = "button"; a.setAttribute("data-cb-accept", x.sourceKey);
     a.addEventListener("click", function(){ var r = Object.assign({}, x, {status:"confirmed"}); openForm(r, sid(x.sourceKey), true); });
-    var n = mk("button", "btn btn-sm btn-ghost", "Not needed"); n.type = "button"; n.setAttribute("data-cb-dismiss", x.sourceKey);
-    n.addEventListener("click", function(){ n.disabled = true; save({kind:x.kind, status:"dismissed", sourceKey:x.sourceKey}, sid(x.sourceKey)).catch(function(e){ n.disabled = false; say("Didn't save: " + ((e && e.message) || "")); }); });
+    var n = mk("button", "btn btn-sm btn-ghost", T("Not needed")); n.type = "button"; n.setAttribute("data-cb-dismiss", x.sourceKey);
+    n.addEventListener("click", function(){ n.disabled = true; save({kind:x.kind, status:"dismissed", sourceKey:x.sourceKey}, sid(x.sourceKey)).catch(function(e){ n.disabled = false; say(T("Didn't save: {e}", {e:(e && e.message) || ""})); }); });
     li.appendChild(a); li.appendChild(n); ul.appendChild(li);
   });
   box.appendChild(ul);
@@ -197,11 +203,11 @@ function suggestBox(list){
 function section(d){
   var rows = bs.rows.filter(function(r){ return r.kind === d.kind && r.status !== "dismissed" && r.status !== "suggested"; });
   var box = mk("section", "cb-sec"), h = mk("header"); box.setAttribute("data-cb-sec", d.kind);
-  h.appendChild(mk("h3", null, d.title)); h.appendChild(mk("span", "cb-n", rows.length ? rows.length + (rows.length === 1 ? " row" : " rows") : ""));
+  h.appendChild(mk("h3", null, d.title)); h.appendChild(mk("span", "cb-n", rows.length ? (rows.length === 1 ? T("1 row") : T("{n} rows", {n:rows.length})) : ""));
   var add = mk("button", "btn btn-sm", d.add); add.type = "button"; add.setAttribute("data-cb-add", d.kind);
   add.addEventListener("click", function(){ openForm({kind:d.kind, status:"confirmed", group:d.kind === "team" ? "Other" : d.kind === "product" ? "Other" : ""}, null, true); });
   if (CB_EDIT) h.appendChild(add); box.appendChild(h);
-  if (!rows.length){ box.appendChild(mk("p", "cb-empty", "Nothing here yet.")); return box; }
+  if (!rows.length){ box.appendChild(mk("p", "cb-empty", T("Nothing here yet."))); return box; }
   var m = CB.model(rows), groups = d.kind === "team" ? m.team : d.kind === "finish" ? m.finishes : d.kind === "product" ? m.products : [{name:"", rows:m.warranties}];
   groups.forEach(function(gp){
     if (gp.name) box.appendChild(mk("div", "cb-g", gp.name));
@@ -211,7 +217,7 @@ function section(d){
     gp.rows.forEach(function(r){
       var row = mk("tr"); row.setAttribute("data-cb", r.id); row.tabIndex = 0;
       d.cols.forEach(function(c){ var v = cellText(r, c[0]), td = mk("td");
-        if (!v && c[0] !== "inBinder" && c[0] !== "files" && c[0] !== "notes" && c[0] !== "serial") td.appendChild(mk("span", "cb-tbc", "To be confirmed"));
+        if (!v && c[0] !== "inBinder" && c[0] !== "files" && c[0] !== "notes" && c[0] !== "serial") td.appendChild(mk("span", "cb-tbc", T("To be confirmed")));
         else v.split("\n").forEach(function(line, i){ if (i) td.appendChild(mk("br")); td.appendChild(document.createTextNode(line)); });
         row.appendChild(td); });
       if (CB_EDIT){ row.addEventListener("click", function(){ openForm(r, r.id, false); });
@@ -227,8 +233,8 @@ function section(d){
 function openForm(r, id, isNew){
   var w = JSON.parse(JSON.stringify(r)); w.files = w.files || [];
   var scrim = mk("div", "cb-scrim"), sh = mk("div", "cb-sheet"); sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true");
-  var head = mk("header"); head.appendChild(mk("h2", null, (isNew ? "Add " : "") + KIND_EN[w.kind].toLowerCase().replace(/^./, function(c){ return isNew ? c : c.toUpperCase(); })));
-  var x = mk("button", "btn btn-ghost", "✕"); x.type = "button"; x.setAttribute("aria-label", "Close"); head.appendChild(x); sh.appendChild(head);
+  var head = mk("header"); head.appendChild(mk("h2", null, isNew ? T("Add {what}", {what:KIND_EN[w.kind].toLowerCase()}) : KIND_EN[w.kind]));
+  var x = mk("button", "btn btn-ghost", "✕"); x.type = "button"; x.setAttribute("aria-label", T("Close")); head.appendChild(x); sh.appendChild(head);
   var body = mk("div", "cb-body"), inputs = {}, err = mk("p", "cb-err"); err.hidden = true;
   CB.FIELDS[w.kind].forEach(function(f){
     var lab = mk("label", WIDE[f] ? "wide" : (f === "inBinder" ? "cb-check" : null)), inp;
@@ -243,7 +249,7 @@ function openForm(r, id, isNew){
     }
     inputs[f] = inp; body.appendChild(lab);
   });
-  if (w.source && w.source.kind === "invoice") body.appendChild(mk("p", "cb-n wide", "From " + (w.source.no ? "invoice #" + w.source.no + " · " : "") + w.source.vendor));
+  if (w.source && w.source.kind === "invoice") body.appendChild(mk("p", "cb-n wide", T("From {what}", {what:(w.source.no ? "#" + w.source.no + " · " : "") + w.source.vendor})));
   var filesBox = null;
   if (w.kind === "product" || w.kind === "warranty"){
     filesBox = mk("div", "cb-files"); body.appendChild(filesBox);
@@ -251,10 +257,10 @@ function openForm(r, id, isNew){
   body.appendChild(err); sh.appendChild(body);
   var foot = mk("div", "cb-foot");
   var del = null;
-  if (!isNew){ del = mk("button", "btn btn-ghost", "Remove"); del.type = "button"; foot.appendChild(del); }
+  if (!isNew){ del = mk("button", "btn btn-ghost", T("Remove")); del.type = "button"; foot.appendChild(del); }
   foot.appendChild(mk("span", "grow"));
-  var cancel = mk("button", "btn btn-ghost", "Cancel"); cancel.type = "button";
-  var ok = mk("button", "btn btn-primary", "Save"); ok.type = "button"; ok.setAttribute("data-cb-save", "");
+  var cancel = mk("button", "btn btn-ghost", T("Cancel")); cancel.type = "button";
+  var ok = mk("button", "btn btn-primary", T("Save")); ok.type = "button"; ok.setAttribute("data-cb-save", "");
   foot.appendChild(cancel); foot.appendChild(ok); sh.appendChild(foot);
   scrim.appendChild(sh); document.body.appendChild(scrim);
   function shut(){ if (scrim.parentNode) scrim.parentNode.removeChild(scrim); document.removeEventListener("keydown", esc1); }
@@ -264,23 +270,23 @@ function openForm(r, id, isNew){
   scrim.addEventListener("click", function(e){ if (e.target === scrim) shut(); });
   function paintFiles(){
     if (!filesBox) return; clear(filesBox);
-    filesBox.appendChild(mk("span", null, w.kind === "warranty" ? "Warranty / manual files (printed at the back of the binder)" : "Warranty, manual or spec files (printed at the back of the binder)"));
+    filesBox.appendChild(mk("span", null, w.kind === "warranty" ? T("Warranty / manual files (printed at the back of the binder)") : T("Warranty, manual or spec files (printed at the back of the binder)")));
     w.files.forEach(function(f, i){
       if (!okUrl(f.url)) return;
       var row = mk("div", "cb-f"), a = mk("a", null, f.name || "file"); a.href = f.url; a.target = "_blank"; a.rel = "noopener"; row.appendChild(a);
-      var rm = mk("button", "btn btn-sm btn-ghost", "Remove"); rm.type = "button"; rm.addEventListener("click", function(){ w.files.splice(i, 1); paintFiles(); });
+      var rm = mk("button", "btn btn-sm btn-ghost", T("Remove")); rm.type = "button"; rm.addEventListener("click", function(){ w.files.splice(i, 1); paintFiles(); });
       row.appendChild(rm); filesBox.appendChild(row);
     });
     var fi = mk("input"); fi.type = "file"; fi.multiple = true; fi.accept = "application/pdf,image/jpeg,image/png"; fi.hidden = true; fi.setAttribute("data-cb-file", "");
-    var up = mk("button", "btn btn-sm", "Add file"); up.type = "button"; up.addEventListener("click", function(){ fi.click(); });
+    var up = mk("button", "btn btn-sm", T("Add file")); up.type = "button"; up.addEventListener("click", function(){ fi.click(); });
     var pg = mk("span", "cb-n");
     fi.addEventListener("change", function(){
       var list = Array.prototype.slice.call(fi.files || []).slice(0, 10); if (!list.length) return;
-      if (!assets){ err.textContent = "Uploads aren't available here."; err.hidden = false; return; }
+      if (!assets){ err.textContent = T("Uploads aren't available here."); err.hidden = false; return; }
       up.disabled = true; var chain = Promise.resolve();
-      list.forEach(function(f){ chain = chain.then(function(){ pg.textContent = "Uploading " + f.name + "…";
+      list.forEach(function(f){ chain = chain.then(function(){ pg.textContent = T("Uploading {name}…", {name:f.name});
         return assets.upload(f, {money:false}).then(function(res){ w.files.push({id:res.id, url:"/_blob/" + res.id, name:res.name || f.name, contentType:res.contentType || f.type, size:res.sizeBytes || f.size}); }); }); });
-      chain.then(function(){ pg.textContent = ""; up.disabled = false; paintFiles(); }, function(e){ pg.textContent = ""; up.disabled = false; err.textContent = "The upload didn't work: " + ((e && e.message) || ""); err.hidden = false; });
+      chain.then(function(){ pg.textContent = ""; up.disabled = false; paintFiles(); }, function(e){ pg.textContent = ""; up.disabled = false; err.textContent = T("The upload didn't work: {e}", {e:(e && e.message) || ""}); err.hidden = false; });
     });
     filesBox.appendChild(up); filesBox.appendChild(fi); filesBox.appendChild(pg);
   }
@@ -288,14 +294,14 @@ function openForm(r, id, isNew){
   ok.addEventListener("click", function(){
     CB.FIELDS[w.kind].forEach(function(f){ var i = inputs[f]; if (f === "inBinder") w.inBinder = i.checked; else if (f === "contacts") w.contacts = CB.parseContacts(i.value); else w[f] = i.value; });
     var main = w.kind === "team" ? w.company : w.kind === "finish" ? (w.room && w.surface) : w.item;
-    if (!String(main || "").trim()){ err.textContent = w.kind === "team" ? "Add the company name." : w.kind === "finish" ? "Add the room and the surface." : "Add the item."; err.hidden = false; return; }
+    if (!String(main || "").trim()){ err.textContent = w.kind === "team" ? T("Add the company name.") : w.kind === "finish" ? T("Add the room and the surface.") : T("Add the item."); err.hidden = false; return; }
     ok.disabled = true;
-    save(w, id, isNew ? null : r).then(function(){ shut(); say("Saved"); }, function(e){ ok.disabled = false; err.textContent = "Didn't save: " + ((e && e.message) || ""); err.hidden = false; });
+    save(w, id, isNew ? null : r).then(function(){ shut(); say(T("Saved")); }, function(e){ ok.disabled = false; err.textContent = T("Didn't save: {e}", {e:(e && e.message) || ""}); err.hidden = false; });
   });
   if (del) del.addEventListener("click", function(){
-    if (!confirm("Remove this row from the binder?")) return;
+    if (!confirm(T("Remove this row from the binder?"))) return;
     del.disabled = true;
-    db.doc(path(id)).delete().then(function(){ shut(); say("Removed"); }, function(e){ del.disabled = false; err.textContent = "Didn't remove: " + ((e && e.message) || ""); err.hidden = false; });
+    db.doc(path(id)).delete().then(function(){ shut(); say(T("Removed")); }, function(e){ del.disabled = false; err.textContent = T("Didn't remove: {e}", {e:(e && e.message) || ""}); err.hidden = false; });
   });
   setTimeout(function(){ var first = body.querySelector("input,textarea,select"); if (first) try { first.focus(); } catch(e){} }, 0);
 }
@@ -462,6 +468,7 @@ window.__ubBinderTest = {CB:CB, model:function(){ return CB.model(bs.rows); }};
 })();
 `
   .replace("%CORE%", () => BINDER_CORE_JS)
+  .replace("%WORDS%", () => JSON.stringify(CB_WORDS).replace(/</g, "\\u003c"))
   .replace("%PDFURL%", PDF_LIB_URL)
   .replace("%PDFSRI%", PDF_LIB_SRI);
 

@@ -80,7 +80,7 @@ Times are in Denver time. A reminder whose time has already passed is never sent
 ## 6. Owner steps (the owner does these; nothing goes live without them)
 1. **OK the data rows in §4.**
 2. **A Resend key with sending access**, saved as a server-function secret in the Supabase dashboard. Claude never sees it.
-3. **Check that ultrabuildersllc.com is verified in Resend** for sending from admin@. It likely is, since sign-in codes already use it.
+3. **Sender:** the domain verified in Resend is mail.ultrabuildersllc.com (sign-in codes use it), so emails come from "Ultra Builders <admin@mail.ultrabuildersllc.com>" and replies go to admin@ultrabuildersllc.com. No new domain needed.
 4. **Run the database change** (the new table, the trigger and the 5-minute schedule). Claude gives the SQL; the owner runs it.
 5. **Deploy the `event-notices` server function** (an Edge Function deploy needs the owner's OK).
 - Texts later need a text provider (e.g. Twilio): another account, another key and another DATA-MAP row, as a separate plan.

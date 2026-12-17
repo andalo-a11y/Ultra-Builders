@@ -21,6 +21,7 @@ import { FIT_TABLES_SCRIPT, withFitTables } from "@/hub/fittables";
 import { withPhotosCopy } from "@/hub/photoscopy";
 import { ATTACH_SCRIPT, withAttachments } from "@/hub/attach";
 import { withCalFix } from "@/hub/calfix";
+import { withInvites } from "@/hub/invites";
 import { withGuests } from "@/hub/guests";
 import { SHARE_BUTTON_SCRIPT } from "@/hub/share";
 import { PICKER_SCRIPT } from "@/hub/picker";
@@ -64,7 +65,7 @@ export const HUB_WITH_GUESTS = withGuests(HUB_WITH_RFIS);
 // Plans & Documents cards fit a phone (src/hub/docphone.ts, owner 2026-12-11; CSS only, staff and guest pages).
 // Site Photos copied to our site by scripts/photos-copy.mjs (src/hub/photoscopy.ts, owner OK 2026-12-14): no "+N in
 // Dropbox" tiles on copied days, the viewer's main button opens our full copy; staff pages only (guests never get `copy`).
-const HUB_BASE = withCalFix(withFitTables(withPhotosCopy(withDocPhone(withBudgetLink(withStatus(withFacts(withPlans(withSelections(withBinder(withInspections(withDailyLog(withCoField(withBillsLink(withNeeds(withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE)))))))))))))))));
+const HUB_BASE = withInvites(withCalFix(withFitTables(withPhotosCopy(withDocPhone(withBudgetLink(withStatus(withFacts(withPlans(withSelections(withBinder(withInspections(withDailyLog(withCoField(withBillsLink(withNeeds(withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE))))))))))))))))));
 const HUB_WITH_JOBCOST = withJobCost(HUB_BASE);
 // The Estimate tab (src/hub/estimator.ts; money people only), on top of the Job Cost tab; null = the Hub loads without it.
 const HUB_WITH_ESTIMATOR = withEstimator(HUB_WITH_JOBCOST);

@@ -184,7 +184,7 @@ begin
     end if;
     select d.data into pr from public.hub_docs d where d.company_id = r.company_id and d.path = regexp_replace(r.event_path, '/events/[^/]+$', '');
     update public.event_notices set status = 'sending', attempts = attempts + 1, sent_at = now() where id = r.id;
-    out := out || jsonb_build_object('id', r.id, 'kind', r.kind, 'to', addr, 'name', r.recipient_name, 'recipient', r.recipient_kind,
+    out := out || jsonb_build_object('id', r.id, 'uid', md5(r.company_id::text || r.event_path), 'kind', r.kind, 'to', addr, 'name', r.recipient_name, 'recipient', r.recipient_kind,
       'company', r.company_name, 'title', coalesce(ev->>'title', 'Event'), 'date', ev->>'date', 'time', coalesce(ev->>'time', ''),
       'endDate', coalesce(ev->>'endDate', ''), 'location', coalesce(ev->>'location', ''),
       'project', coalesce(pr->>'name', ''), 'address', coalesce(pr->>'address', ''),
