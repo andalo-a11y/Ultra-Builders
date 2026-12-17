@@ -144,5 +144,16 @@ await t("positive: a brand-new emailed invoice is still added", async () => {
   assert.equal(find(H, "E1").owed, 12); agreeBoth(H, "E1");
 });
 
+await t("QuickBooks: a known bill read again lower is accepted, older or higher held, same read again writes nothing", async () => {
+  const H = fakeHub();
+  const qrun = (open, day) => { const p = buildPlan({ jobs: { ...J, qboJobs: [{ match: "^alpha house$", project: "Alpha House" }] }, hub, skipUnplaced: true,
+    qbo: [{ billId: "9", vendor: "Timberline Ace", ref: "Q1", date: "2026-12-02", due: "2026-12-30", total: 20, open, memo: "", job: "Alpha House" }], existing: H.existing() });
+    return apply(p, { ...MONTH, statementDate: "", qboDate: day }).then(() => p); };
+  await quiet(() => qrun(20, "2026-12-10")); assert.equal(find(H, "Q1").owed, 20);
+  await quiet(() => qrun(15, "2026-12-20")); assert.equal(find(H, "Q1").owed, 15, "a newer QuickBooks read with less open is accepted");
+  const v = ver(H); await quiet(() => qrun(15, "2026-12-20")); assert.equal(ver(H), v, "the same read again writes nothing");
+  const out = await quiet(() => qrun(20, "2026-12-15")); assert.match(out, /OLDER DOCUMENT/); assert.equal(find(H, "Q1").owed, 15);
+  agreeBoth(H, "Q1");
+});
 if (failed) { console.log(`supplier import R5 tests: ${failed} scenario(s) failed`); process.exit(1); }
 console.log("supplier import R5 tests passed");
