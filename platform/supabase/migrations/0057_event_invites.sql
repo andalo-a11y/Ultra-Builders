@@ -112,7 +112,7 @@ begin
       -- added (or the event came back from cancelled): "you've been added" in a minute (quick edits fold into it)
       perform private.ev_drop(cid, p, x.kind, x.ref, false);
       insert into public.event_notices (company_id, event_path, recipient_kind, recipient_ref, recipient_name, kind, send_at)
-        values (cid, p, x.kind, x.ref, x.nm, 'added', now() + interval '1 minute');
+        values (cid, p, x.kind, x.ref, x.nm, case when private.ev_told(cid, p, x.kind, x.ref) then 'changed' else 'added' end, now() + interval '1 minute');
       perform private.ev_plan(cid, p, x.kind, x.ref, x.nm, n);
     elsif x.in_new and now_live and moved then
       -- the date or time moved: new reminders; "changed" only to someone who was already told (else the pending
@@ -127,7 +127,9 @@ begin
       -- taken off, or the event was cancelled / deleted / marked done: nothing more is sent, except a short note to
       -- someone who had been told about it (and only while the event is still ahead)
       perform private.ev_drop(cid, p, x.kind, x.ref, false);
-      if private.ev_told(cid, p, x.kind, x.ref) and coalesce(n->>'status', '') not in ('done', 'failed') then
+      -- (an event whose date was only moved into the past is not cancelled: its reminders stop, nobody is emailed)
+      if private.ev_told(cid, p, x.kind, x.ref) and coalesce(n->>'status', '') not in ('done', 'failed')
+         and (not x.in_new or n is null or n->>'status' = 'cancelled') then
         insert into public.event_notices (company_id, event_path, recipient_kind, recipient_ref, recipient_name, kind, send_at, snap)
           values (cid, p, x.kind, x.ref, x.nm, case when x.in_new or n is null or n->>'status' = 'cancelled' then 'cancelled' else 'removed' end,
                   now() + interval '1 minute', jsonb_build_object('title', left(o->>'title', 200), 'date', o->>'date', 'time', o->>'time', 'location', left(o->>'location', 200)));
@@ -150,7 +152,7 @@ declare r record; ev jsonb; pr jsonb; addr text; why text; out jsonb := '[]'::js
 begin
   delete from public.event_notices where created_at < now() - interval '90 days';
   update public.event_notices set status = case when attempts >= 3 then 'failed' else 'queued' end, error = coalesce(error, 'timed out')
-    where status = 'sending' and send_at < now() - interval '15 minutes';
+    where status = 'sending' and coalesce(sent_at, send_at) < now() - interval '15 minutes';   -- claimed 15+ min ago (sent_at = claim time)
   for r in
     select n.*, c.name company_name from public.event_notices n join public.companies c on c.id = n.company_id
     where n.status = 'queued' and n.send_at <= now() order by n.send_at limit greatest(1, least(coalesce(p_limit, 50), 200))
@@ -177,7 +179,9 @@ begin
           and z.recipient_kind = r.recipient_kind and z.recipient_ref = r.recipient_ref and z.status in ('sent', 'sending')
           and (z.sent_at at time zone 'America/Denver')::date = today) >= 5 then why := 'limit: 5 a day for this person and event'; end if;
     if why is null and (select count(*) from public.event_notices z where z.company_id = r.company_id and z.status in ('sent', 'sending')
-          and z.sent_at >= now() - interval '1 day') >= 300 then continue; end if;   -- company limit: wait, try later
+          and z.sent_at >= now() - interval '1 day') >= 300 then
+      update public.event_notices set send_at = now() + interval '1 hour' where id = r.id; continue;   -- company limit: try in an hour
+    end if;
     if why is not null then
       update public.event_notices set status = 'skipped', error = why where id = r.id;
       continue;

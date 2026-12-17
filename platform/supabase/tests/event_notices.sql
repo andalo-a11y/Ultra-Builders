@@ -141,6 +141,26 @@ select pg_temp.due_all();
 set role service_role; select public.event_notices_claim(50); reset role;
 select pg_temp.check((select status from public.event_notices where event_path = 'projects/p57/events/e7' and kind = 'added') = 'skipped', 'limit: a 6th email in a day to one person for one event is skipped');
 
+-- ---------- review fixes (independent reviewer, not Codex, 2026-12-17) ----------
+-- a row claimed 15+ minutes ago and still "sending" goes back to the queue; one claimed just now is never handed out twice
+select pg_temp.ev('e8', jsonb_build_object('title','Backlog','date',d5,'status','scheduled','attendees', jsonb_build_array(jsonb_build_object('kind','sub','ref','plumbco')))) from ids;
+update public.event_notices set send_at = now() - interval '30 minutes' where event_path = 'projects/p57/events/e8' and kind = 'added';
+set role service_role;
+create temp table c8a as select public.event_notices_claim(50) j;
+create temp table c8b as select public.event_notices_claim(50) j;
+reset role;
+select pg_temp.check((select count(*) from c8a, jsonb_array_elements(j) x where x->>'title' = 'Backlog') = 1
+  and (select count(*) from c8b, jsonb_array_elements(j) x where x->>'title' = 'Backlog') = 0, 'an overdue row claimed once is not claimed again by an overlapping run');
+update public.event_notices set sent_at = now() - interval '20 minutes' where event_path = 'projects/p57/events/e8' and kind = 'added';
+set role service_role; create temp table c8c as select public.event_notices_claim(50) j; reset role;
+select pg_temp.check((select count(*) from c8c, jsonb_array_elements(j) x where x->>'title' = 'Backlog') = 1, 'a row stuck sending for 15+ minutes is tried again');
+-- a date typed into the past: no "Cancelled" email; put back in the future: "changed", not a second "added"
+update public.event_notices set status = 'sent' where event_path = 'projects/p57/events/e8';
+select pg_temp.ev('e8', jsonb_build_object('title','Backlog','date',(current_date - 1)::text,'status','scheduled','attendees', jsonb_build_array(jsonb_build_object('kind','sub','ref','plumbco')))) from ids;
+select pg_temp.check(not exists (select 1 from public.event_notices where event_path = 'projects/p57/events/e8' and kind in ('cancelled', 'removed')), 'a date moved into the past is not emailed as cancelled');
+select pg_temp.ev('e8', jsonb_build_object('title','Backlog','date',d5,'status','scheduled','attendees', jsonb_build_array(jsonb_build_object('kind','sub','ref','plumbco')))) from ids;
+select pg_temp.check((select string_agg(kind, ',' order by kind) from public.event_notices where event_path = 'projects/p57/events/e8' and status = 'queued' and kind in ('added', 'changed')) = 'changed', 'back in the future: the person already told gets "changed", not "added" again');
+
 -- ---------- attacks ----------
 set role authenticated;
 select pg_temp.login('57000000-0000-0000-0000-0000000000a1');

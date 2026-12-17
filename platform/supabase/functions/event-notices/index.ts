@@ -66,7 +66,7 @@ export function bodyFor(n: Notice, site: string): { text: string; html: string }
   const rows: [string, string][] = [["Event", t], ["When", day + (at ? ", " + at : "") + (end ? " to " + end : "")]];
   if (where) rows.push(["Where", where]);
   if (clean(n.project)) rows.push(["Job", clean(n.project)]);
-  const hello = clean(n.name, 80) ? `Hi ${clean(n.name, 80).split(" ")[0]},` : "Hello,";
+  const hello = n.recipient === "staff" && clean(n.name, 80) ? `Hi ${clean(n.name, 80).split(" ")[0]},` : "Hello,";
   const lead = `${company} ${LEAD[n.kind] ?? "event update:"}`;
   const link = n.recipient === "staff" && n.link ? site.replace(/\/$/, "") + (n.link.startsWith("/") ? n.link : "/hub#calendar") : "";
   const foot = `You got this because ${company} added you to a job event. Questions? Just reply to this email. Reply STOP and we'll take you off event emails.`;

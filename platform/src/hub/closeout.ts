@@ -141,9 +141,9 @@ function importRows(file){
   };
   rd.readAsText(file);
 }
-function cellText(r, f){
+function cellText(r, f, en){
   if (f === "company") return [r.company, r.role, r.address].filter(Boolean).join("\n");
-  if (f === "contacts") return (r.contacts || []).map(function(c){ return [c.name + (c.title ? ", " + c.title : ""), c.phone, c.email].filter(Boolean).join("\n"); }).concat(r.warranty ? [T("Warranty: {w}", {w:r.warranty})] : []).join("\n\n");
+  if (f === "contacts") return (r.contacts || []).map(function(c){ return [c.name + (c.title ? ", " + c.title : ""), c.phone, c.email].filter(Boolean).join("\n"); }).concat(r.warranty ? [en ? "Warranty: " + r.warranty : T("Warranty: {w}", {w:r.warranty})] : []).join("\n\n");
   if (f === "inBinder") return r.inBinder ? T("Yes") : "";
   if (f === "files") return (r.files || []).map(function(x){ return x.name; }).join("\n");
   return r[f] || "";
@@ -380,7 +380,7 @@ function buildDoc(L, m){
       np(); h1("1. Project team & contacts");
       if (!m.team.length) { text("None recorded.", M, 10, ital, grey); y -= 16; }
       m.team.forEach(function(g){ h2(g.name); table([{t:"Company / role", w:0.3}, {t:"Scope", w:0.28}, {t:"Contacts", w:0.42}],
-        g.rows.map(function(r){ return [[r.company, r.role, r.address].filter(Boolean).join("\n"), r.scope, cellText(r, "contacts")]; })); });
+        g.rows.map(function(r){ return [[r.company, r.role, r.address].filter(Boolean).join("\n"), r.scope, cellText(r, "contacts", true)]; })); });
       // 2 finishes
       h1("2. Paint, stain & finishes by room");
       if (!m.finishes.length) { text("None recorded.", M, 10, ital, grey); y -= 16; }

@@ -97,6 +97,12 @@ const stamp = (d) => [d && d.answeredAt, d && d.resolvedAt, d && d.appliedAt, d 
 // art/web: the two copies' data. The copy with the newest human stamp (answered / resolved / applied / snoozed /
 // reopened) wins every HUMAN field it has; facts and the rest come from the Projects app (the run writes them there);
 // anything only one side has is kept; history[] lines from both sides are kept (each once).
+// Calendar events: the Projects app's event form has no Invite people box, so an edit there would drop the people
+// invited on the website (and email them that they were taken off). Their attendees stay unless the app sent its own.
+export function keepInvites(path, art, web) {
+  if (!/^projects\/[^/]+\/events\/[^/]+$/.test(path) || !art || !web || !Array.isArray(web.attendees) || "attendees" in art) return art;
+  return { ...art, attendees: web.attendees };
+}
 export function mergeReview(art, web) {
   if (!art || !web) return art || web || null;
   const out = { ...web, ...art };
@@ -404,7 +410,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
           if (yes) { if (w) await rpc("hub_sync_write", { p_path: path, p_op: "delete", p_data: null, p_base: w.version }); agreed[path] = null; }
           else if (w) { toArt.push({ op: "set", path, data: w.data, ...(a ? { ifVersion: a.version } : {}) }); agreed[path] = fp(w.data); }
         } else if (yes && w) { toArt.push({ op: "set", path, data: w.data, ...(a ? { ifVersion: a.version } : {}) }); agreed[path] = fp(w.data); }
-        else if (!yes && a) { await rpc("hub_sync_write", { p_path: path, p_op: "set", p_data: a.data, p_base: w ? w.version : -1 }); agreed[path] = fp(a.data); }
+        else if (!yes && a) { const k = keepInvites(path, a.data, w?.data); await rpc("hub_sync_write", { p_path: path, p_op: "set", p_data: k, p_base: w ? w.version : -1 }); agreed[path] = fp(k);
+          if (k !== a.data) toArt.push({ op: "set", path, data: k, ifVersion: a.version }); }
         await both(x.id, { ...q, status: "applied", appliedAt: now });
         log.answered.push(path);
       } catch (e) { needs.push({ path, why: `Answer not applied yet (${conflict(e) ? "changed again meanwhile" : e.message.slice(0, 120)}); will retry`, transient: true }); }
@@ -424,7 +431,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         try {
           // a new bill from the Projects app: its budget line from the vendor's one accepted proposal (both copies get it)
           const ln = !w && isInvoicePath(d.path) && listed.has(collOf(d.path).replace(/invoices$/, "estimates"))
-            ? lineFor(d.path, a.data, (p) => art.get(p)?.data ?? web.get(p)?.data, estimatesOf(d.path), now) : { data: a.data };
+            ? lineFor(d.path, a.data, (p) => art.get(p)?.data ?? web.get(p)?.data, estimatesOf(d.path), now) : { data: keepInvites(d.path, a.data, w?.data) };
           await rpc("hub_sync_write", { p_path: d.path, p_op: "set", p_data: ln.data, p_base: w ? w.version : -1 });
           if (ln.data !== a.data) { toArt.push({ op: "set", path: d.path, data: ln.data, ifVersion: a.version }); agreed[d.path] = fp(ln.data); log.lineAuto.push(d.path); }
           else agreed[d.path] = d.fp;

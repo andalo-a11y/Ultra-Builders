@@ -13,7 +13,7 @@ ok(subjectFor({ ...base, kind: "hour_before" }) === "In 1 hour: Plumbing rough-i
 ok(subjectFor({ ...base, time: "", kind: "morning" }) === "Today: Plumbing rough-in", "morning subject");
 ok(/^Cancelled: /.test(subjectFor({ ...base, kind: "cancelled" })) && /no longer on/.test(subjectFor({ ...base, kind: "removed" })), "cancel / removed subjects");
 const sub = bodyFor({ ...base, kind: "added" }, O.site);
-ok(sub.text.includes("Hi Pat,") && sub.text.includes("Where: 40 Mt Wilson Rd, Telluride") && sub.text.includes("When: Tue, Dec 22, 2026, 9:00 am"), "sub body: who, when, where\n" + sub.text);
+ok(sub.text.includes("Hello,") && !sub.text.includes("Hi Pat") && sub.text.includes("Where: 40 Mt Wilson Rd, Telluride") && sub.text.includes("When: Tue, Dec 22, 2026, 9:00 am"), "sub body: Hello (a business name is not a first name), when, where\n" + sub.text);
 ok(!/calendar:|netlify|hub#/.test(sub.text) && !sub.html.includes("href"), "sub body: no Hub link");
 ok(/Reply STOP/.test(sub.text) && /reply to this email/i.test(sub.text), "footer: reply for questions, STOP to opt out");
 const staff = bodyFor({ ...base, kind: "added", recipient: "staff", link: "/hub#calendar" }, O.site);
