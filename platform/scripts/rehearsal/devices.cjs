@@ -236,20 +236,27 @@ async function open(p, url) {
       if (w === 1280 && SHOTS) await p.screenshot({ path: path.join(SHOTS, "documents-all-laptop.png") }).catch(() => {});
       await p.context().close();
     }
-    {   // iPad portrait: the table keeps its width and the box swipes sideways (the page itself does not)
+    {   // iPad portrait (owner 2026-12-17): the whole table fits its box (columns, or labelled cards), nothing to swipe sideways
       const p = await H.login(b, "owner", DEVICES.ipad);
       await open(p, "/hub#documents"); await chip(p, "");
-      const r = await p.evaluate(() => { const w = document.querySelector("#doc-body .table-wrap"); return { ox: w && getComputedStyle(w).overflowX, page: document.documentElement.scrollWidth, W: innerWidth }; });
-      check("Documents on an iPad · the table box swipes sideways, the page doesn't", r.ox === "auto" && r.page <= r.W + 1, JSON.stringify(r));
+      const r = await p.evaluate(deskFits);
+      check("Documents on an iPad · the whole table fits, no sideways scroll", r.ok && r.n >= 3, r.why);
       await p.context().close();
     }
     wipeDocs();
   }
 
-  // ---- Every Hub table fits a computer (owner 2026-12-16, after the Documents fix): on each Hub tab, All Projects and
-  // one project, at 1100, 1280 and 1440 px, no table is wider than its box (a mouse can't scroll sideways) and the page
-  // itself doesn't scroll sideways. ----
-  if (ONLY.includes("tables")) {
+  // ---- Every Hub table fits (owner 2026-12-16, after the Documents fix; 2026-12-17: "The RFIs table is wider than the
+  // screen on smaller laptops ... fit desktop, iPad and phone"): on each Hub tab, All Projects and one project, at iPad
+  // portrait (820), small laptop (1024), 1100, 1280 and 1440 px, no table is wider than its box (a mouse can't scroll
+  // sideways), no row or card ends past the screen and the page itself doesn't scroll sideways. A table that can't fit
+  // as columns shows labelled cards (src/hub/fittables.ts). Phones: the page checks above. An RFI with long words is
+  // seeded so the RFIs table is always there. ----
+  if (!ONLY.length || ONLY.includes("tables")) {
+    const LONGRFI = "Rehearsal RFI: confirm the steel beam bearing at grid line C-4 against the revised structural drawings S-201.3 before framing";
+    H.seed("rfis", "rehearsal-devrfi1", { number: 41, subject: LONGRFI, question: LONGRFI, status: "sent", sentTo: "Colorado Structural Engineering Consultants (Geoff Heller, PE)",
+      reference: "S-201.3 Revised For Coordination", submittedByName: "Nicole Forness", needBy: "2026-12-20", costImpact: "unknown", timeImpact: "yes" });
+    process.on("exit", () => { try { H.wipe("rfis", `doc_id = 'rehearsal-devrfi1'`); } catch (e) {} });
     const tabs = async (p) => p.evaluate(() => [...document.querySelectorAll("[id^='v-']")].map((e) => e.id.slice(2)).filter((x) => /^[a-z-]+$/.test(x)));
     const wide = () => { const W = innerWidth, out = [];
       for (const w of document.querySelectorAll(".table-wrap, table")) {
@@ -259,8 +266,9 @@ async function open(p, url) {
         const r = w.getBoundingClientRect(), sw = box.scrollWidth, cw = box.clientWidth;
         if (sw > cw + 1 || r.right > W + 1) out.push(`${(w.closest("[id^='v-']") || {}).id || "?"} ${sw}/${cw}px right=${Math.round(r.right)}/${W}`);
       }
-      return { page: document.documentElement.scrollWidth, W, out: [...new Set(out)] }; };
-    for (const scope of (process.env.DEV_TABLES_REPORT ? ["project"] : ["all", "project"])) for (const w of (process.env.DEV_TABLES_REPORT ? [1280] : [1100, 1280, 1440])) {
+      for (const tr of document.querySelectorAll(".table-wrap tr")) { if (!tr.getClientRects().length) continue; const r = tr.getBoundingClientRect(); if (r.right > W + 1) out.push(`${(tr.closest("[id^='v-']") || {}).id || "?"} row right=${Math.round(r.right)}/${W} "${(tr.innerText || "").replace(/\s+/g, " ").slice(0, 24)}"`); }
+      return { page: document.documentElement.scrollWidth, W, out: [...new Set(out)].slice(0, 4), rfis: document.querySelectorAll("#v-rfis tbody tr").length, stacked: document.querySelectorAll("table.ub-stack").length }; };
+    for (const scope of (process.env.DEV_TABLES_REPORT ? ["project"] : ["all", "project"])) for (const w of (process.env.DEV_TABLES_REPORT ? [1280] : [820, 1024, 1100, 1280, 1440])) {
       const p = await H.login(b, "owner", { viewport: { width: w, height: 900 }, ...(scope === "project" ? { stayInHub: true, pick: true } : {}) });
       await open(p, "/hub#overview");
       if (scope === "project") { await p.evaluate((x) => { try { localStorage.setItem("ubp-project", x); } catch (e) {} }, H.PROJ); await p.reload(); await sleep(2500); }
@@ -268,7 +276,8 @@ async function open(p, url) {
         await H.openTab(p, t);
         const r = await p.evaluate(wide);
         if (process.env.DEV_TABLES_REPORT) { const vis = await p.evaluate(() => [...document.querySelectorAll("[id^='v-']")].filter((e) => !e.hidden && e.getClientRects().length).map((e) => e.id).join(",")); console.log(`TAB ${scope} ${w} #${t}: visible=${vis}${r.out.length || r.page > r.W + 1 ? ` WIDE page ${r.page}/${r.W} ${r.out.join(" ; ")}` : ""}`); continue; }
-        check(`Tables fit a computer · ${scope === "all" ? "All Projects" : "a project"} · #${t} · ${w} px`, !r.out.length && r.page <= r.W + 1, `page ${r.page}/${r.W} ${r.out.join(" ; ")}`);
+        check(`Tables fit ${w < 1000 ? "an iPad" : "a computer"} · ${scope === "all" ? "All Projects" : "a project"} · #${t} · ${w} px`, !r.out.length && r.page <= r.W + 1, `page ${r.page}/${r.W} ${r.out.join(" ; ")}`);
+        if (t === "rfis" && scope === "project") check(`Tables fit · the RFIs table is shown · ${w} px`, r.rfis >= 1, `${r.rfis} rows, ${r.stacked} as cards`);
       }
       await p.context().close();
     }
