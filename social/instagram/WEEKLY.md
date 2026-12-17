@@ -19,12 +19,14 @@ When a post can't meet every rule, skip that post. Don't bend a rule to fill the
    - A day of next week that already has a scheduled post is skipped (that makes reruns safe).
    - Count the channel's scheduled posts. The free plan holds 10. Never go over, and never build more than three weeks ahead.
    - Note which Field Notes and projects the last 8 weeks of posts used, so they aren't repeated.
-3. **Pick the sources** (website only; Dropbox photos are not cleared for the public, so they are never used):
+3. **Pick the sources.** Words and facts come from the website only. Photos come from the website or from Dropbox `/Jobsite Progress Photos Hub/<project>/`,
+   but only for a project that has a page in the site's `sitemap.xml` (skip `0-INACTIVE PROJECTS` and any project folder without a site page):
    - **Mon, Field Note:** the newest item in `field-notes.xml` not already posted. Figures, dates and sources are copied from that page word for word. Never restate a figure from memory or from an older post.
    - **Wed, Finished work:** a finished project page from `projects.html` not posted in the last 8 weeks, with 6 to 8 usable photos.
-   - **Fri, On site:** the "On site now" project with the newest progress photos (`img/prog-*`) not yet posted. If no new photos have been added since the last Friday post, skip Friday.
-4. **Photos.** Download each candidate from `https://ultrabuildersllc.com/img/...` into the work folder, then open and look at every one.
-   Skip any photo that shows a person or part of one (reflections included), a licence plate, a readable screen or document,
+   - **Fri, On site:** the active project with the newest progress photos not yet posted: Dropbox photos from the last 14 days first, then the site's `img/prog-*`. If nothing new has been added since the last Friday post, skip Friday.
+4. **Photos.** Download each candidate into the work folder: site photos from `https://ultrabuildersllc.com/img/...`; Dropbox photos with the Dropbox
+   `download_link` tool, then `curl -L -o FILE URL` (convert HEIC to JPG if needed). Then open and look at every one.
+   Skip any photo that shows a person or part of one (reflections included), a licence plate, a readable screen, plan or document, blurry or dark shots,
    or any of the files ending `c857c4a5`, `de688905` or `a7fcacd8`. If fewer than 4 usable photos are left for a post, skip that post.
 5. **Build.** Write a `POST.json` in the work folder, shaped like `posts/p114.json` (cover, 4 to 8 slides, close; at most 10).
    Photo paths are relative to that JSON file. Run `python3 igkit.py /tmp/ig-week/POST.json /tmp/ig-week/out-<slug>`.
@@ -42,5 +44,6 @@ When a post can't meet every rule, skip that post. Don't bend a rule to fill the
 ## Never
 
 - Change or delete a post the run didn't make (the Dec 18, 21 and 23 posts included).
-- Use a generated, edited-in or stock image, or a photo that isn't already on ultrabuildersllc.com.
+- Use a generated, edited-in or stock image, or a photo from anywhere but ultrabuildersllc.com or the Dropbox folders allowed in step 3.
+- Change, move or delete anything in Dropbox (read only).
 - Publish immediately (`shareNow`) or push to `main`.

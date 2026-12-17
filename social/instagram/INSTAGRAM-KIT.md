@@ -6,8 +6,8 @@ Buffer channel id `6b244231b77058c04001891c`, organization id `6b24405fd8b4fce30
 
 ## Rules
 
-1. **Real photographs only.** Every photo comes from ultrabuildersllc.com, where it has already been cleared for the public. Nothing generated, no invented rooms, houses or people (the December 2026 Christmas-photo attempt is why).
-2. **No people, no licence plates.** A photo on the site that shows a person is skipped for Instagram.
+1. **Real photographs only.** Every photo comes from ultrabuildersllc.com or, since 2026-12-17 (owner decision), from Dropbox `/Jobsite Progress Photos Hub/<project>/` for a project that has a page on ultrabuildersllc.com (never `0-INACTIVE PROJECTS`, never a project without a site page). Nothing generated, no invented rooms, houses or people (the December 2026 Christmas-photo attempt is why).
+2. **No people, no licence plates.** A photo that shows a person, a licence plate, or a readable plan, document or screen is skipped for Instagram.
 3. **Approved facts only.** Captions use what the site already says. Never "40+ years", never "award-winning". UltraBuilders is one word. No client dollar amounts. No em dashes.
 4. **Photo first.** At most the text slides a post needs; no quote-card feeds.
 5. **Scheduled without weekly approval** (owner decision, 2026-12-17). The weekly task follows `WEEKLY.md` and schedules posts in Buffer directly; a post that can't meet every rule here is skipped, never bent to fit.
