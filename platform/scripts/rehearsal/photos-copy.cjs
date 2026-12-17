@@ -131,6 +131,37 @@ const objects = (ids) => Number(sql(`select count(*) from storage.objects where 
   check("Overview: '+2 more' instead of '+N in Dropbox'", /\+2/.test(moreText) && !(await p.locator(`.phbox a.pht.more[href*="12%20-%2010%20-%2026"]:not(.ub-vid)`).count()), moreText);
   if (moreText) { await more.click(); await sleep(800); }
   check("Overview: '+2 more' opens the 5th photo in the viewer", (await p.locator(".phlb-img img").getAttribute("src").catch(() => "")) === `/_blob/${vids[4]}`);
+  // ---- photos must show every time (owner 2026-12-17; live: ~200 /_blob requests at once → 504 after 30 s) ----
+  // a. fresh browser (no kept links): the grid gets its links in one request, not one /_blob request per picture
+  const gridOk = (pg) => pg.waitForFunction((k) => { const im = [...document.querySelectorAll(`[data-key="ph-${k}"] .phgrid img`)]; return im.length === 6 && im.every((i) => i.complete && i.naturalWidth > 0); }, DAY, { timeout: 20000 }).then(() => true, () => false);
+  const watch = (pg) => { const r = { blob: 0, links: 0 }; pg.on("request", (q) => { const u = q.url(); if (/\/_blob\/[0-9a-f]{32}\?s=t/.test(u)) r.blob++; if (/\/api\/hub\/links$/.test(u)) r.links++; }); return r; };
+  // The live first load reads ~130 lists at once and so carries no "#links" (src/app/api/hub/read); the rehearsal
+  // company is small enough that it would. Take them out, as on the live site.
+  const noLinks = (pg) => pg.route("**/api/hub/read*", async (r) => { const res = await r.fetch(); const j = await res.json().catch(() => null); if (j && !Array.isArray(j)) delete j["#links"]; await r.fulfill({ response: res, json: j }); });
+  const p2 = await login(b, "owner"); const n2 = watch(p2);
+  await p2.evaluate(() => { Object.keys(localStorage).filter((k) => k.startsWith("ubh-lnk:")).forEach((k) => localStorage.removeItem(k)); });
+  await noLinks(p2);
+  await openTab(p2, "photos");
+  const ok2 = await gridOk(p2);
+  check("fresh load: every grid photo shows", ok2);
+  check("fresh load: no picture asked for one by one through /_blob (one links request instead)", n2.blob === 0 && n2.links >= 1, JSON.stringify(n2));
+  // b. the links request fails: the pictures still show, through /_blob, a few at a time
+  const p3 = await login(b, "owner"); const n3 = watch(p3);
+  await p3.evaluate(() => { Object.keys(localStorage).filter((k) => k.startsWith("ubh-lnk:")).forEach((k) => localStorage.removeItem(k)); });
+  await p3.route("**/api/hub/links", (r) => r.fulfill({ status: 500, body: "{}" }));
+  await noLinks(p3);
+  await openTab(p3, "photos");
+  const ok3 = await gridOk(p3);
+  check("links request failing: every grid photo still shows (through /_blob)", ok3, JSON.stringify(n3));
+  // c. a kept link that no longer works (expired): the picture asks for a fresh one and shows
+  const p4 = await login(b, "owner"), badId = tids[2];   // the 3rd grid preview's link answers 400 once (an expired link)
+  require("./media-guard.cjs").expect(p4, new RegExp(badId));
+  await p4.route(new RegExp(`/storage/v1/object/sign/hub-files/[^?]*${badId}`), (r) => { if (!p4.bad) { p4.bad = 1; return r.fulfill({ status: 400, body: "expired" }); } return r.continue(); });
+  await p4.evaluate(() => { Object.keys(localStorage).filter((k) => k.startsWith("ubh-lnk:")).forEach((k) => localStorage.removeItem(k)); });
+  await openTab(p4, "photos");
+  check("a link that fails once: the photo asks again and shows", await gridOk(p4) && p4.bad === 1, String(p4.bad));
+  check("no page errors (photo loading)", ![...p2.errs, ...p3.errs, ...p4.errs].length, [...p2.errs, ...p3.errs, ...p4.errs].join(" | ").slice(0, 300));
+  await Promise.all([p2, p3, p4].map((x) => x.context().close()));
   const f = await login(b, "field");
   check("field staff: preview and full copy open", (await blob(f, vids[0] + "?s=t")) === 302 && (await blob(f, vids[0])) === 302);
   check("no page errors", !p.errs.length && !f.errs.length, [...p.errs, ...f.errs].join(" | ").slice(0, 300));

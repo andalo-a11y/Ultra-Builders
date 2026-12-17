@@ -17,3 +17,15 @@ export function autoCloseAt(clockIn: string): number {
 }
 /** Due, or within 2 minutes of it (a web server clock a little behind the database's): the sweep may close it now. */
 export const autoCloseDue = (clockIn: string, now = Date.now()) => now >= autoCloseAt(clockIn) - 120_000;
+
+/**
+ * Whether the clock may show a shift's status as settled (codex R3-04). The sweep is the only thing that closes a shift
+ * left open past its auto-close time; if it failed (after one retry), a shift that is due may still read as open
+ * although the database would close it, so its status is shown as unconfirmed with Try again, never as plain "clocked
+ * in". Shifts not yet due are unaffected by a failed sweep. The crew list is unconfirmed when it could not be read
+ * (or read again after the sweep), or when the sweep failed and a crew shift is due.
+ */
+export function clockUnsure(r: { sweepFailed: boolean; mineOpen: string[]; crewOpen: string[]; crewReadFailed: boolean; now?: number }): { me: boolean; crew: boolean } {
+  const now = r.now ?? Date.now(), due = (c: string) => autoCloseDue(c, now);
+  return { me: r.sweepFailed && r.mineOpen.some(due), crew: r.crewReadFailed || (r.sweepFailed && r.crewOpen.some(due)) };
+}

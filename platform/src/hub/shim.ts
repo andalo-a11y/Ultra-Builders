@@ -51,11 +51,62 @@ ${OFFLINE_CORE_JS}
     var now = Date.now(); Object.keys(LINKS).forEach(function(k){ if (LINKS[k][1] <= now) delete LINKS[k]; });
     try { localStorage.setItem(LNK, JSON.stringify(LINKS)); } catch (e) {}
   }
+  // Pictures with no link yet (owner 2026-12-17, photos not showing): drawing them as /_blob/<id>?s=t sent one request
+  // per picture at the same moment (~200 on a Photos tab) and the host queued them until they timed out. Instead the
+  // picture is drawn as an empty placeholder named after its id, the ids are asked for in ONE request
+  // (/api/hub/links, same rules as /_blob), and the pictures are filled in when it answers. Anything still without a
+  // link then goes through /_blob a few at a time. A picture whose link fails to load (expired, a slow network) is asked
+  // for once more the same way. Guests (no SCOPE) keep /_blob, also a few at a time.
+  var lkPh = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#ub-';
+  var lkWant = {}, lkWantT = null, lkAsked = {}, lkSlow = [], lkSlowT = null, lkRetried = {}, lkVia = {};   // lkVia: ids sent through /_blob already (redrawn the same way, from the browser's cache)
+  function lkFill(id, src){
+    var imgs = document.querySelectorAll('img[src="' + lkPh + id + '"]');
+    for (var i = 0; i < imgs.length; i++) imgs[i].src = src;
+  }
+  function lkSlowAdd(id){ if (lkSlow.indexOf(id) >= 0) return; lkSlow.push(id); if (!lkSlowT) lkSlowT = setTimeout(lkSlowNext, 0); }
+  function lkSlowNext(){   // 6 /_blob pictures every 400 ms, never all at once
+    lkSlowT = null;
+    lkSlow.splice(0, 6).forEach(function(id){ lkVia[id] = 1; lkFill(id, '/_blob/' + id + '?s=t'); });
+    if (lkSlow.length) lkSlowT = setTimeout(lkSlowNext, 400);
+  }
+  function lkAsk(){
+    lkWantT = null;
+    var ids = Object.keys(lkWant).slice(0, 1000); ids.forEach(function(id){ delete lkWant[id]; lkAsked[id] = 1; });
+    if (Object.keys(lkWant).length) lkWantT = setTimeout(lkAsk, 0);
+    if (!ids.length) return;
+    fetch('/api/hub/links', {method:'POST', credentials:'same-origin', cache:'no-store', headers:{'content-type':'application/json'}, body: JSON.stringify({ids: ids})})
+      .then(function(r){ return r.ok ? r.json() : null; }, function(){ return null; })
+      .then(function(j){
+        var m = j && j.links && typeof j.links === 'object' ? j.links : {};
+        linksAdd(m);
+        ids.forEach(function(id){ delete lkAsked[id]; var l = typeof m[id] === 'string' && /^https?:\\/\\//.test(m[id]) ? m[id] : ''; if (l) lkFill(id, l); else lkSlowAdd(id); });
+      });
+  }
+  function lkWantId(id){
+    if (!SCOPE) { lkSlowAdd(id); return; }
+    if (lkAsked[id]) return;
+    lkWant[id] = 1; if (!lkWantT) lkWantT = setTimeout(lkAsk, 0);
+  }
   window.ubT = function(u){
     if (typeof u !== 'string' || !/^\\/_blob\\/[0-9a-f]{32}$/.test(u)) return u;
-    if (LOCALF[u.slice(7)]) return LOCALF[u.slice(7)];   // a photo taken offline, still waiting on this device
-    var l = linkOf(u.slice(7)); return l || u + '?s=t';
+    var id = u.slice(7);
+    if (LOCALF[id]) return LOCALF[id];   // a photo taken offline, still waiting on this device
+    var l = linkOf(id);
+    if (l) return l;
+    if (lkVia[id]) return u + '?s=t';
+    if (l === '') lkSlowAdd(id); else lkWantId(id);   // '': asked already, no link for this one: /_blob sends it (a few at a time)
+    return lkPh + id;
   };
+  // a picture that didn't load: its link expired or the request failed — ask once more for a fresh one
+  document.addEventListener('error', function(e){
+    var t = e.target; if (!t || t.tagName !== 'IMG') return;
+    var s = t.getAttribute('src') || '', m = /\\/_blob\\/([0-9a-f]{32})\\?s=t$/.exec(s), id = m && m[1];
+    if (!id) Object.keys(LINKS).some(function(k){ if (LINKS[k][0] && LINKS[k][0] === s) { id = k; return true; } return false; });
+    if (!id || lkRetried[id]) return;
+    lkRetried[id] = 1; delete LINKS[id]; delete lkVia[id];
+    t.setAttribute('src', lkPh + id);
+    setTimeout(function(){ lkWantId(id); }, 1500);
+  }, true);
 
   // ---- the browser's copy of the lists (see the note in src/hub/shim.ts) ----
   var DAY = 864e5, KEEP = 14 * DAY, idbP = null;

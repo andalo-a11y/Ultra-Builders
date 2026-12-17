@@ -41,7 +41,10 @@ async function login(b, who, vp = { width: 1400, height: 950 }) {
   await office.getByText(T).first().click(); await sleep(800);
   const panel = (await office.locator("body").innerText()) + " " + (await office.locator("#pdrawer textarea.pd-desc").inputValue().catch(() => ""));
   check("Office opens it: sees notes and the field comment", /white silicone/.test(panel) && /need more caulk/.test(panel));
-  check("Field photo attached (via the panel's file picker)", photoOk && (await office.locator('img[src*="/_blob/"]').count()) > 0, nIn + " file pickers");
+  // the photo shows through /_blob or, since 2026-12-17, the storage link the page asks for in one batch (/api/hub/links)
+  await office.waitForFunction(() => [...document.querySelectorAll('img[src*="/_blob/"], img[src*="/storage/v1/object/sign/hub-files/"]')].some((i) => i.complete && i.naturalWidth > 0), null, { timeout: 10000 }).catch(() => {});
+  const shown = await office.evaluate(() => [...document.querySelectorAll('img[src*="/_blob/"], img[src*="/storage/v1/object/sign/hub-files/"]')].filter((i) => i.complete && i.naturalWidth > 0).length);
+  check("Field photo attached (via the panel's file picker)", photoOk && shown > 0, nIn + " file pickers, " + shown + " shown");
   await office.screenshot({ path: SH + "ui-office-opens-item.png" });
   // office marks it done; field sees that
   await office.getByRole("button", { name: "Done", exact: true }).last().click(); await sleep(1000);

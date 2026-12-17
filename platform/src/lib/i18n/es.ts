@@ -488,6 +488,8 @@ const es: Record<Key, string> = {
   "time.noLoc": "No encontramos tu ubicación.",
   "time.noLocGo": "SEGUIR SIN UBICACIÓN",
   "time.tryAgain": "Intentar otra vez",
+  "time.unsure": "No pudimos confirmar si tu turno se cerró automáticamente. Lo que ves puede no estar al día: espera un momento y toca Intentar otra vez antes de marcar ENTRADA o SALIDA.",
+  "time.unsureCrew": "No pudimos confirmar la lista del equipo. Algunos turnos pueden estar ya cerrados: espera un momento y toca Intentar otra vez.",
   "time.noLocNote": "La oficina verá “Sin ubicación”.",
   "time.byForeman": "Tu capataz te marcó",
   "time.notRight": "¿No es correcto?",

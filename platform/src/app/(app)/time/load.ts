@@ -4,7 +4,7 @@ import type { CompanyRole } from "@/lib/types";
 import { ENTRY_COLS, withSentTimes, addDays, fromLocal, mondayOf, today, type TimeEntry } from "@/lib/time";
 import { fmtClock, hubProjects } from "./data";
 import type { CrewRow } from "./Crew";
-import { autoCloseDue } from "@/lib/autoclose";
+import { autoCloseDue, clockUnsure } from "@/lib/autoclose";
 
 // Everything the clock (TimeClock) needs, for the Time page and for the clock inside the Project Hub (/clock/embed).
 // null: time tracking isn't set up in this database yet.
@@ -25,7 +25,7 @@ export async function loadClock(sb: SupabaseClient, ctx: { userId: string; activ
       .or(`clock_in.gte.${since},clock_out.is.null,out_status.eq.auto_closed`).order("clock_in", { ascending: false }).limit(200);
     return fresh ? q.abortSignal(new AbortController().signal) : q;
   };
-  const [{ data: swept }, { data: consent, error: notReady }, { data: mine, error: mineErr }, projects, { data: sites }, { data: mem }, { data: rs }, mgrCrew] = await Promise.all([
+  const [sweep0, { data: consent, error: notReady }, { data: mine, error: mineErr }, projects, { data: sites }, { data: mem }, { data: rs }, mgrCrew] = await Promise.all([
     sb.rpc("time_sweep", { p_company: cid }),
     sb.from("time_consents").select("agreed_at").eq("company_id", cid).eq("user_id", ctx.userId).maybeSingle(),
     mineQ(),
@@ -48,6 +48,11 @@ export async function loadClock(sb: SupabaseClient, ctx: { userId: string; activ
   // manager's crew list are read again. Two loads at once (the page and the Hub panel, codex R2-08): one sweep closes
   // the shift, the other read it as open and its own sweep returns 0; that sweep waits on the first one's row lock, so
   // once it has returned the close is committed and the second read sees it. Most loads (no shift due) read only once.
+  // The sweep failing (codex R3-04) is not ignored: it is tried once more; if it still fails, shifts it should have
+  // closed are shown as unconfirmed (clockUnsure) with Try again, in English and Spanish, never as plain "clocked in".
+  let sweep = sweep0 as { data: unknown; error: unknown };
+  if (sweep.error) sweep = await sb.rpc("time_sweep", { p_company: cid });
+  const swept = sweep.error ? null : sweep.data;
   const crew0 = (mgrCrew && Array.isArray(mgrCrew.data) ? mgrCrew.data : []) as { entry_id?: string | null; clock_in?: string | null }[];
   const swept1 = typeof swept === "number" && swept > 0;
   const mineDue = swept1 || (mine ?? []).some((e) => !e.clock_out && autoCloseDue(e.clock_in));
@@ -61,16 +66,26 @@ export async function loadClock(sb: SupabaseClient, ctx: { userId: string; activ
   }
   // name of whoever clocked me in (profiles of coworkers are visible to staff)
   const byIds = [...new Set(raw.map((e) => e.clocked_by).filter(Boolean))] as string[];
-  const [entries, { data: who }, { data: crew }] = await Promise.all([
+  const [entries, { data: who }, crewRes] = await Promise.all([
     withSentTimes(sb, raw),
     byIds.length ? sb.from("profiles").select("id, full_name").in("id", byIds) : Promise.resolve({ data: [] as { id: string; full_name: string | null }[] }),
-    manager ? Promise.resolve(crewNow) : foreman ? sb.rpc("time_crew", { p_company: cid }) : Promise.resolve({ data: null }),
+    manager ? Promise.resolve(crewNow) : foreman ? sb.rpc("time_crew", { p_company: cid }) : Promise.resolve({ data: null, error: null }),
   ]);
+  // a crew list that could not be read again after the sweep: the first read is shown, marked unconfirmed
+  const crewFailed = (manager || foreman) && !!(crewRes as { error?: unknown }).error;
+  const crew = crewFailed && manager ? mgrCrew.data : crewRes.data;
+  const crewRows = Array.isArray(crew) ? (crew as { entry_id?: string | null; clock_in?: string | null }[]) : [];
+  const unsure = clockUnsure({
+    sweepFailed: !!sweep.error,
+    mineOpen: raw.filter((e) => !e.clock_out).map((e) => e.clock_in),
+    crewOpen: crewRows.filter((r) => r.entry_id && r.clock_in).map((r) => r.clock_in as string),
+    crewReadFailed: crewFailed,
+  });
   const names = Object.fromEntries((who ?? []).map((p) => [p.id as string, (p.full_name as string) ?? ""]));
   const pinned = new Set((sites ?? []).map((s) => s.project_ref as string));
   return {
     manager,
-    agreed: !!consent, entries, names, inAt,
+    agreed: !!consent, entries, names, inAt, unsure,
     crew: crew && (crew as CrewRow[]).length ? (crew as CrewRow[]) : null,
     projects: projects.map((p) => ({ id: p.id, name: p.name, address: p.address, pinned: pinned.has(p.id) })),
   };

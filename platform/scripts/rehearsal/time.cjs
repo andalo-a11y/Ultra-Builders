@@ -270,6 +270,27 @@ const pickJob = async (p, name) => {
   await field.goto(BASE + "/time/review");
   await field.waitForURL((u) => !/\/time\/review/.test(u.pathname), { timeout: 15000 }).catch(() => {});
   check("Field can’t open the office review page", !/\/time\/review/.test(field.url()) && !/Approve week|Aprobar semana/.test(await field.locator("body").innerText()), field.url());
+  // ---- codex R3-04: the auto-close sweep FAILS (this local copy only: its permission taken away for a moment) while a
+  // 4 pm shift is open past 6 pm. The clock must not show the shift as confirmed: a warning with Try again (Spanish
+  // phone); once the sweep works again, Try again shows it closed.
+  sql(`delete from time_entries where user_id='${F}' and clock_out is null`);
+  sql(`insert into time_entries (company_id, user_id, project_ref, project_name, clock_in, source) select company_id, user_id, project_ref, project_name, (((now() at time zone 'America/Denver')::date - 1) + time '16:00') at time zone 'America/Denver', 'clock' from time_entries where user_id='${F}' and project_ref <> '_other' order by clock_in desc limit 1`);
+  sql(`revoke execute on function public.time_sweep(uuid) from authenticated`);
+  {
+    const p1 = await field.context().newPage();
+    try {
+      await p1.setViewportSize(PHONE);
+      await p1.goto(BASE + "/time"); await sleep(1200);
+      const w = await p1.locator("[data-unsure]").innerText().catch(() => "");
+      check("Sweep failing: the clock warns the shift status is unconfirmed (Spanish phone), with Try again", /No pudimos confirmar/.test(w) && /Intentar otra vez/.test(w), w.slice(0, 160));
+      check("…and nothing was closed behind its back", sql(`select count(*) from time_entries where user_id='${F}' and clock_out is null`) === "1");
+    } finally { sql(`grant execute on function public.time_sweep(uuid) to authenticated`); }
+    await p1.locator("[data-unsure] button").click().catch(() => {}); await sleep(2500);
+    const t1 = await p1.locator("body").innerText();
+    check("Sweep working again: Try again shows the shift closed and the warning gone", t1.includes("No marcaste SALIDA") && !(await p1.locator("[data-unsure]").count()), t1.slice(0, 200));
+    await p1.close();
+  }
+  sql(`delete from time_entries where user_id='${F}' and out_status='auto_closed' and clock_in > now() - interval '2 days'`);
   // ---- codex R2-08: a SHORT shift (4 pm) left open past the 6 pm cutoff, and the Time page + the Hub clock panel
   // loading at the same moment: whichever sweep closes it, BOTH show the shift closed ("No marcaste SALIDA"), never as
   // still running. (Before 2026-12-17 the read after the sweep returned the first read again: Next.js memoizes an
@@ -286,6 +307,8 @@ const pickJob = async (p, name) => {
     check("…closed once, at 6 pm", sql(`select count(*) || ',' || min(to_char(clock_out at time zone 'America/Denver', 'HH24:MI')) from time_entries where user_id='${F}' and out_status='auto_closed' and clock_in > now() - interval '2 days'`) === "1,18:00");
     await p1.close(); await p2.close();
   }
+  // leave no auto-closed test shift behind: later suites (clock-panel) expect the plain clock, not the fix-it form
+  sql(`delete from time_entries where user_id='${F}' and out_status='auto_closed' and clock_in > now() - interval '2 days'`);
   const errs = [owner, field, f2].flatMap((p) => p.errs);
   check("No page errors", !errs.length, errs.join(" | "));
   await b.close();

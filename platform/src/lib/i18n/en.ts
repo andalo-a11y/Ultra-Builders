@@ -502,6 +502,8 @@ const en = {
   "time.noLoc": "Couldn’t find your location.",
   "time.noLocGo": "CONTINUE WITHOUT LOCATION",
   "time.tryAgain": "Try again",
+  "time.unsure": "We couldn’t confirm whether your shift was closed automatically. What you see may be out of date — wait a moment and tap Try again before clocking in or out.",
+  "time.unsureCrew": "We couldn’t confirm the crew list. Some shifts may already be closed — wait a moment and tap Try again.",
   "time.noLocNote": "The office will see “No location”.",
   "time.byForeman": "Your foreman clocked you in",
   "time.notRight": "Not right?",

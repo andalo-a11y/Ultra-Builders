@@ -119,6 +119,8 @@ export default function TimeClock(props: {
   /** The job to start with (the project open in the Project Hub, owner 2026-12-09); otherwise the last job picked on this device. */
   preferProject?: string | null;
   inAt?: string | null;   // the morning clock-in reminder's time ("8:00 AM"), null when the company turned it off
+  /** codex R3-04: the auto-close sweep or the crew list couldn't be confirmed (src/lib/autoclose.ts clockUnsure). */
+  unsure?: { me: boolean; crew: boolean };
 }) {
   const { entries, projects, names, crew } = props;
   const router = useRouter();
@@ -382,6 +384,12 @@ export default function TimeClock(props: {
   return (
     <div className="tz-wrap">
       {header}
+      {(tab === "crew" ? props.unsure?.crew : props.unsure?.me) && (
+        <div className="t-warn tz-mw" role="alert" data-unsure>
+          {tab === "crew" ? t.unsureCrew : t.unsure}{" "}
+          <button className="btn sm" disabled={pending} onClick={() => start(() => router.refresh())}>{t.tryAgain}</button>
+        </div>
+      )}
       {tab === "crew" && crew ? <Crew rows={crew} projects={projects} lang={lang} /> : (
         <>
           <div className="h-panel tz-card">{body}</div>
