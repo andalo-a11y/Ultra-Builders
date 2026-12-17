@@ -1,0 +1,52 @@
+{
+ "slug": "adu-jan-to-nov",
+ "slides": [
+  {
+   "type": "cover",
+   "photo": "../adu/prog-110-lawson-overlook-cabin-ed0b2e12.webp",
+   "kicker": "On site \u00b7 Mountain Village",
+   "title": "A new ADU, January to November"
+  },
+  {
+   "type": "photo",
+   "photo": "../adu/prog-110-lawson-overlook-cabin-3bf98731.webp",
+   "kicker": "Jan 23",
+   "caption": "Breaking ground."
+  },
+  {
+   "type": "photo",
+   "photo": "../adu/prog-110-lawson-overlook-cabin-3d84bba1.webp",
+   "kicker": "Mar 16",
+   "caption": "Foundation forms set."
+  },
+  {
+   "type": "photo",
+   "photo": "../adu/prog-110-lawson-overlook-cabin-29980596.webp",
+   "kicker": "Apr 27",
+   "caption": "Foundation walls up."
+  },
+  {
+   "type": "photo",
+   "photo": "../adu/prog-110-lawson-overlook-cabin-00b274e8.webp",
+   "kicker": "Jun 4",
+   "caption": "First walls framed."
+  },
+  {
+   "type": "photo",
+   "photo": "../adu/prog-110-lawson-overlook-cabin-6cdf6916.webp",
+   "kicker": "Aug 12",
+   "caption": "Framed, windows in."
+  },
+  {
+   "type": "photo",
+   "photo": "../adu/prog-110-lawson-overlook-cabin-af1b8718.webp",
+   "kicker": "Nov 17",
+   "caption": "Sliding doors in."
+  },
+  {
+   "type": "close",
+   "line": "Every visit photographed for the owner.",
+   "cta": "The week by week record is at ultrabuildersllc.com"
+  }
+ ]
+}
