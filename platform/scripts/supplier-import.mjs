@@ -64,14 +64,29 @@ const TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", pdf: "a
 const OWN = ["vendor", "invoiceNo", "invoiceDate", "amount", "dueDate", "dueOverride", "supplierGroup", "rollup", "apOn", "apOff", "apAmount", "apDue", "paidAmount", "paidDate", "drawId", "billStatus"];
 const canon = (x) => Array.isArray(x) ? `[${x.map(canon).join(",")}]` : x && typeof x === "object" ? `{${Object.keys(x).sort().map((k) => `${JSON.stringify(k)}:${canon(x[k])}`).join(",")}}` : JSON.stringify(x);
 export const hashOf = (r) => createHash("sha256").update(JSON.stringify(OWN.map((k) => (r && r[k] !== undefined ? r[k] : null)))).digest("hex").slice(0, 16);
-/** What a Hub invoice record says is still owed: a person's correction or payment wins over the import's figure. */
+/** What a Hub invoice record says is still owed, by the Hub's OWN rule (owedOf in src/hub/page.ts, codex R2-07):
+ *  paid in full first (an old apAmount next to a full payment is stale), then off the sheet, then the sheet amount,
+ *  else amount − paid. The import never second-guesses a saved record. */
 export function savedOwed(have, fallback) {
   if (!have) return fallback;
-  if (have.apOff === true || have.apOn === false) return 0;
-  if (typeof have.apAmount === "number" && Number.isFinite(have.apAmount)) return r2(have.apAmount);
-  if (typeof have.paidAmount === "number" && typeof have.amount === "number" && have.paidAmount >= have.amount) return 0;
-  return fallback;
+  const amt = Number(have.amount) || 0, paid = Number(have.paidAmount) || 0;
+  if (amt > 0 && paid >= amt - 0.005) return 0;
+  if (have.apOff) return 0;
+  if (have.apOn && have.apAmount != null) return r2(Number(have.apAmount) || 0);
+  return r2(Math.max(0, amt - paid));
 }
+/** The record id of an invoice. Short numbers keep the id they always had (sup-<supplier>-<number>); a number too
+ *  long for the 40-character cut gets a hash of the WHOLE identity, so two long numbers never share a record (R2-01). */
+export function invoiceId(supplier, no) {
+  const whole = String(no).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), base = `sup-${slug(supplier)}-${slug(no)}`;
+  return whole.length > 40 ? `${base}-${createHash("sha256").update(`${supplier}|${refKey(no)}`).digest("hex").slice(0, 10)}` : base;
+}
+/** Same invoice? Supplier and number (ignoring punctuation and case). */
+export const sameInvoice = (a, b) => a.supplier === b.supplier && !!refKey(a.no) && refKey(a.no) === refKey(b.no);
+/** Two copies of the same invoice that agree (amount, where it goes, date when both have one) are one invoice;
+ *  copies that disagree are never merged, and neither is written (R2-02). */
+const agree = (a, b) => Math.abs(Number(a.amount) - Number(b.amount)) < 0.005 && (a.project || null) === (b.project || null)
+  && (a.project ? true : (a.other || null) === (b.other || null)) && (!a.date || !b.date || a.date === b.date);
 const PROD_REF = "owxqtppmlwajfxphromd";
 const r2 = (n) => Math.round(n * 100) / 100;
 const money = (n) => (n < 0 ? "(" : "") + "$" + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (n < 0 ? ")" : "");
@@ -185,19 +200,18 @@ export function buildPlan(o) {
   }
   // invoices emailed after the newest statement (copies downloaded from the supplier's emails): not on the statement
   // yet, so they are new and unpaid; one already on the statement only lends it its file
-  const after = [];
-  for (const e of o.invoices || []) {
-    const known = supplierOf(J, e.supplier);
-    if (o.nightly && !known) { issues.push(`UNKNOWN SUPPLIER: "${e.supplier}" #${e.no ?? ""} is not in the job table; not added`); continue; }
+  const after = [], disp = [];   // disp[i]: what became of emailed invoice i (accepted / rejected / duplicate / quarantined)
+  const reject = (i, msg, amt) => { issues.push(msg); disp[i] = { d: "rejected", amt }; };
+  for (const [i, e] of (o.invoices || []).entries()) {
+    const known = supplierOf(J, e.supplier), t0 = parseTotal(e.total);
+    if (o.nightly && !known) { reject(i, `UNKNOWN SUPPLIER: "${e.supplier}" #${e.no ?? ""} is not in the job table; not added`, t0); continue; }
     const supplier = known || e.supplier, no = String(e.no ?? "").trim();
-    if (!refKey(no)) { issues.push(`NO INVOICE NUMBER: ${supplier} (${e.date || "no date"}) has no readable invoice number; not added`); continue; }
-    const total = parseTotal(e.total);
-    if (total === null) { issues.push(`BAD TOTAL: ${supplier} ${no} total "${e.total ?? ""}" is missing or unreadable; not added (nothing already owed is changed)`); continue; }
+    if (!refKey(no)) { reject(i, `NO INVOICE NUMBER: ${supplier} (${e.date || "no date"}) has no readable invoice number; not added`, t0); continue; }
+    const total = t0;
+    if (total === null) { reject(i, `BAD TOTAL: ${supplier} ${no} total "${e.total ?? ""}" is missing or unreadable; not added (nothing already owed is changed)`, null); continue; }
     // nightly: where an invoice goes and whether it is paid come only from the job table (owner rules), never from the input
     if (o.nightly && (e.project !== undefined || e.other !== undefined || e.paid !== undefined || e.paidNote !== undefined || e.paidOn !== undefined)) {
-      issues.push(`OVERRIDE REFUSED: ${supplier} ${no} came with project / other / paid fields; the nightly run takes those only from the job table; not added`); continue; }
-    const on = items.find((x) => x.supplier === supplier && refKey(x.no) === refKey(no));
-    if (on) { if (!on.files.length && e.file) on.files = [e.file]; continue; }
+      reject(i, `OVERRIDE REFUSED: ${supplier} ${no} came with project / other / paid fields; the nightly run takes those only from the job table; not added`, total); continue; }
     // where it goes: a place the nightly run read off the invoice (e.project / e.other, from the job table, never a guess),
     // else the supplier's one Other jobs place (sc.other: fuel), else the statement job rules on e.job
     const sc = (J.suppliers || []).find((s) => s.name === supplier) || {};
@@ -206,19 +220,25 @@ export function buildPlan(o) {
       : sc.other ? { project: null, other: sc.other, flag: null, unplaced: false }
       : place(J.statementJobs, jobName(e.job), J.noJob);
     const amount = total, paid = e.paid === true || (!!sc.paidWhenBought && amount > 0);   // sc.paidWhenBought: the owner says this supplier is paid by card at the counter
+    // the same invoice already in this run (a second email, or the statement): one invoice only if the copies agree;
+    // copies that disagree (amount, place, date) are both held back for a person, and no file moves between them
+    const on = items.find((x) => sameInvoice(x, { supplier, no }));
+    if (on) {
+      if (agree(on, { amount, project: pl.project, other: pl.other, date: e.date || "" })) {
+        if (!on.files.length && e.file) on.files = [e.file];
+        (on.inputs = on.inputs || []).push(i); disp[i] = { d: "duplicate", amt: amount }; continue;
+      }
+      if (!on.skip) issues.push(`CONFLICTING COPIES: ${supplier} ${on.no} (${money(on.amount)}, ${on.project || on.other || "?"}${on.date ? ", " + on.date : ""}) and ${no} (${money(amount)}, ${pl.project || pl.other || "?"}${e.date ? ", " + e.date : ""}) disagree; neither added, a person decides`);
+      on.skip = on.skip || "conflicting copies of the same invoice"; (on.conflictInputs = on.conflictInputs || []).push(i); disp[i] = { d: "quarantined", amt: amount }; continue;
+    }
     // a supplier on hold (owner question open): its emailed invoices are listed, not written
-    if (sc.hold) { issues.push(`WAITING ON OWNER: ${supplier} ${no} (${e.date || "no date"}, ${money(amount)}) not added: ${sc.hold}`); continue; }
+    if (sc.hold) { reject(i, `WAITING ON OWNER: ${supplier} ${no} (${e.date || "no date"}, ${money(amount)}) not added: ${sc.hold}`, amount); continue; }
     // nightly runs (--skip-unplaced): an invoice whose job is not in the table is not written anywhere, only listed
-    if (o.skipUnplaced && pl.unplaced) { issues.push(`NEEDS A JOB: ${supplier} ${no} (${e.date || "no date"}, ${money(amount)}) job "${e.job || ""}" is not in the job table; not added`); continue; }
+    if (o.skipUnplaced && pl.unplaced) { reject(i, `NEEDS A JOB: ${supplier} ${no} (${e.date || "no date"}, ${money(amount)}) job "${e.job || ""}" is not in the job table; not added`, amount); continue; }
     after.push(no);
     const flags = [pl.flag, paid && (e.paidNote || sc.paidWhenBought || "Paid when bought (owner)")].filter(Boolean);
     items.push({ supplier, source: "email", job: e.job || "", no, type: amount < 0 ? "credit" : "invoice", date: e.date || "", due: e.due || "", amount,
-      remaining: amount, owed: paid ? 0 : amount, paid, paidOn: paid ? String(e.paidOn || "") : undefined, ...pl, flags, files: e.file ? [e.file] : [] });
-  }
-  if (after.length) {
-    const xs = items.filter((x) => x.source === "email");
-    recon.push({ what: `Invoices emailed after the statement (${xs.length}; not in the statement totals, owed in full unless marked paid)`, expected: r2(xs.reduce((a, x) => a + (x.paid ? 0 : x.amount), 0)),
-      got: r2(xs.reduce((a, x) => a + x.owed, 0)), ok: true });
+      remaining: amount, owed: paid ? 0 : amount, paid, paidOn: paid ? String(e.paidOn || "") : undefined, ...pl, flags, files: e.file ? [e.file] : [], inputs: [i] });
   }
   const qboTot = {};
   for (const b of o.qbo || []) {
@@ -246,7 +266,7 @@ export function buildPlan(o) {
   }
   const last = lastSentDraws(o.hub), cut = ignoreBefore(o.today);
   for (const x of items) {
-    x.id = `sup-${slug(x.supplier)}-${slug(x.no)}`;
+    x.id = invoiceId(x.supplier, x.no);
     x.where = x.project || x.other;
     if (!x.files.length) x.noFile = true;
     // "ignore anything past 60 days" (owner 2026-12-09): dated before today − 60 days with nothing owed → hidden and
@@ -267,7 +287,10 @@ export function buildPlan(o) {
         if (d) { x.billStatus = d.status === "funded" ? "paid" : "open"; x.billedOn = d.date; }
       }
       const ex = pid && (o.existing || []).find((e) => e.path.split("/")[1] === pid && refKey(e.no) && refKey(e.no) === refKey(x.no) && supplierOf(J, e.vendor) === x.supplier);
-      if (ex) { x.existingPath = ex.path; x.id = ex.path.split("/").pop(); }
+      if (ex) { x.existingPath = ex.path; x.id = ex.path.split("/").pop();
+        // same number already in the Hub with a different amount: a different or corrected invoice; never overwrite it
+        if (typeof ex.amount === "number" && Math.abs(ex.amount - x.amount) >= 0.005 && !x.skip) {
+          x.skip = `the Hub record ${ex.path} has a different amount`; issues.push(`AMOUNT DIFFERS: ${x.supplier} ${x.no} is ${money(x.amount)} here but ${money(ex.amount)} at ${ex.path}; not written, a person decides`); } }
       // the same invoice already on ANOTHER project: never a second copy; a person decides where it belongs
       const other = !ex && (o.existing || []).find((e) => e.path.split("/")[1] !== pid && refKey(e.no) === refKey(x.no) && supplierOf(J, e.vendor) === x.supplier);
       if (other) { x.skip = `already in the Hub on another project (${other.path})`; issues.push(`ON ANOTHER PROJECT: ${x.supplier} ${x.no} is already at ${other.path}; not added to ${x.project}`); }
@@ -276,11 +299,28 @@ export function buildPlan(o) {
   // a number twice for the same supplier = one record; say so
   const seen = new Map();
   const keyOf = (x) => `${x.supplier}|${refKey(x.no)}`, byId = new Map();
-  for (const x of items) { const k = keyOf(x); if (seen.has(k)) issues.push(`${x.supplier} ${x.no} appears twice (${seen.get(k)} and ${x.job}); only the first is used`); else seen.set(k, x.job); }
+  for (const x of items) { const k = keyOf(x); if (seen.has(k)) {
+    const first = seen.get(k);
+    if (agree(first, x)) issues.push(`${x.supplier} ${x.no} appears twice (${first.job} and ${x.job}); only the first is used`);
+    else if (!first.skip) { first.skip = "conflicting copies of the same invoice"; issues.push(`CONFLICTING COPIES: ${x.supplier} ${first.no} (${money(first.amount)}) and ${x.no} (${money(x.amount)}) disagree; neither added, a person decides`); }
+  } else seen.set(k, x); }
   let uniq = items.filter((x, i) => items.findIndex((y) => keyOf(y) === keyOf(x)) === i);
   // two different invoice numbers that end up with the same record id (long numbers cut short): neither is written
   for (const x of uniq) byId.set(x.id, (byId.get(x.id) || 0) + 1);
   for (const x of uniq) if (byId.get(x.id) > 1) { x.skip = `record id ${x.id} is shared with another invoice number`; issues.push(`ID COLLISION: ${x.supplier} ${x.no} shares record id ${x.id} with another invoice; not added`); }
+  // emailed invoices, reconciled on their own (R2-05): every invoice that came in ends in exactly one place:
+  // accepted (to be written), rejected (an issue says why), duplicate (an agreeing copy) or quarantined (conflict, collision,
+  // different amount in the Hub). Counts and money must both add up, or nothing is written.
+  if ((o.invoices || []).length) {
+    for (const x of items) if (x.source === "email" && x.inputs) disp[x.inputs[0]] = { d: x.skip || !uniq.includes(x) ? "quarantined" : "accepted", amt: x.amount };
+    const n = (o.invoices || []).length, by = (d) => disp.filter((v) => v && v.d === d), cnt = { accepted: by("accepted").length, rejected: by("rejected").length, duplicate: by("duplicate").length, quarantined: by("quarantined").length };
+    const sumIn = r2((o.invoices || []).reduce((a, e) => a + (parseTotal(e.total) ?? 0), 0)), sumOut = r2(disp.reduce((a, v) => a + (v && v.amt != null ? v.amt : 0), 0));
+    const accItems = uniq.filter((x) => x.source === "email" && !x.skip), accSum = r2(accItems.reduce((a, x) => a + x.amount, 0)), accDisp = r2(by("accepted").reduce((a, v) => a + v.amt, 0));
+    const placed = cnt.accepted + cnt.rejected + cnt.duplicate + cnt.quarantined;
+    recon.push({ what: `Emailed invoices: ${n} in = ${cnt.accepted} added + ${cnt.rejected} not added + ${cnt.duplicate} duplicate copies + ${cnt.quarantined} held for a person (count)`, expected: n, got: placed, ok: placed === n && disp.filter(Boolean).length === n, count: true });
+    recon.push({ what: "Emailed invoices: money in = money accounted for", expected: sumIn, got: sumOut, ok: Math.abs(sumIn - sumOut) < 0.005 });
+    recon.push({ what: `Emailed invoices added (${accItems.length}) = the ones planned for writing`, expected: accDisp, got: accSum, ok: accItems.length === cnt.accepted && Math.abs(accSum - accDisp) < 0.005 });
+  }
   if (o.nightly) uniq = uniq.filter((x) => !x.skip);
   return { items: uniq, recon, issues };
 }
@@ -334,15 +374,17 @@ export function mergeRollup(existing, add, meta = {}) {
   const rows = new Map(), ex = existing && Array.isArray(existing.rows) ? existing.rows : [];
   for (const r of ex) rows.set(key(r), { ...r, items: Array.isArray(r.items) ? r.items.slice() : [] });
   // one invoice = one record: matched by its record path when it has one, else by its id
-  const touched = new Set(), mark = (it) => { if (it.id) touched.add(`id:${it.id}`); if (it.path) touched.add(`path:${it.path}`); };
-  const hit = (it) => (it.id && touched.has(`id:${it.id}`)) || (it.path && touched.has(`path:${it.path}`));
-  for (const r of add.rows || []) for (const it of r.allItems || r.items || []) mark(it);
-  for (const r of rows.values()) r.items = r.items.filter((it) => !hit(it));   // an invoice lives in one row only
+  // ... and by supplier + number ignoring punctuation (Y-1 = Y1), so an Other jobs invoice imported twice is one (R2-03)
+  const inv = (sup, it) => (sup && refKey(it.no) ? `inv:${sup}|${refKey(it.no)}` : null);
+  const touched = new Set(), mark = (sup, it) => { if (it.id) touched.add(`id:${it.id}`); if (it.path) touched.add(`path:${it.path}`); const k = inv(sup, it); if (k) touched.add(k); };
+  const hit = (sup, it) => (it.id && touched.has(`id:${it.id}`)) || (it.path && touched.has(`path:${it.path}`)) || touched.has(inv(sup, it));
+  for (const r of add.rows || []) for (const it of r.allItems || r.items || []) mark(r.supplier, it);
+  for (const r of rows.values()) r.items = r.items.filter((it) => !hit(r.supplier, it));   // an invoice lives in one row only
   const added = new Set();
   for (const r of add.rows || []) {
     const k = key(r); if (!rows.has(k)) rows.set(k, { supplier: r.supplier, project: r.project, projectId: r.projectId, other: r.other, owed: 0, n: 0, items: [] });
     const g = rows.get(k);
-    for (const it of r.items || []) { const ik = it.path ? `path:${it.path}` : `id:${it.id}`; if (it.owed !== 0 && !added.has(ik)) { added.add(ik); g.items.push(it); } }
+    for (const it of r.items || []) { const ik = inv(r.supplier, it) || (it.path ? `path:${it.path}` : `id:${it.id}`); if (it.owed !== 0 && !added.has(ik)) { added.add(ik); g.items.push(it); } }
   }
   const out = [];
   for (const r of rows.values()) {
@@ -436,7 +478,7 @@ export function report(plan, o = {}) {
     for (const x of oo) L.push(`- ${x.supplier} #${x.no} · ${x.date} · amount ${money(x.amount)} · still owed ${money(x.owed)} · ${x.where}`);
   }
   L.push("", "## Reconciliation", "", "| Check | Expected | From the invoices | OK |", "|---|---:|---:|---|");
-  for (const c of plan.recon) L.push(`| ${c.what} | ${money(c.expected)} | ${money(c.got)} | ${c.ok ? "yes" : "**NO**"} |`);
+  for (const c of plan.recon) L.push(`| ${c.what} | ${c.count ? c.expected : money(c.expected)} | ${c.count ? c.got : money(c.got)} | ${c.ok ? "yes" : "**NO**"} |`);
   if (plan.items.some((x) => x.nextDraw !== undefined)) {
     // the invoices that go on each project's NEXT draw need their file (owner 2026-12-09); older ones were already drawn
     const nd = plan.items.filter((x) => x.nextDraw), have = nd.filter((x) => !x.noFile), miss = nd.filter((x) => x.noFile);
@@ -552,30 +594,49 @@ export async function apply(plan, o) {
     estCache.set(id, out); return out;
   };
   let lined = 0;
-  let wrote = 0, same = 0, kept = 0, uploaded = 0, flagged = 0, unflagged = 0; const missing = new Set(), rows = [];
+  let wrote = 0, same = 0, kept = 0, uploaded = 0, flagged = 0, unflagged = 0; const missing = new Set(), rows = [], held = [];
+  const hold = (x, msg) => { x.excluded = true; x.outcome = "held"; held.push(msg); console.log(`issue: ${msg}`); };
+  // the Unpaid Bills list as it is now: an invoice already on it (from an earlier night) is the same record only if
+  // supplier, number (ignoring punctuation), amount and place all agree (R2-01, R2-03); otherwise it is held for a person
+  const [ops0] = o.onlyFlags ? [null] : await rpc("hub_sync_get", { p_paths: [OPS_PATH] });
+  const onList = [];
+  for (const r of (ops0 && ops0.version !== -1 && ops0.data && Array.isArray(ops0.data.rows) ? ops0.data.rows : []))
+    for (const it of r.items || []) onList.push({ ...it, supplier: r.supplier, dest: r.projectId ? `p:${r.projectId}` : `o:${r.project}` });
   for (const x of plan.items) {
-    if (x.skip) { x.excluded = true; continue; }
+    if (x.skip) { x.excluded = true; x.outcome = "held"; continue; }
     const id = x.project ? pid(x.project) : null;
-    if (x.project && !id) { missing.add(dupName(x.project) ? `${x.project} (two Hub projects have this name)` : x.project); x.excluded = true; }   // never on Unpaid Bills either
+    if (x.project && !id) { missing.add(dupName(x.project) ? `${x.project} (two Hub projects have this name)` : x.project); x.excluded = true; x.outcome = "no project"; continue; }   // never on Unpaid Bills either
     x.projectId = id;
-    if (!id) continue;
+    const dest = id ? `p:${id}` : `o:${x.other}`;
+    const prev = onList.filter((it) => sameInvoice(it, x));
+    if (prev.some((it) => it.dest !== dest || Math.abs(Number(it.amount) - x.amount) >= 0.005)) {
+      const it = prev.find((v) => v.dest !== dest || Math.abs(Number(v.amount) - x.amount) >= 0.005);
+      hold(x, `ALREADY ON UNPAID BILLS DIFFERENTLY: ${x.supplier} ${x.no} (${money(x.amount)}, ${x.project || x.other}) vs ${it.no} (${money(Number(it.amount))}, ${it.dest.slice(2)}); not written, a person decides`); continue;
+    }
+    if (prev.length && !id) x.id = prev[0].id;   // Other jobs: the same invoice keeps its id, so a rerun replaces it (Y-1 = Y1)
+    if (!id) { x.outcome = "list only"; continue; }
     const path = x.existingPath && x.existingPath.split("/")[1] === id ? x.existingPath : `projects/${id}/invoices/${x.id}`;
     delete x.line;
     if (!o.onlyFlags) x.line = lineOf(x, await estimatesOf(id), (projects.find((p) => p.id === id) || {}).categories || []);
     const want = recordOf(x, o), [cur] = await rpc("hub_sync_get", { p_paths: [path] });
     const have = cur && cur.version !== -1 ? cur.data : null;
+    // a saved record at this path must be THIS invoice (same supplier and number) before anything is changed (R2-01)
+    if (have && !(refKey(have.invoiceNo) === refKey(x.no) && (have.vendor === x.supplier || have.supplierGroup === x.supplier))) {
+      hold(x, `RECORD BELONGS TO ANOTHER INVOICE: ${path} is ${have.vendor || have.supplierGroup || "?"} ${have.invoiceNo || "?"}, not ${x.supplier} ${x.no}; nothing changed`); continue; }
+    if (have && typeof have.amount === "number" && Math.abs(have.amount - x.amount) >= 0.005) {
+      hold(x, `AMOUNT DIFFERS: ${x.supplier} ${x.no} is ${money(x.amount)} here but ${money(have.amount)} at ${path}; nothing changed`); continue; }
     // a record a person (or an earlier run) already put on a line keeps it: the line is only filled in, never changed
     if (have && have.category) { delete want.category; delete want.estimateId; delete want.lineAuto; }
     else if (want.category) lined++;
     // a person changed our fields in the Hub since our last write (paid it, moved it, edited it): leave it alone
-    if (have && have.supplierHash !== hashOf(have)) { kept++; x.path = path; x.att = have.attachments || []; x.owed = savedOwed(have, x.owed); continue; }
+    if (have && have.supplierHash !== hashOf(have)) { kept++; x.path = path; x.att = have.attachments || []; x.owed = savedOwed(have, x.owed); x.outcome = "kept"; continue; }
     if (o.onlyFlags) {   // only the 60-day flag: no other field, no file, no roll-up
       if (!have) { if (want.supplierIgnored) missing.add(`${path} (not in the Hub; flag not written)`); continue; }
       const data = { ...have }; for (const k of FLAG) if (want[k] !== undefined) data[k] = want[k];
       flagInto(data, want, have);
       if (canon(have) === canon(data)) same++;
       else { await rpc("hub_sync_write", { p_path: path, p_op: "set", p_data: data, p_base: Number(cur.version) }); wrote++; if (data.supplierIgnored) flagged++; else unflagged++; }
-      continue;
+      x.outcome = "flags"; continue;
     }
     const atts = Array.isArray(have && have.attachments) ? have.attachments.slice() : [];
     for (const f of x.files) {
@@ -596,8 +657,11 @@ export async function apply(plan, o) {
     flagInto(data, want, have);
     data.supplierHash = hashOf(data);
     if (have && canon(have) === canon(data)) { same++; } else { await rpc("hub_sync_write", { p_path: path, p_op: "set", p_data: data, p_base: have ? Number(cur.version) : -1 }); wrote++; }
-    x.path = path; x.att = atts;
+    x.path = path; x.att = atts; x.outcome = "written";
   }
+  // every planned invoice has exactly one outcome, or the list is not touched (R2-05: no silent omissions)
+  const lost = plan.items.filter((x) => !x.outcome);
+  if (lost.length) throw new Error(`${lost.length} invoice(s) ended with no outcome (${lost.map((x) => x.supplier + " " + x.no).join(", ")}); ${OPS_PATH} not written`);
   if (o.onlyFlags) {
     console.log(`apply (flags only): ${wrote} record(s) written (${flagged} flagged as over 60 days, ${unflagged} flag(s) taken off), ${same} unchanged, ${kept} left alone (edited in the Hub); no files, ${OPS_PATH} not written`);
     if (missing.size) console.log(`not written: ${[...missing].join(", ")}`);
@@ -606,7 +670,7 @@ export async function apply(plan, o) {
   // the Unpaid Bills roll-up
   for (const g of rollups(plan.items.filter((x) => !x.excluded))) {
     rows.push({ supplier: g.supplier, project: g.project || g.other, projectId: g.project ? pid(g.project) : null, other: !g.project, owed: g.owed, n: g.nOpen,
-      items: g.items.filter((x) => x.owed !== 0).map((x) => { const a = (x.att || []).find((f) => f && f.kind === "invoice"); return { id: x.id, path: x.path || null, no: x.no, date: x.date, due: x.due, amount: r2(x.amount), owed: x.owed, file: a ? a.url : null, fileType: a ? a.contentType : null }; }).sort((p, q) => String(q.date).localeCompare(String(p.date)) || String(p.no).localeCompare(String(q.no), undefined, { numeric: true })), ...(o.merge ? { allItems: g.items.map((x) => ({ id: x.id })) } : {}) });   // newest first, like the Invoices list
+      items: g.items.filter((x) => x.owed !== 0).map((x) => { const a = (x.att || []).find((f) => f && f.kind === "invoice"); return { id: x.id, path: x.path || null, no: x.no, date: x.date, due: x.due, amount: r2(x.amount), owed: x.owed, file: a ? a.url : null, fileType: a ? a.contentType : null }; }).sort((p, q) => String(q.date).localeCompare(String(p.date)) || String(p.no).localeCompare(String(q.no), undefined, { numeric: true })), ...(o.merge ? { allItems: g.items.map((x) => ({ id: x.id, no: x.no })) } : {}) });   // newest first, like the Invoices list
   }
   // the records are written first and are safe to write again, so a run that stops here is fixed by running it again.
   // A version conflict (someone else saved the list meanwhile) is re-read and merged again, up to 3 times.
@@ -649,7 +713,7 @@ async function readHub() {
     const [, id, kind] = r.path.split("/");
     if (!kind) hub.projects.push({ id, name: String(r.data.name || ""), categories: Array.isArray(r.data.categories) ? r.data.categories : [] });
     else if (kind === "draws") hub.draws.push({ ...r.data, project: id });
-    else existing.push({ path: r.path, vendor: String(r.data.vendor || r.data.supplierGroup || ""), no: String(r.data.invoiceNo || "") });
+    else existing.push({ path: r.path, vendor: String(r.data.vendor || r.data.supplierGroup || ""), no: String(r.data.invoiceNo || ""), ...(typeof r.data.amount === "number" ? { amount: r.data.amount } : {}), date: String(r.data.invoiceDate || "") });
   }
   console.log(`Hub read: ${hub.projects.length} projects, ${hub.draws.length} draws, ${existing.length} invoice records`);
   return { hub, existing };
@@ -683,7 +747,30 @@ function args(argv) {
   }
   return o;
 }
+/** Every flag is checked BEFORE anything runs (R2-06): unknown flags are refused; --save-jobs (owner maintenance) runs
+ *  alone; --nightly takes an explicit allowlist and nothing else. Returns an error message, or "" when fine. */
+const VAL = ["--statement", "--qbo", "--files", "--jobs", "--paid-through", "--paid-on", "--projects", "--report", "--preview", "--hub", "--invoices", "--existing", "--today", "--save-jobs", "--images", "--imgdir"];
+const BOOL = ["--apply", "--only-flags", "--merge", "--skip-unplaced", "--from-hub", "--nightly"];
+const NIGHTLY_OK = ["--nightly", "--apply", "--jobs", "--from-hub", "--invoices", "--today", "--report"];
+export function checkArgs(argv) {
+  const seen = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (VAL.includes(a)) { if (argv[i + 1] === undefined || String(argv[i + 1]).startsWith("--")) return `${a} needs a value`; seen.push(a); i++; }
+    else if (BOOL.includes(a)) seen.push(a);
+    else return `unknown argument ${a}`;
+  }
+  const val = (f) => argv[argv.indexOf(f) + 1];
+  if (seen.includes("--save-jobs") && seen.length > 1) return "--save-jobs (owner maintenance of the job table) runs on its own, with no other arguments";
+  if (seen.includes("--nightly")) {
+    const extra = seen.filter((f) => !NIGHTLY_OK.includes(f));
+    if (extra.length) return `--nightly does not take ${extra.join(", ")} (allowed: ${NIGHTLY_OK.join(" ")})`;
+    if (val("--jobs") !== "hub" || !seen.includes("--from-hub") || !seen.includes("--invoices")) return "--nightly needs --jobs hub --from-hub --invoices <file>";
+  }
+  return "";
+}
 async function main() {
+  const bad = checkArgs(process.argv.slice(2)); if (bad) throw new Error(bad);
   const A = args(process.argv.slice(2));
   if (A.jobs === "hub" || A.saveJobs) return jobsHub(A);
   return mainWith(A);
@@ -713,7 +800,7 @@ async function mainWith(A) {
     sources: [statement && `Builders FirstSource statement ${statementDate} (open items as of ${statement.asOf})`, qbo.length && `QuickBooks export (${qbo.length} unpaid bills)`, A.paidThrough && `items due on or before ${A.paidThrough} counted as paid ${A.paidOn || ""}`, invoices.length && `${invoices.length} emailed invoice copies`, hub && `Hub draws read-only (${(hub.draws || []).length} draws)`].filter(Boolean).join("; ") };
   const nLines = budgetLines(plan.items, hub); if (hub && hub.estimates) console.log(`budget lines: ${nLines} invoice(s) would go on a line automatically`);
   for (const i of plan.issues) console.log(`issue: ${i}`);
-  for (const c of plan.recon) console.log(`${c.ok ? "ok  " : "DIFF"} ${c.what}: expected ${money(c.expected)}, invoices ${money(c.got)}`);
+  for (const c of plan.recon) console.log(`${c.ok ? "ok  " : "DIFF"} ${c.what}: expected ${c.count ? c.expected : money(c.expected)}, invoices ${c.count ? c.got : money(c.got)}`);
   if (A.preview) writeFileSync(A.preview, JSON.stringify(plan.items.map((x) => ({ where: x.where, record: recordOf(x, o), files: x.files.map((f) => basename(f)) })), null, 1));
   if (A.report) { writeFileSync(A.report, report(plan, o)); console.log(`report: ${A.report}`); }
   for (const g of rollups(plan.items)) if (g.owed) console.log(`${g.supplier.padEnd(24)} ${String(g.where).padEnd(40)} ${money(g.owed).padStart(12)}  ${g.nOpen} invoice(s)`);

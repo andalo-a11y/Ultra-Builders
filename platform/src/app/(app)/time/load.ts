@@ -4,6 +4,7 @@ import type { CompanyRole } from "@/lib/types";
 import { ENTRY_COLS, withSentTimes, addDays, fromLocal, mondayOf, today, type TimeEntry } from "@/lib/time";
 import { fmtClock, hubProjects } from "./data";
 import type { CrewRow } from "./Crew";
+import { autoCloseDue } from "@/lib/autoclose";
 
 // Everything the clock (TimeClock) needs, for the Time page and for the clock inside the Project Hub (/clock/embed).
 // null: time tracking isn't set up in this database yet.
@@ -16,8 +17,14 @@ export async function loadClock(sb: SupabaseClient, ctx: { userId: string; activ
   // 2026-12-16: the sweep (closes shifts left open past the cutoff; also runs on a schedule) now runs alongside the
   // first batch instead of before it, one trip fewer; in the rare case it closed a shift, my entries are read again.
   const manager = isManager(ctx.active.role);
-  const mineQ = () => sb.from("time_entries").select(ENTRY_COLS).eq("company_id", cid).eq("user_id", ctx.userId)
-    .or(`clock_in.gte.${since},clock_out.is.null,out_status.eq.auto_closed`).order("clock_in", { ascending: false }).limit(200);
+  // fresh: Next.js hands back the SAME answer for an identical GET made twice while one page renders (request
+  // memoization), so the read after the sweep was silently the first read again. Its own abort signal opts it out
+  // (Next.js docs: fetch with a signal is not memoized). Found 2026-12-17 via the "next morning" rehearsal check.
+  const mineQ = (fresh = false) => {
+    const q = sb.from("time_entries").select(ENTRY_COLS).eq("company_id", cid).eq("user_id", ctx.userId)
+      .or(`clock_in.gte.${since},clock_out.is.null,out_status.eq.auto_closed`).order("clock_in", { ascending: false }).limit(200);
+    return fresh ? q.abortSignal(new AbortController().signal) : q;
+  };
   const [{ data: swept }, { data: consent, error: notReady }, { data: mine, error: mineErr }, projects, { data: sites }, { data: mem }, { data: rs }, mgrCrew] = await Promise.all([
     sb.rpc("time_sweep", { p_company: cid }),
     sb.from("time_consents").select("agreed_at").eq("company_id", cid).eq("user_id", ctx.userId).maybeSingle(),
@@ -36,18 +43,21 @@ export async function loadClock(sb: SupabaseClient, ctx: { userId: string; activ
   // My entries decide which button the clock shows (in / out): if they can't be read, fail loudly (the page or the Hub
   // panel shows "didn't load" with Try again) rather than show an empty clock someone could act on (audit F12).
   if (mineErr) throw new Error("time entries could not be read");
-  // The sweep closed a shift while the first batch was being read: my entries AND a manager's crew list are read again,
-  // so neither shows the shift as still open (audit F11). Two loads can run at once (the page and the Hub panel): one
-  // closes the shift (swept = 1) while the other read it as open and its own sweep returns 0. The sweep is an UPDATE,
-  // so once ours has returned the other one's close is committed; a shift of mine still open after 6 h is therefore
-  // read again too (rare: only long or forgotten shifts), so neither copy shows a closed shift as running.
-  const longOpen = (mine ?? []).some((e) => !e.clock_out && Date.now() - Date.parse(e.clock_in) > 6 * 3600_000);
-  const sweptSome = (typeof swept === "number" && swept > 0) || longOpen;
+  // The sweep runs alongside the first batch of reads (for speed). If it closed a shift, or if any shift in what was read
+  // has reached the database's auto-close time (6 pm Denver, or 12 h; autoCloseAt mirrors the SQL), my entries and a
+  // manager's crew list are read again. Two loads at once (the page and the Hub panel, codex R2-08): one sweep closes
+  // the shift, the other read it as open and its own sweep returns 0; that sweep waits on the first one's row lock, so
+  // once it has returned the close is committed and the second read sees it. Most loads (no shift due) read only once.
+  const crew0 = (mgrCrew && Array.isArray(mgrCrew.data) ? mgrCrew.data : []) as { entry_id?: string | null; clock_in?: string | null }[];
+  const swept1 = typeof swept === "number" && swept > 0;
+  const mineDue = swept1 || (mine ?? []).some((e) => !e.clock_out && autoCloseDue(e.clock_in));
+  const crewDue = manager && (swept1 || mineDue || crew0.some((r) => r.entry_id && r.clock_in && autoCloseDue(r.clock_in)));
   let raw = (mine ?? []) as TimeEntry[], crewNow = mgrCrew;
-  if (sweptSome) {
-    const [again, crewAgain] = await Promise.all([mineQ(), manager ? sb.rpc("time_crew", { p_company: cid }) : Promise.resolve(mgrCrew)]);
-    if (again.error) throw new Error("time entries could not be read");
-    raw = (again.data ?? []) as TimeEntry[]; crewNow = crewAgain;
+  if (mineDue || crewDue) {
+    const [again, crewAgain] = await Promise.all([mineDue ? mineQ(true) : Promise.resolve(null), crewDue ? sb.rpc("time_crew", { p_company: cid }) : Promise.resolve(mgrCrew)]);
+    if (again && again.error) throw new Error("time entries could not be read");
+    if (again) raw = (again.data ?? []) as TimeEntry[];
+    crewNow = crewAgain;
   }
   // name of whoever clocked me in (profiles of coworkers are visible to staff)
   const byIds = [...new Set(raw.map((e) => e.clocked_by).filter(Boolean))] as string[];

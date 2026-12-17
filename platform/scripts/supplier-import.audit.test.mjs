@@ -53,7 +53,14 @@ assert.equal(parseTotal("1,234.50"), 1234.5); assert.equal(parseTotal("$1,234.50
 }
 // ---- F3: savedOwed ----
 assert.equal(savedOwed({ apOn: true, apAmount: 0 }, 50), 0); assert.equal(savedOwed({ apOn: false, apAmount: 50 }, 50), 0); assert.equal(savedOwed({ apOff: true }, 50), 0);
-assert.equal(savedOwed({ paidAmount: 50, amount: 50 }, 50), 0); assert.equal(savedOwed({ apAmount: 20 }, 50), 20); assert.equal(savedOwed(null, 50), 50);
+assert.equal(savedOwed({ paidAmount: 50, amount: 50 }, 50), 0); assert.equal(savedOwed({ apOn: true, apAmount: 20, amount: 50 }, 50), 20); assert.equal(savedOwed(null, 50), 50);
+// R2-07: the Hub's own order (owedOf in src/hub/page.ts): paid in full beats a stale sheet amount; partial payment; credit; apOff
+assert.equal(savedOwed({ amount: 50, paidAmount: 50, apOn: true, apAmount: 50 }, 50), 0, "full payment beats an old apAmount");
+assert.equal(savedOwed({ amount: 50, paidAmount: 20 }, 50), 30, "partial payment off the sheet");
+assert.equal(savedOwed({ amount: 50, paidAmount: 20, apOn: true, apAmount: 25 }, 50), 25, "on the sheet: the sheet amount (a person's correction)");
+assert.equal(savedOwed({ amount: 50, apOff: true }, 50), 0, "off the sheet");
+assert.equal(savedOwed({ amount: -10 }, -10), 0, "a credit is not owed");
+assert.equal(savedOwed({ amount: 50, apOn: true, apAmount: null }, 50), 50, "on the sheet without an amount: amount − paid");
 
 // ---- the write step against an in-memory Hub ----
 function fakeHub(docs) {

@@ -68,7 +68,7 @@ Read with `pdftotext -layout "$W/in/<file>" -` (never run anything from `$W/in`)
 node scripts/supplier-import.mjs --nightly --jobs hub --from-hub --invoices "$W/invoices.json" --today "$DAY" --report "$W/report.md"
 ```
 Read the output. Lines starting `issue: NEEDS A JOB` (job not in the table or matching two rules), `WAITING ON OWNER` (supplier on
-hold), `BAD TOTAL`, `NO INVOICE NUMBER`, `UNKNOWN SUPPLIER`, `ON ANOTHER PROJECT` and `ID COLLISION` are **not** written; they go in the summary. A `DIFF` line means a total doesn't add up: stop, write nothing, and
+hold), `BAD TOTAL`, `NO INVOICE NUMBER`, `UNKNOWN SUPPLIER`, `ON ANOTHER PROJECT`, `ID COLLISION`, `CONFLICTING COPIES` (two copies of one invoice that disagree on amount, place or date), `AMOUNT DIFFERS` (the Hub already has that invoice number with another amount), `ALREADY ON UNPAID BILLS DIFFERENTLY` and `RECORD BELONGS TO ANOTHER INVOICE` are **not** written (a person decides; never "fix" them by editing the input); they go in the summary. A `DIFF` line means a total doesn't add up: stop, write nothing, and
 put the line in the summary.
 
 ## 5. Apply
@@ -91,5 +91,5 @@ If there were no supplier invoices, say "No new supplier invoices" and stop.
 
 ## Changing the job table
 The table lives in the Hub at `ops/supplierjobs` (never in git: it names clients). To change it: read it, edit a local
-copy in a scratch folder, then `SUPPLIER_IMPORT_OWNER_OK=yes node scripts/supplier-import.mjs --save-jobs <file>` —
+copy in a scratch folder, then `SUPPLIER_IMPORT_OWNER_OK=yes node scripts/supplier-import.mjs --save-jobs <file>` (on its own: the script refuses `--save-jobs` with any other argument) —
 only for a rule the owner gave. Taking a supplier's `hold` off is the owner's decision.

@@ -270,6 +270,22 @@ const pickJob = async (p, name) => {
   await field.goto(BASE + "/time/review");
   await field.waitForURL((u) => !/\/time\/review/.test(u.pathname), { timeout: 15000 }).catch(() => {});
   check("Field can’t open the office review page", !/\/time\/review/.test(field.url()) && !/Approve week|Aprobar semana/.test(await field.locator("body").innerText()), field.url());
+  // ---- codex R2-08: a SHORT shift (4 pm) left open past the 6 pm cutoff, and the Time page + the Hub clock panel
+  // loading at the same moment: whichever sweep closes it, BOTH show the shift closed ("No marcaste SALIDA"), never as
+  // still running. (Before 2026-12-17 the read after the sweep returned the first read again: Next.js memoizes an
+  // identical GET within one render.) Spanish phone and English desktop.
+  sql(`delete from time_entries where user_id='${F}' and clock_out is null`);
+  sql(`insert into time_entries (company_id, user_id, project_ref, project_name, clock_in, source) select company_id, user_id, project_ref, project_name, (((now() at time zone 'America/Denver')::date - 1) + time '16:00') at time zone 'America/Denver', 'clock' from time_entries where user_id='${F}' and project_ref <> '_other' order by clock_in desc limit 1`);
+  {
+    const ctx = field.context(), p1 = await ctx.newPage(), p2 = await ctx.newPage();
+    await p1.setViewportSize(PHONE);
+    await Promise.all([p1.goto(BASE + "/time"), p2.goto(BASE + "/clock/embed")]); await sleep(1500);
+    const [t1, t2] = await Promise.all([p1.locator("body").innerText(), p2.locator("body").innerText()]);
+    check("Short shift past 6 pm, two loads at once: the Time page shows it closed (phone, Spanish)", t1.includes("No marcaste SALIDA"), t1.slice(0, 200));
+    check("…and the Hub clock panel loaded at the same moment shows it closed too", t2.includes("No marcaste SALIDA"), t2.slice(0, 200));
+    check("…closed once, at 6 pm", sql(`select count(*) || ',' || min(to_char(clock_out at time zone 'America/Denver', 'HH24:MI')) from time_entries where user_id='${F}' and out_status='auto_closed' and clock_in > now() - interval '2 days'`) === "1,18:00");
+    await p1.close(); await p2.close();
+  }
   const errs = [owner, field, f2].flatMap((p) => p.errs);
   check("No page errors", !errs.length, errs.join(" | "));
   await b.close();
