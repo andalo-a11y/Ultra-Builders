@@ -29,9 +29,15 @@ Written 2026-12-17 for Andalo. Read this with `INSTAGRAM-KIT.md`, which holds th
 ## What the kit needs to run
 
 - Python 3 with Playwright and Chromium (`python3 igkit.py POST.json OUT_DIR`, prints `KIT-OK` or `KIT-FAIL`).
-- Photographs: use the repo's own site image files. Every photo must already be public on ultrabuildersllc.com.
+- Photographs: the site's own images (public on ultrabuildersllc.com) or, since the owner's 2026-12-17 decision, Dropbox
+  `/Jobsite Progress Photos Hub/<project>/` for a project with a page on the site (rule 1 of `INSTAGRAM-KIT.md`).
 
-## Weekly routine to build (three posts, saved as Buffer drafts)
+## Weekly routine
+
+> **Superseded (owner, 2026-12-17).** This handoff first said the weekly task saves Buffer *drafts* and waits for a
+> yes. The owner then decided there is **no weekly approval**: the task schedules posts in Buffer directly and skips
+> any post that can't meet every rule. The current instructions are `WEEKLY.md` (the routine) and `INSTAGRAM-KIT.md`
+> (rules and look); where this file disagrees with them, they win.
 
 | Day | Post | Source |
 |---|---|---|
@@ -39,8 +45,6 @@ Written 2026-12-17 for Andalo. Read this with `INSTAGRAM-KIT.md`, which holds th
 | Wed | Finished work | one finished project page, 6 to 8 photographs, a different project each week |
 | Fri | On site | the newest week of an "On site now" project |
 
-Run it once a week (Thursday suits the Friday site update). It builds next week's three posts, saves them to Buffer
-as **drafts**, and sends Andalo one preview image. Nothing is scheduled until he says yes.
 Buffer's free plan holds 10 scheduled posts per channel, so do not build more than three weeks ahead.
 
 ## Open items carried over
@@ -53,6 +57,9 @@ Buffer's free plan holds 10 scheduled posts per channel, so do not build more th
 - Plan: three posts a week for a month, then five (add a weekly Reel from the walkthrough videos and a second on-site post).
 
 ## Prompt to paste into the team workspace
+
+Kept as the record of the 2026-12-17 move (already done). Its step 5 ("drafts only until Andalo says yes") was
+replaced the same day by the owner's no-weekly-approval decision; follow `CLAUDE.md`, `INSTAGRAM-KIT.md` and `WEEKLY.md`.
 
 ```
 I'm moving UltraBuilders' Instagram setup into this workspace. The attached bundle
