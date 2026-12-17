@@ -70,6 +70,24 @@ async function printPdf(p) {
   const mr = mid ? row(BD(mid)) : null;
   check("Add team member: contacts saved one per person", !!mr && mr.contacts.length === 2 && mr.contacts[0].phone === "555-0100" && mr.contacts[1].title === "Super", JSON.stringify(mr || {}).slice(0, 200));
 
+  // ---- Import rows (.json): checked like typed rows, already-there rows skipped, so a second import adds nothing ----
+  const imp = H.DIR + "/binder-import.json";
+  fs.writeFileSync(imp, JSON.stringify([
+    { kind: "finish", status: "confirmed", room: "Rehearsal Living", surface: "Walls", item: "Wall paint", brand: "Example Paints", color: "Example White", sheen: "Flat", installer: "Example Painting", order: 0 },
+    { kind: "finish", status: "confirmed", room: "Rehearsal Living", surface: "Trim", item: "Trim paint", brand: "", color: "", sheen: "Semi-gloss", installer: "", order: 1, amount: 999, evil: "<img src=x onerror=alert(1)>" },
+    { kind: "nonsense", item: "Rehearsal not a row" },
+    { kind: "team", status: "confirmed", group: "Other", company: "Rehearsal Plumbing Co", role: "", address: "", scope: "", contacts: [{ name: "Pat Example", title: "PM", phone: "555-0100", email: "pat@example.test" }, { name: "Lee Example", title: "Super", phone: "", email: "" }], warranty: "" },
+  ]));
+  const importOnce = async () => { o.once("dialog", (d) => d.accept()); await o.locator("[data-cb-import-file]").setInputFiles(imp); await sleep(2500); };
+  await importOnce();
+  const fins = () => Number(sql(`select count(*) from hub_docs where parent = 'projects/${PROJ}/binder' and data->>'room' = 'Rehearsal Living'`));
+  check("Import rows adds the new finish rows", await waitFor(() => fins() === 2), String(fins()));
+  const trim = row(BD(idWhere(`data->>'item' = 'Trim paint'`)));
+  check("…keeping only binder fields (no amount, no unknown fields)", !!trim && !("amount" in trim) && !("evil" in trim) && trim.sheen === "Semi-gloss", JSON.stringify(trim || {}).slice(0, 200));
+  check("…skipping a non-binder row and a team member already there", sql(`select count(*) from hub_docs where parent = 'projects/${PROJ}/binder' and (data->>'company' = 'Rehearsal Plumbing Co' or data->>'item' = 'Rehearsal not a row')`) === "1");
+  await importOnce();
+  check("Importing the same file again adds nothing", fins() === 2 && /Nothing new to import/.test(await H.toastText(o)), await H.toastText(o));
+
   // ---- print without files, then add warranty files and print again ----
   const p0 = await printPdf(o);
   check("Print closeout downloads the binder PDF", p0.pages >= 2 && /Closeout Binder/.test(p0.name), JSON.stringify(p0));

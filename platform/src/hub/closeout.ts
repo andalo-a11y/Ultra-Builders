@@ -97,6 +97,26 @@ function save(row, id){
   var n = nowIso(); t.updatedAt = n; t.createdAt = row.createdAt || n;
   return db.doc(path(id || rid())).set(t);
 }
+function same(r){ var t = CB.tidy(r); if (!t) return ""; delete t.createdAt; delete t.updatedAt; delete t.order; return JSON.stringify(t); }
+function importRows(file){
+  if (file.size > 2000000){ say("That file is too big for a binder import."); return; }
+  var rd = new FileReader();
+  rd.onload = function(){
+    var list; try { list = JSON.parse(String(rd.result || "")); } catch(e){ say("That file isn't a binder import (.json)."); return; }
+    if (!Array.isArray(list)){ say("That file isn't a binder import (.json)."); return; }
+    var have = {}; bs.rows.forEach(function(r){ have[same(r)] = 1; });
+    var add = [], bad = 0, dup = 0;
+    list.slice(0, 1000).forEach(function(r){ var k = same(r); if (!k){ bad++; return; } if (have[k]){ dup++; return; } have[k] = 1; add.push(r); });
+    if (!add.length){ say("Nothing new to import" + (dup ? " (" + dup + " already in the binder)" : "") + (bad ? "; " + bad + " not binder rows" : "") + "."); return; }
+    if (!confirm("Add " + add.length + " row" + (add.length === 1 ? "" : "s") + " to this project's binder?" + (dup ? " " + dup + " already there will be skipped." : "") + (bad ? " " + bad + " aren't binder rows and will be skipped." : ""))) return;
+    bs.busy = true; bs.prog = "Importing 0 of " + add.length + "…"; draw();
+    var done = 0, failed = 0, chain = Promise.resolve();
+    add.forEach(function(r){ chain = chain.then(function(){ return save(r, null).then(function(){ done++; }, function(){ failed++; }).then(function(){
+      bs.prog = "Importing " + (done + failed) + " of " + add.length + "…"; var e = document.querySelector("#v-binder .cb-prog"); if (e) e.textContent = bs.prog; }); }); });
+    chain.then(function(){ bs.busy = false; bs.prog = ""; draw(); say("Imported " + done + " row" + (done === 1 ? "" : "s") + (failed ? "; " + failed + " didn't save" : "") + "."); });
+  };
+  rd.readAsText(file);
+}
 function cellText(r, f){
   if (f === "company") return [r.company, r.role, r.address].filter(Boolean).join("\n");
   if (f === "contacts") return (r.contacts || []).map(function(c){ return [c.name + (c.title ? ", " + c.title : ""), c.phone, c.email].filter(Boolean).join("\n"); }).concat(r.warranty ? ["Warranty: " + r.warranty] : []).join("\n\n");
@@ -114,7 +134,17 @@ function draw(){
   g.appendChild(mk("span", "muted", "Everything about this job in one place: who worked on it, finishes, products and warranties. Print closeout makes the binder PDF with the warranty files at the back."));
   bar.appendChild(g);
   var pr = mk("button", "btn btn-primary", bs.busy ? "Making the binder…" : "Print closeout"); pr.type = "button"; pr.disabled = bs.busy || !bs.loaded; pr.setAttribute("data-cb-print", "");
-  pr.addEventListener("click", printBinder); bar.appendChild(pr);
+  pr.addEventListener("click", printBinder);
+  if (CB_EDIT){
+    // Import rows: a .json list of binder rows (e.g. prepared from a finished job's papers); every row goes through the
+    // same checks as a typed one (CB.tidy), and a row that is already in the binder is skipped, so importing twice adds nothing
+    var imf = mk("input"); imf.type = "file"; imf.accept = "application/json,.json"; imf.hidden = true; imf.setAttribute("data-cb-import-file", "");
+    var im = mk("button", "btn", "Import rows"); im.type = "button"; im.setAttribute("data-cb-import", ""); im.disabled = bs.busy || !bs.loaded;
+    im.addEventListener("click", function(){ imf.click(); });
+    imf.addEventListener("change", function(){ var f = imf.files && imf.files[0]; if (f) importRows(f); imf.value = ""; });
+    bar.appendChild(im); bar.appendChild(imf);
+  }
+  bar.appendChild(pr);
   s.appendChild(bar);
   if (bs.prog) s.appendChild(mk("p", "cb-prog", bs.prog));
   if (!bs.loaded){ s.appendChild(mk("p", "muted", "Loading…")); return; }
