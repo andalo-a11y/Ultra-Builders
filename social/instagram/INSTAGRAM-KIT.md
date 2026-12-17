@@ -10,7 +10,7 @@ Buffer channel id `6b244231b77058c04001891c`, organization id `6b24405fd8b4fce30
 2. **No people, no licence plates.** A photo on the site that shows a person is skipped for Instagram.
 3. **Approved facts only.** Captions use what the site already says. Never "40+ years", never "award-winning". UltraBuilders is one word. No client dollar amounts. No em dashes.
 4. **Photo first.** At most the text slides a post needs; no quote-card feeds.
-5. **Nothing publishes without Andalo's OK** until he says the weekly approval can stop. Posts are saved to Buffer as drafts.
+5. **Scheduled without weekly approval** (owner decision, 2026-12-17). The weekly task follows `WEEKLY.md` and schedules posts in Buffer directly; a post that can't meet every rule here is skipped, never bent to fit.
 
 ## Look
 
@@ -40,7 +40,7 @@ Caption shape: what it is and where, one or two plain sentences, "link in bio", 
 python3 igkit.py POST.json OUT_DIR      # prints KIT-OK, or KIT-FAIL if text overflows a slide
 ```
 Then in Buffer: `upload_asset` (file name + exact size) and PUT each file to the returned URL, `create_post` on the
-Instagram channel with `saveToDraft: true`, `metadata.instagram = {type: "post", shouldShareToFeed: true}`, alt text on every image.
+Instagram channel with `mode: "customScheduled"` and `dueAt` 9:00 am Mountain (see `WEEKLY.md`), `metadata.instagram = {type: "post", shouldShareToFeed: true}`, alt text on every image.
 
 ## First week (scheduled in Buffer on 2026-12-17 with Andalo's OK, 9:00 am Mountain each)
 
@@ -49,7 +49,7 @@ Instagram channel with `saveToDraft: true`, `metadata.instagram = {type: "post",
 - Wed Dec 23, finished work: "114 Lawson Overlook", 9 slides. Post `6b244262bf4d51cafd6fc755`.
 
 Pace: three a week for the first month, then five (add a weekly Reel cut from the walkthrough videos and a second on-site post).
-No weekly task exists yet. It is to be built in the team workspace, not in Andalo's personal account.
+The weekly task runs from the team workspace and follows `WEEKLY.md`.
 
 ## Open items
 
