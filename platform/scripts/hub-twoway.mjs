@@ -237,13 +237,25 @@ async function saveState(prev, seq, h, extra = {}) {
   await rpc("hub_sync_write", { p_path: STATE_PATH, p_op: "set", p_data: { seq, h, at: new Date().toISOString(), ...extra }, p_base: prev ? prev.version : -1 });
 }
 
+// File name of an exported collection = its path with "/" replaced by "__". A path segment that itself starts with
+// "__" (the website's company-wide calendar, projects/__company/events, 2026-12-17) gives four underscores in a row:
+// "projects____company__events". An empty piece after splitting means the next piece starts with "__".
+export function artFileColl(name) {
+  const parts = name.split("__"), out = [];
+  for (let i = 0; i < parts.length; i++) {
+    if (parts[i] === "" && i + 1 < parts.length) { out.push("__" + parts[++i]); continue; }
+    out.push(parts[i]);
+  }
+  return out.join("/");
+}
+
 // ---- artifact export (db_list as_file output: one JSON object per line, id/data/version/updatedAt) ----
 function readArt(W) {
   const dir = join(W, "art"), art = new Map(), listed = new Set(), tooLarge = [];
   if (!existsSync(dir)) return { art, listed, tooLarge };
   for (const f of readdirSync(dir)) {
     if (!f.endsWith(".jsonl")) continue;
-    const coll = f.slice(0, -6).split("__").join("/");
+    const coll = artFileColl(f.slice(0, -6));
     if (!okPath(coll + "/x")) throw new Error(`bad collection file name: ${f}`);
     listed.add(coll);
     for (const line of readFileSync(join(dir, f), "utf8").split("\n")) {
