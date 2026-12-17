@@ -115,6 +115,7 @@ suite supplier-materials node scripts/rehearsal/supplier-materials.cjs
 suite estimates node scripts/rehearsal/estimates.cjs
 suite schedule node scripts/rehearsal/schedule.cjs
 suite closeout node scripts/rehearsal/closeout.cjs
+suite binder node scripts/rehearsal/binder.cjs
 suite budget node scripts/rehearsal/budget.cjs
 suite budgetlink node scripts/rehearsal/budgetlink.cjs
 suite documents node scripts/rehearsal/documents.cjs

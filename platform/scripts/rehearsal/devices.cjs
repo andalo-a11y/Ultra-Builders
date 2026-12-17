@@ -283,8 +283,8 @@ async function open(p, url) {
       }
       await p.context().close();
     }
-    // codex R5-07: the table is measured again on changes a width + text-length cache misses. A test table (8 columns
-    // of 30 narrow letters, fits) is put on the page, then: the same number of WIDE letters (same length) → cards;
+    // codex R5-07: the table is measured again on changes a width + text-length cache misses. A test table (6 columns
+    // of 20 narrow letters, fits) is put on the page, then: the same number of WIDE letters (same length) → cards;
     // back to narrow → a table again; a style change the page's MutationObserver can't see (font size) → cards and
     // back; the box narrowed like a sidebar opening → cards, and widened again → a table; the window to 1000 px → cards.
     if (!process.env.DEV_TABLES_REPORT) {
@@ -292,17 +292,17 @@ async function open(p, url) {
       await open(p, "/hub#overview"); await sleep(1500);
       const ok = await p.evaluate(() => { const v = [...document.querySelectorAll("[id^='v-']")].find((e) => !e.hidden && e.getClientRects().length); if (!v) return false;
         const box = document.createElement("div"); box.id = "ub-fit-test"; const w = document.createElement("div"); w.className = "table-wrap"; box.appendChild(w);
-        const cells = (ch) => "<tr>" + Array.from({ length: 8 }, () => `<td>${ch.repeat(30)}</td>`).join("") + "</tr>";
-        w.innerHTML = `<table class="ubc"><thead><tr>${Array.from({ length: 8 }, (_, i) => `<th>C${i}</th>`).join("")}</tr></thead><tbody>${cells("i")}</tbody></table>`;
+        const cells = (ch) => "<tr>" + Array.from({ length: 6 }, () => `<td>${ch.repeat(20)}</td>`).join("") + "</tr>";
+        w.innerHTML = `<table class="ubc"><thead><tr>${Array.from({ length: 6 }, (_, i) => `<th>C${i}</th>`).join("")}</tr></thead><tbody>${cells("i")}</tbody></table>`;
         v.prepend(box); return true; });
       const stacked = async () => { await sleep(400); return p.evaluate(() => document.querySelector("#ub-fit-test table").classList.contains("ub-stack")); };
       const set = (js) => p.evaluate(js);
       if (!ok) check("Tables refit · test table placed", false, "no visible view");
       else {
         check("Tables refit · a narrow table stays a table", !(await stacked()), "stacked");
-        await set(() => document.querySelectorAll("#ub-fit-test td").forEach((td) => { td.firstChild.nodeValue = "W".repeat(30); }));
+        await set(() => document.querySelectorAll("#ub-fit-test td").forEach((td) => { td.firstChild.nodeValue = "W".repeat(20); }));
         check("Tables refit · same-length text that no longer fits → cards", await stacked(), "not stacked");
-        await set(() => document.querySelectorAll("#ub-fit-test td").forEach((td) => { td.firstChild.nodeValue = "i".repeat(30); }));
+        await set(() => document.querySelectorAll("#ub-fit-test td").forEach((td) => { td.firstChild.nodeValue = "i".repeat(20); }));
         check("Tables refit · same-length text that fits again → a table", !(await stacked()), "still stacked");
         await set(() => { document.querySelector("#ub-fit-test table").style.fontSize = "48px"; });
         check("Tables refit · a font/style change the page can't see as a mutation → cards", await stacked(), "not stacked");

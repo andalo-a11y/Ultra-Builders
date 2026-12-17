@@ -1,0 +1,131 @@
+// Rehearsal: the Closeout binder on the Closeout tab (owner request 2026-12-17: "click print closeout"; all warranties,
+// materials, products, who was on the job, in one place). Made-up data only.
+//  - an invoice with a model number shows as a product suggestion; Add saves a confirmed row (model kept, source linked)
+//  - the vendor shows as a team suggestion; "Not needed" stores it dismissed and it does not come back
+//  - a warranty row takes an uploaded file (non-money); Print closeout downloads a PDF whose page count grows by exactly
+//    the divider page + the attached PDF's pages + one page per picture
+//  - field staff without the money switch see the binder read-only and the database refuses their write
+//  - a sub and another company read none of it and can't write it
+require("./media-guard.cjs");
+const fs = require("fs");
+const { PDFDocument } = require("pdf-lib");
+const H = require("./hub-helpers.cjs");
+const { PROJ, sql, sleep, row, waitFor, openTab, login } = H;
+const { check, done } = H.suite("binder");
+const BD = (id) => `projects/${PROJ}/binder/${id}`;
+const INV = "rh_binder_inv1", VENDOR = "Rehearsal Binder Appliances", MODEL = "RX30ZZ900";
+const PDF = "d87af5355a72325d43faa55e2f021a69";   // fake-export's plan-set-a.pdf
+const mine = `data::text like '%Rehearsal%' or data->>'sourceKey' = 'inv:${INV}'`;
+const money = (who, on) => sql(`update company_members set money = ${on} where user_id = (select id from auth.users where email = '${who}@rehearsal.test')`);
+const idWhere = (w) => sql(`select doc_id from hub_docs where parent = 'projects/${PROJ}/binder' and (${w}) limit 1`);
+const field = (p, label) => p.locator(".cb-sheet .cb-body label").filter({ has: p.locator(`xpath=./span[normalize-space(.)=${JSON.stringify(label)}]`) }).locator("input, textarea").first();
+
+async function printPdf(p) {
+  const [dl] = await Promise.all([p.waitForEvent("download", { timeout: 60000 }), p.locator("[data-cb-print]").click()]);
+  const path = await dl.path();
+  const doc = await PDFDocument.load(fs.readFileSync(path));
+  return { pages: doc.getPageCount(), name: dl.suggestedFilename() };
+}
+
+(async () => {
+  const clean = () => { H.wipe("binder", mine); sql(`delete from hub_docs where path = ${H.lit(`projects/${PROJ}/invoices/${INV}`)}`); };
+  const fieldMoney = sql(`select money from company_members where user_id = (select id from auth.users where email = 'field@rehearsal.test') limit 1`) === "t";
+  clean(); process.on("exit", () => { try { clean(); money("field", fieldMoney); } catch (e) {} });
+  H.seed("invoices", INV, { vendor: VENDOR, invoiceNo: "RB-1001", invoiceDate: "2026-12-01", amount: 1, category: "Appliances",
+    description: `Rehearsal range ${MODEL} 30 in` });
+  const b = await H.chromium.launch();
+  const o = await login(b, "owner");
+  await openTab(o, "closeout");
+  check("Closeout tab shows the binder with Print closeout", await waitFor(async () => (await o.locator("#v-binder [data-cb-print]").count()) === 1, 15000));
+
+  // ---- product suggestion → Add ----
+  const sug = o.locator(`[data-cb-sug="inv:${INV}"]`);
+  check("An invoice with a model number is suggested as a product", await waitFor(async () => (await sug.count()) === 1, 15000));
+  check("…showing the model and the invoice it came from", /RX30ZZ900/.test(await sug.textContent()) && /RB-1001/.test(await sug.textContent()));
+  await o.locator(`[data-cb-accept="inv:${INV}"]`).click(); await sleep(300);
+  await field(o, "Location").fill("Rehearsal kitchen");
+  await o.locator("[data-cb-save]").click();
+  const pid = await waitFor(() => idWhere(`data->>'sourceKey' = 'inv:${INV}'`));
+  const pr = pid ? row(BD(pid)) : null;
+  check("Add saves a confirmed product row", !!pr && pr.status === "confirmed" && pr.kind === "product", JSON.stringify(pr || {}).slice(0, 200));
+  check("…with the model, group, location and source invoice (no amount copied)", !!pr && pr.model.includes(MODEL) && pr.group === "Appliances"
+    && pr.location === "Rehearsal kitchen" && pr.source && pr.source.id === INV && !("amount" in pr) && !JSON.stringify(pr).includes('"amount"'));
+  check("…and the suggestion is gone", await waitFor(async () => (await sug.count()) === 0));
+  check("The product shows in Products & equipment", await waitFor(async () => (await o.locator(`[data-cb-sec="product"] tr[data-cb="${pid}"]`).count()) === 1));
+
+  // ---- team suggestion → Not needed ----
+  const tkey = "vendor:rehearsal binder appliances";
+  check("The vendor is suggested for the team", await waitFor(async () => (await o.locator(`[data-cb-sug="${tkey}"]`).count()) === 1));
+  await o.locator(`[data-cb-dismiss="${tkey}"]`).click();
+  const tid = await waitFor(() => idWhere(`data->>'sourceKey' = '${tkey}'`));
+  check("Not needed stores it as dismissed", !!tid && (row(BD(tid)) || {}).status === "dismissed");
+  check("…and it does not come back", await waitFor(async () => (await o.locator(`[data-cb-sug="${tkey}"]`).count()) === 0));
+
+  // ---- a team row with contacts (typed) ----
+  await o.locator('[data-cb-add="team"]').click(); await sleep(300);
+  await field(o, "Company").fill("Rehearsal Plumbing Co");
+  await field(o, "Contacts (one per line: Name | title | phone | email)").fill("Pat Example | PM | 555-0100 | pat@example.test\nLee Example | Super");
+  await o.locator("[data-cb-save]").click();
+  const mid = await waitFor(() => idWhere(`data->>'company' = 'Rehearsal Plumbing Co'`));
+  const mr = mid ? row(BD(mid)) : null;
+  check("Add team member: contacts saved one per person", !!mr && mr.contacts.length === 2 && mr.contacts[0].phone === "555-0100" && mr.contacts[1].title === "Super", JSON.stringify(mr || {}).slice(0, 200));
+
+  // ---- print without files, then add warranty files and print again ----
+  const p0 = await printPdf(o);
+  check("Print closeout downloads the binder PDF", p0.pages >= 2 && /Closeout Binder/.test(p0.name), JSON.stringify(p0));
+  await o.locator('[data-cb-add="warranty"]').click(); await sleep(300);
+  await field(o, "Item").fill("Rehearsal range warranty");
+  await o.locator(".cb-sheet [data-cb-file]").setInputFiles(H.screenshotFile("warranty.png"));
+  const upOk = await waitFor(async () => (await o.locator(".cb-sheet .cb-f a").count()) === 1, 20000);
+  const upMsg = upOk ? "" : (await o.locator(".cb-sheet").textContent()).slice(-300);
+  await o.locator("[data-cb-save]").click();
+  const wid = await waitFor(() => idWhere(`data->>'item' = 'Rehearsal range warranty'`));
+  const wr = wid ? row(BD(wid)) : null;
+  check("A warranty row keeps the uploaded file", !!wr && wr.files.length === 1 && /^\/_blob\/[0-9a-f]{32}$/.test(wr.files[0].url), upMsg || JSON.stringify(wr || {}).slice(0, 200));
+  const fileId = wr && wr.files[0] ? wr.files[0].url.slice(7) : "";
+  check("…stored as a non-money file", !!fileId && sql(`select money from hub_files where id = '${fileId}'`) === "f",
+    fileId && sql(`select money from hub_files where id = '${fileId}'`));
+  // a warranty PDF (the fake export's plan set) on a second row, written the way the page writes it
+  H.seed("binder", "rh_binder_w2", { kind: "warranty", status: "confirmed", item: "Rehearsal fireplace manual", inBinder: true, notes: "",
+    files: [{ id: PDF, url: "/_blob/" + PDF, name: "manual.pdf", contentType: "application/pdf", size: 595 }] });
+  await o.goto(H.BASE + "/projects"); await openTab(o, "closeout");   // a hash-only goto doesn't reload the page
+  check("A seeded warranty row with a PDF shows in Warranties & manuals", await waitFor(async () => (await o.locator('[data-cb-sec="warranty"] tr[data-cb="rh_binder_w2"]').count()) === 1, 15000));
+  const pdfPages = await o.evaluate(async (id) => { const r = await fetch("/_blob/" + id); return r.ok ? Array.from(new Uint8Array(await r.arrayBuffer())) : null; }, PDF)
+    .then(async (bytes) => bytes ? (await PDFDocument.load(Uint8Array.from(bytes))).getPageCount() : -1);
+  const p1 = await printPdf(o);
+  // the two warranty rows add 2 table rows (same pages unless they spill), the divider page, the PDF's pages and the picture
+  const extra = p1.pages - p0.pages;
+  check("Print closeout appends every warranty file (divider + PDF pages + 1 per picture)", pdfPages > 0 && extra >= 1 + pdfPages + 1 && extra <= 2 + pdfPages + 1,
+    `before ${p0.pages}, after ${p1.pages}, attached PDF ${pdfPages} pages`);
+
+  // ---- field staff without money: read only, writes refused ----
+  money("field", false);
+  const f = await login(b, "field"); await openTab(f, "closeout");
+  check("Field (no money): sees the binder rows", await waitFor(async () => (await f.locator(`#v-binder tr[data-cb="${pid}"]`).count()) === 1, 15000));
+  check("Field (no money): no Add buttons and no suggestions", (await f.locator("#v-binder [data-cb-add], #v-binder [data-cb-sug]").count()) === 0);
+  const rf = await H.refusedViaPage(f, BD("rh_binder_field"), "set", { kind: "finish", status: "confirmed", room: "Rehearsal", item: "x" });
+  check("Field (no money): the database refuses a binder write", rf.permission && rf.after === "", JSON.stringify(rf).slice(0, 200));
+
+  // ---- sub and another company ----
+  const s = await login(b, "sub");
+  check("Sub: reads no binder rows", H.noRows(await H.apiRead(s, `projects/${PROJ}/binder`)));
+  const sw = await H.refusedViaApi(s, BD(pid), "merge", { model: "X" });
+  check("Sub: can't change a binder row", sw.refused && sw.unchanged, sw.status);
+  const x = await login(b, "outsider");
+  check("Other company: reads none of our binder", H.noRows(await H.apiRead(x, `projects/${PROJ}/binder`)));
+  const xw = await H.refusedViaApi(x, BD(pid), "delete");
+  check("Other company: can't delete it", xw.refused && xw.unchanged && !!row(BD(pid)), xw.status);
+
+  // ---- remove (owner) ----
+  await o.goto(H.BASE + "/projects"); await openTab(o, "closeout");
+  o.once("dialog", (d) => d.accept());
+  await o.locator(`[data-cb-sec="team"] tr[data-cb="${mid}"]`).click(); await sleep(300);
+  await o.locator(".cb-sheet button:has-text('Remove')").click();
+  check("Remove deletes the row after a confirm", await waitFor(() => !row(BD(mid))));
+  await o.screenshot({ path: H.SH + "binder.png", fullPage: false });
+  check("No page errors", ![o, f].some((p) => p.errs.length), [o, f].map((p) => p.errs.join(" | ")).join(" ").slice(0, 300));
+  money("field", fieldMoney);
+  clean();
+  await b.close();
+  done();
+})().catch((e) => { console.error(e); process.exit(1); });

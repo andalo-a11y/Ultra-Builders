@@ -105,6 +105,7 @@ function cellText(r, f){
   return r[f] || "";
 }
 // ---------- the lists ----------
+var CB_EDIT = window.__ubMoney === true;
 function draw(){
   var s = sec(); if (!s || s.hidden) return;
   var y = window.scrollY; clear(s);
@@ -117,7 +118,10 @@ function draw(){
   s.appendChild(bar);
   if (bs.prog) s.appendChild(mk("p", "cb-prog", bs.prog));
   if (!bs.loaded){ s.appendChild(mk("p", "muted", "Loading…")); return; }
-  var sug = CB.productSuggestions(invoices, bs.rows).concat(CB.teamSuggestions(invoices, bs.rows));
+  // only people who handle money may change the binder (the database allows it to them only: private.hub_can_write);
+  // field staff without money see it read-only (and print it)
+  var sug = CB_EDIT ? CB.productSuggestions(invoices, bs.rows).concat(CB.teamSuggestions(invoices, bs.rows)) : [];
+  if (!CB_EDIT) s.appendChild(mk("p", "muted", "Read only: the office keeps the binder up to date."));
   if (sug.length) s.appendChild(suggestBox(sug));
   SEC.forEach(function(d){ s.appendChild(section(d)); });
   window.scrollTo(0, y);
@@ -148,7 +152,7 @@ function section(d){
   h.appendChild(mk("h3", null, d.title)); h.appendChild(mk("span", "cb-n", rows.length ? rows.length + (rows.length === 1 ? " row" : " rows") : ""));
   var add = mk("button", "btn btn-sm", d.add); add.type = "button"; add.setAttribute("data-cb-add", d.kind);
   add.addEventListener("click", function(){ openForm({kind:d.kind, status:"confirmed", group:d.kind === "team" ? "Other" : d.kind === "product" ? "Other" : ""}, null, true); });
-  h.appendChild(add); box.appendChild(h);
+  if (CB_EDIT) h.appendChild(add); box.appendChild(h);
   if (!rows.length){ box.appendChild(mk("p", "cb-empty", "Nothing here yet.")); return box; }
   var m = CB.model(rows), groups = d.kind === "team" ? m.team : d.kind === "finish" ? m.finishes : d.kind === "product" ? m.products : [{name:"", rows:m.warranties}];
   groups.forEach(function(gp){
@@ -162,8 +166,9 @@ function section(d){
         if (!v && c[0] !== "inBinder" && c[0] !== "files" && c[0] !== "notes" && c[0] !== "serial") td.appendChild(mk("span", "cb-tbc", "To be confirmed"));
         else v.split("\n").forEach(function(line, i){ if (i) td.appendChild(mk("br")); td.appendChild(document.createTextNode(line)); });
         row.appendChild(td); });
-      row.addEventListener("click", function(){ openForm(r, r.id, false); });
-      row.addEventListener("keydown", function(e){ if (e.key === "Enter") openForm(r, r.id, false); });
+      if (CB_EDIT){ row.addEventListener("click", function(){ openForm(r, r.id, false); });
+        row.addEventListener("keydown", function(e){ if (e.key === "Enter") openForm(r, r.id, false); }); }
+      else row.removeAttribute("tabindex");
       body.appendChild(row);
     });
     tb.appendChild(body); wrap.appendChild(tb); box.appendChild(wrap);
