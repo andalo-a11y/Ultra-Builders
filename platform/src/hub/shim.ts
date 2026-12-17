@@ -74,13 +74,27 @@ ${OFFLINE_CORE_JS}
     var ids = Object.keys(lkWant).slice(0, 1000); ids.forEach(function(id){ delete lkWant[id]; lkAsked[id] = 1; });
     if (Object.keys(lkWant).length) lkWantT = setTimeout(lkAsk, 0);
     if (!ids.length) return;
-    fetch('/api/hub/links', {method:'POST', credentials:'same-origin', cache:'no-store', headers:{'content-type':'application/json'}, body: JSON.stringify({ids: ids})})
-      .then(function(r){ return r.ok ? r.json() : null; }, function(){ return null; })
-      .then(function(j){
-        var m = j && j.links && typeof j.links === 'object' ? j.links : {};
-        linksAdd(m);
-        ids.forEach(function(id){ delete lkAsked[id]; var l = typeof m[id] === 'string' && /^https?:\\/\\//.test(m[id]) ? m[id] : ''; if (l) lkFill(id, l); else lkSlowAdd(id); });
-      });
+    // bounded (R4-07): the request gives up after 10 s; a stalled, failed, malformed or unexpected answer still ends
+    // with every id either filled from a good link or handed to /_blob (a few at a time). Nothing stays pending.
+    var done = false, ac = typeof AbortController === 'function' ? new AbortController() : null;
+    var finish = function(m){
+      if (done) return; done = true; clearTimeout(tm);
+      var good = {};
+      ids.forEach(function(id){ var l = m && Object.prototype.hasOwnProperty.call(m, id) && typeof m[id] === 'string' && /^https?:\\/\\//.test(m[id]) ? m[id] : ''; if (l) good[id] = l; });
+      try { linksAdd(good); } catch (e) {}
+      ids.forEach(function(id){ delete lkAsked[id]; if (good[id]) lkFill(id, good[id]); else lkSlowAdd(id); });
+    };
+    var tm = setTimeout(function(){ if (ac) try { ac.abort(); } catch (e) {} finish(null); }, 10000);
+    try {
+      fetch('/api/hub/links', {method:'POST', credentials:'same-origin', cache:'no-store', headers:{'content-type':'application/json'}, body: JSON.stringify({ids: ids}), signal: ac ? ac.signal : undefined})
+        .then(function(r){ return r && r.ok ? r.text() : null; })
+        .then(function(t){
+          var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) { j = null; }
+          var m = j && typeof j === 'object' && j.links && typeof j.links === 'object' && !Array.isArray(j.links) ? j.links : null;
+          finish(m);
+        })
+        .catch(function(){ finish(null); });
+    } catch (e) { finish(null); }
   }
   function lkWantId(id){
     if (!SCOPE) { lkSlowAdd(id); return; }

@@ -201,17 +201,20 @@ export function buildPlan(o) {
   // invoices emailed after the newest statement (copies downloaded from the supplier's emails): not on the statement
   // yet, so they are new and unpaid; one already on the statement only lends it its file
   const after = [], disp = [];   // disp[i]: what became of emailed invoice i (accepted / rejected / duplicate / quarantined)
-  const reject = (i, msg, amt) => { issues.push(msg); disp[i] = { d: "rejected", amt }; };
+  // a rejected invoice keeps its identity (R4-02): if the same supplier + number is already owed, that obligation is
+  // held exactly as it is; a rejected copy never settles, lowers or replaces anything
+  const rejected = [];
+  const reject = (i, msg, amt, who) => { issues.push(msg); disp[i] = { d: "rejected", amt }; if (who && refKey(who.no)) rejected.push({ supplier: who.supplier, no: who.no, why: msg.split(":")[0] }); };
   for (const [i, e] of (o.invoices || []).entries()) {
     const known = supplierOf(J, e.supplier), t0 = parseTotal(e.total);
     if (o.nightly && !known) { reject(i, `UNKNOWN SUPPLIER: "${e.supplier}" #${e.no ?? ""} is not in the job table; not added`, t0); continue; }
     const supplier = known || e.supplier, no = String(e.no ?? "").trim();
     if (!refKey(no)) { reject(i, `NO INVOICE NUMBER: ${supplier} (${e.date || "no date"}) has no readable invoice number; not added`, t0); continue; }
     const total = t0;
-    if (total === null) { reject(i, `BAD TOTAL: ${supplier} ${no} total "${e.total ?? ""}" is missing or unreadable; not added (nothing already owed is changed)`, null); continue; }
+    if (total === null) { reject(i, `BAD TOTAL: ${supplier} ${no} total "${e.total ?? ""}" is missing or unreadable; not added (nothing already owed is changed)`, null, { supplier, no }); continue; }
     // nightly: where an invoice goes and whether it is paid come only from the job table (owner rules), never from the input
     if (o.nightly && (e.project !== undefined || e.other !== undefined || e.paid !== undefined || e.paidNote !== undefined || e.paidOn !== undefined)) {
-      reject(i, `OVERRIDE REFUSED: ${supplier} ${no} came with project / other / paid fields; the nightly run takes those only from the job table; not added`, total); continue; }
+      reject(i, `OVERRIDE REFUSED: ${supplier} ${no} came with project / other / paid fields; the nightly run takes those only from the job table; not added`, total, { supplier, no }); continue; }
     // where it goes: a place the nightly run read off the invoice (e.project / e.other, from the job table, never a guess),
     // else the supplier's one Other jobs place (sc.other: fuel), else the statement job rules on e.job
     const sc = (J.suppliers || []).find((s) => s.name === supplier) || {};
@@ -232,9 +235,9 @@ export function buildPlan(o) {
       on.skip = on.skip || "conflicting copies of the same invoice"; (on.conflictInputs = on.conflictInputs || []).push(i); disp[i] = { d: "quarantined", amt: amount }; continue;
     }
     // a supplier on hold (owner question open): its emailed invoices are listed, not written
-    if (sc.hold) { reject(i, `WAITING ON OWNER: ${supplier} ${no} (${e.date || "no date"}, ${money(amount)}) not added: ${sc.hold}`, amount); continue; }
+    if (sc.hold) { reject(i, `WAITING ON OWNER: ${supplier} ${no} (${e.date || "no date"}, ${money(amount)}) not added: ${sc.hold}`, amount, { supplier, no }); continue; }
     // nightly runs (--skip-unplaced): an invoice whose job is not in the table is not written anywhere, only listed
-    if (o.skipUnplaced && pl.unplaced) { reject(i, `NEEDS A JOB: ${supplier} ${no} (${e.date || "no date"}, ${money(amount)}) job "${e.job || ""}" is not in the job table; not added`, amount); continue; }
+    if (o.skipUnplaced && pl.unplaced) { reject(i, `NEEDS A JOB: ${supplier} ${no} (${e.date || "no date"}, ${money(amount)}) job "${e.job || ""}" is not in the job table; not added`, amount, { supplier, no }); continue; }
     after.push(no);
     const flags = [pl.flag, paid && (e.paidNote || sc.paidWhenBought || "Paid when bought (owner)")].filter(Boolean);
     items.push({ supplier, source: "email", job: e.job || "", no, type: amount < 0 ? "credit" : "invoice", date: e.date || "", due: e.due || "", amount,
@@ -325,7 +328,7 @@ export function buildPlan(o) {
     recon.push({ what: `Emailed invoices added (${accItems.length}) = the ones planned for writing`, expected: accDisp, got: accSum, ok: accItems.length === cnt.accepted && Math.abs(accSum - accDisp) < 0.005 });
   }
   if (o.nightly) uniq = uniq.filter((x) => !x.skip);
-  return { items: uniq, recon, issues };
+  return { items: uniq, recon, issues, rejected };
 }
 
 export const IGNORE_DAYS = 60;
@@ -403,46 +406,68 @@ export function mergeRollup(existing, add, meta = {}) {
 
 /** One Unpaid Bills entry's identity: supplier + number ignoring punctuation (Y-1 = Y1), else its record path / id. */
 export const entryKey = (supplier, it) => (refKey(it.no) ? `inv:${supplier}|${refKey(it.no)}` : it.path ? `path:${it.path}` : `id:${it.id}`);
+/** Every raw entry of the list, grouped by identity (R4-03): nothing is collapsed, so two entries that normalize to the
+ *  same identity (A-1 $10 and A1 $20) are both seen, both kept and reported, never silently merged into one. */
 const flatRows = (doc) => {
   const m = new Map();
   for (const r of (doc && Array.isArray(doc.rows) ? doc.rows : [])) for (const it of (Array.isArray(r.items) ? r.items : [])) {
-    const k = entryKey(r.supplier, it); if (!m.has(k)) m.set(k, { row: { supplier: r.supplier, project: r.project, projectId: r.projectId || null, other: !!r.other }, it });
+    const k = entryKey(r.supplier, it);
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push({ row: { supplier: r.supplier, project: r.project, projectId: r.projectId || null, other: !!r.other }, it });
   }
   return m;
 };
+/** The raw list before any grouping: how many entries and how much is owed (what the written list is reconciled against). */
+const rawOf = (doc) => {
+  let n = 0, owed = 0;
+  for (const r of (doc && Array.isArray(doc.rows) ? doc.rows : [])) for (const it of (Array.isArray(r.items) ? r.items : [])) { n++; owed += Number(it.owed) || 0; }
+  return { n, owed: r2(owed) };
+};
 const sameEntry = (a, b) => !!a && !!b && canon(a.row) === canon(b.row) && canon(a.it) === canon(b.it);
 
-/** THE write rule for the Unpaid Bills list (codex R3-01, R3-02), for nightly merges and monthly full runs alike.
+/** THE write rule for the Unpaid Bills list (codex R3-01, R3-02, R4-01…R4-04), for nightly merges and monthly runs alike.
  *  - cur: the list as it is NOW (read again before every write attempt); snap: the list this run read when it started;
- *  - decisions: what THIS run decided, per entry key: {kind:"set", row, it} (owed, write it) or {kind:"settle"} (paid /
- *    no longer on that supplier's statement: take it off). An entry with no decision (held, missing project, conflict,
- *    another supplier, nothing to do with this run) is kept exactly as it is in cur: an obligation is never dropped
- *    because its incoming copy was held.
- *  - a decision is applied only if the entry is unchanged since snap. If someone else changed it (corrected, paid,
- *    moved, added or removed it) while the import ran, their version stands and a CHANGED WHILE IMPORTING issue says so.
- *  Then the result is reconciled (every entry of cur accounted for, no entry twice, money adds up) or nothing is written. */
+ *  - decisions: what THIS run decided, per identity: {kind:"set", row, it} (owed: write it) or {kind:"settle", it}
+ *    (the same invoice came in and says nothing is owed). Absence never produces a decision. An entry with no decision
+ *    is kept exactly as it is in cur, including entries owing 0.
+ *  - a decision is applied only if the entry is unchanged since snap (a person's change wins: CHANGED WHILE IMPORTING),
+ *    the identity is on the list at most once (else DUPLICATE ON UNPAID BILLS: every copy kept, a person decides), and
+ *    the incoming document is not older than what put the entry there (else OLDER DOCUMENT: kept).
+ *  - the result is reconciled against the RAW list (entries and money before any grouping): raw − settled + added, and
+ *    raw owed − settled owed + (new − old) of every replaced entry. No change at all → unchanged: true, nothing written. */
 export function finalRollup(cur, snap, decisions, meta = {}) {
-  const now = flatRows(cur), before = flatRows(snap), issues = [], out = new Map(), keptOwed = [], setOwed = [], settled = [];
-  const put = (k, row, it) => out.set(k, { row, it });
-  for (const [k, e] of now) {
+  const now = flatRows(cur), before = flatRows(snap), raw = rawOf(cur), issues = [], out = [];
+  let settledN = 0, settledOwed = 0, added = 0, addedOwed = 0, delta = 0, changed = 0;
+  const keep = (es) => { for (const e of es) out.push(e); };
+  for (const [k, es] of now) {
     const d = decisions.get(k);
-    if (!d) { put(k, e.row, e.it); keptOwed.push(Number(e.it.owed) || 0); continue; }
-    if (!sameEntry(e, before.get(k))) {
-      issues.push(`CHANGED WHILE IMPORTING: ${e.row.supplier} ${e.it.no} on Unpaid Bills was changed by someone else while the import ran (now ${money(Number(e.it.owed) || 0)}, ${e.row.project}); their version kept, a person decides`);
-      put(k, e.row, e.it); keptOwed.push(Number(e.it.owed) || 0); continue;
+    if (!d) { keep(es); continue; }
+    if (es.length > 1) {
+      issues.push(`DUPLICATE ON UNPAID BILLS: ${es[0].row.supplier} ${es.map((e) => `${e.it.no} (${money(Number(e.it.owed) || 0)})`).join(" and ")} read as the same invoice; every copy kept, nothing changed, a person decides`);
+      keep(es); continue;
     }
-    if (d.kind === "settle") { settled.push(k); continue; }
-    put(k, d.row, d.it); setOwed.push(Number(d.it.owed) || 0);
+    const e = es[0], b = before.get(k);
+    if (!b || b.length !== 1 || !sameEntry(e, b[0])) {
+      issues.push(`CHANGED WHILE IMPORTING: ${e.row.supplier} ${e.it.no} on Unpaid Bills was changed by someone else while the import ran (now ${money(Number(e.it.owed) || 0)}, ${e.row.project}); their version kept, a person decides`);
+      keep(es); continue;
+    }
+    if (d.kind === "set" && sameEntry(e, { row: d.row, it: { ...d.it, seen: e.it.seen } })) { keep(es); continue; }   // identical import: no change (only the date seen differs)
+    if (e.it.seen && d.it && d.it.seen && String(d.it.seen) < String(e.it.seen)) {
+      issues.push(`OLDER DOCUMENT: ${e.row.supplier} ${e.it.no} came in on a document from ${d.it.seen}, older than the ${e.it.seen} one behind Unpaid Bills; kept as it is (${money(Number(e.it.owed) || 0)})`);
+      keep(es); continue;
+    }
+    if (d.kind === "settle") { settledN++; settledOwed += Number(e.it.owed) || 0; changed++; continue; }
+    out.push({ row: d.row, it: d.it }); delta += (Number(d.it.owed) || 0) - (Number(e.it.owed) || 0); changed++;
   }
   for (const [k, d] of decisions) {
     if (d.kind !== "set" || now.has(k)) continue;
     if (before.has(k)) { issues.push(`CHANGED WHILE IMPORTING: ${d.row.supplier} ${d.it.no} was taken off Unpaid Bills by someone else while the import ran; not put back, a person decides`); continue; }
-    put(k, d.row, d.it); setOwed.push(Number(d.it.owed) || 0);
+    out.push({ row: d.row, it: d.it }); added++; addedOwed += Number(d.it.owed) || 0; changed++;
   }
-  // rows: one per supplier × place
+  if (!changed) return { doc: cur, issues, bad: [], total: raw.owed, settled: 0, unchanged: true };
+  // rows: one per supplier × place (entries owing 0 that were already there stay: nothing disappears without a decision)
   const rows = new Map();
-  for (const { row, it } of out.values()) {
-    if (Number(it.owed || 0) === 0) continue;
+  for (const { row, it } of out) {
     const rk = `${row.supplier}|${row.projectId || ""}|${row.project || ""}`;
     if (!rows.has(rk)) rows.set(rk, { ...row, owed: 0, n: 0, items: [] });
     rows.get(rk).items.push(it);
@@ -451,17 +476,15 @@ export function finalRollup(cur, snap, decisions, meta = {}) {
     r.items.sort((p, q) => String(q.date).localeCompare(String(p.date)) || String(p.no).localeCompare(String(q.no), undefined, { numeric: true }));
     r.owed = r2(r.items.reduce((a, it) => a + Number(it.owed || 0), 0)); r.n = r.items.length; return r;
   }).sort((a, b) => a.supplier.localeCompare(b.supplier) || b.owed - a.owed);
-  // reconcile the document about to be written
-  const total = r2(list.reduce((a, r) => a + r.owed, 0)), expect = r2([...keptOwed, ...setOwed].reduce((a, n) => a + n, 0));
-  const keys = list.flatMap((r) => r.items.map((it) => entryKey(r.supplier, it)));
-  const lostKeys = [...now.keys()].filter((k) => !out.has(k) && !settled.includes(k));
+  // reconcile against the raw list read just now
+  const total = r2(list.reduce((a, r) => a + r.owed, 0)), n = list.reduce((a, r) => a + r.items.length, 0);
+  const expectN = raw.n - settledN + added, expectOwed = r2(raw.owed - settledOwed + addedOwed + delta);
   const bad = [];
-  if (Math.abs(total - expect) >= 0.005) bad.push(`total ${money(total)} ≠ kept + written ${money(expect)}`);
-  if (new Set(keys).size !== keys.length) bad.push("an invoice would be on the list twice");
-  if (lostKeys.length) bad.push(`${lostKeys.length} invoice(s) would be dropped without being settled`);
+  if (n !== expectN) bad.push(`${n} entries ≠ ${raw.n} on the list − ${settledN} settled + ${added} added`);
+  if (Math.abs(total - expectOwed) >= 0.005) bad.push(`total ${money(total)} ≠ ${money(raw.owed)} on the list − ${money(settledOwed)} settled + ${money(addedOwed)} added + ${money(delta)} changed`);
   const doc = { asOf: meta.asOf != null ? meta.asOf : (cur && cur.asOf) || "", suppliers: [...new Set([...((cur && cur.suppliers) || []), ...(meta.suppliers || []), ...list.map((r) => r.supplier)])],
     rows: list, source: { ...((cur && cur.source) || {}), ...(meta.source || {}) }, importedAt: meta.importedAt || new Date().toISOString() };
-  return { doc, issues, bad, total, settled: settled.length };
+  return { doc, issues, bad, total, settled: settledN, unchanged: false };
 }
 
 // ---- 4. records ----
@@ -618,9 +641,11 @@ export async function apply(plan, o) {
   if (!URL_ || !KEY) throw new Error("set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY");
   if (URL_.includes(PROD_REF) && process.env.SUPPLIER_IMPORT_OWNER_OK !== "yes")
     throw new Error("this is the production project: the owner must OK the dry-run report first (then SUPPLIER_IMPORT_OWNER_OK=yes)");
-  if (o.nightly) {   // fail closed: the owner-approved nightly run only (docs/runbooks/supplier-daily.md)
-    const bad = plan.recon.filter((c) => !c.ok);
-    if (bad.length) throw new Error(`nightly: a total doesn't add up (${bad.map((c) => c.what).join("; ")}); nothing written`);
+  // fail closed for EVERY mode (R4-04): a total that doesn't add up stops the run before any file is uploaded or any
+  // record or list is written (monthly, QuickBooks, nightly, flags only)
+  const badRecon = (plan.recon || []).filter((c) => !c.ok);
+  if (badRecon.length) throw new Error(`a total doesn't add up (${badRecon.map((c) => c.what).join("; ")}); nothing written`);
+  if (o.nightly) {   // the owner-approved nightly run only (docs/runbooks/supplier-daily.md)
     if (!o.merge) throw new Error("nightly: --merge is required; nothing written");
     if (plan.items.some((x) => x.source !== "email")) throw new Error("nightly: only emailed invoices are allowed; nothing written");
   }
@@ -758,21 +783,44 @@ export async function apply(plan, o) {
   }
   // the Unpaid Bills list (R3-01, R3-02): this run's decisions per invoice, applied by finalRollup to the list as it is
   // at the moment of writing (read again on every attempt), never to the copy read at the start.
-  const decisions = new Map();
+  // THE settlement rule (R4 decision model, docs/runbooks/supplier-daily.md "How a bill comes off"):
+  //  - an entry is written ("set") only from a valid incoming record of the SAME invoice (supplier + number);
+  //  - it comes off ("settle") only when that same record says nothing is owed: paid (statement paid-through, QuickBooks
+  //    paid-through, the owner's paid-when-bought rule, a paid emailed invoice) or 0 left to pay on the statement / bill;
+  //  - an invoice missing from a statement, a run, or an import is NEVER settled: absence is not evidence (R4-01, R4-02);
+  //  - a rejected copy, two inputs for one identity, or an identity listed twice already: no decision, held for a person.
+  const decisions = new Map(), dupIn = new Set(), seen = o.merge ? (o.today || new Date().toISOString().slice(0, 10)) : (o.asOf || o.statementDate || o.qboDate || "");
   for (const g of rollups(plan.items.filter((x) => !x.excluded))) {
     const row = { supplier: g.supplier, project: g.project || g.other, projectId: g.project ? pid(g.project) : null, other: !g.project };
     for (const x of g.items) {
       const a = (x.att || []).find((f) => f && f.kind === "invoice");
-      const it = { id: x.id, path: x.path || null, no: x.no, date: x.date, due: x.due, amount: r2(x.amount), owed: x.owed, file: a ? a.url : null, fileType: a ? a.contentType : null };
-      decisions.set(entryKey(g.supplier, it), x.owed !== 0 ? { kind: "set", row, it } : { kind: "settle" });
+      const it = { id: x.id, path: x.path || null, no: x.no, date: x.date, due: x.due, amount: r2(x.amount), owed: x.owed, file: a ? a.url : null, fileType: a ? a.contentType : null, ...(seen ? { seen } : {}) };
+      const k = entryKey(g.supplier, it);
+      if (decisions.has(k) || dupIn.has(k)) { dupIn.add(k); continue; }
+      decisions.set(k, x.owed !== 0 ? { kind: "set", row, it } : { kind: "settle", it, why: x.paid ? "paid" : "nothing left to pay" });
     }
   }
-  // monthly full run (not --merge): an invoice of a supplier in this run that the run no longer lists at all is settled
-  // (paid / off the statement). Only for suppliers this run covers, and never for an invoice the run held, couldn't
-  // place or found conflicting (those are in plan.items with no decision, so they are kept).
+  for (const k of dupIn) {
+    decisions.delete(k);
+    const m = `TWO INPUTS, ONE INVOICE: ${k.slice(4).replace("|", " ")} came in twice in this run under numbers that read the same; nothing changed on Unpaid Bills, a person decides`;
+    held.push(m); console.log(`issue: ${m}`);
+  }
+  for (const r of plan.rejected || []) {
+    const k = entryKey(r.supplier, { no: r.no });
+    if (decisions.has(k)) decisions.delete(k);
+    if (flatRows(ops0 && ops0.version !== -1 ? ops0.data : null).has(k)) {
+      const m = `HELD: ${r.supplier} ${r.no} is on Unpaid Bills and a copy came in that was not added (${r.why}); it stays exactly as it is, a person decides`;
+      held.push(m); console.log(`issue: ${m}`);
+    }
+  }
+  // monthly: what a supplier's statement no longer lists stays owed (absence is not proof of payment); listed for a person
   if (!o.merge) {
     const covered = new Set(plan.items.map((x) => x.supplier)), inRun = new Set(plan.items.map((x) => entryKey(x.supplier, x)));
-    for (const [k, e] of flatRows(ops0 && ops0.version !== -1 ? ops0.data : null)) if (covered.has(e.row.supplier) && !inRun.has(k) && !decisions.has(k)) decisions.set(k, { kind: "settle" });
+    const gone = [...flatRows(ops0 && ops0.version !== -1 ? ops0.data : null)].filter(([k, es]) => covered.has(es[0].row.supplier) && !inRun.has(k));
+    if (gone.length) {
+      const m = `NOT ON THE STATEMENT: ${gone.length} invoice(s) on Unpaid Bills are not on this statement (${gone.slice(0, 8).map(([, es]) => `${es[0].row.supplier} ${es[0].it.no}`).join(", ")}${gone.length > 8 ? ", …" : ""}); they stay owed until a document shows them paid`;
+      held.push(m); console.log(`issue: ${m}`);
+    }
   }
   const snap = ops0 && ops0.version !== -1 ? ops0.data : null;
   const meta = o.merge ? { source: { email: o.today || new Date().toISOString().slice(0, 10) } }
@@ -784,11 +832,12 @@ export async function apply(plan, o) {
     const [cur] = await rpc("hub_sync_get", { p_paths: [OPS_PATH] });
     fr = finalRollup(cur && cur.version !== -1 ? cur.data : null, snap, decisions, meta);
     if (fr.bad.length) throw new Error(`${OPS_PATH} does not reconcile (${fr.bad.join("; ")}); invoice records were written, the list was not`);
+    if (fr.unchanged) break;   // nothing to change (an empty import, or everything held): the list is not written at all
     try { await rpc("hub_sync_write", { p_path: OPS_PATH, p_op: "set", p_data: fr.doc, p_base: cur && cur.version !== -1 ? Number(cur.version) : -1 }); break; }
     catch (e) { if (attempt >= 3 || !/version|conflict|409/i.test(e.message)) throw new Error(`${e.message} (invoice records were written; run the same command again to finish ${OPS_PATH})`); await new Promise((r) => setTimeout(r, 1500 * attempt)); }
   }
   for (const m of fr.issues) { held.push(m); console.log(`issue: ${m}`); }
-  console.log(`apply: ${wrote} record(s) written, ${same} unchanged, ${kept} left alone (edited in the Hub), ${uploaded} file(s) uploaded, ${lined} put on a budget line (one accepted proposal); ${OPS_PATH} ${o.merge ? "merged (new invoices added, the rest kept)" : "written"} (${money(fr.total)} owed, ${fr.settled} settled)`);
+  console.log(`apply: ${wrote} record(s) written, ${same} unchanged, ${kept} left alone (edited in the Hub), ${uploaded} file(s) uploaded, ${lined} put on a budget line (one accepted proposal); ${OPS_PATH} ${fr.unchanged ? "unchanged" : o.merge ? "merged (new invoices added, the rest kept)" : "written"} (${money(fr.total)} owed, ${fr.settled} settled)`);
   if (missing.size) console.log(`no Hub project named: ${[...missing].join(", ")}`);
 }
 

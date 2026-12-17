@@ -19,7 +19,8 @@ const STYLE = `<style>
   #doc-body table.ubc td{min-width:0;max-width:100%;overflow-wrap:anywhere}
   #doc-body table.ubc td>*{min-width:0;max-width:100%}
   #doc-body table.ubc .vendor,#doc-body table.ubc .desc{white-space:normal!important;overflow-wrap:anywhere;max-width:none!important;text-overflow:clip}
-  #doc-body table.ubc .disc,#doc-body table.ubc .pill,#doc-body table.ubc .code{white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%;text-align:left}
+  #doc-body table.ubc .disc{white-space:normal;overflow-wrap:normal;word-break:normal;hyphens:auto;min-width:0;max-width:100%;text-align:left}
+  #doc-body table.ubc .pill,#doc-body table.ubc .code{white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%;text-align:left}
   #doc-body table.ubc .btn{white-space:normal;overflow-wrap:anywhere;max-width:100%;text-align:center;justify-content:center}
   #doc-body table.ubc tr.sub>td:last-child{flex-wrap:wrap;justify-content:flex-end;row-gap:8px}
   #doc-body table.ubc tr.sub>td:last-child>div{flex-direction:row!important;flex-wrap:wrap;justify-content:flex-end;align-items:center!important;gap:6px 14px!important}
@@ -37,7 +38,7 @@ const STYLE = `<style>
   #doc-body .table-wrap{overflow-x:visible}
   #doc-body table{table-layout:fixed;width:100%;min-width:0!important}
   #doc-body thead th:nth-child(1){width:104px}
-  #doc-body thead th:nth-child(3){width:118px}
+  #doc-body thead th:nth-child(3){width:140px}
   #doc-body thead th:nth-child(4){width:104px}
   #doc-body thead th:nth-child(5){width:124px}
   #doc-body thead th:nth-child(6){width:104px}
@@ -48,6 +49,9 @@ const STYLE = `<style>
   #doc-body tbody td:last-child>div,#doc-body tbody td:last-child>div>span{flex-wrap:wrap;max-width:100%}
   #doc-body .desc{max-width:none!important}
   #doc-body .disc,#doc-body .pill{white-space:normal;max-width:100%}
+  /* a discipline is one word ("Architectural", "Arquitectónico"): never split inside it (owner 2026-12-17, the chip
+     read "Architectura / l"); the column is wide enough for the longest one, and a word that still can't fit is hyphenated */
+  #doc-body tbody td .disc{overflow-wrap:normal;word-break:normal;hyphens:auto}
 }
 @media (min-width:761px) and (max-width:1099px){
   #doc-body .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;touch-action:pan-x pan-y}

@@ -228,6 +228,11 @@ async function open(p, url) {
       await open(p, "/hub#documents"); await chip(p, "");
       const r = await p.evaluate(deskFits);
       check(`Documents fit a computer · ${w} px · whole table, file buttons on screen, no sideways scroll`, r.ok && r.n >= 3, r.why);
+      // the Discipline chip never splits a word (owner 2026-12-17: "Architectura / l"): the longest names stay on one line
+      const dz = await p.evaluate(() => { const cs = [...document.querySelectorAll("#doc-body tbody .disc")]; if (cs[0]) cs[0].textContent = "Architectural"; if (cs[1]) cs[1].textContent = "Arquitectónico";
+        const bad = cs.filter((c) => { const lh = parseFloat(getComputedStyle(c).lineHeight) || parseFloat(getComputedStyle(c).fontSize) * 1.3; const r = c.getClientRects(); return r.length > 1 || c.scrollWidth > c.clientWidth + 1 || c.getBoundingClientRect().height > lh * 1.6 + 8; });
+        return { n: cs.length, bad: bad.map((c) => c.textContent) }; });
+      check(`Documents · ${w} px · each Discipline label on one line, never split mid-word`, dz.n >= 1 && !dz.bad.length, JSON.stringify(dz));
       if (w === 1280 && SHOTS) await p.screenshot({ path: path.join(SHOTS, "documents-all-laptop.png") }).catch(() => {});
       await p.context().close();
     }

@@ -122,6 +122,37 @@ async function waitIdle(p) { for (let i = 0; i < 40; i++) { if (!(await p.locato
   check("Field staff open the office's file on a schedule phase", fp.status() === 302, String(fp.status()));
   const fc = await f.request.get(BASE + "/_blob/" + coAtt[0].id, { maxRedirects: 0 });
   check("Field staff can't open the change order's file", fc.status() === 404, String(fc.status()));
+  // ---- codex R4: the batch photo-link endpoint keeps /_blob's rules (src/app/api/hub/links) ----
+  {
+    const ORIGIN = new URL(BASE).origin, links = async (pg, ids, extra = {}) => {
+      const r = await pg.request.post(BASE + "/api/hub/links", { data: { ids }, headers: { origin: ORIGIN, ...extra }, maxRedirects: 0 });
+      let j = null; try { j = await r.json(); } catch (e) {}
+      return { status: r.status(), links: (j && j.links) || {} };
+    };
+    const signed = (u) => /\/storage\/v1\/object\/sign\/hub-files\//.test(String(u || ""));
+    const myCo = sql(`select company_id from hub_files where id = '${ids["plan.pdf"]}' limit 1`);
+    // a file of ANOTHER company (made up here, removed below): never linked, whatever its id
+    const otherCo = sql(`insert into companies (name) values ('R4 other co') returning id`).split("\n")[0], otherId = "e".repeat(32);
+    sql(`insert into hub_files (company_id, id, name, content_type, size_bytes, money, stored) values ('${otherCo}', '${otherId}', 'other.pdf', 'application/pdf', 10, false, true)`);
+    try {
+      const ow = await links(o, [ids["plan.pdf"], coAtt[0].id, otherId]);
+      check("Photo links: the owner gets a link for a phase file and a money file", ow.status === 200 && signed(ow.links[ids["plan.pdf"]]) && signed(ow.links[coAtt[0].id]), JSON.stringify(ow).slice(0, 160));
+      check("Photo links: another company's file gets no link (owner)", ow.links[otherId] === "");
+      const fl = await links(f, [ids["plan.pdf"], coAtt[0].id, otherId]);
+      check("Photo links: field staff get the phase file", fl.status === 200 && signed(fl.links[ids["plan.pdf"]]));
+      check("Photo links: field staff get NO link for the change order's (money) file", fl.links[coAtt[0].id] === "", String(fl.links[coAtt[0].id]).slice(0, 60));
+      check("Photo links: field staff get no link for another company's file", fl.links[otherId] === "");
+      const cross = await links(f, [ids["plan.pdf"]], { origin: "https://evil.example" });
+      check("Photo links: another website can't ask (403)", cross.status === 403, String(cross.status));
+      const bad = await links(f, ["not-an-id"]);
+      check("Photo links: a malformed id is refused (400)", bad.status === 400, String(bad.status));
+      const anon = await b.newContext(); const ar = await anon.request.post(BASE + "/api/hub/links", { data: { ids: [ids["plan.pdf"]] }, headers: { origin: ORIGIN }, maxRedirects: 0 });
+      const at = await ar.text();
+      check("Photo links: signed out gets no link (redirect to sign in / refused)", ar.status() >= 300 && !signed(at), `${ar.status()} ${at.slice(0, 60)}`);
+      await anon.close();
+      check("Photo links: the test's own company is the file's company", !!myCo && myCo !== otherCo);
+    } finally { sql(`delete from companies where id = '${otherCo}'`); }
+  }
   await f.goto(BASE + "/hub#rfis"); await sleep(1500);
   await f.locator("#v-rfis tr[data-rfi-open]", { hasText: "Attach test RFI" }).first().click(); await sleep(400);
   check("Field staff see the RFI's attachment", await f.locator("#modal .ub-att li", { hasText: "detail.dwg" }).count() === 1);

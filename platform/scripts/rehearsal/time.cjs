@@ -18,7 +18,7 @@ const PHONE = { width: 390, height: 844 };
 async function login(b, who, geo, vp = { width: 1300, height: 900 }, locale = "en-US") {
   const ctx = await b.newContext({ viewport: vp, locale, ...(geo ? { geolocation: geo, permissions: ["geolocation"] } : {}) });
   const p = await ctx.newPage(); p.errs = [];
-  p.on("pageerror", (e) => p.errs.push(new URL(p.url()).pathname + ": " + e.message.slice(0, 60))); p.on("dialog", (d) => d.accept(p.answer || ""));
+  p.on("pageerror", (e) => { p.errs.push(new URL(p.url()).pathname + ": " + e.message.slice(0, 60)); console.log(`page error (${who}): ${p.url()} ${e.message.slice(0, 200)}`); }); p.on("dialog", (d) => d.accept(p.answer || ""));
   await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
   await Promise.all([p.waitForURL(/home|my-work|hub/), p.click("form button.btn.primary")]);
   return p;
@@ -309,6 +309,34 @@ const pickJob = async (p, name) => {
   }
   // leave no auto-closed test shift behind: later suites (clock-panel) expect the plain clock, not the fix-it form
   sql(`delete from time_entries where user_id='${F}' and out_status='auto_closed' and clock_in > now() - interval '2 days'`);
+  // ---- codex R4-06: the crew list FAILS to load (local copy only: time_crew's permission taken away for a moment).
+  // Who sees the crew is decided by role / foreman switch, not by the list loading: the Crew tab stays, says the list
+  // didn't load with Try again (manager: English desktop; foreman: Spanish phone), and the "me" tab says so too.
+  sql(`update profiles set lang = 'es' where id = '${F2}'`);
+  sql(`revoke execute on function public.time_crew(uuid) from authenticated`);
+  {
+    const pm = await owner.context().newPage(), pf = await f2.context().newPage();
+    try {
+      await pm.setViewportSize({ width: 1280, height: 800 }); await pf.setViewportSize(PHONE);
+      await Promise.all([pm.goto(BASE + "/time"), pf.goto(BASE + "/time")]); await sleep(1500);
+      check("Crew list failing: the manager still has the Crew tab (desktop)", await btn(pm, "Crew").count() > 0);
+      const noteM = await pm.locator("[data-crew-down-note]").innerText().catch(() => "");
+      check("…and the Me tab says the crew list didn't load", /crew list didn’t load/.test(noteM), noteM);
+      await tap(pm, "Crew", 600);
+      const wM = await pm.locator("[data-crew-down]").innerText().catch(() => "");
+      check("…the Crew tab shows 'didn't load' with Try again, not an empty crew (English)", /didn’t load/.test(wM) && /Try again/.test(wM) && !(await pm.locator("[data-crew-empty]").count()), wM);
+      check("Crew list failing: the foreman still has the Crew tab (Spanish phone)", await btn(pf, "Cuadrilla").count() > 0);
+      await tap(pf, "Cuadrilla", 600);
+      const wF = await pf.locator("[data-crew-down]").innerText().catch(() => "");
+      check("…and sees 'no cargó' with Intentar otra vez (Spanish)", /no cargó/.test(wF) && /Intentar otra vez/.test(wF), wF);
+      await pm.screenshot({ path: SH + "t-crew-down-desktop.png" }); await pf.screenshot({ path: SH + "t-crew-down-phone.png" });
+    } finally { sql(`grant execute on function public.time_crew(uuid) to authenticated`); sql(`update profiles set lang = 'en' where id = '${F2}'`); }
+    await pm.locator("[data-crew-down] button").click().catch(() => {}); await sleep(2500);
+    check("Crew list working again: Try again shows the crew (manager)", await pm.locator(".tz-crew li").count() > 0 && !(await pm.locator("[data-crew-down]").count()));
+    const fieldTabs = await field.context().newPage(); await fieldTabs.goto(BASE + "/time"); await sleep(1000);
+    check("A worker who is not a foreman never gets a Crew tab or crew warning", !(await btn(fieldTabs, "Cuadrilla").count()) && !(await fieldTabs.locator("[data-crew-down],[data-crew-down-note]").count()));
+    await pm.close(); await pf.close(); await fieldTabs.close();
+  }
   const errs = [owner, field, f2].flatMap((p) => p.errs);
   check("No page errors", !errs.length, errs.join(" | "));
   await b.close();

@@ -34,7 +34,7 @@ export const BILLS_LINK_SCRIPT = `document.addEventListener("click",function(e){
 export type ApBill = {
   id: string; vendor: string; project: string; invoiced?: string | null; due?: string | null; retainage?: boolean; ref?: string;
   amount: number; status: string; note?: string; noteDetail?: string; link?: string | null; payOnline?: boolean; payLink?: string | null;
-  isNew?: boolean; sOrder?: number; pOrder?: number;
+  isNew?: boolean; sOrder?: number; pOrder?: number; place?: string;   // place: where a supplier invoice with no project was filed (shown on its row)
   items?: { no: string; date: string; due: string; amount: number; file: string | null; img: boolean }[];
 };
 export type ApBillsDoc = {
@@ -52,11 +52,16 @@ export type SupplierItem = { id?: string; no?: string; date?: string; due?: stri
 export type SupplierRow = { supplier?: string; project?: string; projectId?: string | null; other?: boolean; owed?: number; n?: number; items?: SupplierItem[] };
 export type SupplierBillsDoc = { asOf?: string; suppliers?: string[]; rows?: SupplierRow[]; source?: { statement?: string; qbo?: string }; importedAt?: string } | null;
 export const STATEMENT_ROW = "\u2014 multiple projects (monthly statement)";
+/** Owner 2026-12-17: bills without a project name go under one group, "No project name" (pinned last, like the
+ *  sheet's catch-all buckets); a supplier invoice keeps the place it was filed under ("Shop / no job") on its row. */
+export const NO_PROJECT = "\u2014 No project name";
+const OLD_NO_PROJECT = "\u2014 project not assigned";
 const vkey = (s: unknown) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^(the)/, "");
 const ISO_D = /^\d{4}-\d{2}-\d{2}$/;
 const fileUrl = (u: unknown) => (typeof u === "string" && /^\/_blob\/[0-9a-f]{32}$/.test(u) ? u : null);
 /** The sheet's bills with the supplier roll-ups merged in (pure; the money rules are the sheet's: amount = still owed). */
-export function mergeSupplierBills(doc: ApBillsDoc, sup: SupplierBillsDoc): ApBillsDoc {
+export function mergeSupplierBills(doc0: ApBillsDoc, sup: SupplierBillsDoc): ApBillsDoc {
+  const doc: ApBillsDoc = Array.isArray(doc0.bills) ? { ...doc0, bills: doc0.bills.map((b) => (b && (b.project === OLD_NO_PROJECT || !String(b.project ?? "").trim()) ? { ...b, project: NO_PROJECT } : b)) } : doc0;
   const rows = sup && Array.isArray(sup.rows) ? sup.rows.filter((r) => r && typeof r === "object" && typeof r.supplier === "string" && typeof r.project === "string") : [];
   if (!rows.length) return doc;
   const names = new Set(rows.map((r) => vkey(r.supplier)));
@@ -70,7 +75,10 @@ export function mergeSupplierBills(doc: ApBillsDoc, sup: SupplierBillsDoc): ApBi
       amount: Math.round((Number(i.owed ?? i.amount) || 0) * 100) / 100, file: fileUrl(i.file), img: /^image\/(png|jpe?g|gif|webp)$/i.test(String(i.fileType ?? "")),
     }));
     const dates = items.map((i) => i.date).filter(Boolean).sort(), dues = items.map((i) => i.due).filter(Boolean).sort();
-    return { id: `sup${k + 1}`, vendor: String(r.supplier).slice(0, 200), project: String(r.project).slice(0, 200), invoiced: dates.length ? dates[dates.length - 1] : null,
+    // no project NAME at all (blank, "Shop / no job", "not assigned"): a job name the Hub doesn't know (68 Sanborn Park)
+    // or a deliberate all-jobs place (fuel) keeps its own group, since it does name where the bill belongs
+    const noProject = !r.projectId && (!String(r.project ?? "").trim() || /\bno job\b|not assigned|no project/i.test(String(r.project)));
+    return { id: `sup${k + 1}`, vendor: String(r.supplier).slice(0, 200), project: noProject ? NO_PROJECT : String(r.project).slice(0, 200), ...(noProject && r.project ? { place: String(r.project).slice(0, 200) } : {}), invoiced: dates.length ? dates[dates.length - 1] : null,
       due: dues.length ? dues[0] : null, retainage: false, ref: "", amount: Math.round((Number(r.owed) || 0) * 100) / 100, status: statusOf(String(r.supplier)),
       note: "", sOrder: 10000 + k, pOrder: 10000 + k, items };
   });
@@ -233,7 +241,7 @@ ORDER.forEach(function(k,i){RANK[k]=i;});
 var rank=function(s){return has(RANK,s)?RANK[s]:ORDER.length;};
 var SL=function(s){return has(RANK,s)?L("hub.ap.s."+s):String(s==null?"":s);};
 var SC=function(s){return has(RANK,s)?s:"x";};
-var SYNTH=["\\u2014 multiple projects (monthly statement)","\\u2014 project not assigned"];
+var SYNTH=["\\u2014 multiple projects (monthly statement)","\\u2014 No project name","\\u2014 project not assigned"];
 var ISO=/^\\d{4}-\\d{2}-\\d{2}$/;
 var asOf=[M.agingAsOf,M.snapshot,X.today].filter(function(d){return typeof d==="string"&&ISO.test(d);})[0];
 var snap=new Date(asOf+"T00:00:00Z");
@@ -269,7 +277,7 @@ function rollRow(b,first){
     var open=f?(i.img?'<button type="button" data-roll-open="'+esc(f)+'" aria-expanded="false">'+esc(L("hub.ap.roll.open"))+'</button>':'<a href="'+esc(f)+'" target="_blank" rel="noopener noreferrer" data-roll-open="">'+esc(L("hub.ap.roll.open"))+'</a>'):'<span class="nofile">'+esc(L("hub.ap.roll.noFile"))+'</span>';
     return '<div class="ri" role="listitem" data-no="'+esc(i.no)+'"><span class="rd">'+md(i.date)+'</span><span class="rn">#'+esc(i.no)+'</span><span class="ra">'+fmt(Number(i.amount)||0)+'</span><span class="ro">'+open+'</span></div>';}).join("");
   return '<tr class="roll" tabindex="0" aria-expanded="false" title="'+esc(L("hub.ap.roll.tip"))+'" data-id="'+esc(b.id)+'" data-roll="'+esc(b.id)+'" data-s="'+s+'">'+
-    '<td class="first"><span class="nm">'+esc(b[first])+'</span><span class="roll-n">'+esc(nl)+'</span></td>'+
+    '<td class="first"><span class="nm">'+esc(b[first])+'</span><span class="roll-n">'+esc(nl)+(b.place?' \u00b7 '+esc(str(b.place)):'')+'</span></td>'+
     '<td class="d">'+md(b.invoiced)+'</td><td class="d">'+md(b.due)+'</td><td class="ref">'+esc(nl)+'</td><td class="age'+(b._a.past?" past":"")+'">'+esc(b._a.t)+'</td>'+
     '<td class="num amt">'+fmt(amt(b))+'</td><td class="st bs-'+SC(b.status)+'">'+esc(SL(b.status))+'</td></tr>'+
     '<tr class="roll-x" hidden data-roll-x="'+esc(b.id)+'"><td colspan="7"><div class="ri-list" role="list" aria-label="'+esc(L("hub.ap.roll.aria",{who:str(b.vendor),where:str(b.project)}))+'">'+list+'</div></td></tr>';

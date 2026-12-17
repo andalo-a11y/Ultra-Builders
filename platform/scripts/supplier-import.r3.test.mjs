@@ -60,14 +60,15 @@ await t(1, async () => {
   assert.ok(find(H, "Z1"), "Z1 is still on Unpaid Bills after the monthly run (held, not dropped)");
   assert.equal(H.owed(), 10, "total owed stays $10, not $0");
 });
-await t(2, async () => { // monthly: an invoice the statement no longer lists IS settled — but only for that supplier; other suppliers stay
+await t(2, async () => { // monthly (changed by R4-01/R4-02): an invoice the statement no longer lists is NOT settled; it stays owed and is listed
   const H = fakeHub();
   await quiet(() => night(H, [inv({ no: "S1" }), inv({ no: "S2", total: 7 }), inv({ no: "A1", supplier: "Timberline Ace", total: 4 })]));
   assert.equal(H.owed(), 21);
-  await quiet(() => month(H, [inv({ no: "S1" })]));
-  assert.ok(!find(H, "S2"), "S2 not on this supplier's statement: settled, off the list");
+  const out = await quiet(() => month(H, [inv({ no: "S1" })]));
+  assert.ok(find(H, "S2"), "S2 not on this statement: absence is not proof of payment, still owed");
+  assert.match(out, /NOT ON THE STATEMENT: 1 invoice/);
   assert.ok(find(H, "A1"), "another supplier's invoice is not touched by a Builders FirstSource statement");
-  assert.equal(H.owed(), 14);
+  assert.equal(H.owed(), 21);
 });
 await t(3, async () => { // monthly: an incoming invoice whose project is missing in the Hub keeps the existing entry
   const H = fakeHub({ [OPS]: { rows: [{ supplier: "Builders FirstSource", project: "Misc place", projectId: null, other: true, owed: 5, n: 1, items: [{ id: "sup-builders-firstsource-g1", no: "G1", date: "2026-12-10", amount: 5, owed: 5 }] }] } });

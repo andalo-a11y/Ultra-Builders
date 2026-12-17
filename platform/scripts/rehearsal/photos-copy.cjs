@@ -133,7 +133,11 @@ const objects = (ids) => Number(sql(`select count(*) from storage.objects where 
   check("Overview: '+2 more' opens the 5th photo in the viewer", (await p.locator(".phlb-img img").getAttribute("src").catch(() => "")) === `/_blob/${vids[4]}`);
   // ---- photos must show every time (owner 2026-12-17; live: ~200 /_blob requests at once → 504 after 30 s) ----
   // a. fresh browser (no kept links): the grid gets its links in one request, not one /_blob request per picture
-  const gridOk = (pg) => pg.waitForFunction((k) => { const im = [...document.querySelectorAll(`[data-key="ph-${k}"] .phgrid img`)]; return im.length === 6 && im.every((i) => i.complete && i.naturalWidth > 0); }, DAY, { timeout: 20000 }).then(() => true, () => false);
+  // a grid photo counts as shown only if it is a REAL picture (R4-08): not the 1×1 placeholder (a data: URL), its source
+  // is this photo's /_blob/ address or a signed storage link to it, and it decoded to more than 1 pixel wide
+  const gridOk = (pg, ms = 20000) => pg.waitForFunction(([k, ids]) => { const im = [...document.querySelectorAll(`[data-key="ph-${k}"] .phgrid img`)];
+    return im.length === 6 && im.every((i) => { const s = i.currentSrc || i.src || ""; return !/^data:/.test(s) && (/\/_blob\/[0-9a-f]{32}/.test(s) || /\/storage\/v1\/object\/sign\/hub-files\//.test(s)) && ids.some((id) => s.includes(id)) && i.complete && i.naturalWidth > 1; }); },
+    [DAY, [...vids, ...tids]], { timeout: ms }).then(() => true, () => false);
   const watch = (pg) => { const r = { blob: 0, links: 0 }; pg.on("request", (q) => { const u = q.url(); if (/\/_blob\/[0-9a-f]{32}\?s=t/.test(u)) r.blob++; if (/\/api\/hub\/links$/.test(u)) r.links++; }); return r; };
   // The live first load reads ~130 lists at once and so carries no "#links" (src/app/api/hub/read); the rehearsal
   // company is small enough that it would. Take them out, as on the live site.
@@ -160,8 +164,40 @@ const objects = (ids) => Number(sql(`select count(*) from storage.objects where 
   await p4.evaluate(() => { Object.keys(localStorage).filter((k) => k.startsWith("ubh-lnk:")).forEach((k) => localStorage.removeItem(k)); });
   await openTab(p4, "photos");
   check("a link that fails once: the photo asks again and shows", await gridOk(p4) && p4.bad === 1, String(p4.bad));
-  check("no page errors (photo loading)", ![...p2.errs, ...p3.errs, ...p4.errs].length, [...p2.errs, ...p3.errs, ...p4.errs].join(" | ").slice(0, 300));
-  await Promise.all([p2, p3, p4].map((x) => x.context().close()));
+  // d. the links request misbehaves (R4-07): stalls, answers broken JSON or an unexpected shape, or the network drops.
+  //    Every case must end with every photo shown (through /_blob), never stuck on the placeholder.
+  const odd = [
+    ["stalls (no answer)", (r) => { /* never answered: the 10 s limit must end it */ }],
+    ["answers malformed JSON", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{\"links\": {not json" })],
+    ["answers an unexpected shape", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ links: ["x", 1] }) })],
+    ["network drops", (r) => r.abort("failed")],
+  ];
+  const pOdd = [];
+  for (const [name, h] of odd) {
+    const q = await login(b, "owner"); pOdd.push(q);
+    await q.evaluate(() => { Object.keys(localStorage).filter((k) => k.startsWith("ubh-lnk:")).forEach((k) => localStorage.removeItem(k)); });
+    await q.route("**/api/hub/links", h);
+    await noLinks(q);
+    await openTab(q, "photos");
+    check(`links request ${name}: every grid photo still shows`, await gridOk(q, 30000));
+  }
+  // e. the check itself must fail when every real picture fails (a placeholder or broken image never counts as shown) …
+  const p5 = await login(b, "owner"), media = /\/_blob\/[0-9a-f]{32}|\/storage\/v1\/object\/sign\/hub-files\//;
+  require("./media-guard.cjs").expect(p5, /./);
+  await p5.evaluate(() => { Object.keys(localStorage).filter((k) => k.startsWith("ubh-lnk:")).forEach((k) => localStorage.removeItem(k)); });
+  await p5.route(media, (r) => r.fulfill({ status: 503, body: "down" }));
+  await openTab(p5, "photos");
+  check("self-check: with every picture failing, the photo check fails (no false pass on placeholders)", !(await gridOk(p5, 8000)));
+  // … and once the pictures come back, every one loads (each failed once, then retried)
+  const p6 = await login(b, "owner"), failedOnce = new Set();
+  require("./media-guard.cjs").expect(p6, /./);
+  await p6.evaluate(() => { Object.keys(localStorage).filter((k) => k.startsWith("ubh-lnk:")).forEach((k) => localStorage.removeItem(k)); });
+  await p6.route(media, (r) => { const id = (/[0-9a-f]{32}/.exec(r.request().url()) || [""])[0]; if (!failedOnce.has(id)) { failedOnce.add(id); return r.fulfill({ status: 503, body: "down" }); } return r.continue(); });
+  await openTab(p6, "photos");
+  check("recovery: every picture failed once, then all 6 show", await gridOk(p6, 30000) && failedOnce.size >= 6, String(failedOnce.size));
+  const all = [p2, p3, p4, ...pOdd, p5, p6];
+  check("no page errors (photo loading)", !all.flatMap((x) => x.errs).length, all.flatMap((x) => x.errs).join(" | ").slice(0, 300));
+  await Promise.all(all.map((x) => x.context().close()));
   const f = await login(b, "field");
   check("field staff: preview and full copy open", (await blob(f, vids[0] + "?s=t")) === 302 && (await blob(f, vids[0])) === 302);
   check("no page errors", !p.errs.length && !f.errs.length, [...p.errs, ...f.errs].join(" | ").slice(0, 300));

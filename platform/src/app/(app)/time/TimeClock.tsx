@@ -121,8 +121,12 @@ export default function TimeClock(props: {
   inAt?: string | null;   // the morning clock-in reminder's time ("8:00 AM"), null when the company turned it off
   /** codex R3-04: the auto-close sweep or the crew list couldn't be confirmed (src/lib/autoclose.ts clockUnsure). */
   unsure?: { me: boolean; crew: boolean };
+  /** codex R4-06: may this person see the crew (manager role or foreman switch)? Decided by authorization, not by data:
+   *  with crewAccess, crew null = the list couldn't be read (retry panel), [] = nobody to show. */
+  crewAccess?: boolean;
 }) {
   const { entries, projects, names, crew } = props;
+  const crewAccess = props.crewAccess ?? !!crew, crewDown = crewAccess && !crew;
   const router = useRouter();
   const toast = useToast();
   const [pending, start] = useTransition();
@@ -240,18 +244,24 @@ export default function TimeClock(props: {
     plain(reportOut(missed.id, `${d}T${left}`, needs ? lunchAns : null, lunchAns === "none" ? why : null), { big: `${t.outOk} ${fmtHM(left, lang)}`, sub: t.review });
   };
 
+  // the crew tab's content: unavailable (retry), empty (nobody), or the list
+  const crewPanel = (look?: boolean) => crewDown
+    ? <div className="t-warn tz-mw" role="alert" data-crew-down>{t.crewDown}{" "}<button className="btn sm" disabled={pending} onClick={() => start(() => router.refresh())}>{t.tryAgain}</button></div>
+    : crew && !crew.length ? <div className="h-panel tz-card muted" data-crew-empty>{t.crewEmpty}</div>
+    : crew ? <Crew rows={crew} projects={projects} lang={lang} look={look} /> : null;
   const header = (
     <div className="tz-top">
       <LangPill lang={lang} onLang={chooseLang} />
-      {crew && <div className="seg" role="group"><button aria-pressed={tab === "me"} onClick={() => setTab("me")}>{t.me}</button><button aria-pressed={tab === "crew"} onClick={() => setTab("crew")}>{t.crew}</button></div>}
+      {crewAccess && <div className="seg" role="group"><button aria-pressed={tab === "me"} onClick={() => setTab("me")}>{t.me}</button><button aria-pressed={tab === "crew"} onClick={() => setTab("crew")}>{t.crew}</button></div>}
     </div>
   );
 
   // the crew list is still there to look at before the notice is read (nothing is recorded by looking)
-  if (!agreed && tab === "crew" && crew) return <div className="tz-wrap">{header}<Crew rows={crew} projects={projects} lang={lang} look /></div>;
+  if (!agreed && tab === "crew" && crewAccess) return <div className="tz-wrap">{header}{crewPanel(true)}</div>;
+  const crewNote = tab === "me" && crewDown ? <div className="t-warn tz-mw" data-crew-down-note>{t.crewDown}</div> : null;
   if (!agreed) {
     return (
-      <div className="tz-wrap">{header}
+      <div className="tz-wrap">{header}{crewNote}
         <div className="h-panel tz-card">
           <div className="tz-q">{t.notice}</div>
           <p style={{ textAlign: "left", fontSize: 17 }}>{lang === "es" ? NOTICE_ES : NOTICE}</p>
@@ -384,13 +394,14 @@ export default function TimeClock(props: {
   return (
     <div className="tz-wrap">
       {header}
-      {(tab === "crew" ? props.unsure?.crew : props.unsure?.me) && (
+      {crewNote}
+      {(tab === "crew" ? props.unsure?.crew && !crewDown : props.unsure?.me) && (
         <div className="t-warn tz-mw" role="alert" data-unsure>
           {tab === "crew" ? t.unsureCrew : t.unsure}{" "}
           <button className="btn sm" disabled={pending} onClick={() => start(() => router.refresh())}>{t.tryAgain}</button>
         </div>
       )}
-      {tab === "crew" && crew ? <Crew rows={crew} projects={projects} lang={lang} /> : (
+      {tab === "crew" && crewAccess ? crewPanel() : (
         <>
           <div className="h-panel tz-card">{body}</div>
           <MyWeeks entries={entries} now={now} t={t} lang={lang} />

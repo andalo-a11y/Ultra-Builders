@@ -25,7 +25,7 @@ export async function loadClock(sb: SupabaseClient, ctx: { userId: string; activ
       .or(`clock_in.gte.${since},clock_out.is.null,out_status.eq.auto_closed`).order("clock_in", { ascending: false }).limit(200);
     return fresh ? q.abortSignal(new AbortController().signal) : q;
   };
-  const [sweep0, { data: consent, error: notReady }, { data: mine, error: mineErr }, projects, { data: sites }, { data: mem }, { data: rs }, mgrCrew] = await Promise.all([
+  const [sweep0, { data: consent, error: notReady }, { data: mine, error: mineErr }, projects, { data: sites }, mem0, { data: rs }, mgrCrew] = await Promise.all([
     sb.rpc("time_sweep", { p_company: cid }),
     sb.from("time_consents").select("agreed_at").eq("company_id", cid).eq("user_id", ctx.userId).maybeSingle(),
     mineQ(),
@@ -39,7 +39,14 @@ export async function loadClock(sb: SupabaseClient, ctx: { userId: string; activ
   // morning clock-in reminder (0028): on at 8:00 unless the company changed it
   const rem = (rs ?? { clock_in_on: true, clock_in_at: "08:00:00" }) as { clock_in_on: boolean; clock_in_at: string };
   const inAt = rem.clock_in_on ? fmtClock(rem.clock_in_at, lang) : null;
-  const foreman = !!(mem as { foreman?: boolean } | null)?.foreman;
+  // who may see the crew comes from authorization (codex R4-06): the role (managers) or the foreman switch on the
+  // membership, never from whether a crew list happened to load. The membership read failing is tried once more, then
+  // fails loudly like my entries do, so a foreman is never silently shown a clock without the crew.
+  let mem = mem0 as { data: unknown; error: unknown };
+  if (mem.error) mem = await sb.from("company_members").select("foreman").eq("company_id", cid).eq("user_id", ctx.userId).maybeSingle();
+  if (mem.error) throw new Error("membership could not be read");
+  const foreman = !!(mem.data as { foreman?: boolean } | null)?.foreman;
+  const crewAccess = manager || foreman;
   // My entries decide which button the clock shows (in / out): if they can't be read, fail loudly (the page or the Hub
   // panel shows "didn't load" with Try again) rather than show an empty clock someone could act on (audit F12).
   if (mineErr) throw new Error("time entries could not be read");
@@ -72,8 +79,11 @@ export async function loadClock(sb: SupabaseClient, ctx: { userId: string; activ
     manager ? Promise.resolve(crewNow) : foreman ? sb.rpc("time_crew", { p_company: cid }) : Promise.resolve({ data: null, error: null }),
   ]);
   // a crew list that could not be read again after the sweep: the first read is shown, marked unconfirmed
-  const crewFailed = (manager || foreman) && !!(crewRes as { error?: unknown }).error;
-  const crew = crewFailed && manager ? mgrCrew.data : crewRes.data;
+  // crewRes failing: a manager falls back to the first read (if that one worked), marked unconfirmed; with no good read
+  // at all the crew is UNAVAILABLE (null: a retry panel), which is not the same as an EMPTY crew ([]: nobody to show)
+  const okList = (r: { data?: unknown; error?: unknown } | null | undefined) => !!r && !r.error && Array.isArray(r.data);
+  const crewFailed = crewAccess && !okList(crewRes as { data?: unknown; error?: unknown });
+  const crew = !crewAccess ? null : !crewFailed ? (crewRes.data as unknown[]) : manager && okList(mgrCrew as { data?: unknown; error?: unknown }) ? (mgrCrew.data as unknown[]) : null;
   const crewRows = Array.isArray(crew) ? (crew as { entry_id?: string | null; clock_in?: string | null }[]) : [];
   const unsure = clockUnsure({
     sweepFailed: !!sweep.error,
@@ -84,9 +94,9 @@ export async function loadClock(sb: SupabaseClient, ctx: { userId: string; activ
   const names = Object.fromEntries((who ?? []).map((p) => [p.id as string, (p.full_name as string) ?? ""]));
   const pinned = new Set((sites ?? []).map((s) => s.project_ref as string));
   return {
-    manager,
+    manager, crewAccess,
     agreed: !!consent, entries, names, inAt, unsure,
-    crew: crew && (crew as CrewRow[]).length ? (crew as CrewRow[]) : null,
+    crew: crewAccess ? (crew as CrewRow[] | null) : null,   // crewAccess: null = couldn't be read (retry), [] = nobody
     projects: projects.map((p) => ({ id: p.id, name: p.name, address: p.address, pinned: pinned.has(p.id) })),
   };
 }
