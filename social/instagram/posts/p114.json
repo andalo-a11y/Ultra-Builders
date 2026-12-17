@@ -1,0 +1,60 @@
+{
+ "slug": "114-lawson-overlook",
+ "slides": [
+  {
+   "type": "cover",
+   "photo": "../p114/hero-114-living.jpg",
+   "kicker": "Finished work \u00b7 Mountain Village",
+   "title": "114 Lawson Overlook",
+   "pos": "42% 50%"
+  },
+  {
+   "type": "photo",
+   "photo": "../p114/c12a4984.jpg",
+   "kicker": "114 Lawson Overlook",
+   "caption": "Kitchen and living room."
+  },
+  {
+   "type": "photo",
+   "photo": "../p114/c12a4944.jpg",
+   "kicker": "114 Lawson Overlook",
+   "caption": "Kitchen."
+  },
+  {
+   "type": "photo",
+   "photo": "../p114/c12a4958.jpg",
+   "kicker": "114 Lawson Overlook",
+   "caption": "Dining room."
+  },
+  {
+   "type": "photo",
+   "photo": "../p114/c12a4989.jpg",
+   "kicker": "114 Lawson Overlook",
+   "caption": "Spiral stair and millwork."
+  },
+  {
+   "type": "photo",
+   "photo": "../p114/c12a4969.jpg",
+   "kicker": "114 Lawson Overlook",
+   "caption": "Entry.",
+   "pos": "70% 50%"
+  },
+  {
+   "type": "photo",
+   "photo": "../p114/c12a4999.jpg",
+   "kicker": "114 Lawson Overlook",
+   "caption": "Primary bathroom."
+  },
+  {
+   "type": "photo",
+   "photo": "../p114/c12a5050-1.jpg",
+   "kicker": "114 Lawson Overlook",
+   "caption": "Bunk room."
+  },
+  {
+   "type": "close",
+   "line": "Custom homes and remodels in Telluride and Mountain Village.",
+   "cta": "More of this home at ultrabuildersllc.com"
+  }
+ ]
+}
