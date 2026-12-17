@@ -268,7 +268,9 @@ async function open(p, url) {
       }
       for (const tr of document.querySelectorAll(".table-wrap tr")) { if (!tr.getClientRects().length) continue; const r = tr.getBoundingClientRect(); if (r.right > W + 1) out.push(`${(tr.closest("[id^='v-']") || {}).id || "?"} row right=${Math.round(r.right)}/${W} "${(tr.innerText || "").replace(/\s+/g, " ").slice(0, 24)}"`); }
       return { page: document.documentElement.scrollWidth, W, out: [...new Set(out)].slice(0, 4), rfis: document.querySelectorAll("#v-rfis tbody tr").length, stacked: document.querySelectorAll("table.ub-stack").length }; };
-    for (const scope of (process.env.DEV_TABLES_REPORT ? ["project"] : ["all", "project"])) for (const w of (process.env.DEV_TABLES_REPORT ? [1280] : [820, 1024, 1100, 1280, 1440])) {
+    // DEV_TABLES_WIDTHS="1440" (comma list) runs only those widths; "none" skips the width sweep (re-run of the rest)
+    const WIDTHS = process.env.DEV_TABLES_WIDTHS ? (process.env.DEV_TABLES_WIDTHS === "none" ? [] : process.env.DEV_TABLES_WIDTHS.split(",").map(Number)) : [820, 1024, 1100, 1280, 1440];
+    for (const scope of (process.env.DEV_TABLES_REPORT ? ["project"] : ["all", "project"])) for (const w of (process.env.DEV_TABLES_REPORT ? [1280] : WIDTHS)) {
       const p = await H.login(b, "owner", { viewport: { width: w, height: 900 }, ...(scope === "project" ? { stayInHub: true, pick: true } : {}) });
       await open(p, "/hub#overview");
       if (scope === "project") { await p.evaluate((x) => { try { localStorage.setItem("ubp-project", x); } catch (e) {} }, H.PROJ); await p.reload(); await sleep(2500); }
