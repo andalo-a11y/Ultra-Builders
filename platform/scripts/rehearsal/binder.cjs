@@ -53,6 +53,14 @@ async function printPdf(p) {
   check("…and the suggestion is gone", await waitFor(async () => (await sug.count()) === 0));
   check("The product shows in Products & equipment", await waitFor(async () => (await o.locator(`[data-cb-sec="product"] tr[data-cb="${pid}"]`).count()) === 1));
 
+  // ---- two people on one row: only the changed fields are sent, so someone else's edit meanwhile is kept ----
+  await o.locator(`[data-cb-sec="product"] tr[data-cb="${pid}"]`).click(); await sleep(300);
+  sql(`update hub_docs set data = jsonb_set(data, '{serial}', '"SN-REHEARSAL-1"') where path = ${H.lit(BD(pid))}`);   // the other person's save
+  await field(o, "Location").fill("Rehearsal kitchen island");
+  await o.locator("[data-cb-save]").click();
+  const both = await waitFor(() => { const r = row(BD(pid)) || {}; return r.location === "Rehearsal kitchen island" && r.serial === "SN-REHEARSAL-1"; });
+  check("Editing a row keeps someone else's change to another field", !!both, JSON.stringify(row(BD(pid)) || {}).slice(0, 200));
+
   // ---- team suggestion → Not needed ----
   const tkey = "vendor:rehearsal binder appliances";
   check("The vendor is suggested for the team", await waitFor(async () => (await o.locator(`[data-cb-sug="${tkey}"]`).count()) === 1));

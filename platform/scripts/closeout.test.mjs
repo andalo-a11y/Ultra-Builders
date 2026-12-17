@@ -69,5 +69,26 @@ t("printed model", () => {
   assert.deepEqual(m.files.map((x) => x.file.name), ["a.pdf", "b.pdf"], "warranty files first, then product files");
   assert.equal(CB.gap(""), "To be confirmed"); assert.equal(CB.gap("Flat"), "Flat");
 });
+t("review fixes (not Codex reviewer, 2026-12-17)", () => {
+  // no money copied into binder text: the note is left out, amounts and check numbers are cut
+  const inv = [{ id: "i9", vendor: "Example Appliance", invoiceNo: "9", category: "Appliances", description: "Range RX30ZZ900 $4,850.00 paid ck 1123", notes: "Balance $4,850 due" }];
+  const ps = J(CB.productSuggestions(inv, []));
+  assert.equal(ps.length, 1); assert.ok(!/\$|4,850|1123|balance/i.test(JSON.stringify(ps)), JSON.stringify(ps));
+  assert.ok(ps[0].model.includes("RX30ZZ900"));
+  const ts = J(CB.teamSuggestions(inv, []));
+  assert.ok(!/\$|4,850|1123/.test(JSON.stringify(ts)), JSON.stringify(ts));
+  // EAS Framing in any spelling is our own crew
+  for (const v of ["EAS Framing", "E.A.S. Framing", "EAS-Framing LLC", "eas framing inc"])
+    assert.equal(CB.teamSuggestions([{ id: "x", vendor: v, category: "Framing" }], []).length, 0, v);
+  assert.equal(CB.teamSuggestions([{ id: "x", vendor: "Easton Framing", category: "Framing" }], []).length, 1);
+  // control characters pdf-lib can't print are stripped on save
+  assert.equal(CB.tidy({ kind: "finish", room: "Kitchen\u0085", surface: "Walls\u007f", item: "x" }).room, "Kitchen");
+  // source: only the known fields; createdAt only an ISO time
+  const t = CB.tidy({ kind: "product", item: "x", source: { kind: "invoice", id: "i9", amount: 4850, deep: { a: 1 } }, createdAt: "<b>" });
+  assert.deepEqual(J(Object.keys(t.source).sort()), ["date", "id", "kind", "no", "vendor"]); assert.ok(!("createdAt" in t));
+  // a file pointing anywhere but the site's own store is never printed
+  const m = CB.model([{ id: "w", kind: "warranty", status: "confirmed", item: "x", files: [{ url: "javascript:alert(1)", name: "bad" }, { url: "/_blob/" + "a".repeat(32), name: "ok" }] }]);
+  assert.deepEqual(J(m.files.map((x) => x.file.name)), ["ok"]);
+});
 if (failed) { console.log(`closeout tests: ${failed} failed`); process.exit(1); }
 console.log("closeout tests passed");

@@ -92,11 +92,29 @@ function watch(p){
       bs.rows = s.docs.map(function(x){ var d = Object.assign({}, x.data()); d.id = x.id; return d; }); bs.loaded = true; draw(); }, function(){ bs.loaded = true; draw(); });
   } catch(e){ bs.loaded = true; }
 }
-function save(row, id){
+// a new row is written whole; a change to an existing row sends only the fields this person changed (base = the row as
+// the form opened it), so someone else's edit to another field, or a file they added, is not overwritten
+function save(row, id, base){
   var t = CB.tidy(row); if (!t) return Promise.reject(new Error("not a binder row"));
-  var n = nowIso(); t.updatedAt = n; t.createdAt = row.createdAt || n;
-  return db.doc(path(id || rid())).set(t);
+  var n = nowIso();
+  if (!base || !id){ t.updatedAt = n; t.createdAt = t.createdAt || n; return db.doc(path(id || rid())).set(t); }
+  var b = CB.tidy(base) || {}, patch = {}, J = function(v){ return JSON.stringify(v === undefined ? null : v); };
+  Object.keys(t).forEach(function(k){ if (k !== "createdAt" && k !== "files" && J(t[k]) !== J(b[k])) patch[k] = t[k]; });
+  if (J(t.files) !== J(b.files)){
+    // files: the latest list, minus the ones this person removed, plus the ones they added
+    var now = (bs.rows.filter(function(r){ return r.id === id; })[0] || base).files || [], had = {}, keep = {};
+    (b.files || []).forEach(function(f){ had[f.url] = 1; }); t.files.forEach(function(f){ keep[f.url] = 1; });
+    var out = now.filter(function(f){ return !had[f.url] || keep[f.url]; }), inn = {}; out.forEach(function(f){ inn[f.url] = 1; });
+    t.files.forEach(function(f){ if (!had[f.url] && !inn[f.url]) out.push(f); });
+    patch.files = (CB.tidy({kind:t.kind, files:out}) || {files:[]}).files;
+  }
+  if (!Object.keys(patch).length) return Promise.resolve(null);
+  patch.updatedAt = n;
+  return db.doc(path(id)).update(patch);
 }
+// a suggestion's row id comes from what it suggests, so two people (or Not needed, then Add) never make two rows
+function sid(key){ return "src_" + String(key).replace(/[^A-Za-z0-9_.~:@+-]/g, "_").slice(0, 190); }
+function okUrl(u){ return /^\/_blob\/[0-9a-f]{32}$/.test(String(u || "")); }
 function same(r){ var t = CB.tidy(r); if (!t) return ""; delete t.createdAt; delete t.updatedAt; delete t.order; return JSON.stringify(t); }
 function importRows(file){
   if (file.size > 2000000){ say("That file is too big for a binder import."); return; }
@@ -168,9 +186,9 @@ function suggestBox(list){
     w.appendChild(mk("span", "cb-src", x.kind === "team" ? ("Billed us" + (x.scope ? ": " + x.scope : "")) : ("Invoice " + (x.source.no ? "#" + x.source.no + " " : "") + "from " + x.source.vendor)));
     li.appendChild(w);
     var a = mk("button", "btn btn-sm", "Add"); a.type = "button"; a.setAttribute("data-cb-accept", x.sourceKey);
-    a.addEventListener("click", function(){ var r = Object.assign({}, x, {status:"confirmed"}); openForm(r, null, true); });
+    a.addEventListener("click", function(){ var r = Object.assign({}, x, {status:"confirmed"}); openForm(r, sid(x.sourceKey), true); });
     var n = mk("button", "btn btn-sm btn-ghost", "Not needed"); n.type = "button"; n.setAttribute("data-cb-dismiss", x.sourceKey);
-    n.addEventListener("click", function(){ n.disabled = true; save(Object.assign({}, x, {status:"dismissed"})).catch(function(e){ n.disabled = false; say("Didn't save: " + ((e && e.message) || "")); }); });
+    n.addEventListener("click", function(){ n.disabled = true; save({kind:x.kind, status:"dismissed", sourceKey:x.sourceKey}, sid(x.sourceKey)).catch(function(e){ n.disabled = false; say("Didn't save: " + ((e && e.message) || "")); }); });
     li.appendChild(a); li.appendChild(n); ul.appendChild(li);
   });
   box.appendChild(ul);
@@ -248,6 +266,7 @@ function openForm(r, id, isNew){
     if (!filesBox) return; clear(filesBox);
     filesBox.appendChild(mk("span", null, w.kind === "warranty" ? "Warranty / manual files (printed at the back of the binder)" : "Warranty, manual or spec files (printed at the back of the binder)"));
     w.files.forEach(function(f, i){
+      if (!okUrl(f.url)) return;
       var row = mk("div", "cb-f"), a = mk("a", null, f.name || "file"); a.href = f.url; a.target = "_blank"; a.rel = "noopener"; row.appendChild(a);
       var rm = mk("button", "btn btn-sm btn-ghost", "Remove"); rm.type = "button"; rm.addEventListener("click", function(){ w.files.splice(i, 1); paintFiles(); });
       row.appendChild(rm); filesBox.appendChild(row);
@@ -271,7 +290,7 @@ function openForm(r, id, isNew){
     var main = w.kind === "team" ? w.company : w.kind === "finish" ? (w.room && w.surface) : w.item;
     if (!String(main || "").trim()){ err.textContent = w.kind === "team" ? "Add the company name." : w.kind === "finish" ? "Add the room and the surface." : "Add the item."; err.hidden = false; return; }
     ok.disabled = true;
-    save(w, id).then(function(){ shut(); say("Saved"); }, function(e){ ok.disabled = false; err.textContent = "Didn't save: " + ((e && e.message) || ""); err.hidden = false; });
+    save(w, id, isNew ? null : r).then(function(){ shut(); say("Saved"); }, function(e){ ok.disabled = false; err.textContent = "Didn't save: " + ((e && e.message) || ""); err.hidden = false; });
   });
   if (del) del.addEventListener("click", function(){
     if (!confirm("Remove this row from the binder?")) return;
@@ -294,7 +313,7 @@ function pdfLib(){
   });
   return libP;
 }
-function latin(s){ return String(s == null ? "" : s).replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-").replace(/×/g, "x").replace(/→/g, "->").replace(/[^\u0000-ÿ]/g, "?"); }
+function latin(s){ return String(s == null ? "" : s).replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-").replace(/×/g, "x").replace(/→/g, "->").replace(/[\u007f-\u009f]/g, "").replace(/[^\u0000-ÿ]/g, "?"); }
 function wrap(t, font, size, width){
   var out = [];
   latin(t).split("\n").forEach(function(par){

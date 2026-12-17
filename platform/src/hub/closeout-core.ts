@@ -23,8 +23,8 @@ var CB = (function(){
   };
   var MAX = 600;
   // EAS Framing is our own payroll crew (CLAUDE.md): never suggested as a sub or supplier
-  var OWN_CREW = /\beas\s*framing\b/i;
-  function clean(s, n){ return String(s == null ? "" : s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, n || MAX); }
+  function ownCrew(v){ return /(^| )e ?a ?s ?framing( |$)/.test(norm(v)); }
+  function clean(s, n){ return String(s == null ? "" : s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, "").trim().slice(0, n || MAX); }
   function norm(s){ return String(s || "").toLowerCase().replace(/\b(llc|l\.l\.c|inc|ltd|co|corp|company)\b\.?/g, "").replace(/[^a-z0-9]+/g, " ").trim(); }
   // model numbers: one token with at least one letter and one digit, 5+ characters (T30IB100SP, MU30WSU, 65332LF-PNLHP)
   function models(text){
@@ -51,19 +51,22 @@ var CB = (function(){
     ["Roofing / decking", /roof|deck|decking|stucco/i]
   ];
   function groupOf(text){ for (var i = 0; i < GROUP_RULES.length; i++) if (GROUP_RULES[i][1].test(text)) return GROUP_RULES[i][0]; return "Other"; }
-  function invText(inv){ return [inv.category, inv.description, inv.notes].filter(Boolean).join(" · "); }
+  // no money in binder text (field staff read the binder, not invoices): the note is left out, amounts and check numbers cut
+  function scrub(t){ return String(t || "").replace(/(?:US)?\$\s?-?[\d,]+(?:\.\d+)?/gi, "").replace(/\b(?:check|chk|ck)\s*(?:no\.?|#)?\s*\d+/gi, "")
+    .replace(/\b(?:balance|paid|amount|total|due|deposit|retainage)\b[^·;,\n]*/gi, "").replace(/\s{2,}/g, " ").replace(/(\s*[·;,]\s*)+$/g, "").trim(); }
+  function invText(inv){ return [inv.category, inv.description].filter(Boolean).map(scrub).filter(Boolean).join(" · "); }
   function keyed(rows){ var k = {}; (rows || []).forEach(function(r){ if (r && r.sourceKey) k[r.sourceKey] = r; }); return k; }
   function teamNames(rows){ var k = {}; (rows || []).forEach(function(r){ if (r && r.kind === "team" && r.status !== "dismissed" && r.company) k[norm(r.company)] = 1; }); return k; }
   // products: an invoice whose words carry a model number, or whose category / words name a product trade
   function productSuggestions(invoices, rows){
     var have = keyed(rows), out = [];
     (invoices || []).forEach(function(inv){
-      if (!inv || !inv.id || OWN_CREW.test(inv.vendor || "")) return;
+      if (!inv || !inv.id || ownCrew(inv.vendor)) return;
       var key = "inv:" + inv.id; if (have[key]) return;
       var text = invText(inv), ms = models(text), g = groupOf(text + " " + (inv.vendor || ""));
       if (!ms.length && g === "Other") return;
       if (!ms.length && !/appliance|fixture|equipment|window|door|fireplace|faucet|toilet|heat pump|light/i.test(text)) return;
-      out.push({kind:"product", status:"suggested", sourceKey:key, group:g, item:clean(inv.description || inv.category || inv.vendor, 160), location:"",
+      out.push({kind:"product", status:"suggested", sourceKey:key, group:g, item:clean(scrub(inv.description) || scrub(inv.category) || inv.vendor, 160), location:"",
         model:ms.join(", "), description:clean(text, 400), supplier:clean(inv.vendor, 160), serial:"",
         source:{kind:"invoice", id:inv.id, no:clean(inv.invoiceNo, 60), vendor:clean(inv.vendor, 160), date:clean(inv.invoiceDate, 10)}});
     });
@@ -74,10 +77,10 @@ var CB = (function(){
     var have = keyed(rows), names = teamNames(rows), out = [], seen = {};
     (invoices || []).forEach(function(inv){
       var v = clean(inv && inv.vendor, 160), n = norm(v);
-      if (!n || seen[n] || names[n] || OWN_CREW.test(v)) return;
+      if (!n || seen[n] || names[n] || ownCrew(v)) return;
       var key = "vendor:" + n; if (have[key]) return;
       seen[n] = 1;
-      var scopes = (invoices || []).filter(function(x){ return norm(x.vendor) === n; }).map(function(x){ return clean(x.category || x.description, 80); }).filter(Boolean);
+      var scopes = (invoices || []).filter(function(x){ return norm(x.vendor) === n; }).map(function(x){ return clean(scrub(x.category) || scrub(x.description), 80); }).filter(Boolean);
       var uniq = []; scopes.forEach(function(s){ if (uniq.indexOf(s) < 0) uniq.push(s); });
       out.push({kind:"team", status:"suggested", sourceKey:key, group:inv.supplierGroup ? "Suppliers" : "Other", company:v, role:"", address:"",
         scope:uniq.slice(0, 3).join("; "), contacts:[], warranty:"", source:{kind:"invoice", vendor:v}});
@@ -100,7 +103,8 @@ var CB = (function(){
       else o[f] = clean(r[f]);
     });
     if (r.sourceKey) o.sourceKey = clean(r.sourceKey, 200);
-    if (r.source) o.source = JSON.parse(JSON.stringify(r.source));
+    if (r.source && typeof r.source === "object") o.source = {kind:clean(r.source.kind, 20), id:clean(r.source.id, 200), no:clean(r.source.no, 60), vendor:clean(r.source.vendor, 160), date:clean(r.source.date, 10)};
+    if (/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(String(r.createdAt || ""))) o.createdAt = r.createdAt;
     o.files = (Array.isArray(r.files) ? r.files : []).filter(function(f){ return f && /^\/_blob\/[0-9a-f]{32}$/.test(String(f.url || "")); }).slice(0, 30)
       .map(function(f){ return {id:String(f.id || "").slice(0, 32), url:f.url, name:clean(f.name, 200), contentType:clean(f.contentType, 100), size:Number(f.size) || 0}; });
     return o;
@@ -122,7 +126,7 @@ var CB = (function(){
     }
     var files = [];
     byOrder(live.filter(function(r){ return r.kind === "warranty" || r.kind === "product"; }), null).forEach(function(r){
-      (r.files || []).forEach(function(f){ files.push({row:r, file:f}); }); });
+      (r.files || []).forEach(function(f){ if (f && /^\/_blob\/[0-9a-f]{32}$/.test(String(f.url || ""))) files.push({row:r, file:f}); }); });
     // warranty rows' files first (the checklist order), then files kept on product rows
     files.sort(function(a, b){ return (a.row.kind === "warranty" ? 0 : 1) - (b.row.kind === "warranty" ? 0 : 1); });
     return {team:groups("team", TEAM_GROUPS, "group"), finishes:groups("finish", null, "room"), products:groups("product", PRODUCT_GROUPS, "group"),
