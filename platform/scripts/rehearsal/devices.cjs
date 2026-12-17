@@ -281,6 +281,45 @@ async function open(p, url) {
       }
       await p.context().close();
     }
+    // codex R5-07: the table is measured again on changes a width + text-length cache misses. A test table (8 columns
+    // of 30 narrow letters, fits) is put on the page, then: the same number of WIDE letters (same length) → cards;
+    // back to narrow → a table again; a style change the page's MutationObserver can't see (font size) → cards and
+    // back; the box narrowed like a sidebar opening → cards, and widened again → a table; the window to 1000 px → cards.
+    if (!process.env.DEV_TABLES_REPORT) {
+      const p = await H.login(b, "owner", { viewport: { width: 1280, height: 900 } });
+      await open(p, "/hub#overview"); await sleep(1500);
+      const ok = await p.evaluate(() => { const v = [...document.querySelectorAll("[id^='v-']")].find((e) => !e.hidden && e.getClientRects().length); if (!v) return false;
+        const box = document.createElement("div"); box.id = "ub-fit-test"; const w = document.createElement("div"); w.className = "table-wrap"; box.appendChild(w);
+        const cells = (ch) => "<tr>" + Array.from({ length: 8 }, () => `<td>${ch.repeat(30)}</td>`).join("") + "</tr>";
+        w.innerHTML = `<table class="ubc"><thead><tr>${Array.from({ length: 8 }, (_, i) => `<th>C${i}</th>`).join("")}</tr></thead><tbody>${cells("i")}</tbody></table>`;
+        v.prepend(box); return true; });
+      const stacked = async () => { await sleep(400); return p.evaluate(() => document.querySelector("#ub-fit-test table").classList.contains("ub-stack")); };
+      const set = (js) => p.evaluate(js);
+      if (!ok) check("Tables refit · test table placed", false, "no visible view");
+      else {
+        check("Tables refit · a narrow table stays a table", !(await stacked()), "stacked");
+        await set(() => document.querySelectorAll("#ub-fit-test td").forEach((td) => { td.firstChild.nodeValue = "W".repeat(30); }));
+        check("Tables refit · same-length text that no longer fits → cards", await stacked(), "not stacked");
+        await set(() => document.querySelectorAll("#ub-fit-test td").forEach((td) => { td.firstChild.nodeValue = "i".repeat(30); }));
+        check("Tables refit · same-length text that fits again → a table", !(await stacked()), "still stacked");
+        await set(() => { document.querySelector("#ub-fit-test table").style.fontSize = "48px"; });
+        check("Tables refit · a font/style change the page can't see as a mutation → cards", await stacked(), "not stacked");
+        await set(() => { document.querySelector("#ub-fit-test table").style.fontSize = ""; });
+        check("Tables refit · style back → a table", !(await stacked()), "still stacked");
+        await set(() => { document.querySelector("#ub-fit-test").style.marginRight = "900px"; });
+        check("Tables refit · the box narrowed (like a sidebar opening) → cards", await stacked(), "not stacked");
+        await set(() => { document.querySelector("#ub-fit-test").style.marginRight = ""; });
+        check("Tables refit · the box widened again → a table", !(await stacked()), "still stacked");
+        // window resizes: at each width the answer must match an independent measurement (class off, overflow?, class back)
+        const truth = () => p.evaluate(() => { const t = document.querySelector("#ub-fit-test table"), w = t.parentElement, had = t.classList.contains("ub-stack");
+          t.classList.remove("ub-stack"); const over = w.scrollWidth > w.clientWidth + 1; if (had) t.classList.add("ub-stack"); return { had, over }; });
+        for (const vw of [1440, 1100, 900, 1280]) { await p.setViewportSize({ width: vw, height: 900 }); await sleep(400); const r = await truth();
+          check(`Tables refit · window ${vw} px: table or cards matches what fits`, r.had === r.over, `cards=${r.had} but too wide=${r.over}`); }
+        const loops = await p.evaluate(() => new Promise((res) => { let n = 0; const t = document.querySelector("#ub-fit-test table"); const mo = new MutationObserver(() => n++); mo.observe(t, { attributes: true, attributeFilter: ["class"] }); setTimeout(() => { mo.disconnect(); res(n); }, 1500); }));
+        check("Tables refit · settles (no measuring loop)", loops <= 2, `${loops} class changes in 1.5 s with nothing changing`);
+      }
+      await p.context().close();
+    }
   }
 
   // ---- The website plans page on a phone (owner report 2026-12-12, iPhone, "122 Adams Way · Unit AR-56R"): the title

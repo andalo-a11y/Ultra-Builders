@@ -49,24 +49,46 @@ export function withFitTables(html: string): string {
 // Runs after every change to the page (tables are redrawn often) and on resize; one pass per frame at most.
 // A table is measured without the cards (in the same frame, so nothing flickers) and only again when its box width or
 // its text changed. Part of the page's code bundle (src/hub/bundle.ts).
+// When to measure again (codex R5-07: a cache keyed on width + text length + row count missed same-length text,
+// font swaps, style changes and a sidebar opening). A table is measured again when:
+//  - something inside it changes (MutationObserver: the record's own table, whatever the text length);
+//  - its box or its scroll box changes size (ResizeObserver on both: window, sidebar, fonts, styles, a tab shown);
+//  - fonts finish loading; the window crosses the phone width; or it is new (never measured).
+// No loop: measuring happens in one animation frame and ends in the same state unless the answer changed, so the
+// ResizeObserver sees no new size; class changes are attributes, which the MutationObserver does not watch.
 export const FIT_TABLES_SCRIPT = `(function(){
-  var q = 0;
-  function sig(t, w){ return w.clientWidth + "|" + (t.textContent || "").length + "|" + t.rows.length; }
+  var q = 0, all = true, dirty = new Set(), seen = new WeakSet();
+  var ro = window.ResizeObserver ? new ResizeObserver(function(es){
+    es.forEach(function(e){ var t = e.target.tagName === "TABLE" ? e.target : e.target.querySelector(":scope > table.ubc"); if (t) dirty.add(t); });
+    soon();
+  }) : null;
+  function measure(t){
+    var w = t.parentElement;
+    if (!w || !w.getClientRects().length) return;
+    if (t.classList.contains("ub-stack")) t.classList.remove("ub-stack");
+    if (w.scrollWidth > w.clientWidth + 1) t.classList.add("ub-stack");
+  }
   function fit(){
     q = 0;
-    var phone = window.innerWidth <= 760;
-    document.querySelectorAll(".table-wrap > table.ubc").forEach(function(t){
-      var w = t.parentElement;
-      if (phone) { if (t.classList.contains("ub-stack")) t.classList.remove("ub-stack"); t.removeAttribute("data-ub-fit"); return; }
-      if (!w || !w.getClientRects().length) return;
-      if (t.getAttribute("data-ub-fit") === sig(t, w)) return;
-      if (t.classList.contains("ub-stack")) t.classList.remove("ub-stack");
-      if (w.scrollWidth > w.clientWidth + 1) t.classList.add("ub-stack");
-      t.setAttribute("data-ub-fit", sig(t, w));
+    var phone = window.innerWidth <= 760, every = all; all = false;
+    var list = document.querySelectorAll(".table-wrap > table.ubc");
+    list.forEach(function(t){
+      if (!seen.has(t)) { seen.add(t); dirty.add(t); if (ro) { ro.observe(t); ro.observe(t.parentElement); } }
+      if (phone) { if (t.classList.contains("ub-stack")) t.classList.remove("ub-stack"); return; }
+      if (every || dirty.has(t)) measure(t);
     });
+    dirty.clear();
   }
   function soon(){ if (!q) q = requestAnimationFrame(fit); }
-  new MutationObserver(soon).observe(document.documentElement, {childList:true, subtree:true, characterData:true});
-  window.addEventListener("resize", soon);
+  new MutationObserver(function(rs){
+    for (var i = 0; i < rs.length; i++) {
+      var n = rs[i].target, el = n.nodeType === 1 ? n : n.parentElement, t = el && el.closest ? el.closest("table.ubc") : null;
+      if (t) dirty.add(t);
+    }
+    soon();
+  }).observe(document.documentElement, {childList:true, subtree:true, characterData:true});
+  var lastPhone = window.innerWidth <= 760;
+  window.addEventListener("resize", function(){ var ph = window.innerWidth <= 760; if (ph !== lastPhone || !ro) { lastPhone = ph; all = true; } soon(); });
+  if (document.fonts) { if (document.fonts.ready) document.fonts.ready.then(function(){ all = true; soon(); }); if (document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", function(){ all = true; soon(); }); }
   soon();
 })();`;
