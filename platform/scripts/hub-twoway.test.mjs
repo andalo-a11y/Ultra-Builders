@@ -1,6 +1,6 @@
 // node scripts/hub-twoway.test.mjs — decision rules of the two-way sync
 import assert from "node:assert/strict";
-import { keepInvites, decide, fp, fileRefs, webOnly, feedRows, mergeReview, appliedRemoves, instead, isReviewPath } from "./hub-twoway.mjs";
+import { keepInvites, decide, fp, fileRefs, webOnly, feedRows, mergeReview, appliedRemoves, instead, isReviewPath, artFileColl } from "./hub-twoway.mjs";
 const A = { data: { t: "a", n: 1 }, version: 3 }, B = { data: { n: 2, t: "b" }, version: 9 }, A2 = { data: { n: 1, t: "a" }, version: 7 };
 assert.equal(fp({ x: 1, y: [1, { b: 2, a: 1 }] }), fp({ y: [1, { a: 1, b: 2 }], x: 1 }), "key order must not matter");
 assert.equal(decide("p/1", A, A2, fp(A.data)).act, "same");
@@ -202,4 +202,13 @@ console.log("hub-twoway decision tests passed");
   assert.equal(keepInvites("projects/p1/punch/e1", art, web), art, "events only");
   assert.equal(keepInvites("projects/p1/events/e1", art, null), art, "new from the app");
   console.log("ok invites kept");
+}
+
+// export file names → collection paths, incl. the company-wide calendar projects/__company/events (2026-12-17)
+{
+  assert.equal(artFileColl("review"), "review");
+  assert.equal(artFileColl("projects__225-n-willow__invoices"), "projects/225-n-willow/invoices");
+  assert.equal(artFileColl("projects____company__events"), "projects/__company/events");
+  assert.equal(artFileColl("projects____company__review"), "projects/__company/review");
+  console.log("ok artFileColl");
 }
