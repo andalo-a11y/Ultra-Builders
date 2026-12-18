@@ -20,7 +20,7 @@ const STYLE = `<style>
 </style>`;
 const CSS_FIND = '<section id="v-calendar"';
 const SAVE_FIND = 'closeModal(); toast(isNew ? "Event added" : "Event saved"); }';
-const SAVE_REPLACE = 'if (out && /^\\d{4}-\\d{2}-\\d{2}$/.test(String(out.date || ""))) { calSel = out.date; calMonth = out.date.slice(0, 7); } ' + SAVE_FIND;
+const SAVE_REPLACE = 'if (out && /^\\d{4}-\\d{2}-\\d{2}$/.test(String(out.date || ""))) { calSel = out.date; calMonth = out.date.slice(0, 7); try { renderCalendar(); } catch (e) {} } ' + SAVE_FIND;   // redraw now: the save's own update has already drawn the old day
 
 export const CALFIX_FIXES = [
   { name: "cal-style", find: CSS_FIND, replace: STYLE + CSS_FIND },

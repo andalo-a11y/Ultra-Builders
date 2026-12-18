@@ -15,7 +15,8 @@ const { check, done } = H.suite("invites");
 const N = "Rehearsal invite ";
 const EV = (id) => `projects/${PROJ}/events/${id}`;
 const SUB = "rh_inv_sub", SUB_OFF = "rh_inv_off", NOTE = "PRIVATE-NOTE-7731";
-const idOf = (t) => sql(`select doc_id from hub_docs where parent = 'projects/${PROJ}/events' and data->>'title' = ${lit(t)} limit 1`);
+const idOf = (t) => sql(`select doc_id from hub_docs where parent = 'projects/${PROJ}/events' and lower(data->>'title') = lower(${lit(t)}) limit 1`);   // the calendar capitalises titles
+//`);
 const notices = (id, extra = "true") => JSON.parse(sql(`select coalesce(json_agg(json_build_object('kind', kind, 'who', recipient_kind, 'ref', recipient_ref, 'status', status, 'error', error) order by id), '[]') from event_notices where company_id = '${CO_ID}' and event_path = ${lit(EV(id))} and (${extra})`) || "[]");
 const uid = (who) => sql(`select id from auth.users where email = '${who}@rehearsal.test'`);
 
@@ -49,7 +50,7 @@ async function pickName(p, text) {
 const chips = (p) => p.locator("#ev-inv [data-inv-chip]").evaluateAll((a) => a.map((c) => c.getAttribute("data-inv-chip")));
 
 (async () => {
-  H.wipe("events", `data->>'title' like '${N}%'`);
+  H.wipe("events", `data->>'title' ilike '${N}%'`);
   sql(`delete from event_notices where company_id = '${CO_ID}'`);
   sql(`delete from hub_docs where company_id = '${CO_ID}' and path in ('subs/${SUB}', 'subs/${SUB_OFF}')`);
   for (const [id, name, mailTo, off] of [[SUB, "Rehearsal Pipe & Drain", "pipe@sub.example.test", false], [SUB_OFF, "Rehearsal Quiet Masonry", "quiet@sub.example.test", true]])
@@ -65,7 +66,7 @@ const chips = (p) => p.locator("#ev-inv [data-inv-chip]").evaluateAll((a) => a.m
   await openPicker(o);
   check("The Add event form has an Invite people box", (await o.locator("#ev-inv [data-inv-q]").count()) === 1);
   await o.locator("#ev-inv [data-inv-q]").click(); await sleep(600);
-  const groups = await o.locator("#ev-inv .inv-h").allInnerTexts();
+  const groups = await o.locator("#ev-inv .inv-h").allTextContents();   // shown in capitals by CSS
   check("Tapping it opens one list: Our team and Subcontractors", groups.includes("Our team") && groups.includes("Subcontractors"), groups.join(","));
   check("…our team includes Fiona Field and Oscar Office", (await o.locator(`#ev-inv [data-inv-opt="staff:${FIONA}"]`).count()) === 1 && (await o.locator(`#ev-inv [data-inv-opt="staff:${OSCAR}"]`).count()) === 1);
   check("…and the subs from the Subcontractors page", (await o.locator(`#ev-inv [data-inv-opt="sub:${SUB}"]`).count()) === 1);
@@ -87,7 +88,7 @@ const chips = (p) => p.locator("#ev-inv [data-inv-chip]").evaluateAll((a) => a.m
   await o.fill("#ev-title", N + "walkthrough"); await o.fill("#ev-date", days(6)); await o.fill("#ev-time", "10:00");
   await o.fill("#ev-loc", "Front gate"); await o.fill("#ev-notes", NOTE);
   await o.locator("#ev-save").click(); await sleep(900);
-  const id = await waitFor(() => idOf(N + "walkthrough") || idOf(N + "Walkthrough"));
+  const id = await waitFor(() => idOf(N + "walkthrough"));
   const ev = id && row(EV(id));
   check("Saved on the event: names and ids only", !!ev && J((ev.attendees || []).map((a) => a.kind + ":" + a.ref)) === J([`staff:${FIONA}`, `sub:${SUB}`, `sub:${SUB_OFF}`]) && !/@/.test(J(ev.attendees)), J((ev || {}).attendees).slice(0, 200));
 
@@ -122,14 +123,14 @@ const chips = (p) => p.locator("#ev-inv [data-inv-chip]").evaluateAll((a) => a.m
   const q2 = notices(id, "kind in ('changed', 'added') and status = 'queued'");
   check("Moving the date queues 'changed' for the people already told, 'added' for the new one", J(q2.map((n) => n.kind + ":" + n.ref).sort()) === J([`added:${OSCAR}`, `changed:${FIONA}`, `changed:${SUB}`].sort()), J(q2));
   due(id); mail.length = 0; await runFn();
-  check("…and the change email goes out with the new day", mail.length === 3 && mail.filter((m) => /changed|moved|new/i.test(m.body.subject)).length === 2, mail.map((m) => m.body.subject).join(" | "));
+  check("…and the change email goes out with the new day", mail.length === 3 && mail.filter((m) => /^Updated: /.test(m.body.subject)).length === 2, mail.map((m) => m.body.subject).join(" | "));
 
   // ---- field staff can invite too (owner: everyone) ----
   const f = await login(b, "field");
   await openTab(f, "calendar");
   await openPicker(f); await pickName(f, "pipe");
   await f.fill("#ev-title", N + "delivery"); await f.fill("#ev-date", days(4)); await f.locator("#ev-save").click(); await sleep(900);
-  const fid = await waitFor(() => idOf(N + "delivery") || idOf(N + "Delivery"));
+  const fid = await waitFor(() => idOf(N + "delivery"));
   check("Field staff can invite people too", !!fid && J(((row(EV(fid)) || {}).attendees || []).map((a) => a.ref)) === J([SUB]));
 
   // ---- who can read the people list ----
@@ -151,10 +152,15 @@ const chips = (p) => p.locator("#ev-inv [data-inv-chip]").evaluateAll((a) => a.m
 
   check("No page errors", ![o, f, ph].some((p) => p.errs.length), [o, f, ph].map((p) => p.errs.join(" | ")).join(" ").slice(0, 300));
   await b.close();
-  H.wipe("events", `data->>'title' like '${N}%'`);
+  H.wipe("events", `data->>'title' ilike '${N}%'`);
   sql(`delete from event_notices where company_id = '${CO_ID}'`);
   sql(`delete from hub_docs where company_id = '${CO_ID}' and path in ('subs/${SUB}', 'subs/${SUB_OFF}')`);
   if (fn) fn.kill(); fake.close();
   done();
-})().catch((e) => { console.log("FAIL crashed — " + (e && e.stack || e)); if (fn) fn.kill(); process.exit(1); });
+})().catch((e) => { console.log("FAIL crashed — " + (e && e.stack || e)); try { cleanup(); } catch (x) {} if (fn) fn.kill(); process.exit(1); });
+function cleanup() {
+  H.wipe("events", `data->>'title' ilike '${N}%'`);
+  sql(`delete from event_notices where company_id = '${CO_ID}'`);
+  sql(`delete from hub_docs where company_id = '${CO_ID}' and path in ('subs/${SUB}', 'subs/${SUB_OFF}')`);
+}
 function J(x) { return JSON.stringify(x); }

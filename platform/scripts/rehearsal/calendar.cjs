@@ -10,7 +10,8 @@ const { check, done } = H.suite("calendar");
 const EV = (id) => `projects/${PROJ}/events/${id}`;
 const N = "Rehearsal ";
 const mine = `data->>'title' like '${N}%'`;
-const idOf = (t) => sql(`select doc_id from hub_docs where parent = 'projects/${PROJ}/events' and data->>'title' = ${H.lit(t)} limit 1`);
+const idOf = (t) => sql(`select doc_id from hub_docs where parent = 'projects/${PROJ}/events' and lower(data->>'title') = lower(${H.lit(t)}) limit 1`);   // the calendar capitalises titles
+//`);
 async function addEv(p, f) {
   if (await p.locator("#overlay").isVisible()) { await p.keyboard.press("Escape"); await sleep(300); }
   await p.locator("[data-cal-add]").first().click(); await sleep(300);

@@ -144,6 +144,7 @@ async function printPdf(p) {
 
   // ---- remove (owner) ----
   await o.goto(H.BASE + "/projects"); await openTab(o, "closeout");
+  o.removeAllListeners("dialog");   // the second import asked nothing, so its one-time handler is still waiting
   o.once("dialog", (d) => d.accept());
   await o.locator(`[data-cb-sec="team"] tr[data-cb="${mid}"]`).click(); await sleep(300);
   await o.locator(".cb-sheet button:has-text('Remove')").click();
