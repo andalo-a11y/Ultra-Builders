@@ -308,6 +308,9 @@ function Viewer({ project, sheets, index, setIndex, focus, onClose, query = "", 
 
   function down(e: RPointerEvent<HTMLDivElement>) {
     if (dialog || textAt) return;
+    // a press on a button inside the stage (the ‹ › page arrows) is the button's: capturing the pointer here sent its
+    // click to the stage instead, so the arrows did nothing (owner 2026-12-17)
+    if ((e.target as HTMLElement | null)?.closest?.("button, a, input, textarea, select")) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     ptrs.current.set(e.pointerId, local(e));
     const pts = [...ptrs.current.values()];

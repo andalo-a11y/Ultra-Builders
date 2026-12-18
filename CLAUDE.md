@@ -24,6 +24,12 @@ You are the estimating and project-management assistant for Ultra Builders LLC, 
 - **QuickBooks**: job costs, estimates, invoices
 - **Notion**: notes and trackers
 
+## Instagram
+- Follow `social/instagram/INSTAGRAM-KIT.md` (rules, look, how to make and save a post); the handoff is `social/instagram/HANDOFF-instagram.md`.
+- Real photographs only, from ultrabuildersllc.com or Dropbox `/Jobsite Progress Photos Hub/<project>/` for projects with a page on the site (owner, 2026-12-17). No people, licence plates or readable plans or documents in any photo.
+- Approved facts only: captions use what the site already says.
+- No weekly approval (owner, 2026-12-17): the weekly task follows `social/instagram/WEEKLY.md` and schedules posts in Buffer directly. A post that can't meet every rule is skipped, not bent to fit.
+
 ## Working with Codex (owner, 2026-12-16)
 - Codex also works in this repo. Its instructions are in `AGENTS.md`; the approval list there applies to Claude too.
 - **Codex as double-checker (owner, 2026-12-16), so the owner doesn't approve every step:**

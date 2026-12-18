@@ -97,6 +97,12 @@ const stamp = (d) => [d && d.answeredAt, d && d.resolvedAt, d && d.appliedAt, d 
 // art/web: the two copies' data. The copy with the newest human stamp (answered / resolved / applied / snoozed /
 // reopened) wins every HUMAN field it has; facts and the rest come from the Projects app (the run writes them there);
 // anything only one side has is kept; history[] lines from both sides are kept (each once).
+// Calendar events: the Projects app's event form has no Invite people box, so an edit there would drop the people
+// invited on the website (and email them that they were taken off). Their attendees stay unless the app sent its own.
+export function keepInvites(path, art, web) {
+  if (!/^projects\/[^/]+\/events\/[^/]+$/.test(path) || !art || !web || !Array.isArray(web.attendees) || "attendees" in art) return art;
+  return { ...art, attendees: web.attendees };
+}
 export function mergeReview(art, web) {
   if (!art || !web) return art || web || null;
   const out = { ...web, ...art };
@@ -231,13 +237,25 @@ async function saveState(prev, seq, h, extra = {}) {
   await rpc("hub_sync_write", { p_path: STATE_PATH, p_op: "set", p_data: { seq, h, at: new Date().toISOString(), ...extra }, p_base: prev ? prev.version : -1 });
 }
 
+// File name of an exported collection = its path with "/" replaced by "__". A path segment that itself starts with
+// "__" (the website's company-wide calendar, projects/__company/events, 2026-12-17) gives four underscores in a row:
+// "projects____company__events". An empty piece after splitting means the next piece starts with "__".
+export function artFileColl(name) {
+  const parts = name.split("__"), out = [];
+  for (let i = 0; i < parts.length; i++) {
+    if (parts[i] === "" && i + 1 < parts.length) { out.push("__" + parts[++i]); continue; }
+    out.push(parts[i]);
+  }
+  return out.join("/");
+}
+
 // ---- artifact export (db_list as_file output: one JSON object per line, id/data/version/updatedAt) ----
 function readArt(W) {
   const dir = join(W, "art"), art = new Map(), listed = new Set(), tooLarge = [];
   if (!existsSync(dir)) return { art, listed, tooLarge };
   for (const f of readdirSync(dir)) {
     if (!f.endsWith(".jsonl")) continue;
-    const coll = f.slice(0, -6).split("__").join("/");
+    const coll = artFileColl(f.slice(0, -6));
     if (!okPath(coll + "/x")) throw new Error(`bad collection file name: ${f}`);
     listed.add(coll);
     for (const line of readFileSync(join(dir, f), "utf8").split("\n")) {
@@ -404,7 +422,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
           if (yes) { if (w) await rpc("hub_sync_write", { p_path: path, p_op: "delete", p_data: null, p_base: w.version }); agreed[path] = null; }
           else if (w) { toArt.push({ op: "set", path, data: w.data, ...(a ? { ifVersion: a.version } : {}) }); agreed[path] = fp(w.data); }
         } else if (yes && w) { toArt.push({ op: "set", path, data: w.data, ...(a ? { ifVersion: a.version } : {}) }); agreed[path] = fp(w.data); }
-        else if (!yes && a) { await rpc("hub_sync_write", { p_path: path, p_op: "set", p_data: a.data, p_base: w ? w.version : -1 }); agreed[path] = fp(a.data); }
+        else if (!yes && a) { const k = keepInvites(path, a.data, w?.data); await rpc("hub_sync_write", { p_path: path, p_op: "set", p_data: k, p_base: w ? w.version : -1 }); agreed[path] = fp(k);
+          if (k !== a.data) toArt.push({ op: "set", path, data: k, ifVersion: a.version }); }
         await both(x.id, { ...q, status: "applied", appliedAt: now });
         log.answered.push(path);
       } catch (e) { needs.push({ path, why: `Answer not applied yet (${conflict(e) ? "changed again meanwhile" : e.message.slice(0, 120)}); will retry`, transient: true }); }
@@ -424,7 +443,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         try {
           // a new bill from the Projects app: its budget line from the vendor's one accepted proposal (both copies get it)
           const ln = !w && isInvoicePath(d.path) && listed.has(collOf(d.path).replace(/invoices$/, "estimates"))
-            ? lineFor(d.path, a.data, (p) => art.get(p)?.data ?? web.get(p)?.data, estimatesOf(d.path), now) : { data: a.data };
+            ? lineFor(d.path, a.data, (p) => art.get(p)?.data ?? web.get(p)?.data, estimatesOf(d.path), now) : { data: keepInvites(d.path, a.data, w?.data) };
           await rpc("hub_sync_write", { p_path: d.path, p_op: "set", p_data: ln.data, p_base: w ? w.version : -1 });
           if (ln.data !== a.data) { toArt.push({ op: "set", path: d.path, data: ln.data, ifVersion: a.version }); agreed[d.path] = fp(ln.data); log.lineAuto.push(d.path); }
           else agreed[d.path] = d.fp;

@@ -93,7 +93,7 @@ g. Each project's own terms:
    - **AR-54:** "AR-54" OR "AR54" OR "Lot 54" OR BLD-26-218 OR PLN-26-103 OR Wesson
    - **122 Adams Way:** "122 Adams" OR "AR-56R" OR Hendricks OR BLD-26-132
    - **40 Mt Wilson:** "Mt Wilson" OR "Mount Wilson" OR "Mt. Wilson" OR Oliver-Li OR DEV-2025-10022
-   - **811 Butcher Creek** (added 2026-12-10): "Butcher Creek" OR "811 Butcher" OR "BLDG-ALTERSFR-2026-006" OR "PW-26-156" OR "PW-26-137" OR coloradoquick.com OR "Quick Residence". Jack Wesson is also AR-54's architect: an email naming only Wesson is not enough for either job. **First load (§6) still to do** — do it on the next evening run (bills, draws One–Five, estimates, documents, photos), then remove this note.
+   - **811 Butcher Creek** (added 2026-12-10): "Butcher Creek" OR "811 Butcher" OR "BLDG-ALTERSFR-2026-006" OR "PW-26-156" OR "PW-26-137" OR coloradoquick.com OR "Quick Residence". Jack Wesson is also AR-54's architect: an email naming only Wesson is not enough for either job. First load (§6) done: draws 1–5 are in the Hub (checked 2026-12-17); new draws come in through the normal draw search.
    - Add terms for any new project from its record.
 
 **Suppliers kept out of Needs Your Call (owner, 2026-12-10 — RULES §10, read it in full).** Builders FirstSource

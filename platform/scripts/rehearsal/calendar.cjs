@@ -10,7 +10,8 @@ const { check, done } = H.suite("calendar");
 const EV = (id) => `projects/${PROJ}/events/${id}`;
 const N = "Rehearsal ";
 const mine = `data->>'title' like '${N}%'`;
-const idOf = (t) => sql(`select doc_id from hub_docs where parent = 'projects/${PROJ}/events' and data->>'title' = ${H.lit(t)} limit 1`);
+const idOf = (t) => sql(`select doc_id from hub_docs where parent = 'projects/${PROJ}/events' and lower(data->>'title') = lower(${H.lit(t)}) limit 1`);   // the calendar capitalises titles
+//`);
 async function addEv(p, f) {
   if (await p.locator("#overlay").isVisible()) { await p.keyboard.press("Escape"); await sleep(300); }
   await p.locator("[data-cal-add]").first().click(); await sleep(300);
@@ -128,6 +129,26 @@ async function openEv(p, id) { await waitFor(async () => !(await p.locator("#ove
   await openEv(o, cr); await del(o, "#ev-del");
   check("Delete takes two presses and removes it", await waitFor(() => !row(EV(cr))));
   await o.screenshot({ path: H.SH + "calendar.png", fullPage: true });
+  // ---- phone (owner report 2026-12-17, Nick): today highlighted, Add event for another day → it must show on that day;
+  // the form's fields must not overlap at phone width (src/hub/calfix.ts) ----
+  const ph = await login(b, "owner", { ...require("playwright").devices["iPhone 13"] });
+  await openTab(ph, "calendar");
+  await ph.locator("[data-cal-add]").first().click(); await sleep(400);
+  const boxes = await ph.evaluate(() => Array.from(document.querySelectorAll("#modal .fgrid label.field")).filter((l) => l.offsetParent).map((l) => { const r = l.getBoundingClientRect(); return { x: r.left, y: r.top, r: r.right, b: r.bottom, id: (l.querySelector("input,select,textarea") || {}).id }; }));
+  const vw = await ph.evaluate(() => window.innerWidth);
+  const hits = []; boxes.forEach((a, i) => boxes.slice(i + 1).forEach((c) => { if (a.x < c.r - 1 && c.x < a.r - 1 && a.y < c.b - 1 && c.y < a.b - 1) hits.push(a.id + "/" + c.id); }));
+  check("Phone: the event form's fields don't overlap and stay on screen", boxes.length >= 5 && !hits.length && boxes.every((x) => x.r <= vw + 1), hits.join(" ") || JSON.stringify(boxes).slice(0, 200));
+  const inner = await ph.evaluate(() => ["ev-date", "ev-time", "ev-end"].map((id) => { const i = document.getElementById(id), l = i && i.closest("label"); return i && l ? i.getBoundingClientRect().right <= l.getBoundingClientRect().right + 1 : false; }));
+  check("Phone: date and time boxes fit inside their field", inner.every(Boolean), JSON.stringify(inner));
+  await ph.keyboard.press("Escape"); await sleep(300);
+  const later = days(5);
+  await addEv(ph, { title: N + "Phone future event", date: later });
+  const pe = await waitFor(() => idOf(N + "Phone future event"));
+  check("Phone: an event added for another day is saved on that day", !!pe && (row(EV(pe)) || {}).date === later, pe ? JSON.stringify(row(EV(pe))).slice(0, 160) : await H.toastText(ph));
+  check("Phone: …and the calendar moves to that day and lists it", await waitFor(async () => (await ph.locator(`.cday.sel[data-cal-day="${later}"]`).count()) === 1
+    && (await ph.locator(`[data-cal-open^="event|${pe}|"]`).count()) >= 1, 8000));
+  check("Phone: no page errors", !ph.errs.length, ph.errs.join(" | ").slice(0, 300));
+
   check("No page errors", ![o, f].some((p) => p.errs.length), [o, f].map((p) => p.errs.join(" | ")).join(" ").slice(0, 300));
 
   H.wipe("events", mine);

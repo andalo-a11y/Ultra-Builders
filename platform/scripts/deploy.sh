@@ -11,6 +11,8 @@ export NEXT_PUBLIC_SUPABASE_URL=https://owxqtppmlwajfxphromd.supabase.co NEXT_PU
 # Speed (2026-12-16): the public sign-in token key, so new server copies don't fetch it first (src/lib/supabase/jwks.ts).
 # Public data. If the fetch fails the site still works (it fetches the key itself).
 export NEXT_PUBLIC_SUPABASE_JWKS=$(curl -sf --max-time 10 "$NEXT_PUBLIC_SUPABASE_URL/auth/v1/.well-known/jwks.json" | python3 -c 'import json,sys;d=json.load(sys.stdin);assert d.get("keys");print(json.dumps(d,separators=(",",":")))' 2>/dev/null || true)
+# Codex audit F10: the baked-in key is trusted for 24 h after this stamp only (revoked keys stop working by then).
+export NEXT_PUBLIC_SUPABASE_JWKS_AT=$(( $(date +%s) * 1000 ))
 export NEXT_PUBLIC_SITE_URL=https://ultra-builders-app.netlify.app NEXT_PUBLIC_AUTH_PROVIDERS=google NEXT_PUBLIC_GOOGLE_WORKSPACE_DOMAIN=ultrabuildersllc.com
 # Owner 2026-12-08: the Google sign-in app was made External, so any Google account (Gmail too) can sign in.
 export NEXT_PUBLIC_GOOGLE_FOR_EVERYONE=${NEXT_PUBLIC_GOOGLE_FOR_EVERYONE-1}

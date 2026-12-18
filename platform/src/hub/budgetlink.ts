@@ -29,6 +29,7 @@ const STYLE = `<style>
 #v-budget tr[data-blline]:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 #v-budget tr.ub-bl-orphan td:first-child span.ub-bl-n{font-weight:600}
 #v-budget .ub-bl-pend{white-space:nowrap}
+#v-budget td .tag{white-space:normal;overflow-wrap:anywhere;max-width:100%;display:inline}
 #v-budget .ub-bl-src{font-size:13px;margin-top:4px}
 .ub-bl-auto{display:inline-block;font-size:11px;border-radius:4px;padding:0 5px;margin-left:6px;background:var(--accent-soft);color:var(--accent);font-weight:600;vertical-align:1px}
 .ub-bl-sum{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0 0 4px}
