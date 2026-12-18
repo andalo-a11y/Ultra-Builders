@@ -304,9 +304,10 @@ async function open(p, url) {
         check("Tables refit · same-length text that no longer fits → cards", await stacked(), "not stacked");
         await set(() => document.querySelectorAll("#ub-fit-test td").forEach((td) => { td.firstChild.nodeValue = "i".repeat(20); }));
         check("Tables refit · same-length text that fits again → a table", !(await stacked()), "still stacked");
-        await set(() => { document.querySelector("#ub-fit-test table").style.fontSize = "48px"; });
+        // a stylesheet rule: the cells grow, but nothing inside the table changes (the cells set their own font size)
+        await set(() => { const st = document.createElement("style"); st.id = "ub-fit-test-style"; st.textContent = "#ub-fit-test td{font-size:48px!important}"; document.head.appendChild(st); });
         check("Tables refit · a font/style change the page can't see as a mutation → cards", await stacked(), "not stacked");
-        await set(() => { document.querySelector("#ub-fit-test table").style.fontSize = ""; });
+        await set(() => { document.getElementById("ub-fit-test-style").remove(); });
         check("Tables refit · style back → a table", !(await stacked()), "still stacked");
         await set(() => { document.querySelector("#ub-fit-test").style.marginRight = "900px"; });
         check("Tables refit · the box narrowed (like a sidebar opening) → cards", await stacked(), "not stacked");
