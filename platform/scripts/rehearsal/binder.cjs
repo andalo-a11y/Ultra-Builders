@@ -96,8 +96,46 @@ async function printPdf(p) {
   await importOnce();
   check("Importing the same file again adds nothing", fins() === 2 && /Nothing new to import/.test(await H.toastText(o)), await H.toastText(o));
 
+  // ---- R6-02: switching projects while an import is saving: every row still lands in the project it was started in ----
+  // (today the page hands each save to its data layer at once, so this also passed on the pre-fix code; it guards a
+  // later change that makes saves wait. The open-form check below is the one that failed before the fix.)
+  const OTHER = "rh-binder-other-proj";
+  const otherRows = () => Number(sql(`select count(*) from hub_docs where parent = 'projects/${OTHER}/binder'`));
+  const imp2 = H.DIR + "/binder-import-switch.json";
+  fs.writeFileSync(imp2, JSON.stringify([0, 1, 2, 3].map((i) => ({ kind: "finish", status: "confirmed", room: "Rehearsal Switch", surface: "Wall " + i, item: "Switch paint " + i, order: i }))));
+  o.removeAllListeners("dialog");   // the earlier "nothing new" import left its one-time handler waiting
+  let slowed = 0;
+  await o.route("**/api/hub/write*", async (r) => { slowed++; await sleep(700); await r.continue(); });
+  o.once("dialog", (d) => d.accept());
+  await o.locator("[data-cb-import-file]").setInputFiles(imp2);
+  await waitFor(() => slowed > 0, 8000);
+  await o.evaluate((p) => window.__ubBinder(p, "closeout"), OTHER);   // what the page does when another project is opened
+  const swN = () => Number(sql(`select count(*) from hub_docs where parent = 'projects/${PROJ}/binder' and data->>'room' = 'Rehearsal Switch'`));
+  check("R6-02: the saves were slowed so the switch happened mid-import", slowed > 0 && swN() < 4, `slowed ${slowed}, saved ${swN()}`);
+  check("R6-02: an import interrupted by a project switch still saves every row to the first project", await waitFor(() => swN() === 4, 20000), `${swN()} of 4; slowed ${slowed}`);
+  check("R6-02: …and writes nothing to the project opened meanwhile", otherRows() === 0, String(otherRows()));
+  await o.unroute("**/api/hub/write*");
+  H.wipe("binder", `data->>'room' = 'Rehearsal Switch'`);
+
+  // ---- R6-02: an open row form saves to the project it was opened in, even after a switch ----
+  await o.goto(H.BASE + "/projects"); await openTab(o, "closeout");
+  await o.locator('[data-cb-add="team"]').click(); await sleep(300);
+  await field(o, "Company").fill("Rehearsal Switch Form Co");
+  await o.evaluate((p) => window.__ubBinder(p, "closeout"), OTHER);
+  await o.locator("[data-cb-save]").click();
+  const fid = await waitFor(() => idWhere(`data->>'company' = 'Rehearsal Switch Form Co'`), 10000);
+  check("R6-02: a form opened in one project saves there after a switch", !!fid && otherRows() === 0, `${fid} other=${otherRows()}`);
+  if (fid) sql(`delete from hub_docs where path = ${H.lit(BD(fid))}`);
+  await o.goto(H.BASE + "/projects"); await openTab(o, "closeout");
+
   // ---- print without files, then add warranty files and print again ----
   const p0 = await printPdf(o);
+  {   // R6-02: switching projects while the PDF is being made keeps the first project's name on the file
+    const [dl] = await Promise.all([o.waitForEvent("download", { timeout: 60000 }),
+      o.locator("[data-cb-print]").click().then(() => o.evaluate((p) => window.__ubBinder(p, "closeout"), OTHER))]);
+    check("R6-02: a binder printed across a project switch keeps the first project's file name", dl.suggestedFilename() === p0.name, `${dl.suggestedFilename()} vs ${p0.name}`);
+    await o.goto(H.BASE + "/projects"); await openTab(o, "closeout");
+  }
   check("Print closeout downloads the binder PDF", p0.pages >= 2 && /Closeout Binder/.test(p0.name), JSON.stringify(p0));
   await o.locator('[data-cb-add="warranty"]').click(); await sleep(300);
   await field(o, "Item").fill("Rehearsal range warranty");

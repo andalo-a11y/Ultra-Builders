@@ -21,6 +21,7 @@
 export type Notice = {
   id: number; kind: string; to: string; name: string; recipient: "staff" | "sub"; company: string; uid?: string;
   title: string; date: string | null; time: string; endDate: string; location: string; project: string; address: string; link: string;
+  stamp?: string; seq?: number;   // 0058: the notice's own time, the same on every retry (R6-08)
 };
 
 const clean = (s: unknown, n = 200) => String(s ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
@@ -91,10 +92,14 @@ const nextDay = (d: string) => new Date(Date.parse(d + "T12:00:00Z") + 864e5).to
 export function icsFor(n: Notice, now = new Date()): string | null {
   if (!["added", "changed", "cancelled", "removed"].includes(n.kind) || !okDate(n.date)) return null;
   const cancel = n.kind === "cancelled" || n.kind === "removed";
-  const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  // R6-08: DTSTAMP and SEQUENCE come from the notice (made by the database when the change happened), so a retry of the
+  // same notice is byte-for-byte the same email and a later change always has a higher SEQUENCE. Before 0058 is run the
+  // claim has no stamp, and the send time is used as before.
+  const stamp = /^\d{8}T\d{6}Z$/.test(String(n.stamp || "")) ? String(n.stamp) : now.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  const seq = Number.isSafeInteger(n.seq) && (n.seq as number) >= 0 ? (n.seq as number) : Math.floor(now.getTime() / 1000);
   const where = clean(n.location, 200) || clean(n.address, 200);
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Ultra Builders//Project Hub//EN", `METHOD:${cancel ? "CANCEL" : "PUBLISH"}`, "BEGIN:VEVENT",
-    `UID:${clean(n.uid, 80) || "notice-" + n.id}@ultrabuilders-hub`, `DTSTAMP:${stamp}`, `SEQUENCE:${Math.floor(now.getTime() / 1000)}`];
+    `UID:${clean(n.uid, 80) || "notice-" + n.id}@ultrabuilders-hub`, `DTSTAMP:${stamp}`, `SEQUENCE:${seq}`];
   if (okTime(n.time)) {
     const [h, m] = n.time.split(":").map(Number), eh = Math.min(h + 1, 23);
     lines.push(`DTSTART;TZID=America/Denver:${ymd(n.date)}T${n.time.replace(":", "")}00`,
@@ -119,6 +124,34 @@ export function resendPayload(n: Notice, o: { from: string; replyTo: string; sit
   };
 }
 
+// ---- sending a claimed batch (R6-08) ----
+// One email at a time (Resend allows a few a second). Each request has its own time limit; no new email is started once
+// the run's time budget is used up, and those rows are handed back untried (requeue). Every result is reported as soon as
+// it is known, so a run cut short loses nothing it already sent. A 409 from Resend means a request with this notice's
+// idempotency key was already accepted (an earlier try whose result was lost): counted as sent, never sent twice.
+export type SendDeps = { send: (n: Notice, signal: AbortSignal) => Promise<{ status: number }>; done: (r: Result[]) => Promise<unknown>;
+  now?: () => number; perRequestMs?: number; budgetMs?: number };
+export type Result = { id: number; ok: boolean; error?: string; requeue?: boolean };
+export async function sendBatch(due: Notice[], d: SendDeps) {
+  const now = d.now ?? (() => Date.now()), t0 = now(), per = d.perRequestMs ?? 10_000, budget = d.budgetMs ?? 90_000;
+  const all: Result[] = []; let ackFailed = 0;
+  const report = async (r: Result[]) => { all.push(...r); try { await d.done(r); } catch { ackFailed += r.length; } };   // a lost report: the row is retried after 15 min with the same key
+  for (let i = 0; i < due.length; i++) {
+    const n = due[i];
+    if (now() - t0 + per > budget) { await report(due.slice(i).map((x) => ({ id: x.id, ok: false, requeue: true, error: "not tried: out of time" }))); break; }
+    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), per);
+    let res: Result;
+    try {
+      const r = await d.send(n, ac.signal);
+      res = r.status >= 200 && r.status < 300 ? { id: n.id, ok: true } : r.status === 409 ? { id: n.id, ok: true, error: "already accepted (409)" } : { id: n.id, ok: false, error: `resend ${r.status}` };
+    } catch (e) { res = { id: n.id, ok: false, error: (ac.signal.aborted ? "timed out: " : "network: ") + String((e as Error)?.message ?? e).slice(0, 120) }; }
+    finally { clearTimeout(timer); }
+    await report([res]);
+  }
+  const sent = all.filter((x) => x.ok).length, requeued = all.filter((x) => x.requeue).length;
+  return { due: due.length, sent, failed: all.length - sent - requeued, requeued, ackFailed };
+}
+
 declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (r: Request) => Response | Promise<Response>): void } | undefined;
 if (typeof Deno !== "undefined") {
   const env = (k: string) => Deno!.env.get(k) ?? "";
@@ -137,17 +170,12 @@ if (typeof Deno !== "undefined") {
       site: env("SITE_URL") || "https://ultra-builders-app.netlify.app" };
     const api = env("RESEND_API_URL") || "https://api.resend.com/emails";
     const due = (await rpc("event_notices_claim", { p_limit: 50 })) as Notice[];
-    const results: { id: number; ok: boolean; error?: string }[] = [];
-    for (const n of due) {   // one at a time: Resend allows a few requests a second
-      try {
-        const r = await fetch(api, { method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": `event-notice-${n.id}` },
-          body: JSON.stringify(resendPayload(n, o)) });
-        results.push(r.ok ? { id: n.id, ok: true } : { id: n.id, ok: false, error: `resend ${r.status}` });
-      } catch (e) { results.push({ id: n.id, ok: false, error: "network: " + String((e as Error)?.message ?? e).slice(0, 120) }); }
-    }
-    if (results.length) await rpc("event_notices_done", { p_results: results });
-    const sent = results.filter((x) => x.ok).length;
-    console.log(JSON.stringify({ due: due.length, sent, failed: results.length - sent }));
-    return Response.json({ due: due.length, sent, failed: results.length - sent });
+    const out = await sendBatch(due, {
+      send: (n, signal) => fetch(api, { method: "POST", signal, headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": `event-notice-${n.id}` },
+        body: JSON.stringify(resendPayload(n, o)) }),
+      done: (r) => rpc("event_notices_done", { p_results: r }),
+    });
+    console.log(JSON.stringify(out));
+    return Response.json(out);
   });
 }

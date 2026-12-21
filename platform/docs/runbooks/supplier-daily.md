@@ -38,8 +38,18 @@ anything it holds is listed in the run summary and nothing is written for that i
 6. **A person's change in the Hub always wins**; a change made while the import runs is kept (`CHANGED WHILE IMPORTING`).
 7. Empty input writes nothing; the same input twice writes nothing the second time; a total that doesn't add up stops
    the run before anything is written; an invoice missing from a statement stays owed (`NOT ON THE STATEMENT`).
-Tests: `scripts/supplier-import.r5.test.mjs` (each rule) and `scripts/supplier-import.gen.test.mjs` (1,280 generated
-imports compared with an independent model of these rules).
+8. **(R6, 2026-12-21) The project record and Unpaid Bills are judged together.** What is known about an invoice is the
+   NEWER of its Unpaid Bills entry and its project record, checked again on every retry. If a run stopped after writing the
+   record but before the list, the next run brings the list back in line with the record (`REPAIRED`) and an older
+   document still can't overwrite it. Same date but different balances on the two: `RECORD AND UNPAID BILLS DISAGREE`, held.
+9. **(R6) A person's payment in the Hub is copied to Unpaid Bills** the next time the import sees that invoice (an email
+   replay included), so the record and the list agree. Until then Unpaid Bills can lag the record: the page reads only
+   `ops/supplierbills`.
+10. **(R6) A QuickBooks export needs `--qbo-as-of <YYYY-MM-DD>`**, the day QuickBooks was read. Without it, or with a
+   future date, the run stops before reading anything.
+Tests: `scripts/supplier-import.r5.test.mjs` and `r6.test.mjs` (each rule) and `scripts/supplier-import.gen.test.mjs` (3,200
+generated imports, including crashes before the list is saved, reruns and office payments, compared with an independent
+model of these rules).
 
 ## 0. Set up
 ```bash

@@ -58,7 +58,7 @@ Times are in Denver time. A reminder whose time has already passed is never sent
 | What | Where | Class | Who can read | Kept | Notes |
 |---|---|---|---|---|---|
 | Event attendees: `attendees[]` {kind, ref, name} on `projects/<id>/events/<id>` | `hub_docs` | C1 / C2 (names) | All company staff (as events today); not on client/sub portals | With the event | No emails or phones stored on the event |
-| Event notices: event path, recipient ref, kind (added / changed / removed / cancelled / day-before / morning / hour-before), send time, sent time, status, error text | `event_notices` (new table, RLS: staff of the company read; nobody writes from the browser; only the trigger and the server function) | C2 (who was told about what) | Owner, admin, office | 90 days, then deleted | Attack tests: guest / other company / field can't read or write |
+| Event notices: event path, recipient ref, kind (added / changed / removed / cancelled / day-before / morning / hour-before), send time, sent time, status, error text | `event_notices` (new table, RLS: staff of the company read; nobody writes from the browser; only the trigger and the server function) | C2 (who was told about what) | Owner, admin, office | Finished rows: 90 days, then deleted; queued reminders and the "already told" rows of an event still ahead are kept (0058) | Attack tests: guest / other company / field can't read or write |
 | "No event emails" flag on a person | `subs/<id>` field `noEventEmails`; staff: `company_members.no_event_emails` | C1 | Staff | Until changed | Set when someone replies STOP |
 | Resend (email sending) for event emails | Third-party processor | Sends: recipient email, name, event title, date/time, project address | — | Resend's own log retention | Already our provider for sign-in codes; this adds a second use |
 
@@ -89,3 +89,15 @@ Times are in Denver time. A reminder whose time has already passed is never sent
 - **Staff phone numbers** aren't stored anywhere usable today. They aren't needed for email. For texts, a phone field on each team member's profile would be added later.
 - **Many subs have no email on file.** The picker shows that, and adding the email on the Subs page fixes it for every future event.
 - **Client invites** (homeowners) are not part of this. They can be added later the same way.
+
+## Reliability fixes (Codex review round 6, 2026-12-21; migration 0058 + function update, NOT yet run / deployed)
+- **Retention (R6-06):** only finished rows are cleaned up after 90 days; a reminder queued months ahead and the "already
+  told" rows of a live event are kept.
+- **Bad data (R6-07):** a sub card's "No event emails" is read safely; an unreadable value means "don't email" and closes
+  only that row. Each row is handled on its own, so bad data can't stop the queue for anyone else.
+- **Sending (R6-08):** each email has a 10-second limit and the run a 90-second budget; results are saved one at a time;
+  rows not tried in time go back to the queue without using an attempt; the calendar file's DTSTAMP / SEQUENCE come from
+  the notice, so a retry is the same email and Resend's idempotency key matches (a 409 means an earlier try was accepted).
+- **Stale notes (R6-09):** a removal or cancel note is checked again on every claim and closed if the person is back on a
+  live event or a newer invite was queued.
+- Tests: `supabase/tests/event_notices_r6.sql`, `supabase/functions/event-notices/notices.test.mjs` (mock provider).

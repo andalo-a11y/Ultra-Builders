@@ -34,7 +34,7 @@ t("product suggestions", () => {
 t("team suggestions", () => {
   const s = J(CB.teamSuggestions(invs, []));
   assert.deepEqual(s.map((x) => x.company), ["Rehearsal Appliance", "Rehearsal Plumbing LLC", "Rehearsal Drywall"], "one per company, EAS Framing never");
-  assert.equal(s[0].scope, "Appliances; Delivery fee");
+  assert.equal(s[0].scope, "Appliances; Delivery", "the word fee is cut (money word, Codex R6-01)");
   const known = J(CB.teamSuggestions(invs, [{ kind: "team", status: "confirmed", company: "Rehearsal Plumbing, Inc." }, { kind: "team", status: "dismissed", sourceKey: "vendor:rehearsal drywall" }]));
   assert.deepEqual(known.map((x) => x.company), ["Rehearsal Appliance"], "a company already on the team (other spelling) or dismissed is not suggested");
 });
@@ -89,6 +89,37 @@ t("review fixes (not Codex reviewer, 2026-12-17)", () => {
   // a file pointing anywhere but the site's own store is never printed
   const m = CB.model([{ id: "w", kind: "warranty", status: "confirmed", item: "x", files: [{ url: "javascript:alert(1)", name: "bad" }, { url: "/_blob/" + "a".repeat(32), name: "ok" }] }]);
   assert.deepEqual(J(m.files.map((x) => x.file.name)), ["ok"]);
+});
+t("R6-01: no prices in binder rows, suggestions or the printed model (Codex R6-01)", () => {
+  // Codex's reproduction: a price with a currency code and no dollar sign
+  const codex = J(CB.productSuggestions([{ id: "c1", vendor: "Ex Appliance", invoiceNo: "1", category: "Appliances", description: "Oven AB123 at USD 1200.00 each" }], []));
+  assert.equal(codex.length, 1);
+  assert.ok(!/1200|USD|each/i.test(codex[0].item + " " + codex[0].description), JSON.stringify(codex[0]));
+  assert.ok(codex[0].model.includes("AB123") && /Oven/.test(codex[0].item), "manufacturer/model words are kept");
+  const leaks = [
+    "Oven AB123 at USD 1200.00 each", "Range XY900 1.234,56 EUR", "€1.234,56 Wolf cooktop CT30", "Cooktop CT36 £899",
+    "Labor 45/hr x 12", "Install @ 65 per hour", "Tile 12.50/sf", "Unit price 89.99", "Sconce SC200 12 each 34.00",
+    "Fridge T30IB 2,400.00", "Faucet 63043LF 1250", "Paid by check no. 4411", "Balance due 3,000 net 30", "Toilet CST744 C$ 410",
+    "Precio 1.200,00 pesos", "Pago de 500", "Hood HX54 1200 dollars", "Total 7,754", "deposit 50% on order", "Range 4,850.00",
+    "Fee 20% T&M", "Markup 15 percent", "Hourly rate 85", "Washer WM3900 cost 1,099",
+  ];
+  for (const d of leaks) {
+    const out = CB.scrubInv(d);
+    assert.ok(!/\d{2,}[.,]\d{2}|\$|€|£|USD|EUR|1200|1250|1,099|4411|7,754|4,850|\b45\b|\b65\b|\b85\b|\b500\b|\b410\b|\b899\b|20%|15 percent|50%/i.test(out), `${d} -> ${out}`);
+  }
+  // product facts that look like numbers are kept
+  for (const [d, keep] of [["Toilet CST744 1.28 gpf", "1.28 gpf"], ["Heat pump 2.50 ton", "2.50 ton"], ["Shower valve 2.00 gpm", "2.00 gpm"], ["Model 65332LF-PNLHP", "65332LF-PNLHP"], ["Door 36 in x 80 in", "36 in"], ["Andersen 400 Series casement", "400 Series"]])
+    assert.ok(CB.scrubInv(d).includes(keep), `${d} -> ${CB.scrubInv(d)}`);
+  // a confirmed suggestion, an import or a typed row: tidy cuts money from every text field and contact name/title
+  const row = CB.tidy({ kind: "product", status: "confirmed", item: "Oven AB123 USD 1200.00", description: "at 1,200.00 each", model: "AB123", supplier: "Ex $5", serial: "S1" });
+  assert.ok(!/1200|1,200|USD|\$/.test(JSON.stringify(row)), JSON.stringify(row)); assert.equal(row.model, "AB123");
+  const team = CB.tidy({ kind: "team", company: "Ex Co", scope: "Framing 45/hr", contacts: [{ name: "Pat", title: "PM rate 90/hr", phone: "970.555.1234", email: "p@e.x" }] });
+  assert.ok(!/45|90/.test(team.scope + team.contacts[0].title), JSON.stringify(team)); assert.equal(team.contacts[0].phone, "970.555.1234", "phones are not cut");
+  // rows stored before this fix print clean: model() tidies again
+  const m = J(CB.model([{ id: "old", kind: "product", status: "confirmed", group: "Appliances", item: "Oven AB123 at USD 1200.00 each", description: "Range RX $4,850.00 paid" }]));
+  const printed = JSON.stringify(m);
+  assert.ok(!/1200|4,850|USD|\$|paid/i.test(printed), printed);
+  assert.equal(CB.hasMoney("USD 1200.00"), true); assert.equal(CB.hasMoney("Oven AB123"), false);
 });
 if (failed) { console.log(`closeout tests: ${failed} failed`); process.exit(1); }
 console.log("closeout tests passed");

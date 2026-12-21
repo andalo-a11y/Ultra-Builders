@@ -9,6 +9,8 @@
 //                                      invoice #), repeatable as pairs: older statements give the older invoices' pictures
 //   --qbo <bills.json>                 the other suppliers' unpaid QuickBooks bills, exported read-only:
 //                                      [{billId, vendor, ref, date, due, total, open, memo, job}]
+//   --qbo-as-of <YYYY-MM-DD>           required with --qbo: the day QuickBooks was read for that export (its "as of").
+//                                      The run date is never used: an old export run late would outrank newer records (R6-05)
 //   --files <files.json>               optional: {"<supplier>|<invoice #>": "<local file>"} for invoices whose file was
 //                                      downloaded (Gmail or QuickBooks attachment); the others are listed as "no file"
 //   --jobs <supplier-jobs.json>        the owner's job table (default scripts/supplier-jobs.json, kept out of git;
@@ -753,14 +755,18 @@ export async function apply(plan, o) {
     x.seen = seenOf(x, o);
     const memo = ops0 && ops0.version !== -1 && ops0.data && ops0.data.settled ? ops0.data.settled[entryKey(x.supplier, x)] : null;
     const prior0 = prev.length === 1 ? { owed: Number(prev[0].owed) || 0, seen: prev[0].seen || "" } : !prev.length && memo ? { owed: 0, seen: memo.seen || "" } : null;
+    const owedIn = x.owed, seenIn = x.seen;
+    // judged again from scratch on every attempt (R6-03): nothing from an earlier verdict is carried into the next one
     const verdict = (prior) => {
+      x.keep = false; x.owed = owedIn; x.seen = seenIn;
       if (o.onlyFlags) return true;
       const j = judge(prior, x, x.seen);
       if (j.act === "hold") { hold(x, j.msg); return false; }
       if (j.act === "keep") { x.keep = true; x.owed = r2(Number(prior.owed) || 0); x.seen = prior.seen || ""; }
       return true;
     };
-    if (prior0 && !verdict(prior0)) continue;
+    // an invoice with a project record is judged inside the write loop, against the record AND the list (R6-03)
+    if (prior0 && !id && !verdict(prior0)) continue;
     if (!id) { x.outcome = "list only"; continue; }
     const path = x.existingPath && x.existingPath.split("/")[1] === id ? x.existingPath : `projects/${id}/invoices/${x.id}`;
     delete x.line;
@@ -786,9 +792,25 @@ export async function apply(plan, o) {
       // a record a person (or an earlier run) already put on a line keeps it: the line is only filled in, never changed
       if (have && have.category) { delete want.category; delete want.estimateId; delete want.lineAuto; }
       // a person changed our fields in the Hub since our last write (paid it, moved it, edited it): leave it alone
-      if (have && have.supplierHash !== hashOf(have)) { kept++; x.path = path; x.att = have.attachments || []; x.owed = savedOwed(have, x.owed); x.outcome = "kept"; fin = "kept"; break; }
-      // no list entry and no paid memory: the saved record is what is known (R5-01: a replayed original can't reopen it)
-      if (!prior0 && have && attempt === 1 && !verdict({ owed: savedOwed(have, 0), seen: have.supplierSeen || "" })) { fin = "held"; break; }
+      // R6-04: the person's saved balance is the authority; Unpaid Bills is synced to it (not "nothing changes")
+      if (have && have.supplierHash !== hashOf(have)) { kept++; x.path = path; x.att = have.attachments || []; x.keep = false; x.rollSync = true; x.byPerson = true;
+        x.owed = savedOwed(have, owedIn); x.seen = have.supplierSeen || ""; x.outcome = "kept"; fin = "kept"; break; }
+      // R6-03: what is known = the NEWER of the Unpaid Bills entry (or paid memory) and the saved record (an earlier run can
+      // have written the record and stopped before the list). Same date, different balance: the evidence disagrees, held.
+      // Checked on every attempt, so a retry after someone else's write is judged against what is saved now.
+      const rp = have ? { owed: savedOwed(have, 0), seen: String(have.supplierSeen || "") } : null;
+      if (rp && prior0 && rp.seen && rp.seen === String(prior0.seen || "") && Math.abs(rp.owed - (Number(prior0.owed) || 0)) >= 0.005) {
+        hold(x, `RECORD AND UNPAID BILLS DISAGREE: ${x.supplier} ${x.no} is ${money(rp.owed)} at ${path} but ${money(Number(prior0.owed) || 0)} on Unpaid Bills, both as of ${rp.seen}; nothing changed, a person decides`); fin = "held"; break; }
+      const recAuth = !!rp && (!prior0 || (rp.seen && rp.seen > String(prior0.seen || "")));
+      const pr = recAuth ? rp : prior0;
+      // the list must follow the record: it differs from it, or it has no entry while the record still owes something
+      x.rollSync = !!(recAuth && (prior0 ? (Math.abs(rp.owed - (Number(prior0.owed) || 0)) >= 0.005 || rp.seen !== String(prior0.seen || "")) : rp.owed !== 0));
+      if (pr && !verdict(pr)) {
+        if (x.rollSync && x.excluded) {   // the incoming document is held, but the list is brought back in line with the newer record
+          x.excluded = false; x.keep = false; x.owed = rp.owed; x.seen = rp.seen; x.path = path; x.att = have.attachments || []; x.outcome = "synced"; fin = "synced";
+          const m = `REPAIRED: Unpaid Bills for ${x.supplier} ${x.no} set back to the project record (${money(rp.owed)} as of ${rp.seen}); an earlier run stopped before the list was saved`;
+          held.push(m); console.log(`issue: ${m}`); break; }
+        fin = "held"; break; }
       if (x.keep && have) {   // nothing about the money changes: only a new file is added
         want.supplierSeen = have.supplierSeen;
         for (const k of MONEY) { if (have[k] === undefined) delete want[k]; else want[k] = have[k]; }
@@ -857,8 +879,9 @@ export async function apply(plan, o) {
       const it = { id: x.id, path: x.path || null, no: x.no, date: x.date, due: x.due, amount: r2(x.amount), owed: x.owed, file: a ? a.url : null, fileType: a ? a.contentType : null, ...(s1 ? { seen: s1 } : {}) };
       const k = entryKey(g.supplier, it);
       if (decisions.has(k) || dupIn.has(k)) { dupIn.add(k); continue; }
-      if (x.keep) { decisions.set(k, { kind: "none" }); continue; }   // an original invoice already known: the balance stays as it is
-      decisions.set(k, x.owed !== 0 ? { kind: "set", row, it } : { kind: "settle", it, supplier: g.supplier, why: x.paid ? "paid" : "nothing left to pay" });
+      // an original invoice already known: the balance stays as it is, unless the list has to follow a newer saved record (R6-03/04)
+      if (x.keep && !x.rollSync) { decisions.set(k, { kind: "none" }); continue; }
+      decisions.set(k, x.owed !== 0 ? { kind: "set", row, it } : { kind: "settle", it, supplier: g.supplier, why: x.byPerson ? "changed in the Hub by a person" : x.paid ? "paid" : "nothing left to pay" });
     }
   }
   for (const k of dupIn) {
@@ -953,6 +976,16 @@ async function jobsHub(A) {
 }
 
 // ---- main ----
+/** R6-05: a QuickBooks export's authority date is the day it was read, given explicitly; never the day the import runs
+ *  (a week-old export processed today would otherwise outrank a newer statement). Not a real date, or later than
+ *  today: refused before anything is read or written. */
+export function qboAsOf(A, today = new Date().toISOString().slice(0, 10)) {
+  const d = String(A.qboAsOf || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d + "T00:00:00Z")) || new Date(d + "T00:00:00Z").toISOString().slice(0, 10) !== d)
+    throw new Error("--qbo needs --qbo-as-of <YYYY-MM-DD>: the day QuickBooks was read for this export (the run date is not used)");
+  if (d > (A.today || today)) throw new Error(`--qbo-as-of ${d} is later than today; check the export date`);
+  return d;
+}
 function args(argv) {
   const o = { images: [], dry: !argv.includes("--apply"), onlyFlags: argv.includes("--only-flags"), merge: argv.includes("--merge"), skipUnplaced: argv.includes("--skip-unplaced"), fromHub: argv.includes("--from-hub"), nightly: argv.includes("--nightly") };
   if (o.nightly) { o.merge = true; o.skipUnplaced = true; }
@@ -960,13 +993,13 @@ function args(argv) {
     const a = argv[i], v = argv[i + 1];
     if (a === "--images") { o.images.push({ map: v }); i++; }
     else if (a === "--imgdir") { o.images[o.images.length - 1].dir = v; i++; }
-    else if (/^--(statement|qbo|files|jobs|paid-through|paid-on|projects|report|preview|hub|invoices|existing|today|save-jobs)$/.test(a)) { o[a.slice(2).replace(/-(\w)/g, (m, c) => c.toUpperCase())] = v; i++; }
+    else if (/^--(statement|qbo|qbo-as-of|files|jobs|paid-through|paid-on|projects|report|preview|hub|invoices|existing|today|save-jobs)$/.test(a)) { o[a.slice(2).replace(/-(\w)/g, (m, c) => c.toUpperCase())] = v; i++; }
   }
   return o;
 }
 /** Every flag is checked BEFORE anything runs (R2-06): unknown flags are refused; --save-jobs (owner maintenance) runs
  *  alone; --nightly takes an explicit allowlist and nothing else. Returns an error message, or "" when fine. */
-const VAL = ["--statement", "--qbo", "--files", "--jobs", "--paid-through", "--paid-on", "--projects", "--report", "--preview", "--hub", "--invoices", "--existing", "--today", "--save-jobs", "--images", "--imgdir"];
+const VAL = ["--statement", "--qbo", "--qbo-as-of", "--files", "--jobs", "--paid-through", "--paid-on", "--projects", "--report", "--preview", "--hub", "--invoices", "--existing", "--today", "--save-jobs", "--images", "--imgdir"];
 const BOOL = ["--apply", "--only-flags", "--merge", "--skip-unplaced", "--from-hub", "--nightly"];
 const NIGHTLY_OK = ["--nightly", "--apply", "--jobs", "--from-hub", "--invoices", "--today", "--report"];
 export function checkArgs(argv) {
@@ -1012,7 +1045,7 @@ async function mainWith(A) {
   if (A.nightly && (A.statement || A.qbo || A.paidThrough || A.images.length || A.onlyFlags || !A.fromHub || !A.invoices || !A.jobsJson))
     throw new Error("--nightly takes only --jobs hub --from-hub --invoices <file> (and --today/--report); the monthly statement import is a separate, owner-approved run");
   const plan = buildPlan({ jobs, statement, images, qbo, files, invoices, existing, skipUnplaced: A.skipUnplaced, nightly: A.nightly, paidThrough: A.paidThrough, paidOn: A.paidOn, hub, today: A.today });
-  const o = { statementDate, paidOn: A.paidOn, today: A.today, merge: A.merge, nightly: A.nightly, ignoreBefore: ignoreBefore(A.today), onlyFlags: !!A.onlyFlags, asOf: statement ? statement.asOf : "", qboDate: qbo.length ? (A.today || new Date().toISOString().slice(0, 10)) : ""   /* a QuickBooks export is as of the day it was read (R5) */, projects: A.projects ? JSON.parse(readFileSync(A.projects, "utf8")) : null,
+  const o = { statementDate, paidOn: A.paidOn, today: A.today, merge: A.merge, nightly: A.nightly, ignoreBefore: ignoreBefore(A.today), onlyFlags: !!A.onlyFlags, asOf: statement ? statement.asOf : "", qboDate: qbo.length ? qboAsOf(A) : ""   /* the export's own as-of date, given by the person who exported it (R6-05) */, projects: A.projects ? JSON.parse(readFileSync(A.projects, "utf8")) : null,
     creditsNote: jobs.creditsNote, answers: jobs._answers, noFileNote: "Builders FirstSource files are the invoice pictures inside the statements (all open ones found). For QuickBooks bills the file is the bill's attachment in QuickBooks (record keeps the bill id) and, for Ace Hardware, the store's e-mail \"Invoice <number>\" (the QuickBooks memo \"Fwd: Invoice …\" names it). They are not downloaded yet: download them read-only into a folder and list them with --files before --apply, or the records are made without a file and draws say \"No file\".",
     sources: [statement && `Builders FirstSource statement ${statementDate} (open items as of ${statement.asOf})`, qbo.length && `QuickBooks export (${qbo.length} unpaid bills)`, A.paidThrough && `items due on or before ${A.paidThrough} counted as paid ${A.paidOn || ""}`, invoices.length && `${invoices.length} emailed invoice copies`, hub && `Hub draws read-only (${(hub.draws || []).length} draws)`].filter(Boolean).join("; ") };
   const nLines = budgetLines(plan.items, hub); if (hub && hub.estimates) console.log(`budget lines: ${nLines} invoice(s) would go on a line automatically`);

@@ -87,7 +87,9 @@ function clear(e){ while (e.firstChild) e.removeChild(e.firstChild); }
 function say(m){ try { toast(m); } catch(e){} }
 function nowIso(){ return new Date().toISOString(); }
 function rid(){ var a = new Uint8Array(8); crypto.getRandomValues(a); return "cb_" + Array.prototype.map.call(a, function(b){ return ("0" + b.toString(16)).slice(-2); }).join(""); }
-function path(id){ return "projects/" + bs.pid + "/binder/" + id; }
+// the project is always passed in, pinned when the action starts: a save, import or print that is still running when
+// someone switches projects keeps writing to (and naming) the project it started on (Codex R6-02)
+function path(id, pid){ if (!pid) throw new Error("no project"); return "projects/" + pid + "/binder/" + id; }
 function sec(){ return document.getElementById("v-binder"); }
 function watch(p){
   if (bs.unsub){ try { bs.unsub(); } catch(e){} bs.unsub = null; }
@@ -100,15 +102,15 @@ function watch(p){
 }
 // a new row is written whole; a change to an existing row sends only the fields this person changed (base = the row as
 // the form opened it), so someone else's edit to another field, or a file they added, is not overwritten
-function save(row, id, base){
+function save(row, id, base, pid){
   var t = CB.tidy(row); if (!t) return Promise.reject(new Error("not a binder row"));
   var n = nowIso();
-  if (!base || !id){ t.updatedAt = n; t.createdAt = t.createdAt || n; return db.doc(path(id || rid())).set(t); }
+  if (!base || !id){ t.updatedAt = n; t.createdAt = t.createdAt || n; return db.doc(path(id || rid(), pid)).set(t); }
   var b = CB.tidy(base) || {}, patch = {}, J = function(v){ return JSON.stringify(v === undefined ? null : v); };
   Object.keys(t).forEach(function(k){ if (k !== "createdAt" && k !== "files" && J(t[k]) !== J(b[k])) patch[k] = t[k]; });
   if (J(t.files) !== J(b.files)){
     // files: the latest list, minus the ones this person removed, plus the ones they added
-    var now = (bs.rows.filter(function(r){ return r.id === id; })[0] || base).files || [], had = {}, keep = {};
+    var now = ((bs.pid === pid && bs.rows.filter(function(r){ return r.id === id; })[0]) || base).files || [], had = {}, keep = {};
     (b.files || []).forEach(function(f){ had[f.url] = 1; }); t.files.forEach(function(f){ keep[f.url] = 1; });
     var out = now.filter(function(f){ return !had[f.url] || keep[f.url]; }), inn = {}; out.forEach(function(f){ inn[f.url] = 1; });
     t.files.forEach(function(f){ if (!had[f.url] && !inn[f.url]) out.push(f); });
@@ -116,26 +118,28 @@ function save(row, id, base){
   }
   if (!Object.keys(patch).length) return Promise.resolve(null);
   patch.updatedAt = n;
-  return db.doc(path(id)).update(patch);
+  return db.doc(path(id, pid)).update(patch);
 }
 // a suggestion's row id comes from what it suggests, so two people (or Not needed, then Add) never make two rows
 function sid(key){ return "src_" + String(key).replace(/[^A-Za-z0-9_.~:@+-]/g, "_").slice(0, 190); }
 function okUrl(u){ return /^\/_blob\/[0-9a-f]{32}$/.test(String(u || "")); }
 function same(r){ var t = CB.tidy(r); if (!t) return ""; delete t.createdAt; delete t.updatedAt; delete t.order; return JSON.stringify(t); }
 function importRows(file){
+  var pid = bs.pid, rows0 = bs.rows.slice(); if (!pid) return;
   if (file.size > 2000000){ say(T("That file is too big for a binder import.")); return; }
   var rd = new FileReader();
   rd.onload = function(){
     var list; try { list = JSON.parse(String(rd.result || "")); } catch(e){ say(T("That file isn't a binder import (.json).")); return; }
     if (!Array.isArray(list)){ say(T("That file isn't a binder import (.json).")); return; }
-    var have = {}; bs.rows.forEach(function(r){ have[same(r)] = 1; });
+    var have = {}; rows0.forEach(function(r){ have[same(r)] = 1; });
     var add = [], bad = 0, dup = 0;
     list.slice(0, 1000).forEach(function(r){ var k = same(r); if (!k){ bad++; return; } if (have[k]){ dup++; return; } have[k] = 1; add.push(r); });
     if (!add.length){ say("Nothing new to import" + (dup ? " (" + dup + " already in the binder)" : "") + (bad ? "; " + bad + " not binder rows" : "") + "."); return; }
+    if (bs.pid !== pid) return;
     if (!confirm("Add " + add.length + " row" + (add.length === 1 ? "" : "s") + " to this project's binder?" + (dup ? " " + dup + " already there will be skipped." : "") + (bad ? " " + bad + " aren't binder rows and will be skipped." : ""))) return;
     bs.busy = true; bs.prog = "Importing 0 of " + add.length + "…"; draw();
     var done = 0, failed = 0, chain = Promise.resolve();
-    add.forEach(function(r){ chain = chain.then(function(){ return save(r, null).then(function(){ done++; }, function(){ failed++; }).then(function(){
+    add.forEach(function(r){ chain = chain.then(function(){ return save(r, null, null, pid).then(function(){ done++; }, function(){ failed++; }).then(function(){
       bs.prog = "Importing " + (done + failed) + " of " + add.length + "…"; var e = document.querySelector("#v-binder .cb-prog"); if (e) e.textContent = bs.prog; }); }); });
     chain.then(function(){ bs.busy = false; bs.prog = ""; draw(); say("Imported " + done + " row" + (done === 1 ? "" : "s") + (failed ? "; " + failed + " didn't save" : "") + "."); });
   };
@@ -194,7 +198,7 @@ function suggestBox(list){
     var a = mk("button", "btn btn-sm", T("Add")); a.type = "button"; a.setAttribute("data-cb-accept", x.sourceKey);
     a.addEventListener("click", function(){ var r = Object.assign({}, x, {status:"confirmed"}); openForm(r, sid(x.sourceKey), true); });
     var n = mk("button", "btn btn-sm btn-ghost", T("Not needed")); n.type = "button"; n.setAttribute("data-cb-dismiss", x.sourceKey);
-    n.addEventListener("click", function(){ n.disabled = true; save({kind:x.kind, status:"dismissed", sourceKey:x.sourceKey}, sid(x.sourceKey)).catch(function(e){ n.disabled = false; say(T("Didn't save: {e}", {e:(e && e.message) || ""})); }); });
+    n.addEventListener("click", function(){ n.disabled = true; save({kind:x.kind, status:"dismissed", sourceKey:x.sourceKey}, sid(x.sourceKey), null, bs.pid).catch(function(e){ n.disabled = false; say(T("Didn't save: {e}", {e:(e && e.message) || ""})); }); });
     li.appendChild(a); li.appendChild(n); ul.appendChild(li);
   });
   box.appendChild(ul);
@@ -231,6 +235,7 @@ function section(d){
 }
 // ---------- the form ----------
 function openForm(r, id, isNew){
+  var fpid = bs.pid;
   var w = JSON.parse(JSON.stringify(r)); w.files = w.files || [];
   var scrim = mk("div", "cb-scrim"), sh = mk("div", "cb-sheet"); sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true");
   var head = mk("header"); head.appendChild(mk("h2", null, isNew ? T(({team:"Add company", finish:"Add finish", product:"Add product", warranty:"Add warranty / manual"})[w.kind]) : KIND_EN[w.kind]));
@@ -296,12 +301,12 @@ function openForm(r, id, isNew){
     var main = w.kind === "team" ? w.company : w.kind === "finish" ? (w.room && w.surface) : w.item;
     if (!String(main || "").trim()){ err.textContent = w.kind === "team" ? T("Add the company name.") : w.kind === "finish" ? T("Add the room and the surface.") : T("Add the item."); err.hidden = false; return; }
     ok.disabled = true;
-    save(w, id, isNew ? null : r).then(function(){ shut(); say(T("Saved")); }, function(e){ ok.disabled = false; err.textContent = T("Didn't save: {e}", {e:(e && e.message) || ""}); err.hidden = false; });
+    save(w, id, isNew ? null : r, fpid).then(function(){ shut(); say(T("Saved")); }, function(e){ ok.disabled = false; err.textContent = T("Didn't save: {e}", {e:(e && e.message) || ""}); err.hidden = false; });
   });
   if (del) del.addEventListener("click", function(){
     if (!confirm(T("Remove this row from the binder?"))) return;
     del.disabled = true;
-    db.doc(path(id)).delete().then(function(){ shut(); say(T("Removed")); }, function(e){ del.disabled = false; err.textContent = T("Didn't remove: {e}", {e:(e && e.message) || ""}); err.hidden = false; });
+    db.doc(path(id, fpid)).delete().then(function(){ shut(); say(T("Removed")); }, function(e){ del.disabled = false; err.textContent = T("Didn't remove: {e}", {e:(e && e.message) || ""}); err.hidden = false; });
   });
   setTimeout(function(){ var first = body.querySelector("input,textarea,select"); if (first) try { first.focus(); } catch(e){} }, 0);
 }
@@ -338,7 +343,7 @@ function wrap(t, font, size, width){
   });
   return out;
 }
-function buildDoc(L, m){
+function buildDoc(L, m, project){
   return L.PDFDocument.create().then(function(doc){
     return Promise.all([doc.embedFont(L.StandardFonts.Helvetica), doc.embedFont(L.StandardFonts.HelveticaBold), doc.embedFont(L.StandardFonts.HelveticaOblique)]).then(function(f){
       var font = f[0], bold = f[1], ital = f[2], W = 612, Hh = 792, M = 50, page = null, y = 0;
@@ -436,7 +441,7 @@ function attach(L, d, files, onStep){
     return skipped;
   });
 }
-function footers(L, d){
+function footers(L, d, project){
   var n = d.doc.getPageCount(), name = latin((project.name || "Project") + " Closeout Binder");
   d.doc.getPages().forEach(function(p, i){ var t = name + " - page " + (i + 1) + " of " + n, w = d.font.widthOfTextAtSize(t, 7.5), s = p.getSize();
     p.drawText(t, {x:(s.width - w) / 2, y:22, size:7.5, font:d.font, color:L.rgb(0.4, 0.4, 0.4)}); });
@@ -444,13 +449,14 @@ function footers(L, d){
 function printBinder(){
   if (bs.busy) return;
   bs.busy = true; bs.prog = "Making the binder…"; draw();
-  var m = CB.model(bs.rows), L0;
-  pdfLib().then(function(L){ L0 = L; return buildDoc(L, m); }).then(function(d){
+  // the project and its rows are taken now: switching projects while the PDF is made changes neither its pages nor its name
+  var m = CB.model(bs.rows), L0, proj = {name:(project && project.name) || "", address:(project && project.address) || ""};
+  pdfLib().then(function(L){ L0 = L; return buildDoc(L, m, proj); }).then(function(d){
     return attach(L0, d, m.files, function(t){ bs.prog = t; var e = document.querySelector("#v-binder .cb-prog"); if (e) e.textContent = t; }).then(function(sk){
-      footers(L0, d); return d.doc.save().then(function(bytes){ return {bytes:bytes, skipped:sk}; }); });
+      footers(L0, d, proj); return d.doc.save().then(function(bytes){ return {bytes:bytes, skipped:sk}; }); });
   }).then(function(r){
     var a = document.createElement("a"), url = URL.createObjectURL(new Blob([r.bytes], {type:"application/pdf"}));
-    a.href = url; a.download = latin((project.name || "Project") + " Closeout Binder " + new Date().toISOString().slice(0, 10)).replace(/[\\/:*?"<>|]+/g, "-") + ".pdf";
+    a.href = url; a.download = latin((proj.name || "Project") + " Closeout Binder " + new Date().toISOString().slice(0, 10)).replace(/[\\/:*?"<>|]+/g, "-") + ".pdf";
     document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 4000);
     bs.busy = false; bs.prog = r.skipped.length ? r.skipped.length + " file(s) couldn't be attached; they are listed on the last page." : ""; draw();
   }).catch(function(e){ bs.busy = false; bs.prog = "The binder wasn't made: " + ((e && e.message) || ""); draw(); });

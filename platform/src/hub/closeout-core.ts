@@ -51,10 +51,39 @@ var CB = (function(){
     ["Roofing / decking", /roof|deck|decking|stucco/i]
   ];
   function groupOf(text){ for (var i = 0; i < GROUP_RULES.length; i++) if (GROUP_RULES[i][1].test(text)) return GROUP_RULES[i][0]; return "Other"; }
-  // no money in binder text (field staff read the binder, not invoices): the note is left out, amounts and check numbers cut
-  function scrub(t){ return String(t || "").replace(/(?:US)?\$\s?-?[\d,]+(?:\.\d+)?/gi, "").replace(/\b(?:check|chk|ck)\s*(?:no\.?|#)?\s*\d+/gi, "")
-    .replace(/\b(?:balance|paid|amount|total|due|deposit|retainage)\b[^·;,\n]*/gi, "").replace(/\s{2,}/g, " ").replace(/(\s*[·;,]\s*)+$/g, "").trim(); }
-  function invText(inv){ return [inv.category, inv.description].filter(Boolean).map(scrub).filter(Boolean).join(" · "); }
+  // no money in binder text (field staff and the client read the binder, not invoices; Codex R6-01). Cut, in any currency
+  // or number style: symbols and codes with an amount ($, US$, USD, EUR, €, £, CAD...), amounts with cents (1200.00,
+  // 1.234,56), rates and unit prices ("45/hr", "@ 65", "12 each", "per sq ft"), check numbers, and everything after a money
+  // word up to the next separator (price, cost, rate, total, paid, balance, terms...). Model numbers (letters and digits
+  // in one token, e.g. AB123, T30IB100SP) are kept. When in doubt the text is cut, never kept.
+  var CUR = "(?:US\\$|C\\$|A\\$|\\$|€|£|¥|\\b(?:USD|CAD|EUR|GBP|MXN|AUD|dollars?|dlls?|euros?|bucks)\\b)";
+  var NUM = "-?\\d[\\d.,' ]*\\d|-?\\d";
+  var TAIL = "(?:\\s*(?:each|ea\\.?|apiece|per\\s+\\w+|\\/\\s*\\w+))?";
+  var MONEY_RX = [
+    new RegExp("(?:\\b(?:at|for|@)\\s+)?" + CUR + "\\s*(?:" + NUM + ")(?:\\s*(?:k|m|mm)\\b)?" + TAIL, "gi"),
+    new RegExp("(?:\\b(?:at|for|@)\\s+)?(?:" + NUM + ")\\s*" + CUR + TAIL, "gi"),
+    new RegExp("(?:^|[^A-Za-z0-9])-?\\d{1,3}(?:[.,' ]\\d{3})*[.,]\\d{2}(?![\\d])(?!\\s*(?:gpf|gpm|gal|in\\b|inch|\\x22|mm\\b|cm\\b|ft\\b|ton|kw|kva|v\\b|volt|w\\b|watt|btu|amp|hp\\b|cfm|psi|lbs?\\b|%))", "gi"),
+    new RegExp("(?:^|[^A-Za-z0-9])-?\\d+[.,]\\d{2}(?![\\d])(?!\\s*(?:gpf|gpm|gal|in\\b|inch|\\x22|mm\\b|cm\\b|ft\\b|ton|kw|kva|v\\b|volt|w\\b|watt|btu|amp|hp\\b|cfm|psi|lbs?\\b|%))", "gi"),
+    /@\s*-?\d[\d.,]*/g,
+    /\b\d[\d.,]*\s*(?:\/|per)\s*(?:hr|hour|h|day|week|wk|month|mo|each|ea|unit|sf|sq\.?\s*ft|lf|ft|piece|pc|visit)\b/gi,
+    /\b\d[\d.,]*\s*(?:each|ea\.?)(?=\W|$)/gi,
+    /\b(?:check|chk|ck|cheque|ach|wire|confirmation|conf)\s*(?:no\.?|number|#)?\s*:?\s*\d+/gi
+  ];
+  var MONEY_WORD = /\b(?:balance|paid|payment|pmt|amount|amt|total|sub-?total|due|deposit|retainage|retention|price[ds]?|pricing|cost[s]?|rate[s]?|fee[s]?|charge[s]?|tax(?:es)?|discount|credit|invoice total|unit price|labor rate|hourly|net\s?\d+|terms|markup|margin|precio|costo|pago|saldo|importe)\b(?:[^·;,\n|]|,(?=\d))*/gi;
+  function scrub(t){
+    var s = String(t == null ? "" : t);
+    MONEY_RX.forEach(function(rx){ s = s.replace(rx, function(m){ var c = m.charAt(0); return /[A-Za-z0-9@$€£¥\-]/.test(c) ? " " : c + " "; }); });
+    s = s.replace(MONEY_WORD, " ");
+    return s.replace(/\s{2,}/g, " ").replace(/\s+([·;,])/g, "$1").replace(/^[\s·;,:\-]+|[\s·;,:\-@]+$/g, "").trim();
+  }
+  // invoice text is the riskiest source, so suggestions also drop bare numbers of 3+ digits standing on their own
+  // ("Faucet 63043LF 1250": probably a price). Kept: numbers inside a model token, and numbers followed by a unit or
+  // "series" (Andersen 400 Series). A person can type the number back on the row if it was not money.
+  function scrubInv(t){ return scrub(scrub(t).replace(/(^|[^A-Za-z0-9\-\/#.,])\d{1,3}(?:,\d{3})+(?![A-Za-z0-9])|(^|[^A-Za-z0-9\-\/#.,])\d{3,}(?![A-Za-z0-9\-\/]|\s*(?:series|gpf|gpm|gal|in\b|inch|mm\b|cm\b|ft\b|ton|kw|v\b|w\b|btu|amp|hp\b|cfm|psi|lbs?\b|sf\b|sq))/gi,
+    function(m, a, b){ return (a || b || "") + " "; })); }
+  // a last check used by tests and the PDF: does text still look like money?
+  function hasMoney(t){ var s = String(t || ""); return MONEY_RX.some(function(rx){ rx.lastIndex = 0; var r = rx.test(s); rx.lastIndex = 0; return r; }) || (function(){ MONEY_WORD.lastIndex = 0; var r = MONEY_WORD.test(s); MONEY_WORD.lastIndex = 0; return r; })(); }
+  function invText(inv){ return [inv.category, inv.description].filter(Boolean).map(scrubInv).filter(Boolean).join(" · "); }
   function keyed(rows){ var k = {}; (rows || []).forEach(function(r){ if (r && r.sourceKey) k[r.sourceKey] = r; }); return k; }
   function teamNames(rows){ var k = {}; (rows || []).forEach(function(r){ if (r && r.kind === "team" && r.status !== "dismissed" && r.company) k[norm(r.company)] = 1; }); return k; }
   // products: an invoice whose words carry a model number, or whose category / words name a product trade
@@ -66,7 +95,7 @@ var CB = (function(){
       var text = invText(inv), ms = models(text), g = groupOf(text + " " + (inv.vendor || ""));
       if (!ms.length && g === "Other") return;
       if (!ms.length && !/appliance|fixture|equipment|window|door|fireplace|faucet|toilet|heat pump|light/i.test(text)) return;
-      out.push({kind:"product", status:"suggested", sourceKey:key, group:g, item:clean(scrub(inv.description) || scrub(inv.category) || inv.vendor, 160), location:"",
+      out.push({kind:"product", status:"suggested", sourceKey:key, group:g, item:clean(scrubInv(inv.description) || scrubInv(inv.category) || inv.vendor, 160), location:"",
         model:ms.join(", "), description:clean(text, 400), supplier:clean(inv.vendor, 160), serial:"",
         source:{kind:"invoice", id:inv.id, no:clean(inv.invoiceNo, 60), vendor:clean(inv.vendor, 160), date:clean(inv.invoiceDate, 10)}});
     });
@@ -80,7 +109,7 @@ var CB = (function(){
       if (!n || seen[n] || names[n] || ownCrew(v)) return;
       var key = "vendor:" + n; if (have[key]) return;
       seen[n] = 1;
-      var scopes = (invoices || []).filter(function(x){ return norm(x.vendor) === n; }).map(function(x){ return clean(scrub(x.category) || scrub(x.description), 80); }).filter(Boolean);
+      var scopes = (invoices || []).filter(function(x){ return norm(x.vendor) === n; }).map(function(x){ return clean(scrubInv(x.category) || scrubInv(x.description), 80); }).filter(Boolean);
       var uniq = []; scopes.forEach(function(s){ if (uniq.indexOf(s) < 0) uniq.push(s); });
       out.push({kind:"team", status:"suggested", sourceKey:key, group:inv.supplierGroup ? "Suppliers" : "Other", company:v, role:"", address:"",
         scope:uniq.slice(0, 3).join("; "), contacts:[], warranty:"", source:{kind:"invoice", vendor:v}});
@@ -98,9 +127,9 @@ var CB = (function(){
     if (!r || KINDS.indexOf(r.kind) < 0) return null;
     var o = {kind:r.kind, status:r.status === "suggested" || r.status === "dismissed" ? r.status : "confirmed", order:Number(r.order) || 0};
     FIELDS[r.kind].forEach(function(f){
-      if (f === "contacts") o.contacts = (Array.isArray(r.contacts) ? r.contacts : []).slice(0, 20).map(function(c){ return {name:clean(c.name, 160), title:clean(c.title, 160), phone:clean(c.phone, 60), email:clean(c.email, 160)}; });
+      if (f === "contacts") o.contacts = (Array.isArray(r.contacts) ? r.contacts : []).slice(0, 20).map(function(c){ return {name:clean(scrub(c.name), 160), title:clean(scrub(c.title), 160), phone:clean(c.phone, 60), email:clean(c.email, 160)}; });
       else if (f === "inBinder") o.inBinder = !!r.inBinder;
-      else o[f] = clean(r[f]);
+      else o[f] = clean(scrub(r[f]));
     });
     if (r.sourceKey) o.sourceKey = clean(r.sourceKey, 200);
     if (r.source && typeof r.source === "object") o.source = {kind:clean(r.source.kind, 20), id:clean(r.source.id, 200), no:clean(r.source.no, 60), vendor:clean(r.source.vendor, 160), date:clean(r.source.date, 10)};
@@ -118,7 +147,9 @@ var CB = (function(){
   }
   // what is printed: confirmed rows only, grouped in binder order; rooms in the order they were first added
   function model(rows){
-    var live = (rows || []).filter(function(r){ return r && r.status !== "suggested" && r.status !== "dismissed"; });
+    // rows are tidied (money cut) again on the way to the screen and PDF, so rows saved before the money rule print clean
+    var live = (rows || []).filter(function(r){ return r && r.status !== "suggested" && r.status !== "dismissed"; }).map(function(r){
+      var t = tidy(r); if (!t) return null; t.id = r.id; if (r.updatedAt) t.updatedAt = r.updatedAt; return t; }).filter(Boolean);
     function groups(kind, order, field){
       var list = byOrder(live.filter(function(r){ return r.kind === kind; }), order, field), out = [], at = {};
       list.forEach(function(r){ var g = r[field] || "Other"; if (!(g in at)){ at[g] = out.length; out.push({name:g, rows:[]}); } out[at[g]].rows.push(r); });
@@ -134,7 +165,7 @@ var CB = (function(){
   }
   function gap(s){ s = String(s == null ? "" : s).trim(); return s || "To be confirmed"; }
   return {KINDS:KINDS, TEAM_GROUPS:TEAM_GROUPS, PRODUCT_GROUPS:PRODUCT_GROUPS, FIELDS:FIELDS, models:models, groupOf:groupOf, norm:norm,
-    productSuggestions:productSuggestions, teamSuggestions:teamSuggestions, parseContacts:parseContacts, contactsText:contactsText,
+    productSuggestions:productSuggestions, scrub:scrub, scrubInv:scrubInv, hasMoney:hasMoney, teamSuggestions:teamSuggestions, parseContacts:parseContacts, contactsText:contactsText,
     tidy:tidy, model:model, gap:gap};
 })();
 `;
