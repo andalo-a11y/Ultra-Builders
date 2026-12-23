@@ -39,6 +39,7 @@ import { DRAWDRAFT_SCRIPT, withDrawDraft } from "@/hub/drawdraft";
 import { TOPBAR_SCRIPT } from "@/hub/topbar";
 import { TRANSLATE_SCRIPT } from "@/hub/translate";
 import { GUARDS_SCRIPT } from "@/hub/guards";
+import { KEEP_SCRIPT, withKeep } from "@/hub/keep";
 import { asset, assetFile, splitMain, withSpeed, type HubAsset } from "@/hub/speed";
 
 // The Hub page with the Job Cost tab added (office roles only). null if the artifact changed the
@@ -82,7 +83,7 @@ const HUB_GUEST = withCalFix(withFitTables(withDocPhone(withFactsHeader(withPlan
 // split (the artifact changed shape), `shell` is the whole page and `main` is null (the page then loads as before).
 export interface HubVariant { shell: string; main: HubAsset | null }
 // The speed hooks (src/hub/speed.ts) go on last, after every other tab and fix has found its own text.
-const variant = (html: string, name: string): HubVariant => { const h = withSpeed(html); return splitMain(h, name) ?? { shell: h, main: null }; };
+const variant = (html: string, name: string): HubVariant => { const h = withKeep(withSpeed(html)); return splitMain(h, name) ?? { shell: h, main: null }; };
 const maybe = (html: string | null, name: string) => (html === null ? null : variant(html, name));
 export const PAGE_BASE = variant(HUB_BASE, "hub");
 export const PAGE_JOBCOST = maybe(HUB_WITH_JOBCOST, "hub-office");
@@ -100,6 +101,8 @@ export function staffPage(money: boolean, jobCost: boolean, estimator: boolean) 
 
 // The extra scripts the website adds at the end of the page, as files.
 export const JS = {
+  // long lists keep the place, presses survive redraws, one press finishes a punch item (src/hub/keep.ts, owner 2026-12-23)
+  keep: asset("keep", KEEP_SCRIPT),
   i18n: asset("i18n", HUB_I18N_SCRIPT),
   jobcost: asset("jobcost", JOBCOST_SCRIPT),
   estimator: asset("estimator", ESTIMATOR_TAB_SCRIPT),
@@ -159,7 +162,7 @@ export function staffBundle(v: HubVariant, f: BundleFlags): HubAsset {
   const key = `all-${i >= 0 ? i : "x"}${f.jobCost ? "j" : ""}${f.estimator ? "e" : ""}${f.drawDraft ? "d" : ""}${f.share ? "s" : ""}${f.assistant ? "a" : ""}`;
   let a = built.get(key);
   if (!a) {
-    a = joined(key, [i >= 0 && v.main, JS.bills, JS.i18n, f.jobCost && JS.jobcost, f.estimator && JS.estimator, f.drawDraft && JS.drawDraft, "@book",
+    a = joined(key, [i >= 0 && v.main, JS.keep, JS.bills, JS.i18n, f.jobCost && JS.jobcost, f.estimator && JS.estimator, f.drawDraft && JS.drawDraft, "@book",
       JS.nav, "@nav", JS.sortable, JS.layout, JS.board, JS.addProject, "@clock", JS.picker, JS.selects, JS.invlist, JS.all, JS.attach, JS.notes, JS.needs,
       JS.translate, JS.guards, "@people", f.share && JS.share, JS.topbar, f.assistant && JS.assistant, JS.fit]);
     built.set(key, a);
@@ -170,7 +173,7 @@ export function staffBundle(v: HubVariant, f: BundleFlags): HubAsset {
 export function guestBundle(): HubAsset {
   const key = PAGE_GUEST.main ? "all-g" : "all-gx";
   let a = built.get(key);
-  if (!a) { a = joined(key, [PAGE_GUEST.main, JS.i18n, JS.nav, JS.picker, JS.selects, JS.attach, JS.notes, "@people", "@portal", JS.fit]); built.set(key, a); }
+  if (!a) { a = joined(key, [PAGE_GUEST.main, JS.keep, JS.i18n, JS.nav, JS.picker, JS.selects, JS.attach, JS.notes, "@people", "@portal", JS.fit]); built.set(key, a); }
   return a;
 }
 // A bundle asked for by name on a server copy that hasn't built it yet: build it from the name (same code everywhere, so

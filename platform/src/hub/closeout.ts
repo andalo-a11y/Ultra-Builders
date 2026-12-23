@@ -182,7 +182,7 @@ function draw(){
   if (!CB_EDIT) s.appendChild(mk("p", "muted", T("Read only: the office keeps the binder up to date.")));
   if (sug.length) s.appendChild(suggestBox(sug));
   SEC.forEach(function(d){ s.appendChild(section(d)); });
-  window.scrollTo(0, y);
+  window.scrollTo({top:y, behavior:"instant"});
 }
 function suggestBox(list){
   var box = mk("section", "cb-sec cb-sug"), h = mk("header");

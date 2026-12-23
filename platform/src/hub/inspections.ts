@@ -276,7 +276,7 @@ function draw(){
   }
   var sticky = mk("div", "ub-in-add-sticky"), sb = mk("button", "btn btn-primary", L("add", null, "+ Inspection")); sb.type = "button";
   sb.addEventListener("click", function(){ openSheet(null); }); sticky.appendChild(sb); root.appendChild(sticky);
-  clear(s); s.appendChild(root); window.scrollTo(0, y);
+  clear(s); s.appendChild(root); window.scrollTo({top:y, behavior:"instant"});
 }
 
 // ---------- the sheet (one inspection, every detail) ----------

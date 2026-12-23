@@ -613,7 +613,7 @@ function draw(force){
     root.appendChild(day);
   }
   if (st.mode === "day") drawDay(root); else if (st.mode === "list") drawList(root); else if (st.mode === "all") drawAll(root); else drawUps(root);
-  clear(s); s.appendChild(root); if (force) window.scrollTo(0, y);
+  clear(s); s.appendChild(root); if (force) window.scrollTo({top:y, behavior:"instant"});
 }
 // the page calls this on every render (src/hub/page.ts render())
 window.__ubDailyLog = function(pid, view){

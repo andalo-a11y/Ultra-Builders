@@ -153,6 +153,8 @@ suite leads node scripts/rehearsal/leads.cjs
 suite messages node scripts/rehearsal/messages.cjs
 suite translation node scripts/rehearsal/translation.cjs
 suite markup node scripts/rehearsal/markup.cjs
+# long lists keep the person's place, presses always count, one press finishes a punch item (owner, 2026-12-23)
+suite keep-place node scripts/rehearsal/keep-place.cjs
 # Plans tab in the Hub + AI takeoff queue (0044, owner 2026-12-09): upload → sheets prepared → grid by set/revision,
 # viewer and back, field/phone 2 across, sub portal sees shared sets only; Start takeoff, worker next/check/finish (no API)
 suite plans node scripts/rehearsal/plans.cjs
