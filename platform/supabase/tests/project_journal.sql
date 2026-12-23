@@ -292,6 +292,17 @@ select pg_temp.blocked($q$update public.project_journal set state = 'shared', wi
 select pg_temp.blocked($q$delete from public.project_journal where company_id = pg_temp.co() and state = 'withdrawn'$q$, '6 the record was deleted');
 select pg_temp.blocked($q$insert into public.project_journal (company_id, project_ref, day, state, body) values (pg_temp.co(), 'j1', pg_temp.d1(), 'shared', 'two at once')$q$, '6 two live rows for one day');
 select pg_temp.allowed($q$update public.project_journal set set_by = null, withdrawn_by = null where company_id = pg_temp.co()$q$, '6 a person who is deleted (their id goes blank) is blocked by the journal');
+-- what an independent review found (2026-12-23)
+insert into public.daily_logs (company_id, project_ref, log_date, state, work_text) values (pg_temp.co(), 'j1', pg_temp.d2() - 5, 'submitted', 'Sub poured slab, sloppy'), (pg_temp.co(), 'j1', pg_temp.d2() - 6, 'draft', 'not sent');
+insert into public.hub_docs (company_id, path, parent, doc_id, data, money) values
+ (pg_temp.co(),'projects/j1/photos/half','projects/j1/photos','half', jsonb_build_object('date',(pg_temp.d2() - 7)::text,'thumbs', jsonb_build_array(jsonb_build_object('f','/_blob/aa110000aa110000aa110000aa110004'))), false);
+create temp table jd as select null::jsonb j; grant all on jd to authenticated;
+set role authenticated; select pg_temp.login('e9100000-0000-0000-0000-0000000000a1');
+update jd set j = public.journal_days(pg_temp.co(), 'j1', pg_temp.d2() - 8, pg_temp.d1());
+reset role;
+select pg_temp.check((select x->>'text' from jd, jsonb_array_elements(j->'days') x where x->>'day' = (pg_temp.d2() - 5)::text) = 'Work on site.', '6 a day with only a sent daily log is missing, or its words went into the client text');
+select pg_temp.check((select not (j->'waiting' @> to_jsonb((pg_temp.d2() - 6)::text)) and not (j->'waiting' @> to_jsonb((pg_temp.d2() - 7)::text)) and j->'waiting' @> to_jsonb((pg_temp.d2() - 5)::text) from jd), '6 a day that shows nothing waits for approval');
+select pg_temp.check((select count(*) from private.jn_keys(pg_temp.co(), 'j1') k where k like '%-02-31') = 0, '6 a day that does not exist is offered');
 -- midnight: 11:30 pm Denver belongs to that day, not the next one in UTC
 insert into public.time_entries (company_id, user_id, project_ref, project_name, clock_in, clock_out, break_min, work, notes) values
  (pg_temp.co(),'e9100000-0000-0000-0000-0000000000a3','k1','K job', (pg_temp.d2() + time '23:30') at time zone 'America/Denver', (pg_temp.d2() + time '23:50') at time zone 'America/Denver', 0, '{paint}', '');

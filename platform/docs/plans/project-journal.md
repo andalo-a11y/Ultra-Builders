@@ -68,6 +68,11 @@ An AI-written version could come later using the existing "Draft it for me" butt
 - **Changed from the first plan** (after comparing with an independent Claude design, not Codex): a separate table instead
   of adding to `client_updates`, whose rules (title, day range, drafts, locks) would have had to be loosened; and photos
   must belong to that day, not just to the project.
+- **Independent Claude review** (not Codex, 2026-12-23), all fixed and tested: switching projects kept the old project's
+  Journal (an approval would have gone to the wrong job); words typed but never shared looked shared; a day with only a
+  sent daily log was missing; a day could wait for approval with nothing to approve; a photo moved to another day blocked
+  sharing again; a client's read error looked like an empty Journal; weather now shows in the week too. Month view with two
+  years of photos: about 260 ms before, about 40 ms after (practice database).
 - **Where:** the first choice in the Daily Log tab for the office; the crew still opens on today's log to fill in. Clients
   see it as "Journal" (the Updates screen).
 - **The signed daily log stays** behind a "Full log" button on each day. It is the locked record for delays and change

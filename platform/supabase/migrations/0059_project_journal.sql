@@ -59,6 +59,9 @@ begin
 end $$;
 create trigger project_journal_lock before update or delete on public.project_journal for each row execute function private.jn_lock();
 
+-- finding a day's photo record without opening every photo record of the job
+create index hub_docs_photo_day on public.hub_docs (company_id, parent, (data->>'date')) where parent like 'projects/%/photos';
+
 alter table public.project_journal enable row level security;
 revoke all on public.project_journal from public, anon, authenticated;
 grant select on public.project_journal to authenticated;
@@ -73,10 +76,11 @@ language sql stable security definer set search_path = '' as $$
     select x.d, array_agg(x.id order by x.doc_id, x.o) ids from (
       select distinct on (y.d, y.id) y.d, y.id, y.doc_id, y.o from (
         select days.d, substr(t.v->>'f', 8) id, p.doc_id, t.o
-          from public.hub_docs p join days on days.t = p.data->>'date',
-               jsonb_array_elements(case when jsonb_typeof(p.data->'thumbs') = 'array' then p.data->'thumbs' else '[]'::jsonb end) with ordinality t(v, o)
-         where p.company_id = cid and p.parent = 'projects/' || ref || '/photos' and not p.money
-           and coalesce(t.v->>'f', '') ~ '^/_blob/[0-9a-f]{32}$') y
+          from days cross join lateral (   -- day by day through the index (offset 0), so other days' photos stay closed
+                 select q.doc_id, case when jsonb_typeof(q.data->'thumbs') = 'array' then q.data->'thumbs' else '[]'::jsonb end thumbs from public.hub_docs q
+                  where q.company_id = cid and q.parent = 'projects/' || ref || '/photos' and q.parent like 'projects/%/photos' and q.data->>'date' = days.t and not q.money offset 0) p,
+               jsonb_array_elements(p.thumbs) with ordinality t(v, o)
+         where coalesce(t.v->>'f', '') ~ '^/_blob/[0-9a-f]{32}$') y
       order by y.d, y.id, y.doc_id, y.o) x
       join public.hub_files f on f.company_id = cid and f.id = x.id and f.stored and not f.money and not f.office_only
      group by x.d),
@@ -96,12 +100,14 @@ language sql stable security definer set search_path = '' as $$
       from public.hub_docs x join days on days.t = left(coalesce(x.data->>'doneAt', ''), 10)
      where x.company_id = cid and x.parent = 'projects/' || ref || '/punch' and not x.money and x.data->>'status' = 'done'
      group by days.d)
+  -- a foreman's daily log that was sent: the day shows, its words never go into the client's text
   select days.d, coalesce(ph.ids, '{}'), coalesce(tm.work, '{}'), coalesce(tm.crew, 0),
          coalesce((select array_agg(ev.title order by ev.doc_id) from ev where ev.d = days.d and ev.kind = 'inspection' and ev.title <> ''), '{}'),
          coalesce((select array_agg(ev.title order by ev.doc_id) from ev where ev.d = days.d and ev.kind = 'delivery' and ev.title <> ''), '{}'),
          coalesce(pu.titles, '{}')
     from days left join ph on ph.d = days.d left join tm on tm.d = days.d left join pu on pu.d = days.d
    where ph.ids is not null or tm.crew is not null or pu.titles is not null or exists (select 1 from ev where ev.d = days.d)
+      or exists (select 1 from public.daily_logs l where l.company_id = cid and l.project_ref = ref and l.log_date = days.d and l.state <> 'draft')
 $$;
 
 create or replace function private.jn_and(a text[])
@@ -138,16 +144,18 @@ create or replace function private.jn_keys(cid uuid, ref text)
 returns setof text language sql stable security definer set search_path = '' as $$
   select k from (
     select p.data->>'date' k from public.hub_docs p
-     where p.company_id = cid and p.parent = 'projects/' || ref || '/photos' and not p.money
-       and jsonb_typeof(p.data->'thumbs') = 'array' and jsonb_array_length(p.data->'thumbs') > 0
+     where p.company_id = cid and p.parent = 'projects/' || ref || '/photos' and p.parent like 'projects/%/photos' and not p.money
+       and case when jsonb_typeof(p.data->'thumbs') = 'array' then jsonb_array_length(p.data->'thumbs') else 0 end > 0
     union select (e.clock_in at time zone 'America/Denver')::date::text from public.time_entries e where e.company_id = cid and e.project_ref = ref
     union select left(x.data->>'doneAt', 10) from public.hub_docs x
      where x.company_id = cid and x.parent = 'projects/' || ref || '/punch' and not x.money and x.data->>'status' = 'done'
     union select case when v.data->>'type' = 'inspection' then coalesce(nullif(v.data->>'resultDate', ''), v.data->>'date') else v.data->>'date' end from public.hub_docs v
      where v.company_id = cid and v.parent = 'projects/' || ref || '/events' and not v.money and v.data->>'type' in ('inspection', 'delivery')
        and v.data->>'status' = 'done' and coalesce(v.data->>'stage', '') in ('', 'passed')
+    union select l.log_date::text from public.daily_logs l where l.company_id = cid and l.project_ref = ref and l.state <> 'draft'
     union select j.day::text from public.project_journal j where j.company_id = cid and j.project_ref = ref and j.state <> 'withdrawn') q
-  where k ~ '^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$' and k <= private.dl_today()::text
+  -- only real days (a record can say "2026-02-31")
+  where k in (select g::date::text from generate_series('2020-01-01'::timestamp, private.dl_today()::timestamp, interval '1 day') g)
 $$;
 
 create or replace function private.jn_weather(cid uuid, ref text, d date)
@@ -189,9 +197,8 @@ begin
     'prev', (select max(k) from unnest(ks) k where k < p_from::text),
     'next', (select min(k) from unnest(ks) k where k > p_to::text),
     'last', (select max(k) from unnest(ks) k),
-    'waiting', case when mgr then (select coalesce(jsonb_agg(k order by k), '[]'::jsonb) from unnest(ks) k
-        where k >= (t - 30)::text and k < t::text
-          and not exists (select 1 from public.project_journal j where j.company_id = p_company and j.project_ref = p_ref and j.day::text = k and j.state <> 'withdrawn')) end);
+    'waiting', case when mgr then (select coalesce(jsonb_agg(f.day order by f.day), '[]'::jsonb) from private.jn_facts(p_company, p_ref, t - 30, t - 1) f
+        where not exists (select 1 from public.project_journal j where j.company_id = p_company and j.project_ref = p_ref and j.day = f.day and j.state <> 'withdrawn')) end);
 end $$;
 
 -- ======================================================================= approving (owner / admin / office)

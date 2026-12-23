@@ -29,5 +29,7 @@ export async function GET(request: NextRequest) {
     if (error.code === "PGRST202" || error.code === "42883") return NextResponse.json({ off: true }, { headers: NO_STORE });
     return NextResponse.json({ error: "not allowed" }, { status: 403, headers: NO_STORE });
   }
-  return NextResponse.json({ rows: Array.isArray(data) ? data : [], ...(Array.isArray(journal.data) ? { days: journal.data } : {}) }, { headers: NO_STORE });
+  // before 0059 there is no Journal; any other error is said, so a client never reads "nothing here" by mistake
+  const jerr = !!journal.error && journal.error.code !== "PGRST202" && journal.error.code !== "42883";
+  return NextResponse.json({ rows: Array.isArray(data) ? data : [], ...(Array.isArray(journal.data) ? { days: journal.data } : jerr ? { daysError: true } : {}) }, { headers: NO_STORE });
 }

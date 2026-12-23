@@ -35,6 +35,7 @@ const photos = (id, day, ids) => H.seed("photos", id, { date: day, count: ids.le
 const rows = (st) => Number(sql(`select count(*) from project_journal where company_id = '${CO_ID}' and state = '${st}'`));
 const shot = (p, n, full = true) => p.screenshot({ path: SH + "jn-" + n + ".png", fullPage: full }).catch(() => {});
 const text = async (p, s) => ((await p.locator(s).count()) ? await p.locator(s).first().innerText().catch(() => "") : "").replace(/\s+/g, " ");
+const OTHER = "150-fox-farm";
 const J = "#v-dailylog .jn", C = "#v-updates .jn";
 let saved = {}, portal = {};
 const others = `company_id = '${CO_ID}' and project_ref = '${PROJ}'`;
@@ -91,6 +92,7 @@ async function open(p, tab, sel) {
   await p.evaluate((t) => { const b = document.querySelector(`.side-btn[data-tab="${t}"]`); if (b && b.getAttribute("aria-selected") !== "true") b.click(); }, tab);
   await waitFor(async () => (await p.locator(sel + " .jn-card h3").count()) > 0, 12000); await sleep(400);
 }
+const switchTo = async (p, id) => { await p.evaluate((x) => window.__ubNeedsNav.openProject(x), id); await sleep(1200); await p.evaluate(() => document.querySelector('.side-btn[data-tab="dailylog"]').click()); };
 const seg = async (p, root, v) => { await p.locator(root + " .jn-seg button").nth(["day", "week", "month"].indexOf(v)).click(); await sleep(700); };
 const fits = (p) => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
 const small = (p, root) => p.evaluate((r) => [...document.querySelectorAll(r + " button")].filter((b) => { const x = b.getBoundingClientRect(); return x.width && (x.width < 43.5 || x.height < 43.5); }).map((b) => b.className + Math.round(b.getBoundingClientRect().width) + "x" + Math.round(b.getBoundingClientRect().height)).slice(0, 5), root);
@@ -170,6 +172,13 @@ const press = async (p, root, name) => { await p.locator(root).getByRole("button
     check("Earlier skips empty months", hops <= 2 && (await o.locator(J + " button.jn-d").count()) >= 1, String(hops));
     await seg(o, J, "day"); await press(o, J, "Full daily log"); await waitFor(async () => (await o.locator("#v-dailylog input[type=date]").count()) > 0, 5000);
     check("Full daily log opens that day's log", (await o.locator("#v-dailylog input[type=date]").inputValue()) === OLD);
+    // ---- 6b. found by an independent review (2026-12-23)
+    await toDay(o, J, D1); await press(o, J, "Change"); await o.locator(J + " textarea").fill("Never shared words"); await seg(o, J, "week"); const wt = await text(o, J);
+    await seg(o, J, "day"); check("Changes that were never shared don't show as shared", !/Never shared words/.test(wt + (await text(o, J))) && /Framed the north wall\./.test(await text(o, J)));
+    await switchTo(o, OTHER); await sleep(1800);
+    const ot = await text(o, J);
+    check("Switching projects switches the Journal", (await o.evaluate(() => window.__hubAPI.pid)) === OTHER && !/Framed the north wall|Drywall work/.test(ot) && /Month/.test(ot), ot.slice(0, 200));
+    await switchTo(o, PROJ); await sleep(1500);
     // ---- 7. the client, computer and phone
     await open(c, "updates", C); const ct = await text(c, C); await shot(c, "4-client-month");
     check("Client: the Journal, no approving, no waiting", !/waiting|Approve|Only your team|Yellow/.test(ct), ct.slice(0, 160));

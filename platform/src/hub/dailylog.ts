@@ -606,7 +606,7 @@ function go(date){ st.date = date; st.data = null; st.f = null; st.err = ""; st.
 var drawn = "";
 function draw(force){
   var s = sec(); if (!s || s.hidden || !st.pid) return;
-  if (st.mode === "journal" && !force && s.querySelector(".jn")){ theJournal().tick(); return; }   /* it redraws itself, so half-typed text stays */
+  if (st.mode === "journal" && !force && s.querySelector(".jn") && theJournal().pid() === st.pid){ theJournal().tick(); return; }   /* it redraws itself, so half-typed text stays */
   var key = JSON.stringify([st.pid, st.date, st.mode, st.data && st.data.log, !!st.data, st.err]); if (!force && key === drawn) return; drawn = key;
   var y = window.scrollY, root = mk("div", "ub-dl-stack");
   var bar = mk("div", "toolbar ub-dl-bar"), g = mk("div", "grow"); g.appendChild(mk("h2", null, L("title")));
@@ -698,7 +698,7 @@ function load(pid, force){
   getJ(url).then(function(x){ st.busy = false; st.at = Date.now(); if (st.pid !== pid) return;
     if (x.j.off){ st.off = true; var b = document.querySelector('.side-btn[data-tab="updates"]'); if (b) b.classList.add("ub-dl-off"); return; }
     if (!x.ok || !Array.isArray(x.j.rows)){ st.err = true; draw(); return; }
-    st.err = false; var was = JSON.stringify([st.rows, st.days]); st.rows = x.j.rows; st.days = Array.isArray(x.j.days) ? x.j.days : null; if (was !== JSON.stringify([st.rows, st.days])){ draw(); jn.tick(true); } }).catch(function(){ st.busy = false; st.err = true; draw(); });
+    st.err = false; var was = JSON.stringify([st.rows, st.days]); st.rows = x.j.rows; st.days = Array.isArray(x.j.days) ? x.j.days : x.j.daysError ? st.days : null; var bad = !!x.j.daysError; if (bad !== !!st.jerr){ st.jerr = bad; was = ""; } if (was !== JSON.stringify([st.rows, st.days])){ draw(); jn.tick(true); } }).catch(function(){ st.busy = false; st.err = true; draw(); });
 }
 // the Journal: approved days only, all of them already here (0059)
 function near(l, from, to, up){ var f = l.filter(function(x){ return up ? x.day > to : x.day < from; }); return f.length ? (up ? f[0].day : f[f.length - 1].day) : null; }
@@ -711,8 +711,9 @@ function draw(){
   g.appendChild(mk("h2", null, L("gTitle"))); g.appendChild(mk("span", "muted", L("gIntro"))); bar.appendChild(g); root.appendChild(bar);
   if (st.err && !st.rows) root.appendChild(mk("div", "ub-dl-banner bad", L("failed")));
   else if (!st.rows) root.appendChild(mk("p", "mut", L("loading")));
-  else if (!st.rows.length && !(st.days || []).length){ var e = mk("div", "ub-dl-box"); e.appendChild(mk("h3", null, L("gNone"))); e.appendChild(mk("p", "mut", L("gNoneP"))); root.appendChild(e); }
+  else if (!st.rows.length && !(st.days || []).length && !st.jerr){ var e = mk("div", "ub-dl-box"); e.appendChild(mk("h3", null, L("gNone"))); e.appendChild(mk("p", "mut", L("gNoneP"))); root.appendChild(e); }
   else {
+  if (st.jerr) root.appendChild(mk("div", "ub-dl-banner bad", L("failed")));
   var jh = null; if ((st.days || []).length){ jh = mk("div"); root.appendChild(jh); if (st.rows.length) root.appendChild(mk("h2", null, L("gPosts"))); }
   st.rows.forEach(function(u){
     var b = mk("article", "ub-dl-box ub-up-card"); b.appendChild(mk("h3", null, u.title));

@@ -87,9 +87,11 @@ function journal(o){
   }
   function go(day, view){ s.day = day; if (view) s.view = view; s.editing = ""; s.err = ""; keep(); load(); }
   function rec(day){ var l = s.d ? s.d.days : []; for (var i = 0; i < l.length; i++) if (l[i].day === day) return l[i]; return null; }
-  function ed(x){ return s.ed[x.day] || {}; }
+  /* a shared day shows what the client has; typed or unticked changes show only while it is being changed */
+  function ed(x){ return x.shared && s.editing !== x.day ? {} : s.ed[x.day] || {}; }
   function bodyOf(x){ var e = ed(x); return e.body != null ? e.body : x.shared ? x.shared.body : x.text; }
-  function idsOf(x){ var e = ed(x); return e.ids || (x.shared ? x.shared.photos : (x.photos || []).slice(0, 12)); }
+  function idsOf(x){ var e = ed(x), all = x.photos || [], l = e.ids || (x.shared ? x.shared.photos : all.slice(0, 12));
+    return s.editing === x.day && s.view === "day" ? l.filter(function(id){ return all.indexOf(id) >= 0; }) : l; }   /* a photo since moved to another day can't be shared with this one */
   function pic(id){ var i = mk("img"), u = "/_blob/" + id; i.alt = ""; i.loading = "lazy"; i.decoding = "async"; i.src = window.ubT ? window.ubT(u) : u; return i; }
   function btn(t, cls, fn){ var b = mk("button", "jn-b" + (cls ? " " + cls : ""), t); b.type = "button"; if (fn) b.addEventListener("click", fn); return b; }
   function dayName(d){ try { return pd(d).toLocaleDateString(LOC(), {weekday:"long", month:"long", day:"numeric"}); } catch(e){ return d; } }
@@ -106,7 +108,7 @@ function journal(o){
   }
   function errMsg(e){ return e && (e.code === "bad" || e.code === "denied") && e.message ? e.message : J("failed"); }
   function out(x){ return {day:x.day, body:bodyOf(x), photos:idsOf(x), count:x.count || 0, replaces:x.id || null}; }
-  function mark(day, state, id, what){ var x = rec(day); if (!x) return; x.state = state; x.id = id; if (what) x.shared = {body:what.body, photos:what.photos, more:0}; else delete x.shared;
+  function mark(day, state, id, what){ var x = rec(day); if (!x) return; if (state !== "shared") delete s.ed[day]; x.state = state; x.id = id; if (what) x.shared = {body:what.body, photos:what.photos, more:0}; else delete x.shared;
     if (s.d.waiting) s.d.waiting = s.d.waiting.filter(function(d){ return d !== day; }); }
   function share(list){
     var pid = s.pid, days = list.map(out), again = list.some(function(x){ return x.shared; });
@@ -184,7 +186,7 @@ function journal(o){
     l.forEach(function(x){
       var ids = idsOf(x), b = mk("button", "jn-w"), t = mk("span", "t"), m = mk("span"), h = o.staff && x.state !== "shared" ? x.count || 0 : ids.length; b.type = "button";
       if (ids[0]) t.appendChild(pic(ids[0])); else t.textContent = J("noPhotos");
-      m.appendChild(mk("b", null, dayName(x.day))); m.appendChild(mk("br")); m.appendChild(document.createTextNode(bodyOf(x))); if (h){ m.appendChild(mk("br")); m.appendChild(mk("span", "mut", photosN(h))); }
+      m.appendChild(mk("b", null, dayName(x.day))); m.appendChild(mk("br")); m.appendChild(document.createTextNode(bodyOf(x))); var sub = [h ? photosN(h) : "", weather(x.weather)].filter(Boolean).join(" · "); if (sub){ m.appendChild(mk("br")); m.appendChild(mk("span", "mut", sub)); }
       b.appendChild(t); b.appendChild(m); if (o.staff && s.d.share) b.appendChild(chip(x)); b.addEventListener("click", function(){ go(x.day, "day"); }); box.appendChild(b);
       if (w.indexOf(x) >= 0 && s.d.share && ids.length){ var st = mk("div", "jn-strip"); ids.forEach(function(id){ st.appendChild(tile(x, id, ids, false)); }); box.appendChild(st); }
     });
@@ -229,6 +231,7 @@ function journal(o){
     add(L("crew"), (d.crew || []).filter(function(p){ return !p.off; }).map(function(p){ return p.name + ((p.work || []).length ? ": " + p.work.map(function(k){ return L("w." + k); }).join(", ") : "") + (p.minutes != null ? ", " + L("hours", {h:(Math.round(p.minutes / 6) / 10).toLocaleString(LOC())}) : ""); }).join("\\n"));
     add(J("crewNote"), (d.crew || []).map(function(p){ return p.notes || ""; }).filter(Boolean).join("\\n"));
     add(J("finished"), (x.punch || []).join("\\n"));
+    add(J("calendar"), (d.calendar || []).map(function(e){ return e.title + (e.status ? ": " + (e.status === "done" ? (e.kind === "inspection" ? J("passed") : J("arrived")) : e.status === "failed" ? J("failedI") : J("planned")) : ""); }).join("\\n"));
     add(J("logText"), d.log && d.log.work);
     if (dl.firstChild) t.appendChild(dl); else t.appendChild(mk("p", "mut", J("noTeam")));
     if (d.manager && (d.crew || []).length) t.appendChild(mk("p", "mut", J("hoursNote")));
@@ -253,6 +256,7 @@ function journal(o){
     if (Math.abs(window.scrollY - y) > 1) window.scrollTo({top:y, behavior:"instant"});
   }
   return {
+    pid: function(){ return s.pid; },
     mount: function(host, pid){
       if (s.pid !== pid){ s.pid = pid; s.d = null; s.key = ""; s.err = ""; s.ed = {}; s.team = {}; s.editing = ""; s.busy = ""; s.first = true; s.view = "month"; s.day = todayIso();
         try { var k = JSON.parse(sessionStorage.getItem("ub-jn:" + pid) || "null"); if (k && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(k.d) && /^(day|week|month)$/.test(k.v)){ s.view = k.v; s.day = k.d; s.first = false; } } catch(e){}
