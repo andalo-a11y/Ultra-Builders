@@ -3,7 +3,7 @@
 Status: **OK TO BUILD** (owner, 2026-12-23), with the four suggestions in section 7 and the database update, "as long as
 you're actually referring to effective daily logs and other applications and referring to what people find easy to
 understand and comprehend, as well as use and have it look nice". Section 9 is that check. The production database
-update is still run by the owner. Not built yet. Builds on `docs/plans/daily-logs.md` (0042, already built).
+update is still run by the owner. **Built on the branch 2026-12-23, not live** (0059, `src/hub/journal.ts`). Builds on `docs/plans/daily-logs.md` (0042, already built).
 
 **Owner, 2026-12-23:** photos coming in from Dropbox and timesheets marked for a project should go to that project's
 daily log; keep it "as like a journal"; look at it by day, week or month, "kind of like the calendar"; show clients
@@ -59,14 +59,17 @@ An AI-written version could come later using the existing "Draft it for me" butt
 ## 4. How it is built
 - **Days are worked out when the page is opened**, from the records above. There is no nightly job to fail, nothing is
   stored twice, and past days show up for the team straight away.
-- **Approving saves a copy** in the existing `client_updates` table, which already has the published / withdrawn states,
-  the 12-photo limit, the "this project's photos only" check and the portal rules.
-- **One database change** (a new migration, run by the owner):
-  - `client_updates` gains the journal day and a "not shared" state, with at most one journal entry per project and day,
-    so two people approving at once can't make two;
-  - `journal_days` (read): the days in a range, for people who may see that project's log, with the same hours rule;
-  - `journal_approve`: checks the role, the photos and that the day hasn't changed since it was put on screen, then
-    shares it. If it changed, it asks the person to look again.
+- **Approving saves a copy** in its own table, `project_journal` (migration `0059_project_journal.sql`), at most one live
+  copy per project and day. A shared copy can't be edited, only taken back; sharing again adds a new one, so the record of
+  what the client saw stays.
+- `journal_days` (read, staff on the job), `journal_share` and `journal_unshare` (owner / admin / office), `journal_portal`
+  (what a client gets). The approver sends exactly the text and photos on the screen, how many photos the day had, and
+  which copy they saw; if any of that changed, nothing is shared and they are asked to look again.
+- **Changed from the first plan** (after comparing with an independent Claude design, not Codex): a separate table instead
+  of adding to `client_updates`, whose rules (title, day range, drafts, locks) would have had to be loosened; and photos
+  must belong to that day, not just to the project.
+- **Where:** the first choice in the Daily Log tab for the office; the crew still opens on today's log to fill in. Clients
+  see it as "Journal" (the Updates screen).
 - **The signed daily log stays** behind a "Full log" button on each day. It is the locked record for delays and change
   orders, and the journal never changes it.
 

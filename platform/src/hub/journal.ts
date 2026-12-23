@@ -78,8 +78,8 @@ function journal(o){
       if (n !== s.seq || s.pid !== pid || s.key !== key) return;
       s.at = Date.now();
       if (err === "off"){ if (o.off) o.off(); return; }
-      if (err){ s.err = err; render(); return; }
-      s.err = "";
+      if (err){ s.err = err; s.lost = true; render(); return; }
+      if (s.lost){ s.lost = false; s.err = ""; s.d = null; }   /* only a loading error goes away on its own; "look again" stays until the next press */
       if (s.first){ s.first = false; if (!d.days.length && d.last && d.last < r[0]){ s.day = d.last; load(); return; } }
       var was = JSON.stringify(s.d); s.d = d;
       if (was !== JSON.stringify(d) && !(root.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA")) render();
@@ -100,7 +100,7 @@ function journal(o){
   /* ---- approving ---- */
   function say(m, undo){ if (window.__ubToast) window.__ubToast(m, undo); else toast(m); }
   function act(body, done){
-    if (s.busy) return; s.busy = "1"; render();
+    if (s.busy) return; s.busy = "1"; s.err = ""; render();
     o.post(body).then(function(res){ s.busy = ""; s.team = {}; done(res); load(true); render(); },
       function(e){ s.busy = ""; s.err = e && e.code === "conflict" ? J("conflict") : errMsg(e); if (window.__ubBuzz) window.__ubBuzz("bad"); load(true); render(); });
   }
@@ -184,7 +184,7 @@ function journal(o){
     l.forEach(function(x){
       var ids = idsOf(x), b = mk("button", "jn-w"), t = mk("span", "t"), m = mk("span"), h = o.staff && x.state !== "shared" ? x.count || 0 : ids.length; b.type = "button";
       if (ids[0]) t.appendChild(pic(ids[0])); else t.textContent = J("noPhotos");
-      m.appendChild(mk("b", null, dayName(x.day))); m.appendChild(mk("br")); m.appendChild(document.createTextNode(bodyOf(x))); m.appendChild(mk("br")); m.appendChild(mk("span", "mut", photosN(h)));
+      m.appendChild(mk("b", null, dayName(x.day))); m.appendChild(mk("br")); m.appendChild(document.createTextNode(bodyOf(x))); if (h){ m.appendChild(mk("br")); m.appendChild(mk("span", "mut", photosN(h))); }
       b.appendChild(t); b.appendChild(m); if (o.staff && s.d.share) b.appendChild(chip(x)); b.addEventListener("click", function(){ go(x.day, "day"); }); box.appendChild(b);
       if (w.indexOf(x) >= 0 && s.d.share && ids.length){ var st = mk("div", "jn-strip"); ids.forEach(function(id){ st.appendChild(tile(x, id, ids, false)); }); box.appendChild(st); }
     });

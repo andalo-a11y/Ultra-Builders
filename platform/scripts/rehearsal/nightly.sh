@@ -100,6 +100,8 @@ suite photos-copy node scripts/rehearsal/photos-copy.cjs
 suite invoices node scripts/rehearsal/invoices.cjs
 suite change-orders node scripts/rehearsal/change-orders.cjs
 suite daily-logs node scripts/rehearsal/daily-logs.cjs
+# the project Journal (0059): days fill themselves in, one-tap approval, client page
+suite journal node scripts/rehearsal/journal.cjs
 # speed step 2 (owner OK 2026-12-11): lists from the device copy, saves with no signal (punch, photo, daily log), conflicts,
 # money never offline, sign-out wipe, no money on the device for field without the switch, no store for guests
 suite offline node scripts/rehearsal/offline.cjs

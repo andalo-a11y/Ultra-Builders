@@ -166,6 +166,8 @@ The sub and client columns are portal users (calendar screen on, every calendar 
 | Bad values refused by the database (stage, javascript: link, step kind, long result, extra inspector keys) | inspections | — | — | n/a | n/a |
 | Portal calendar never carries the details | n/a | n/a | n/a | inspections (client and sub) | n/a |
 | Daily log result reaches the inspection; details kept | n/a | n/a | daily-logs | n/a | n/a |
+| Journal: days fill themselves in; Day / Week / Month | journal | — | journal | journal (client, phone, Spanish) | n/a |
+| Journal: approve, approve week, edit, leave a photo out, don't share, take back, Undo, late photos, changed-while-looking | journal | journal | ✗ journal | ✗ journal | n/a |
 | All Projects list + filters (Waiting for a date, This week, Failed with open corrections, No result yet); a row opens it | inspections, allprojects | — | — | n/a | n/a |
 | Hostile text in every detail rendered as text (owner, office, field) | attacks14 | attacks14 | attacks14 | n/a | n/a |
 | Spanish (tab, new inspection sheet) | spanish | — | spanish | n/a | n/a |
