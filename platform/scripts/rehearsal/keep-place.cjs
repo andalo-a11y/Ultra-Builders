@@ -34,6 +34,9 @@ const reach = async (p, sel) => { await p.locator(sel).first().scrollIntoViewIfN
 const press = async (p, sel, touch) => { const l = p.locator(sel).first(); if (touch) await l.tap({ timeout: 4000 }); else await l.click({ timeout: 4000 }); };
 const stat = (i) => (H.row(`projects/${PROJ}/punch/${PI(i)}`) || {}).status;
 
+// a real second person (Oscar in the office) saves through the app, so the change reaches open pages the normal way
+let office = null;
+const colleague = async (b, path, data) => { if (!office) office = await login(b, "office"); const x = await H.apiWrite(office, path, "update", data); if (x.status !== 200) throw new Error("the colleague's save was refused: " + JSON.stringify(x).slice(0, 200)); };
 async function lists(b, name, opts, touch) {
   const p = await login(b, "owner", opts);
   await p.addInitScript(() => { window.__buzz = []; try { Object.defineProperty(navigator, "vibrate", { configurable: true, value: (x) => { window.__buzz.push(x); return true; } }); } catch (e) {} });
@@ -49,7 +52,7 @@ async function lists(b, name, opts, touch) {
   check(`${name}: Needs Your Call: the page itself didn't move`, near(wasY, await p.evaluate(() => scrollY)));
   check(`${name}: finishing gives a short buzz where the phone supports it`, (await p.evaluate(() => window.__buzz.length)) > 0);
   // someone else's change arrives
-  was = await top(p, rvSel(75)); H.seed("review", "rv_kp003", { ...H.row(RV(3)), status: "done", resolution: "done" });
+  was = await top(p, rvSel(75)); await colleague(b, RV(3), { status: "ignored", resolution: "dismissed" });
   const came = await p.waitForSelector(rvSel(3), { state: "detached", timeout: 15000 }).then(() => true, () => false); await sleep(400);
   now = await top(p, rvSel(75));
   check(`${name}: Needs Your Call: someone else closes one above, the place stays`, came && near(was, now), `${was} → ${now}`);
@@ -135,6 +138,7 @@ async function edges(b) {
   await scrollTo(p, rvSel(60), rvBox); await p.evaluate(() => window.__ubNeedsNav.openProject("150-fox-farm")); await p.waitForSelector('#v-overview [data-rv*="150-fox-farm/review/rv_kp"]', { timeout: 15000 }); await sleep(1500);
   check("Another project's list opens at its own top", (await p.evaluate((s) => document.querySelector(s).scrollTop, rvBox)) === 0, String(await p.evaluate((s) => document.querySelector(s).scrollTop, rvBox)));
 
+  await p.evaluate((x) => localStorage.setItem("ubp-project", x), PROJ);
   await openTab(p, "punch"); await p.waitForSelector(pcSel(30)); await sleep(500); await scrollTo(p, pcSel(30), colBox);
   let m = 30; const nextPc = () => { while (stat(m) === "done") m++; return `${pcSel(m)} [data-p-done]`; };
   await doubles("punch board", nextPc, "kp");
@@ -147,7 +151,7 @@ async function edges(b) {
   await waitFor(() => stat(cid) === "done", 5000); const d = H.row(`projects/${PROJ}/punch/${PI(cid)}`) || {};
   check("Mark complete keeps the comment and step that weren't sent yet", d.status === "done" && (d.comments || []).some((c) => c.text === "Painted twice" && c.who) && (d.checklist || []).some((c) => c.t === "Check in daylight"), JSON.stringify([d.status, d.comments, d.checklist]).slice(0, 160));
   // Undo never overwrites a newer change
-  await sleep(1500); sel = nextPc(); const uid = m; await p.locator(sel).click(); await waitFor(() => stat(uid) === "done", 5000); H.seed("punch", PI(uid), { ...H.row(`projects/${PROJ}/punch/${PI(uid)}`), status: "doing" });
+  await sleep(1500); sel = nextPc(); const uid = m; await colleague(b, `projects/${PROJ}/punch/${PI(99)}`, { priority: "low" }); /* signs in first: Undo is only there for 8 s */ await p.locator(sel).click(); await waitFor(() => stat(uid) === "done", 5000); await sleep(400); await colleague(b, `projects/${PROJ}/punch/${PI(uid)}`, { status: "doing" });
   const came = await p.waitForSelector(`#v-punch [data-p-col="doing"] [data-p-open="${PI(uid)}"]`, { timeout: 7000 }).then(() => true, () => false); if (came) await p.locator("#ubnd-toast [data-ubnd-undo]").click({ timeout: 1500 }).catch(() => {}); await sleep(1500);
   check("Undo leaves a colleague's newer change alone", came && stat(uid) === "doing" && /was changed since/.test(await p.locator("#ubnd-toast").innerText()), `${came} ${stat(uid)}`);
 
