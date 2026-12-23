@@ -172,7 +172,11 @@ function samePress(e, t){
   if (t.closest("#ubnd-toast")) return false;
   return fin.any || (!!t.closest(ITEM) && rowKey(t) !== fin.k);
 }
-function dropped(t){ return !!t && !!t.closest(".pboard") && Date.now() - (window.__ubDropAt || 0) < 80; }   /* the end of a drag, not a press (src/hub/board.ts swallows it) */
+var from = null;   /* where the mouse button went down */
+function dropped(t, e){   /* the end of a drag, not a press: the board just dropped a card, or the mouse was pulled along the card starting on its circle */
+  if (!t || !t.closest(".pboard")) return false;
+  return Date.now() - (window.__ubDropAt || 0) < 80 || (!!e.detail && !!from && from.mouse && Math.abs(e.clientX - from.x) + Math.abs(e.clientY - from.y) > 16);
+}
 
 /* ---------- a redraw waits for the finger ---------- */
 var down = null, touch = null, drawing = false, upT = 0, scrollAt = 0, wheelAt = 0, leaveUntil = 0, queue = [], item = null, since = 0, pollT = 0;
@@ -207,14 +211,14 @@ window.__ubHoldItem = function(id, t, f, open){
   before(); return false;
 };
 function release(){ down = null; clearTimeout(upT); if (queue.length || item) setTimeout(flush, 0); }
-addEventListener("pointerdown", function(e){ if (!e.isPrimary) return; clearTimeout(upT); scrollAt = 0; letGo(); down = {at: now(), el: e.target && e.target.closest ? e.target : null}; }, true);
+addEventListener("pointerdown", function(e){ if (!e.isPrimary) return; from = {x: e.clientX, y: e.clientY, mouse: e.pointerType === "mouse"}; clearTimeout(upT); scrollAt = 0; letGo(); down = {at: now(), el: e.target && e.target.closest ? e.target : null}; }, true);
 addEventListener("pointerup", function(){ clearTimeout(upT); upT = setTimeout(release, 250); }, true);
 addEventListener("pointercancel", function(e){ if (e.pointerType === "touch") scrollAt = wheelAt = now(); release(); }, true);   /* the finger started scrolling */
 addEventListener("touchstart", function(){ touch = {at: now(), moved: false}; }, {capture: true, passive: true});
 ["touchend", "touchcancel"].forEach(function(n){ addEventListener(n, function(e){ if (e.touches.length) return; if (touch && touch.moved) scrollAt = wheelAt = now(); touch = null; }, {capture: true, passive: true}); });
  addEventListener("blur", release);
 document.addEventListener("visibilitychange", release);
-addEventListener("wheel", function(){ wheelAt = now(); goUntil = 0; letGo(); }, {capture: true, passive: true});
+addEventListener("wheel", function(){ wheelAt = scrollAt = now(); goUntil = 0; letGo(); }, {capture: true, passive: true});
 addEventListener("touchmove", function(){ wheelAt = now(); goUntil = 0; if (touch) touch.moved = true; letGo(); }, {capture: true, passive: true});
 addEventListener("scroll", function(){ var t = now(); if (t - wheelAt < 200 || t - scrollAt < 120) scrollAt = t; }, {capture: true, passive: true});
 addEventListener("click", function(e){
@@ -253,7 +257,7 @@ if (window.__ubStaffPunch) {
   var word = function(s){ var o = H.punchStatuses().filter(function(x){ return x.id === s; })[0]; return "Moved to " + (o ? o.label : s); };
   var pressed = {};
   addEventListener("click", function(e){   /* on window: before the page's own "open this item" */
-    var b = e.target && e.target.closest && e.target.closest("[data-p-done]"); if (!b || dropped(b)) return;
+    var b = e.target && e.target.closest && e.target.closest("[data-p-done]"); if (!b) return; if (dropped(b, e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     e.preventDefault(); e.stopImmediatePropagation();
     var id = b.getAttribute("data-p-done"), x = H.punchItem(id); if (!x || now() - (pressed[id] || -1e4) < 700) return;   /* a double tap doesn't undo itself */
     pressed[id] = now();

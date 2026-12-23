@@ -151,14 +151,14 @@ async function edges(b) {
   await waitFor(() => stat(cid) === "done", 5000); const d = H.row(`projects/${PROJ}/punch/${PI(cid)}`) || {};
   check("Mark complete keeps the comment and step that weren't sent yet", d.status === "done" && (d.comments || []).some((c) => c.text === "Painted twice" && c.who) && (d.checklist || []).some((c) => c.t === "Check in daylight"), JSON.stringify([d.status, d.comments, d.checklist]).slice(0, 160));
   // Undo never overwrites a newer change
-  await sleep(1500); sel = nextPc(); const uid = m; await colleague(b, `projects/${PROJ}/punch/${PI(99)}`, { priority: "low" }); /* signs in first: Undo is only there for 8 s */ await p.locator(sel).click(); await waitFor(() => stat(uid) === "done", 5000); await sleep(400); await colleague(b, `projects/${PROJ}/punch/${PI(uid)}`, { status: "doing" });
+  await sleep(1500); sel = nextPc(); const uid = m; await colleague(b, `projects/${PROJ}/punch/${PI(99)}`, { priority: "low" }); /* signs in first: Undo is only there for 8 s */ await p.locator(sel).click(); await waitFor(() => stat(uid) === "done", 5000); await sleep(400); await colleague(b, `projects/${PROJ}/punch/${PI(uid)}`, { status: "doing" }); await p.evaluate(() => dispatchEvent(new Event("focus"))); /* the page looks for news now, instead of in up to 10 s (Undo lasts 8) */
   const came = await p.waitForSelector(`#v-punch [data-p-col="doing"] [data-p-open="${PI(uid)}"]`, { timeout: 7000 }).then(() => true, () => false); if (came) await p.locator("#ubnd-toast [data-ubnd-undo]").click({ timeout: 1500 }).catch(() => {}); await sleep(1500);
   check("Undo leaves a colleague's newer change alone", came && stat(uid) === "doing" && /was changed since/.test(await p.locator("#ubnd-toast").innerText()), `${came} ${stat(uid)}`);
 
   // a gliding list doesn't hold news back for long (real wheel)
   await p.evaluate(() => document.querySelector('[data-p-view="loc"]').click()); await sleep(600); await p.mouse.move(640, 500);
   await p.evaluate(() => { window.__drawn = 0; new MutationObserver(() => { window.__drawn = window.__drawn || performance.now(); }).observe(document.querySelector("#v-punch"), { childList: true }); });
-  await p.mouse.wheel(0, 120); const t1 = await p.evaluate(() => { const t = performance.now(); window.__hubAPI.render(); return t; }); const early = await p.evaluate(() => window.__drawn);
+  await p.evaluate(() => { window.__felt = 0; addEventListener("wheel", () => { window.__felt = 1; }, { once: true, passive: true }); }); await p.mouse.wheel(0, 120); await p.waitForFunction(() => window.__felt, null, { polling: 5 }); /* the wheel call returns before the page has felt it */ const t1 = await p.evaluate(() => { const t = performance.now(); window.__hubAPI.render(); return t; }); const early = await p.evaluate(() => window.__drawn);
   for (let i = 0; i < 55; i++) { await p.mouse.wheel(0, i % 2 ? 60 : -40); await sleep(70); }
   const waited = await p.evaluate((t) => window.__drawn ? window.__drawn - t : -1, t1); check("A redraw waits while the wheel turns, but at most about 3 seconds", early === 0 && waited > 60 && waited < 3400, `${Math.round(waited)} ms`);
 

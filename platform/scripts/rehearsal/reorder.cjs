@@ -78,6 +78,10 @@ async function drag(p, from, to, frac = 0.75) {
   check("Menu: Reset restores the default order", (await menuOrder(p)).join() === m0.join());
 
   // ---- Fields panel (Projects page saved views) ----
+  // the saved views show only when some project isn't matched to the Hub: make one here, not count on another suite's leftovers
+  const { sql } = require("./hub-helpers.cjs");
+  sql("insert into public.projects (company_id, name) select company_id, 'ZZ Reorder test' from public.projects where hub_ref is not null limit 1");
+  process.on("exit", () => { try { sql("delete from public.projects where name = 'ZZ Reorder test'"); } catch (e) { console.log("cleanup: " + e.message); } });
   await p.goto(BASE + "/projects"); await sleep(1500);
   await p.getByRole("button", { name: /^Fields/ }).click(); await sleep(300);
   const fOrder = () => p.$$eval(".vb-fields > li", (ls) => ls.map((l) => l.dataset.id));
