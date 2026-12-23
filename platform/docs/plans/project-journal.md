@@ -1,7 +1,9 @@
 # Plan: the project journal (each day fills itself in; clients see it after one tap)
 
-Status: **WAITING FOR THE OWNER'S OK** (2026-12-23). Nothing here is built. Builds on `docs/plans/daily-logs.md`
-(0042, already built).
+Status: **OK TO BUILD** (owner, 2026-12-23), with the four suggestions in section 7 and the database update, "as long as
+you're actually referring to effective daily logs and other applications and referring to what people find easy to
+understand and comprehend, as well as use and have it look nice". Section 9 is that check. The production database
+update is still run by the owner. Not built yet. Builds on `docs/plans/daily-logs.md` (0042, already built).
 
 **Owner, 2026-12-23:** photos coming in from Dropbox and timesheets marked for a project should go to that project's
 daily log; keep it "as like a journal"; look at it by day, week or month, "kind of like the calendar"; show clients
@@ -110,3 +112,24 @@ session can only reach Codex through GitHub.
 - Subs' work shows only if the foreman logs it or someone adds it, because subs don't use our time clock.
 - Not checked yet: how many past days have photos or time on each live project, and whether each project has a map pin
   for weather.
+
+## 9. What other apps do, and what we take from it (checked 2026-12-23)
+Read on the makers' own pages unless marked. Vendor pages describe their product at its best, and review sites are
+individual opinions.
+
+| What we found | What the journal does |
+|---|---|
+| CompanyCam shares one project timeline link: it updates itself, single photos can be hidden, and it can be switched off ([page](https://companycam.com/blog/share-projects-from-start-to-finish)) | Fills itself in; tap a photo to leave it out; take a day back. We add approval, because the owner wants to check first |
+| Buildertrend daily logs: choose who may view each one, weather filled in from the job's address, several photos at once ([page](https://buildertrend.com/help-article/daily-logs-on-mobile/)) | Same, without anyone having to start a log |
+| Raken: search summaries of its reviews praise quick phone entry, dated photos and automatic weather (review pages not read directly) | Nobody types anything unless they want to add a line |
+| Houzz survey: once work starts, understanding timeline changes and staying on schedule is the top challenge (28% of those who had one), then timely, accurate communication (19%) ([page](https://pro.houzz.com/pro-learn/blog/what-homeowners-want-from-pros-right-now)) | Short, dated, plain-words entries. **Idea for later, needs the owner's OK:** a "Coming up next" line from the schedule |
+| One review blog says Buildertrend clients were "drowning in daily log updates they didn't want" ([page](https://contractors.stackedoperator.com/reviews/buildertrend-review-2026); not confirmed elsewhere) | No email or alert per day. Any alert would be weekly and is not part of this build |
+| A G2 reviewer said Buildertrend loads every entry at once and hangs with dozens of them; CompanyCam reviewers disliked the Back button losing their place (both from search summaries, not read directly) | Loads one month at a time, small pictures first; going back returns to the same day and scroll position |
+
+**Rules for the look:** the photo leads and the sentence is short; one main button per screen; the same Day / Week / Month
+switch as the calendar; no empty days to page through; plain words, no codes; buttons at least 44 px; motion from
+`docs/design/MOTION.md`.
+
+**Check before release:** someone who has never seen it can find what was done on a given day, and an office user can
+approve a day, without instructions. Claude can only test this with scripted and AI testers; a real client or crew
+member should try it too.
