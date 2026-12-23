@@ -36,7 +36,7 @@ const stat = (i) => (H.row(`projects/${PROJ}/punch/${PI(i)}`) || {}).status;
 
 // a real second person (Oscar in the office) saves through the app, so the change reaches open pages the normal way
 let office = null;
-const colleague = async (b, path, data) => { if (!office) office = await login(b, "office"); const x = await H.apiWrite(office, path, "update", data); if (x.status !== 200) throw new Error("the colleague's save was refused: " + JSON.stringify(x).slice(0, 200)); };
+const colleague = async (b, path, data) => { if (!office) office = await login(b, "office"); const x = await H.apiWrite(office, path, "merge", data); if (x.status !== 200) throw new Error("the colleague's save was refused: " + JSON.stringify(x).slice(0, 200)); };
 async function lists(b, name, opts, touch) {
   const p = await login(b, "owner", opts);
   await p.addInitScript(() => { window.__buzz = []; try { Object.defineProperty(navigator, "vibrate", { configurable: true, value: (x) => { window.__buzz.push(x); return true; } }); } catch (e) {} });
