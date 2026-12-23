@@ -469,6 +469,13 @@
    "target": "box",
    "count": 1,
    "why": "Set up budget preview (0053): line names, codes, CSI codes, categories, descriptions and words go through esc(); amounts through money0(); option values are esc()'d line ids."
+  },
+  {
+   "file": "src/hub/keep.ts",
+   "sink": "innerHTML",
+   "target": "d",
+   "count": 2,
+   "why": "Find/replace text of the page's own punch drawer template, whose values already go through esc()/A(); the added circle button escapes id and title with A(). The bar itself is built with createElement/textContent."
   }
  ]
 }

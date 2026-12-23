@@ -24,6 +24,7 @@ export interface ProjectRow { id: string; name: string; address: string | null; 
 interface Props {
   company: string; officePhone: string; contacts: ContactRow[]; portals: PortalRow[]; projects: ProjectRow[];
   onlyProject: string | null; openPortal: string | null;
+  journalOn?: boolean;   // the database has 0059 (the Journal): turning it on turns Site Photos off
   updatesOn?: boolean;   // the database has 0042 (client updates): offer the Updates screen
 }
 type Cfg = Partial<Record<Screen, { mode: Mode; fields: string[]; pick: string[] }>>;
@@ -160,11 +161,15 @@ export default function PortalsClient(props: Props) {
   const toggle = (def: ScreenDef) => {
     if (!contact) return;
     const on = !!cfg[def.id];
+    // owner 2026-12-23: a client who gets the Journal sees approved photos only (Site Photos can be turned back on)
+    const offPhotos = !on && def.id === "updates" && !!props.journalOn && !!cfg.photos;
     update((c) => {
       if (on) delete c[def.id];
       else c[def.id] = { mode: "all", fields: [...fieldsFor(def, contact.kind)], pick: [] };
+      if (offPhotos) delete c.photos;
       return c;
     });
+    if (offPhotos) toast.show(t("portals.photosOff"));
     if (!on) { setOpen(def.id); setPvPage(def.id); } else if (open === def.id) setOpen(null);
   };
 
