@@ -46,8 +46,14 @@ anything it holds is listed in the run summary and nothing is written for that i
    replay included), so the record and the list agree. Until then Unpaid Bills can lag the record: the page reads only
    `ops/supplierbills`.
 10. **(R6) A QuickBooks export needs `--qbo-as-of <YYYY-MM-DD>`**, the day QuickBooks was read. Without it, or with a
-   future date, the run stops before reading anything.
-Tests: `scripts/supplier-import.r5.test.mjs` and `r6.test.mjs` (each rule) and `scripts/supplier-import.gen.test.mjs` (3,200
+   date later than the real day in Denver, the run stops before it reads a file or asks the Hub anything (R7-03).
+   `--today` never changes that check. With `--apply`, `--today` must be today (or yesterday, for a run that crosses
+   midnight); another day only works in a dry run.
+11. **(R7) What someone settles stays settled.** The paid memory (`settled`) of an invoice is cleared only when a person
+   changed its project record so that it owes money again (listed as `PUT BACK`). No document reopens it, whatever its date; it is
+   kept and listed (`SETTLED BEFORE`, or `CHANGED WHILE IMPORTING` when it was settled during the run), also on reruns
+   and when the same run adds other invoices. A flag given twice stops the run.
+Tests: `scripts/supplier-import.r5.test.mjs`, `r6.test.mjs` and `r7.test.mjs` (each rule) and `scripts/supplier-import.gen.test.mjs` (3,200
 generated imports, including crashes before the list is saved, reruns and office payments, compared with an independent
 model of these rules).
 

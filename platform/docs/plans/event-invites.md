@@ -97,7 +97,26 @@ Times are in Denver time. A reminder whose time has already passed is never sent
   only that row. Each row is handled on its own, so bad data can't stop the queue for anyone else.
 - **Sending (R6-08):** each email has a 10-second limit and the run a 90-second budget; results are saved one at a time;
   rows not tried in time go back to the queue without using an attempt; the calendar file's DTSTAMP / SEQUENCE come from
-  the notice, so a retry is the same email and Resend's idempotency key matches (a 409 means an earlier try was accepted).
+  the notice, so an unchanged retry is the same email. (How a 409 is read, and the one-at-a-time sending, changed in round 7 below.)
 - **Stale notes (R6-09):** a removal or cancel note is checked again on every claim and closed if the person is back on a
   live event or a newer invite was queued.
 - Tests: `supabase/tests/event_notices_r6.sql`, `supabase/functions/event-notices/notices.test.mjs` (mock provider).
+
+## Reliability fixes, round 7 (Codex, 2026-12-23; same migration 0058 and function, still NOT run / deployed)
+Order when the owner OKs it: run 0058 first, then deploy the function.
+- **Only a 2xx from Resend is a sent email (R7-04).** 409 `concurrent_idempotent_requests`: waited for and asked again, at most
+  3 times in a run, then tried again 10 minutes later. 409 `invalid_idempotent_request`, 400 and 422: closed as failed. 5xx: at
+  most 3 tries. Our own quota, key or sending domain (429 quota, 401, 403): the run stops, the notice keeps its tries, and gives up after 3 days. Resend's
+  reason is saved in the row's error, without email addresses. Source: resend.com/docs/api-reference/errors.
+- **Same key = same email (R7-05).** The key is the notice id plus a fingerprint of the exact email. Every try is rebuilt from
+  what is true now and checked again: on the event, opt-out, address, cancelled, newer invite, reminder still fits the date.
+  Unchanged: Resend repeats its first answer and sends nothing. Changed: a new email with the current facts goes to the current address.
+  Trade-off: if the first try did arrive and its answer was lost AND the event changed before the retry, the person gets a second,
+  correct email. The other way (keeping a copy of the first email) would store addresses and could send old facts.
+- **Everything is time-limited (R7-06).** Claim and save 5 seconds each, a send 10, the run 90 in all. One notice is claimed, sent and
+  saved before the next, so a stalled database leaves the rest queued. A result that can't be saved twice stops the run; that
+  notice is handed out again after 15 minutes. A notice whose last try is over 11 hours old is closed
+  (Resend forgets keys after 24, and there are at most 3 tries).
+- **Never lose an invite or a cancel note.** Once an invite was tried, the person counts as told, even if no answer came: a later
+  move sends "changed" and a cancellation sends "cancelled". Someone whose invite never arrived could get such a note.
+- Tests: `supabase/tests/event_notices_r7.sql`, `notices.test.mjs`, `scripts/rehearsal/invites.cjs`.

@@ -496,13 +496,21 @@ export function finalRollup(cur, snap, decisions, meta = {}) {
   }
   for (const [k, d] of decisions) {
     if (d.kind === "settle" && !now.has(k)) {   // paid, and not on the list: remember it (once per newer document)
-      const m = paidMemo[k];
+      const m = paidMemo[k], was = snap && snap.settled ? snap.settled[k] : undefined;
+      if (m && canon(m) !== canon(was)) continue;   // someone else settled it while this ran: their note stays
       if (!m || String((d.it && d.it.seen) || "") > String(m.seen || "")) { paidMemo[k] = memoOf(d.supplier || (m && m.supplier) || "", d, d.it); changed++; }
       continue;
     }
     if (d.kind !== "set" || now.has(k)) continue;
-    if (paidMemo[k]) delete paidMemo[k];
+    // R7-02: the paid memory is only cleared when the invoice really goes back on the list. What someone else settled while
+    // this run worked (the list or the memory changed since snap) is theirs and stays, whatever else this run writes.
+    const m = paidMemo[k], was = snap && snap.settled ? snap.settled[k] : undefined;
     if (before.has(k)) { issues.push(`CHANGED WHILE IMPORTING: ${d.row.supplier} ${d.it.no} was taken off Unpaid Bills by someone else while the import ran; not put back, a person decides`); continue; }
+    if (m && canon(m) !== canon(was)) { issues.push(`CHANGED WHILE IMPORTING: ${d.row.supplier} ${d.it.no} was marked ${m.why || "paid"} by someone else while the import ran; not put back, a person decides`); continue; }
+    // settled before this run: only a person's change on the project record can put it back. A newer date is not enough: a
+    // record this importer wrote just before someone settled the invoice also looks newer, on the next run
+    if (m && !d.byPerson) { issues.push(`SETTLED BEFORE: ${d.row.supplier} ${d.it.no} came off Unpaid Bills (${m.why || "paid"}${m.seen ? ", " + m.seen : ""}) but shows ${money(Number(d.it.owed) || 0)} owed as of ${d.it.seen || "no date"}; not put back, a person decides`); continue; }
+    if (m) { issues.push(`PUT BACK: ${d.row.supplier} ${d.it.no} was off Unpaid Bills (${m.why || "paid"}${m.seen ? ", " + m.seen : ""}); a person changed its project record, which shows ${money(Number(d.it.owed) || 0)} owed`); delete paidMemo[k]; }
     out.push({ row: d.row, it: d.it }); added++; addedOwed += Number(d.it.owed) || 0; changed++;
   }
   if (!changed) return { doc: cur, issues, bad: [], total: raw.owed, settled: 0, unchanged: true };
@@ -806,7 +814,7 @@ export async function apply(plan, o) {
       // the list must follow the record: it differs from it, or it has no entry while the record still owes something
       x.rollSync = !!(recAuth && (prior0 ? (Math.abs(rp.owed - (Number(prior0.owed) || 0)) >= 0.005 || rp.seen !== String(prior0.seen || "")) : rp.owed !== 0));
       if (pr && !verdict(pr)) {
-        if (x.rollSync && x.excluded) {   // the incoming document is held, but the list is brought back in line with the newer record
+        if (x.rollSync && x.excluded && !(memo && !prev.length && rp.owed)) {   // the incoming document is held, but the list is brought back in line with the newer record
           x.excluded = false; x.keep = false; x.owed = rp.owed; x.seen = rp.seen; x.path = path; x.att = have.attachments || []; x.outcome = "synced"; fin = "synced";
           const m = `REPAIRED: Unpaid Bills for ${x.supplier} ${x.no} set back to the project record (${money(rp.owed)} as of ${rp.seen}); an earlier run stopped before the list was saved`;
           held.push(m); console.log(`issue: ${m}`); break; }
@@ -881,7 +889,7 @@ export async function apply(plan, o) {
       if (decisions.has(k) || dupIn.has(k)) { dupIn.add(k); continue; }
       // an original invoice already known: the balance stays as it is, unless the list has to follow a newer saved record (R6-03/04)
       if (x.keep && !x.rollSync) { decisions.set(k, { kind: "none" }); continue; }
-      decisions.set(k, x.owed !== 0 ? { kind: "set", row, it } : { kind: "settle", it, supplier: g.supplier, why: x.byPerson ? "changed in the Hub by a person" : x.paid ? "paid" : "nothing left to pay" });
+      decisions.set(k, x.owed !== 0 ? { kind: "set", row, it, ...(x.byPerson ? { byPerson: true } : {}) } : { kind: "settle", it, supplier: g.supplier, why: x.byPerson ? "changed in the Hub by a person" : x.paid ? "paid" : "nothing left to pay" });
     }
   }
   for (const k of dupIn) {
@@ -971,19 +979,22 @@ async function jobsHub(A) {
     console.log(`${JOBS_PATH} saved (${t.suppliers.length} suppliers, ${t.statementJobs.length} statement jobs)`); return;
   }
   if (!cur || cur.version === -1 || !cur.data) throw new Error(`no job table in the Hub at ${JOBS_PATH} (save one with --save-jobs)`);
-  const argv = process.argv.slice(2), i = argv.indexOf("--jobs"); argv.splice(i, 2);
+  const argv = process.argv.slice(2), i = argv.indexOf("--jobs");   // already checked by main (checkArgs)
+  argv.splice(i, 2);
   const B = args(argv); B.jobsJson = cur.data; return mainWith(B);
 }
 
 // ---- main ----
+const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + "T00:00:00Z")) && new Date(d + "T00:00:00Z").toISOString().slice(0, 10) === d;
+/** Today in Denver, from this machine's clock. Nothing on the command line changes it; tests pass their own day in. */
+export const trustedToday = (now = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Denver", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 /** R6-05: a QuickBooks export's authority date is the day it was read, given explicitly; never the day the import runs
- *  (a week-old export processed today would otherwise outrank a newer statement). Not a real date, or later than
- *  today: refused before anything is read or written. */
-export function qboAsOf(A, today = new Date().toISOString().slice(0, 10)) {
+ *  (a week-old export processed today would otherwise outrank a newer statement). Not a real date, or later than the
+ *  real today (R7-03: never a caller's --today): refused before anything is read or written. */
+export function qboAsOf(A, today = trustedToday()) {
   const d = String(A.qboAsOf || "");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d + "T00:00:00Z")) || new Date(d + "T00:00:00Z").toISOString().slice(0, 10) !== d)
-    throw new Error("--qbo needs --qbo-as-of <YYYY-MM-DD>: the day QuickBooks was read for this export (the run date is not used)");
-  if (d > (A.today || today)) throw new Error(`--qbo-as-of ${d} is later than today; check the export date`);
+  if (!isDay(d)) throw new Error("--qbo needs --qbo-as-of <YYYY-MM-DD>: the day QuickBooks was read for this export (the run date is not used)");
+  if (d > today) throw new Error(`--qbo-as-of ${d} is later than today (${today}); check the export date`);
   return d;
 }
 function args(argv) {
@@ -998,11 +1009,13 @@ function args(argv) {
   return o;
 }
 /** Every flag is checked BEFORE anything runs (R2-06): unknown flags are refused; --save-jobs (owner maintenance) runs
- *  alone; --nightly takes an explicit allowlist and nothing else. Returns an error message, or "" when fine. */
+ *  alone; --nightly takes an explicit allowlist and nothing else. R7-03: the dates too, against the real day (a second
+ *  argument only tests use), so a bad one stops the run before a file is read or the Hub is asked anything, with
+ *  --jobs hub as well. Returns an error message, or "" when fine. */
 const VAL = ["--statement", "--qbo", "--qbo-as-of", "--files", "--jobs", "--paid-through", "--paid-on", "--projects", "--report", "--preview", "--hub", "--invoices", "--existing", "--today", "--save-jobs", "--images", "--imgdir"];
 const BOOL = ["--apply", "--only-flags", "--merge", "--skip-unplaced", "--from-hub", "--nightly"];
 const NIGHTLY_OK = ["--nightly", "--apply", "--jobs", "--from-hub", "--invoices", "--today", "--report"];
-export function checkArgs(argv) {
+export function checkArgs(argv, today = trustedToday()) {
   const seen = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -1010,12 +1023,23 @@ export function checkArgs(argv) {
     else if (BOOL.includes(a)) seen.push(a);
     else return `unknown argument ${a}`;
   }
+  // a repeated flag would be checked on one value and run on the other
+  const twice = seen.find((f, i) => seen.indexOf(f) !== i && f !== "--images" && f !== "--imgdir");
+  if (twice) return `${twice} is given twice`;
   const val = (f) => argv[argv.indexOf(f) + 1];
   if (seen.includes("--save-jobs") && seen.length > 1) return "--save-jobs (owner maintenance of the job table) runs on its own, with no other arguments";
   if (seen.includes("--nightly")) {
     const extra = seen.filter((f) => !NIGHTLY_OK.includes(f));
     if (extra.length) return `--nightly does not take ${extra.join(", ")} (allowed: ${NIGHTLY_OK.join(" ")})`;
     if (val("--jobs") !== "hub" || !seen.includes("--from-hub") || !seen.includes("--invoices")) return "--nightly needs --jobs hub --from-hub --invoices <file>";
+  }
+  if (seen.includes("--qbo")) { try { qboAsOf({ qboAsOf: seen.includes("--qbo-as-of") ? val("--qbo-as-of") : "" }, today); } catch (e) { return e.message; } }
+  else if (seen.includes("--qbo-as-of")) return "--qbo-as-of goes with --qbo <file>";
+  if (seen.includes("--today")) {
+    const d = val("--today");
+    if (!isDay(d)) return "--today needs a real date, YYYY-MM-DD";
+    // a dry run may look at another day; a real import may not (yesterday is allowed: a nightly run that crosses midnight)
+    if (seen.includes("--apply") && d !== today && d !== addDays(today, -1)) return `--today ${d} is not today (${today}); --apply uses the real date`;
   }
   return "";
 }
@@ -1026,6 +1050,7 @@ async function main() {
   return mainWith(A);
 }
 async function mainWith(A) {
+  const qboDate = A.qbo ? qboAsOf(A) : "";   // before any file or Hub read (R7-03)
   const jobsFile = A.jobs || resolve(dirname(new URL(import.meta.url).pathname), "supplier-jobs.json");
   if (!A.jobsJson && !existsSync(jobsFile)) { console.error(`no job table at ${jobsFile} (see scripts/supplier-jobs.example.json)`); process.exit(1); }
   const jobs = A.jobsJson || JSON.parse(readFileSync(jobsFile, "utf8"));
@@ -1045,7 +1070,7 @@ async function mainWith(A) {
   if (A.nightly && (A.statement || A.qbo || A.paidThrough || A.images.length || A.onlyFlags || !A.fromHub || !A.invoices || !A.jobsJson))
     throw new Error("--nightly takes only --jobs hub --from-hub --invoices <file> (and --today/--report); the monthly statement import is a separate, owner-approved run");
   const plan = buildPlan({ jobs, statement, images, qbo, files, invoices, existing, skipUnplaced: A.skipUnplaced, nightly: A.nightly, paidThrough: A.paidThrough, paidOn: A.paidOn, hub, today: A.today });
-  const o = { statementDate, paidOn: A.paidOn, today: A.today, merge: A.merge, nightly: A.nightly, ignoreBefore: ignoreBefore(A.today), onlyFlags: !!A.onlyFlags, asOf: statement ? statement.asOf : "", qboDate: qbo.length ? qboAsOf(A) : ""   /* the export's own as-of date, given by the person who exported it (R6-05) */, projects: A.projects ? JSON.parse(readFileSync(A.projects, "utf8")) : null,
+  const o = { statementDate, paidOn: A.paidOn, today: A.today, merge: A.merge, nightly: A.nightly, ignoreBefore: ignoreBefore(A.today), onlyFlags: !!A.onlyFlags, asOf: statement ? statement.asOf : "", qboDate   /* the export's own as-of date, given by the person who exported it (R6-05) */, projects: A.projects ? JSON.parse(readFileSync(A.projects, "utf8")) : null,
     creditsNote: jobs.creditsNote, answers: jobs._answers, noFileNote: "Builders FirstSource files are the invoice pictures inside the statements (all open ones found). For QuickBooks bills the file is the bill's attachment in QuickBooks (record keeps the bill id) and, for Ace Hardware, the store's e-mail \"Invoice <number>\" (the QuickBooks memo \"Fwd: Invoice …\" names it). They are not downloaded yet: download them read-only into a folder and list them with --files before --apply, or the records are made without a file and draws say \"No file\".",
     sources: [statement && `Builders FirstSource statement ${statementDate} (open items as of ${statement.asOf})`, qbo.length && `QuickBooks export (${qbo.length} unpaid bills)`, A.paidThrough && `items due on or before ${A.paidThrough} counted as paid ${A.paidOn || ""}`, invoices.length && `${invoices.length} emailed invoice copies`, hub && `Hub draws read-only (${(hub.draws || []).length} draws)`].filter(Boolean).join("; ") };
   const nLines = budgetLines(plan.items, hub); if (hub && hub.estimates) console.log(`budget lines: ${nLines} invoice(s) would go on a line automatically`);

@@ -1,8 +1,8 @@
 // Supabase Edge Function: event-notices (migration 0057, plan docs/plans/event-invites.md, owner OK 2026-12-17).
 //
-// POST (pg_cron, every 5 minutes): claims the due notices (public.event_notices_claim marks them "sending", so a repeat
-// call sends nothing twice), emails each one through Resend, and reports back (public.event_notices_done; a failure is
-// tried again in 10 minutes, at most 3 times). Kinds: added, changed, removed, cancelled (with an "Add to calendar" /
+// POST (pg_cron, every 5 minutes): claims the due notices one at a time (public.event_notices_claim marks each "sending", so
+// a repeat call sends nothing twice), emails it through Resend, and reports back (public.event_notices_done; a failure is
+// tried again in 10 minutes, at most 3 times; one that can't succeed is closed with Resend's reason). Kinds: added, changed, removed, cancelled (with an "Add to calendar" /
 // calendar-update .ics), and the reminders day_before (5 pm), morning (7 am) and hour_before.
 // What an email holds: the event's title, day and time, place (the event's location or the project address), the
 // project name, who it is from, and for our staff a link to the Hub calendar. Never the event's notes, money, or the
@@ -124,32 +124,93 @@ export function resendPayload(n: Notice, o: { from: string; replyTo: string; sit
   };
 }
 
-// ---- sending a claimed batch (R6-08) ----
-// One email at a time (Resend allows a few a second). Each request has its own time limit; no new email is started once
-// the run's time budget is used up, and those rows are handed back untried (requeue). Every result is reported as soon as
-// it is known, so a run cut short loses nothing it already sent. A 409 from Resend means a request with this notice's
-// idempotency key was already accepted (an earlier try whose result was lost): counted as sent, never sent twice.
-export type SendDeps = { send: (n: Notice, signal: AbortSignal) => Promise<{ status: number }>; done: (r: Result[]) => Promise<unknown>;
-  now?: () => number; perRequestMs?: number; budgetMs?: number };
-export type Result = { id: number; ok: boolean; error?: string; requeue?: boolean };
-export async function sendBatch(due: Notice[], d: SendDeps) {
-  const now = d.now ?? (() => Date.now()), t0 = now(), per = d.perRequestMs ?? 10_000, budget = d.budgetMs ?? 90_000;
-  const all: Result[] = []; let ackFailed = 0;
-  const report = async (r: Result[]) => { all.push(...r); try { await d.done(r); } catch { ackFailed += r.length; } };   // a lost report: the row is retried after 15 min with the same key
-  for (let i = 0; i < due.length; i++) {
-    const n = due[i];
-    if (now() - t0 + per > budget) { await report(due.slice(i).map((x) => ({ id: x.id, ok: false, requeue: true, error: "not tried: out of time" }))); break; }
-    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), per);
-    let res: Result;
+// ---- one run (Codex R6-08, R7-04, R7-05, R7-06) ----
+// One notice at a time: claim it, send it, save the result, then claim the next. So who may get it, opt-outs, a cancelled
+// event and a newer notice are checked by the database moments before each send, and a run cut short leaves the rest
+// queued and untouched. Every call (claim, send, save) has its own time limit, and a new notice is only started when its
+// worst case still fits in the run's budget.
+//
+// The idempotency key is the notice's id plus a fingerprint of the exact email. A retry of the same email has the same key,
+// so Resend answers with the first result and sends nothing again (it keeps keys 24 hours). If the event, address or
+// project changed in between, the email is a different one with a different key: the current facts go to the current
+// address, and an old email is never repeated. No copy of the email or address is kept to do this.
+export type Reply = { status: number; name?: string; message?: string; retryAfterMs?: number };
+export type Result = { id: number; ok: boolean; error?: string; requeue?: boolean; final?: boolean };
+export type RunDeps = {
+  claim: (signal: AbortSignal) => Promise<Notice[]>;   // at most one due notice; an empty list = nothing due
+  payload: (n: Notice) => unknown;
+  send: (body: string, key: string, signal: AbortSignal) => Promise<Reply>;
+  done: (r: Result[], signal: AbortSignal) => Promise<unknown>;
+  now?: () => number; sleep?: (ms: number) => Promise<void>; sendMs?: number; rpcMs?: number; budgetMs?: number; max?: number;
+};
+
+export async function idemKey(n: Notice, body: string): Promise<string> {
+  // before 0058 is run the claim gives no stamp, so the calendar file (and the fingerprint) differs per try: use the id alone
+  if (!n.stamp) return `event-notice-${n.id}`;
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
+  return `event-notice-${n.id}-${Array.from(h.slice(0, 16), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+/** Runs f with a time limit that holds even when f ignores the abort signal. */
+export async function within<T>(ms: number, f: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const ac = new AbortController(); let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([f(ac.signal), new Promise<never>((_, no) => { timer = setTimeout(() => { no(new Error(`timed out after ${ms} ms`)); ac.abort(); }, ms); })]);
+  } finally { clearTimeout(timer); }
+}
+/** Resend's error text can quote an address; none is stored (DATA-MAP: the queue holds no email addresses). */
+const noAddress = (s: unknown) => clean(s, 400).replace(/[^\s<>()"',;]+@[^\s<>()"',;]+/g, "(address)").slice(0, 200);
+
+/** What Resend's answer means (https://resend.com/docs/api-reference/errors, read 2026-12-23). Only a 2xx is a sent email.
+ *  again: worth another try in this run; final: trying again can't help; requeue + stop: our account or key, not this
+ *  notice, so it keeps its tries and the run ends. */
+export function verdict(r: Reply): { ok?: true; again?: boolean; final?: boolean; stop?: boolean; error?: string } {
+  if (r.status >= 200 && r.status < 300) return { ok: true };
+  const name = clean(r.name, 60), msg = noAddress(r.message), error = `resend ${r.status}${name ? " " + name : ""}${msg ? ": " + msg : ""}`;
+  if (r.status === 409 && name === "concurrent_idempotent_requests") return { again: true, error };   // the first request is still running: outcome not known yet
+  if (r.status === 409 && name === "invalid_idempotent_request") return { final: true, error };       // key used for another email: this one was NOT accepted
+  if (r.status === 429 && /quota/.test(name)) return { stop: true, error };
+  if (r.status === 429) return { again: true, error };
+  // our key, sending domain or "from" address: no notice can go until that is fixed
+  if (r.status === 401 || r.status === 403 || /api[ _]?key|domain[^.]*not verified|\bfrom\b[^.]*(?:field|address)/i.test(`${name} ${msg}`)) return { stop: true, error };
+  if (r.status === 400 || r.status === 422) return { final: true, error };
+  return { error };   // other 409, 5xx: tried again later, at most 3 times
+}
+
+export async function runNotices(d: RunDeps) {
+  const now = d.now ?? (() => Date.now()), sleep = d.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const sendMs = d.sendMs ?? 10_000, rpcMs = d.rpcMs ?? 5_000, budget = d.budgetMs ?? 90_000, max = d.max ?? 50, t0 = now();
+  const fits = (ms: number) => now() - t0 + ms <= budget;
+  const out = { due: 0, sent: 0, failed: 0, requeued: 0, ackFailed: 0, stopped: "" };
+  while (out.due < max) {
+    if (!fits(rpcMs + sendMs + 2 * rpcMs)) { out.stopped = "out of time"; break; }   // the rest stay queued, never claimed
+    let n: Notice | undefined;
+    // a claim whose answer is lost may have marked one notice "sending": the database hands it out again after 15 minutes
+    try { n = (await within(rpcMs, d.claim))[0]; } catch { out.stopped = "claim failed"; break; }
+    if (!n) break;
+    out.due++;
+    let res: Result, stop = false;
     try {
-      const r = await d.send(n, ac.signal);
-      res = r.status >= 200 && r.status < 300 ? { id: n.id, ok: true } : r.status === 409 ? { id: n.id, ok: true, error: "already accepted (409)" } : { id: n.id, ok: false, error: `resend ${r.status}` };
-    } catch (e) { res = { id: n.id, ok: false, error: (ac.signal.aborted ? "timed out: " : "network: ") + String((e as Error)?.message ?? e).slice(0, 120) }; }
-    finally { clearTimeout(timer); }
-    await report([res]);
+      const body = JSON.stringify(d.payload(n)), key = await idemKey(n, body);
+      for (let i = 1; ; i++) {
+        const r = await within(sendMs, (signal) => d.send(body, key, signal)), v = verdict(r), wait = Math.min(Math.max(r.retryAfterMs ?? 0, 1000 * i), 5000);
+        if (v.again && i < 3 && fits(wait + sendMs + 2 * rpcMs)) { await sleep(wait); continue; }
+        stop = !!v.stop;
+        res = v.ok ? { id: n.id, ok: true } : { id: n.id, ok: false, error: v.error, ...(v.final ? { final: true } : {}), ...(v.stop ? { requeue: true } : {}) };
+        break;
+      }
+    } catch (e) {   // no answer: it may or may not have been accepted; the retry has the same key while nothing changed
+      const m = noAddress((e as Error)?.message ?? e);
+      res = { id: n.id, ok: false, error: (/^timed out/.test(m) ? "" : "network: ") + m };
+    }
+    if (res.ok) out.sent++; else if (res.requeue) out.requeued++; else out.failed++;
+    // save the result, twice if needed (saving again changes nothing: only a "sending" row is updated). Still lost: stop,
+    // so nothing more is sent that can't be recorded; the row is handed out again after 15 minutes, with the same key.
+    let saved = false;
+    for (let i = 0; i < 2 && !saved; i++) try { await within(rpcMs, (signal) => d.done([res], signal)); saved = true; } catch { /* tried again */ }
+    if (!saved) { out.ackFailed++; out.stopped = "result not saved"; break; }
+    if (stop) { out.stopped = clean(res.error, 60).split(":")[0]; break; }
   }
-  const sent = all.filter((x) => x.ok).length, requeued = all.filter((x) => x.requeue).length;
-  return { due: due.length, sent, failed: all.length - sent - requeued, requeued, ackFailed };
+  return out;
 }
 
 declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (r: Request) => Response | Promise<Response>): void } | undefined;
@@ -161,19 +222,24 @@ if (typeof Deno !== "undefined") {
     if (!apiKey) return Response.json({ error: "RESEND_API_KEY not set" }, { status: 503 });   // nothing claimed: no notice is lost
     const url = env("SUPABASE_URL"), key = env("SUPABASE_SERVICE_ROLE_KEY");
     const h: Record<string, string> = { apikey: key, "Content-Type": "application/json", ...(key.startsWith("eyJ") ? { Authorization: `Bearer ${key}` } : {}) };
-    const rpc = async (fn: string, args: unknown) => {
-      const r = await fetch(`${url}/rest/v1/rpc/${fn}`, { method: "POST", headers: h, body: JSON.stringify(args) });
+    const rpc = async (fn: string, args: unknown, signal: AbortSignal) => {
+      const r = await fetch(`${url}/rest/v1/rpc/${fn}`, { method: "POST", headers: h, body: JSON.stringify(args), signal });
       if (!r.ok) throw new Error(`${fn} ${r.status}`);
       return r.json();
     };
     const o = { from: env("EVENT_EMAIL_FROM") || "Ultra Builders <admin@mail.ultrabuildersllc.com>", replyTo: env("EVENT_EMAIL_REPLY_TO") || "admin@ultrabuildersllc.com",
       site: env("SITE_URL") || "https://ultra-builders-app.netlify.app" };
     const api = env("RESEND_API_URL") || "https://api.resend.com/emails";
-    const due = (await rpc("event_notices_claim", { p_limit: 50 })) as Notice[];
-    const out = await sendBatch(due, {
-      send: (n, signal) => fetch(api, { method: "POST", signal, headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": `event-notice-${n.id}` },
-        body: JSON.stringify(resendPayload(n, o)) }),
-      done: (r) => rpc("event_notices_done", { p_results: r }),
+    const out = await runNotices({
+      claim: async (signal) => (await rpc("event_notices_claim", { p_limit: 1 }, signal)) as Notice[],
+      payload: (n) => resendPayload(n, o),
+      send: async (body, idem, signal) => {
+        const r = await fetch(api, { method: "POST", signal, headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": idem }, body });
+        if (r.ok) { await r.body?.cancel(); return { status: r.status }; }
+        const e = await r.json().catch(() => ({})) as { name?: string; message?: string }, after = Number(r.headers.get("retry-after"));
+        return { status: r.status, name: e?.name, message: e?.message, ...(after > 0 ? { retryAfterMs: after * 1000 } : {}) };
+      },
+      done: (r, signal) => rpc("event_notices_done", { p_results: r }, signal),
     });
     console.log(JSON.stringify(out));
     return Response.json(out);

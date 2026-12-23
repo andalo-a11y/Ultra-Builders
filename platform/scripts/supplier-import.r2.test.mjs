@@ -101,7 +101,7 @@ const quiet = async (f) => { const log = console.log; const out = []; console.lo
 }
 // ---- R2-06: arguments are checked before anything runs ----
 {
-  assert.equal(checkArgs(["--nightly", "--jobs", "hub", "--from-hub", "--invoices", "f.json", "--apply", "--today", "2026-12-17", "--report", "r.md"]), "");
+  assert.equal(checkArgs(["--nightly", "--jobs", "hub", "--from-hub", "--invoices", "f.json", "--apply", "--today", "2026-12-17", "--report", "r.md"], "2026-12-17"), "");
   assert.match(checkArgs(["--nightly", "--jobs", "hub", "--from-hub", "--invoices", "f.json", "--save-jobs", "t.json"]), /save-jobs/);
   assert.match(checkArgs(["--nightly", "--jobs", "hub", "--from-hub", "--invoices", "f.json", "--projects", "p.json"]), /does not take --projects/);
   assert.match(checkArgs(["--nightly", "--jobs", "hub", "--from-hub", "--invoices", "f.json", "--merge"]), /does not take --merge/);

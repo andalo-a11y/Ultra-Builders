@@ -32,7 +32,7 @@ async function printPdf(p) {
   const fieldMoney = sql(`select money from company_members where user_id = (select id from auth.users where email = 'field@rehearsal.test') limit 1`) === "t";
   clean(); process.on("exit", () => { try { clean(); money("field", fieldMoney); } catch (e) {} });
   H.seed("invoices", INV, { vendor: VENDOR, invoiceNo: "RB-1001", invoiceDate: "2026-12-01", amount: 1, category: "Appliances",
-    description: `Rehearsal range ${MODEL} 30 in` });
+    description: `Rehearsal range ${MODEL} 30 in for 95 pesos, USD1200` });   // Codex R7-01: a price in words, and one that looks like a model
   const b = await H.chromium.launch();
   const o = await login(b, "owner");
   await openTab(o, "closeout");
@@ -42,6 +42,7 @@ async function printPdf(p) {
   const sug = o.locator(`[data-cb-sug="inv:${INV}"]`);
   check("An invoice with a model number is suggested as a product", await waitFor(async () => (await sug.count()) === 1, 15000));
   check("…showing the model and the invoice it came from", /RX30ZZ900/.test(await sug.textContent()) && /RB-1001/.test(await sug.textContent()));
+  check("R7-01: the suggestion shows no price (95 pesos, USD1200)", !/\b95\b|peso|1200|USD/i.test(await sug.textContent()), await sug.textContent());
   await o.locator(`[data-cb-accept="inv:${INV}"]`).click(); await sleep(300);
   await field(o, "Location").fill("Rehearsal kitchen");
   await o.locator("[data-cb-save]").click();
@@ -50,6 +51,15 @@ async function printPdf(p) {
   check("Add saves a confirmed product row", !!pr && pr.status === "confirmed" && pr.kind === "product", JSON.stringify(pr || {}).slice(0, 200));
   check("…with the model, group, location and source invoice (no amount copied)", !!pr && pr.model.includes(MODEL) && pr.group === "Appliances"
     && pr.location === "Rehearsal kitchen" && pr.source && pr.source.id === INV && !("amount" in pr) && !JSON.stringify(pr).includes('"amount"'));
+  check("R7-01: …and no price is saved", !!pr && !/\b95\b|peso|1200|USD/i.test(JSON.stringify([pr.item, pr.description, pr.model])), pr && JSON.stringify([pr.item, pr.description, pr.model]));
+  // a row confirmed before the rule still holds the invoice's own words: the screen and the print model leave the price out
+  H.seed("binder", "rh_binder_old", { kind: "product", status: "confirmed", group: "Appliances", item: "Horno AB123 por 95 pesos", description: "Horno AB123 noventa y cinco pesos", model: "AB123, USD1200", source: { kind: "invoice", id: "x" } });
+  const oldTr = o.locator('[data-cb-sec="product"] tr[data-cb="rh_binder_old"]');
+  await o.reload(); await openTab(o, "closeout");
+  check("R7-01: an older saved row shows without its price", await waitFor(async () => (await oldTr.count()) === 1, 15000) && /AB123/.test(await oldTr.textContent()) && !/95|peso|1200|noventa/i.test(await oldTr.textContent()), (await oldTr.count()) ? await oldTr.textContent() : "no row");
+  const printed = await o.evaluate(() => JSON.stringify(window.__ubBinderTest.model().products));
+  check("R7-01: …and prints without it", /AB123/.test(printed) && !/\b95\b|peso|1200|USD|noventa/i.test(printed), printed.slice(0, 300));
+  H.wipe("binder", "doc_id = 'rh_binder_old'");
   check("…and the suggestion is gone", await waitFor(async () => (await sug.count()) === 0));
   check("The product shows in Products & equipment", await waitFor(async () => (await o.locator(`[data-cb-sec="product"] tr[data-cb="${pid}"]`).count()) === 1));
 

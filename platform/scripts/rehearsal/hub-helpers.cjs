@@ -40,7 +40,11 @@ async function login(b, who, opts = {}) {
   // sign-in opens All Projects every time (owner 2026-12-15: ?go=today remembers "__company"); suites work in PROJ
   // { stayInHub: true, pick: true }: stay in the Hub but with PROJ open (a sign-in opens All Projects)
   if (stayInHub && pick && /\/hub/.test(p.url())) { await p.evaluate((x) => { try { localStorage.setItem("ubp-project", x); } catch (e) {} }, PROJ); await p.reload(); await sleep(300); }
-  if (!stayInHub) await p.evaluate((x) => { try { if (localStorage.getItem("ubp-project") === "__company") localStorage.setItem("ubp-project", x); } catch (e) {} }, PROJ);
+  // on a busy machine the redirect can still be running here ("Execution context was destroyed"): let it finish, then do it again
+  if (!stayInHub) for (let i = 0; ; i++) try {
+    if (/\/hub/.test(p.url())) { await p.goto(BASE + "/projects"); await sleep(300); }
+    await p.evaluate((x) => { try { if (localStorage.getItem("ubp-project") === "__company") localStorage.setItem("ubp-project", x); } catch (e) {} }, PROJ); break;
+  } catch (e) { if (i >= 2 || !/context was destroyed|interrupted by another navigation|ERR_ABORTED/i.test(e.message)) throw e; await p.waitForLoadState("load").catch(() => {}); await sleep(500); }
   return p;
 }
 

@@ -113,6 +113,7 @@ const chips = (p) => p.locator("#ev-inv [data-inv-chip]").evaluateAll((a) => a.m
   check("…nor the other people on the event", !J(ms.body).includes("Fiona") && !J(mf.body).includes("pipe@sub"));
   check("Staff get a link to the Hub calendar; the sub doesn't", J(mf.body.html).includes("hub.example.test") && !J(ms.body).includes("hub.example.test"));
   check("The opted-out sub gets nothing (skipped)", !to("quiet@sub.example.test") && notices(id, `recipient_ref = '${SUB_OFF}'`).some((n) => n.status === "skipped"));
+  check("Each email has its own key: the notice and a fingerprint of the email (R7-05)", mail.every((m) => /^event-notice-\d+-[0-9a-f]{32}$/.test(m.idem || "")) && new Set(mail.map((m) => m.idem)).size === mail.length, mail.map((m) => m.idem).join(" "));
   check("A repeat run sends nothing twice", (await runFn()).due === 0 && mail.length === 2);
 
   // ---- a change tells only the people already told ----

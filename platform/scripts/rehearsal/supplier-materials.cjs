@@ -71,7 +71,7 @@ const IMGDIR = path.join(WORK, "imgs"); fs.mkdirSync(IMGDIR, { recursive: true }
 Object.keys(IMAGES).forEach((stem, k) => fs.writeFileSync(path.join(IMGDIR, stem + ".png"), png(320, 414, 40 + k * 60)));
 const ACE = W("ace-rh-1.png", png(320, 414, 300));
 const ARGS = ["--jobs", W("jobs.json", JOBS), "--statement", W("statement.txt", STATEMENT), "--images", W("images.json", IMAGES), "--imgdir", IMGDIR,
-  "--qbo", W("qbo.json", QBO), "--files", W("files.json", { "Ace Hardware|RH-1/6": ACE }), "--projects", W("projects.json", PROJECTS)];
+  "--qbo", W("qbo.json", QBO), "--qbo-as-of", new Intl.DateTimeFormat("en-CA", { timeZone: "America/Denver", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()), "--files", W("files.json", { "Ace Hardware|RH-1/6": ACE }), "--projects", W("projects.json", PROJECTS)];
 const imp = (...a) => { try { return { ok: true, out: execFileSync("node", ["scripts/supplier-import.mjs", ...ARGS, ...a], { cwd: ROOT, env }).toString() }; } catch (e) { return { ok: false, out: String(e.stdout || "") + String(e.stderr || "") }; } };
 const SUP = (proj) => `select count(*) from hub_docs where company_id = '${CO_ID}' and parent = 'projects/${proj}/invoices' and doc_id like 'sup-%'`;
 const I = (proj, id) => `projects/${proj}/invoices/${id}`;
