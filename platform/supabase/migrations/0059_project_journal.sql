@@ -160,7 +160,7 @@ $$;
 -- punch titles too. Managers also get which recent finished days wait for approval.
 create or replace function public.journal_days(p_company uuid, p_ref text, p_from date, p_to date)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
-declare mgr boolean; one boolean; t date := private.dl_today();
+declare mgr boolean; one boolean; t date := private.dl_today(); ks text[];
 begin
   if p_company is null or not private.dl_on_project(p_company, p_ref) or not private.dl_project(p_company, p_ref) then
     raise exception 'Not allowed' using errcode = '42501';
@@ -169,6 +169,7 @@ begin
     raise exception 'Pick up to six weeks' using errcode = '22023';
   end if;
   mgr := private.is_manager(p_company); one := p_from = p_to;
+  select coalesce(array_agg(k), '{}') into ks from private.jn_keys(p_company, p_ref) k;
   return jsonb_build_object('project', p_ref, 'today', t, 'from', p_from, 'to', p_to, 'share', mgr,
     'days', coalesce((
       select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
@@ -185,10 +186,10 @@ begin
                 full join (select j2.day from public.project_journal j2 where j2.company_id = p_company and j2.project_ref = p_ref
                              and j2.state <> 'withdrawn' and j2.day between p_from and p_to) l on l.day = f.day) q
         left join public.project_journal j on j.company_id = p_company and j.project_ref = p_ref and j.day = q.d and j.state <> 'withdrawn'), '[]'::jsonb),
-    'prev', (select max(k) from private.jn_keys(p_company, p_ref) k where k < p_from::text),
-    'next', (select min(k) from private.jn_keys(p_company, p_ref) k where k > p_to::text),
-    'last', (select max(k) from private.jn_keys(p_company, p_ref) k),
-    'waiting', case when mgr then (select coalesce(jsonb_agg(k order by k), '[]'::jsonb) from private.jn_keys(p_company, p_ref) k
+    'prev', (select max(k) from unnest(ks) k where k < p_from::text),
+    'next', (select min(k) from unnest(ks) k where k > p_to::text),
+    'last', (select max(k) from unnest(ks) k),
+    'waiting', case when mgr then (select coalesce(jsonb_agg(k order by k), '[]'::jsonb) from unnest(ks) k
         where k >= (t - 30)::text and k < t::text
           and not exists (select 1 from public.project_journal j where j.company_id = p_company and j.project_ref = p_ref and j.day::text = k and j.state <> 'withdrawn')) end);
 end $$;
