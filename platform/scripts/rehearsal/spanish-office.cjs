@@ -102,7 +102,7 @@ const shot = (p, name) => p.screenshot({ path: SH + name + ".png" }).catch(() =>
 async function login(b, who, phone) {
   const c = await b.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1300, height: 900 } });
   await c.addInitScript((p) => { try { localStorage.setItem("ubp-project", p); } catch (e) {} }, PROJ);
-  const p = await c.newPage(); p.errs = [];
+  const p = require("./steady.cjs")(await c.newPage()); p.errs = [];
   p.on("pageerror", (e) => p.errs.push(e.message));
   p.on("dialog", (d) => d.dismiss().catch(() => {}));
   await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
