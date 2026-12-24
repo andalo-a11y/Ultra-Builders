@@ -32,7 +32,7 @@ export default async function TimePage() {
           </div>
         )}
       </div>
-      <TimeClock agreed={c.agreed} entries={c.entries} names={c.names} crew={c.crew} projects={c.projects} inAt={c.inAt} />
+      <TimeClock agreed={c.agreed} entries={c.entries} names={c.names} crew={c.crew} projects={c.projects} inAt={c.inAt} unsure={c.unsure} crewAccess={c.crewAccess} />
     </>
   );
 }

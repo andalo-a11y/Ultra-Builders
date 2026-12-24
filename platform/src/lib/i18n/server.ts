@@ -11,7 +11,7 @@ import { claimsOptions } from "@/lib/supabase/jwks";
 const savedLang = cache(async (): Promise<Lang | null | undefined> => {
   try {
     const sb = await supabaseServer();
-    const { data: auth } = await sb.auth.getClaims(undefined, claimsOptions);
+    const { data: auth } = await sb.auth.getClaims(undefined, claimsOptions());
     const id = auth?.claims?.sub;
     if (!id) return undefined;
     const { data, error } = await sb.from("profiles").select("lang").eq("id", id).maybeSingle();

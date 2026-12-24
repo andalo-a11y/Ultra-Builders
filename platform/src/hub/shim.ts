@@ -51,11 +51,76 @@ ${OFFLINE_CORE_JS}
     var now = Date.now(); Object.keys(LINKS).forEach(function(k){ if (LINKS[k][1] <= now) delete LINKS[k]; });
     try { localStorage.setItem(LNK, JSON.stringify(LINKS)); } catch (e) {}
   }
+  // Pictures with no link yet (owner 2026-12-17, photos not showing): drawing them as /_blob/<id>?s=t sent one request
+  // per picture at the same moment (~200 on a Photos tab) and the host queued them until they timed out. Instead the
+  // picture is drawn as an empty placeholder named after its id, the ids are asked for in ONE request
+  // (/api/hub/links, same rules as /_blob), and the pictures are filled in when it answers. Anything still without a
+  // link then goes through /_blob a few at a time. A picture whose link fails to load (expired, a slow network) is asked
+  // for once more the same way. Guests (no SCOPE) keep /_blob, also a few at a time.
+  var lkPh = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#ub-';
+  var lkWant = {}, lkWantT = null, lkAsked = {}, lkSlow = [], lkSlowT = null, lkRetried = {}, lkVia = {};   // lkVia: ids sent through /_blob already (redrawn the same way, from the browser's cache)
+  function lkFill(id, src){
+    var imgs = document.querySelectorAll('img[src="' + lkPh + id + '"]');
+    for (var i = 0; i < imgs.length; i++) imgs[i].src = src;
+  }
+  function lkSlowAdd(id){ if (lkSlow.indexOf(id) >= 0) return; lkSlow.push(id); if (!lkSlowT) lkSlowT = setTimeout(lkSlowNext, 0); }
+  function lkSlowNext(){   // 6 /_blob pictures every 400 ms, never all at once
+    lkSlowT = null;
+    lkSlow.splice(0, 6).forEach(function(id){ lkVia[id] = 1; lkFill(id, '/_blob/' + id + '?s=t'); });
+    if (lkSlow.length) lkSlowT = setTimeout(lkSlowNext, 400);
+  }
+  function lkAsk(){
+    lkWantT = null;
+    var ids = Object.keys(lkWant).slice(0, 1000); ids.forEach(function(id){ delete lkWant[id]; lkAsked[id] = 1; });
+    if (Object.keys(lkWant).length) lkWantT = setTimeout(lkAsk, 0);
+    if (!ids.length) return;
+    // bounded (R4-07): the request gives up after 10 s; a stalled, failed, malformed or unexpected answer still ends
+    // with every id either filled from a good link or handed to /_blob (a few at a time). Nothing stays pending.
+    var done = false, ac = typeof AbortController === 'function' ? new AbortController() : null;
+    var finish = function(m){
+      if (done) return; done = true; clearTimeout(tm);
+      var good = {};
+      ids.forEach(function(id){ var l = m && Object.prototype.hasOwnProperty.call(m, id) && typeof m[id] === 'string' && /^https?:\\/\\//.test(m[id]) ? m[id] : ''; if (l) good[id] = l; });
+      try { linksAdd(good); } catch (e) {}
+      ids.forEach(function(id){ delete lkAsked[id]; if (good[id]) lkFill(id, good[id]); else lkSlowAdd(id); });
+    };
+    var tm = setTimeout(function(){ if (ac) try { ac.abort(); } catch (e) {} finish(null); }, 10000);
+    try {
+      fetch('/api/hub/links', {method:'POST', credentials:'same-origin', cache:'no-store', headers:{'content-type':'application/json'}, body: JSON.stringify({ids: ids}), signal: ac ? ac.signal : undefined})
+        .then(function(r){ return r && r.ok ? r.text() : null; })
+        .then(function(t){
+          var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) { j = null; }
+          var m = j && typeof j === 'object' && j.links && typeof j.links === 'object' && !Array.isArray(j.links) ? j.links : null;
+          finish(m);
+        })
+        .catch(function(){ finish(null); });
+    } catch (e) { finish(null); }
+  }
+  function lkWantId(id){
+    if (!SCOPE) { lkSlowAdd(id); return; }
+    if (lkAsked[id]) return;
+    lkWant[id] = 1; if (!lkWantT) lkWantT = setTimeout(lkAsk, 0);
+  }
   window.ubT = function(u){
     if (typeof u !== 'string' || !/^\\/_blob\\/[0-9a-f]{32}$/.test(u)) return u;
-    if (LOCALF[u.slice(7)]) return LOCALF[u.slice(7)];   // a photo taken offline, still waiting on this device
-    var l = linkOf(u.slice(7)); return l || u + '?s=t';
+    var id = u.slice(7);
+    if (LOCALF[id]) return LOCALF[id];   // a photo taken offline, still waiting on this device
+    var l = linkOf(id);
+    if (l) return l;
+    if (lkVia[id]) return u + '?s=t';
+    if (l === '') lkSlowAdd(id); else lkWantId(id);   // '': asked already, no link for this one: /_blob sends it (a few at a time)
+    return lkPh + id;
   };
+  // a picture that didn't load: its link expired or the request failed — ask once more for a fresh one
+  document.addEventListener('error', function(e){
+    var t = e.target; if (!t || t.tagName !== 'IMG') return;
+    var s = t.getAttribute('src') || '', m = /\\/_blob\\/([0-9a-f]{32})\\?s=t$/.exec(s), id = m && m[1];
+    if (!id) Object.keys(LINKS).some(function(k){ if (LINKS[k][0] && LINKS[k][0] === s) { id = k; return true; } return false; });
+    if (!id || lkRetried[id]) return;
+    lkRetried[id] = 1; delete LINKS[id]; delete lkVia[id];
+    t.setAttribute('src', lkPh + id);
+    setTimeout(function(){ lkWantId(id); }, 1500);
+  }, true);
 
   // ---- the browser's copy of the lists (see the note in src/hub/shim.ts) ----
   var DAY = 864e5, KEEP = 14 * DAY, idbP = null;

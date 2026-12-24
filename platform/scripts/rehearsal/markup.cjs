@@ -203,6 +203,12 @@ function cleanup() {
     await shot(office, "plans-desktop-zoom");
     await office.keyboard.press("ArrowRight"); await sleep(500);
     check("Arrow key goes to the next sheet", (await counter(office)).startsWith("2/2"), await counter(office));
+    // the on-screen ‹ › buttons (owner 2026-12-17: "the arrows to move to the next page do not work" — the stage took
+    // the click with its pointer capture): a real mouse click on each must change the sheet
+    await office.locator(".pl-nav.prev").click(); await sleep(500);
+    check("The ‹ button goes back a sheet (mouse click)", (await counter(office)).startsWith("1/2"), await counter(office));
+    await office.locator(".pl-nav.next").click(); await sleep(500);
+    check("The › button goes to the next sheet (mouse click)", (await counter(office)).startsWith("2/2"), await counter(office));
     await office.keyboard.press("Escape"); await sleep(300);
     check("Escape closes the viewer", await office.locator(".pl-viewer").count() === 0);
 

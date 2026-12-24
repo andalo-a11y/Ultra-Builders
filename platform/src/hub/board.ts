@@ -121,12 +121,12 @@ export const BOARD_SCRIPT = `(function(){
   var up = function(e){
     if (pending){ clearTimeout(pending.timer); pending = null; return; }
     if (!d || d.keyboard) return;
-    suppressClick = Date.now();
+    suppressClick = window.__ubDropAt = Date.now();
     if (e.type === "pointercancel") cancel(); else commit();
   };
   document.addEventListener("pointerup", up, true); document.addEventListener("pointercancel", up, true);
   document.addEventListener("contextmenu", function(e){ if (d || (pending && pending.touch)) e.preventDefault(); }, true);
-  document.addEventListener("click", function(e){ if (Date.now() - suppressClick < 400 && e.target.closest && e.target.closest(".pboard")){ e.preventDefault(); e.stopPropagation(); } }, true);
+  document.addEventListener("click", function(e){ if (Date.now() - suppressClick < 80 && e.target.closest && e.target.closest(".pboard")){ e.preventDefault(); e.stopPropagation(); } }, true);
 
   /* ---- keyboard ---- */
   document.addEventListener("keydown", function(e){
@@ -134,7 +134,7 @@ export const BOARD_SCRIPT = `(function(){
     var card = e.target.closest && e.target.closest(".pboard .pcard"); if (!card) return;
     var k = e.key;
     if (!d && k === "Enter" && e.target === card){ e.preventDefault(); card.click(); return; }   /* Enter opens it, like a click */
-    if (!d && k === " "){ e.preventDefault(); e.stopPropagation();
+    if (!d && k === " " && e.target === card){ e.preventDefault(); e.stopPropagation();
       d = { id: card.dataset.pOpen, card: card, from: colOf(card), target: colOf(card), keyboard: true };
       H.dragS = { board: true }; card.classList.add("kb-picked"); d.target.classList.add("pdrop-over");
       say("Picked up " + titleOf(card) + ", in " + labelOf(d.target.dataset.pCol) + ". Use the arrow keys to choose a column, then Space to drop, or Escape to cancel.");

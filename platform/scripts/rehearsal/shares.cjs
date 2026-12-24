@@ -14,7 +14,7 @@ const PASS = "Rehearsal-Pass-2026";
 
 async function newPage(b, opts = {}) {
   const ctx = await b.newContext({ viewport: { width: 1300, height: 900 }, ...opts });
-  const p = await ctx.newPage(); p.errs = [];
+  const p = require("./steady.cjs")(await ctx.newPage()); p.errs = [];
   p.on("pageerror", (e) => p.errs.push(e.message));
   return p;
 }

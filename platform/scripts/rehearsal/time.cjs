@@ -18,7 +18,7 @@ const PHONE = { width: 390, height: 844 };
 async function login(b, who, geo, vp = { width: 1300, height: 900 }, locale = "en-US") {
   const ctx = await b.newContext({ viewport: vp, locale, ...(geo ? { geolocation: geo, permissions: ["geolocation"] } : {}) });
   const p = await ctx.newPage(); p.errs = [];
-  p.on("pageerror", (e) => p.errs.push(new URL(p.url()).pathname + ": " + e.message.slice(0, 60))); p.on("dialog", (d) => d.accept(p.answer || ""));
+  p.on("pageerror", (e) => { p.errs.push(new URL(p.url()).pathname + ": " + e.message.slice(0, 60)); console.log(`page error (${who}): ${p.url()} ${e.message.slice(0, 200)}`); }); p.on("dialog", (d) => d.accept(p.answer || ""));
   await p.goto(BASE + "/login"); await p.fill("input[type=email]", who + "@rehearsal.test"); await p.fill('input[autocomplete="current-password"]', "Rehearsal-Pass-2026");
   await Promise.all([p.waitForURL(/home|my-work|hub/), p.click("form button.btn.primary")]);
   return p;
@@ -270,6 +270,73 @@ const pickJob = async (p, name) => {
   await field.goto(BASE + "/time/review");
   await field.waitForURL((u) => !/\/time\/review/.test(u.pathname), { timeout: 15000 }).catch(() => {});
   check("Field can’t open the office review page", !/\/time\/review/.test(field.url()) && !/Approve week|Aprobar semana/.test(await field.locator("body").innerText()), field.url());
+  // ---- codex R3-04: the auto-close sweep FAILS (this local copy only: its permission taken away for a moment) while a
+  // 4 pm shift is open past 6 pm. The clock must not show the shift as confirmed: a warning with Try again (Spanish
+  // phone); once the sweep works again, Try again shows it closed.
+  sql(`delete from time_entries where user_id='${F}' and clock_out is null`);
+  sql(`insert into time_entries (company_id, user_id, project_ref, project_name, clock_in, source) select company_id, user_id, project_ref, project_name, (((now() at time zone 'America/Denver')::date - 1) + time '16:00') at time zone 'America/Denver', 'clock' from time_entries where user_id='${F}' and project_ref <> '_other' order by clock_in desc limit 1`);
+  sql(`revoke execute on function public.time_sweep(uuid) from authenticated`);
+  {
+    const p1 = await field.context().newPage();
+    try {
+      await p1.setViewportSize(PHONE);
+      await p1.goto(BASE + "/time"); await sleep(1200);
+      const w = await p1.locator("[data-unsure]").innerText().catch(() => "");
+      check("Sweep failing: the clock warns the shift status is unconfirmed (Spanish phone), with Try again", /No pudimos confirmar/.test(w) && /Intentar otra vez/.test(w), w.slice(0, 160));
+      check("…and nothing was closed behind its back", sql(`select count(*) from time_entries where user_id='${F}' and clock_out is null`) === "1");
+    } finally { sql(`grant execute on function public.time_sweep(uuid) to authenticated`); }
+    await p1.locator("[data-unsure] button").click().catch(() => {}); await sleep(2500);
+    const t1 = await p1.locator("body").innerText();
+    check("Sweep working again: Try again shows the shift closed and the warning gone", t1.includes("No marcaste SALIDA") && !(await p1.locator("[data-unsure]").count()), t1.slice(0, 200));
+    await p1.close();
+  }
+  sql(`delete from time_entries where user_id='${F}' and out_status='auto_closed' and clock_in > now() - interval '2 days'`);
+  // ---- codex R2-08: a SHORT shift (4 pm) left open past the 6 pm cutoff, and the Time page + the Hub clock panel
+  // loading at the same moment: whichever sweep closes it, BOTH show the shift closed ("No marcaste SALIDA"), never as
+  // still running. (Before 2026-12-17 the read after the sweep returned the first read again: Next.js memoizes an
+  // identical GET within one render.) Spanish phone and English desktop.
+  sql(`delete from time_entries where user_id='${F}' and clock_out is null`);
+  sql(`insert into time_entries (company_id, user_id, project_ref, project_name, clock_in, source) select company_id, user_id, project_ref, project_name, (((now() at time zone 'America/Denver')::date - 1) + time '16:00') at time zone 'America/Denver', 'clock' from time_entries where user_id='${F}' and project_ref <> '_other' order by clock_in desc limit 1`);
+  {
+    const ctx = field.context(), p1 = await ctx.newPage(), p2 = await ctx.newPage();
+    await p1.setViewportSize(PHONE);
+    await Promise.all([p1.goto(BASE + "/time"), p2.goto(BASE + "/clock/embed")]); await sleep(1500);
+    const [t1, t2] = await Promise.all([p1.locator("body").innerText(), p2.locator("body").innerText()]);
+    check("Short shift past 6 pm, two loads at once: the Time page shows it closed (phone, Spanish)", t1.includes("No marcaste SALIDA"), t1.slice(0, 200));
+    check("…and the Hub clock panel loaded at the same moment shows it closed too", t2.includes("No marcaste SALIDA"), t2.slice(0, 200));
+    check("…closed once, at 6 pm", sql(`select count(*) || ',' || min(to_char(clock_out at time zone 'America/Denver', 'HH24:MI')) from time_entries where user_id='${F}' and out_status='auto_closed' and clock_in > now() - interval '2 days'`) === "1,18:00");
+    await p1.close(); await p2.close();
+  }
+  // leave no auto-closed test shift behind: later suites (clock-panel) expect the plain clock, not the fix-it form
+  sql(`delete from time_entries where user_id='${F}' and out_status='auto_closed' and clock_in > now() - interval '2 days'`);
+  // ---- codex R4-06: the crew list FAILS to load (local copy only: time_crew's permission taken away for a moment).
+  // Who sees the crew is decided by role / foreman switch, not by the list loading: the Crew tab stays, says the list
+  // didn't load with Try again (manager: English desktop; foreman: Spanish phone), and the "me" tab says so too.
+  sql(`update profiles set lang = 'es' where id = '${F2}'`);
+  sql(`revoke execute on function public.time_crew(uuid) from authenticated`);
+  {
+    const pm = await owner.context().newPage(), pf = await f2.context().newPage();
+    try {
+      await pm.setViewportSize({ width: 1280, height: 800 }); await pf.setViewportSize(PHONE);
+      await Promise.all([pm.goto(BASE + "/time"), pf.goto(BASE + "/time")]); await sleep(1500);
+      check("Crew list failing: the manager still has the Crew tab (desktop)", await btn(pm, "Crew").count() > 0);
+      const noteM = await pm.locator("[data-crew-down-note]").innerText().catch(() => "");
+      check("…and the Me tab says the crew list didn't load", /crew list didn’t load/.test(noteM), noteM);
+      await tap(pm, "Crew", 600);
+      const wM = await pm.locator("[data-crew-down]").innerText().catch(() => "");
+      check("…the Crew tab shows 'didn't load' with Try again, not an empty crew (English)", /didn’t load/.test(wM) && /Try again/.test(wM) && !(await pm.locator("[data-crew-empty]").count()), wM);
+      check("Crew list failing: the foreman still has the Crew tab (Spanish phone)", await btn(pf, "Cuadrilla").count() > 0);
+      await tap(pf, "Cuadrilla", 600);
+      const wF = await pf.locator("[data-crew-down]").innerText().catch(() => "");
+      check("…and sees 'no cargó' with Intentar otra vez (Spanish)", /no cargó/.test(wF) && /Intentar otra vez/.test(wF), wF);
+      await pm.screenshot({ path: SH + "t-crew-down-desktop.png" }); await pf.screenshot({ path: SH + "t-crew-down-phone.png" });
+    } finally { sql(`grant execute on function public.time_crew(uuid) to authenticated`); sql(`update profiles set lang = 'en' where id = '${F2}'`); }
+    await pm.locator("[data-crew-down] button").click().catch(() => {}); await sleep(2500);
+    check("Crew list working again: Try again shows the crew (manager)", await pm.locator(".tz-crew li").count() > 0 && !(await pm.locator("[data-crew-down]").count()));
+    const fieldTabs = await field.context().newPage(); await fieldTabs.goto(BASE + "/time"); await sleep(1000);
+    check("A worker who is not a foreman never gets a Crew tab or crew warning", !(await btn(fieldTabs, "Cuadrilla").count()) && !(await fieldTabs.locator("[data-crew-down],[data-crew-down-note]").count()));
+    await pm.close(); await pf.close(); await fieldTabs.close();
+  }
   const errs = [owner, field, f2].flatMap((p) => p.errs);
   check("No page errors", !errs.length, errs.join(" | "));
   await b.close();

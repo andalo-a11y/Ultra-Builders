@@ -210,7 +210,9 @@ const apiFrom = (p, url, init) => p.evaluate(async ([url, init]) => { const r = 
     }
     check(`signed in as ${who}`, !/\/login/.test(p.url()), p.url());
     // someone else's test may have reset this person's language: answer "Choose your language" the way a person would
-    await p.goto(BASE + "/projects"); await sleep(800);
+    // on a busy machine the sign-in's own redirect can still be running (ERR_ABORTED): let it finish, then go again
+    require("./steady.cjs")(p); await p.goto(BASE + "/projects");
+    await sleep(800);
     if (/welcome\/language/.test(p.url())) { await p.getByText("Continue in English").first().click().catch(() => {}); await sleep(1200); }
     people[who] = p;
   }

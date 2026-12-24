@@ -109,6 +109,15 @@ async function loginCode(b, who, opts) {
   check("Sub signs in with an emailed code", !sub.url().includes("/login"), sub.url());
   const cl = await loginCode(b, "client");
   check("Client signs in with an emailed code", !cl.url().includes("/login"), cl.url());
+  // codex R4: the batch photo-link endpoint is staff-only: a guest (client portal) or a sub gets no storage links
+  {
+    const fid = sql(`select id from hub_files where company_id = '${C}' order by synced_at desc limit 1`) || "0".repeat(32);
+    for (const [who, pg] of [["client", cl], ["sub", sub]]) {
+      const r = await pg.request.post(BASE + "/api/hub/links", { data: { ids: [fid] }, headers: { origin: new URL(BASE).origin }, maxRedirects: 0 });
+      const body = await r.text();
+      check(`Photo links (/api/hub/links): a ${who} guest gets no storage link`, r.status() >= 300 && !/storage\/v1\/object\/sign/.test(body), `${r.status()} ${body.slice(0, 80)}`);
+    }
+  }
   // a code works once
   const reuse = await (await fetch(`${API}/auth/v1/verify`, { method: "POST", headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, "content-type": "application/json" },
     body: JSON.stringify({ type: "email", email: "client@rehearsal.test", token: cl.mail.code }) })).status;

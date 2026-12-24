@@ -26,7 +26,7 @@ export default async function ClockEmbed({ searchParams }: { searchParams: Promi
     <div className="clock-embed-root">
       <ToastProvider>
         {c
-          ? <ClockFrame agreed={c.agreed} entries={c.entries} names={c.names} crew={c.crew} projects={c.projects} inAt={c.inAt}
+          ? <ClockFrame agreed={c.agreed} entries={c.entries} names={c.names} crew={c.crew} projects={c.projects} inAt={c.inAt} unsure={c.unsure} crewAccess={c.crewAccess}
               preferProject={want && c.projects.some((p) => p.id === want) ? want : null} />
           : <div className="h-panel h-hello"><div><h1>{t("tp.title")}</h1><p>{t("tp.notReady")}</p></div></div>}
       </ToastProvider>

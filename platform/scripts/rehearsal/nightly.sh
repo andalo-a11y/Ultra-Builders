@@ -18,9 +18,9 @@ declare -A RES; LOG="$WORK/logs"; mkdir -p "$LOG"
 suite() { local name=$1; shift; if [ -n "${NIGHTLY_ONLY:-}" ] && [[ " $NIGHTLY_ONLY " != *" $name "* ]]; then return 0; fi; local t=$SECONDS; "$@" >"$LOG/$name.log" 2>&1; local rc=$?
   RES[$name]="$rc"; echo "$([ $rc = 0 ] && echo PASS || echo FAIL) $name ($((SECONDS-t))s) — $(grep -E 'PASSED|FAILED|checks passed|passed|failed' "$LOG/$name.log" | tail -1 | cut -c1-160)"; }
 suite database bash scripts/test-db.sh
-suite units bash -c 'node src/lib/file-sniff.test.mjs && node src/lib/safe-next.test.mjs && node --no-warnings --experimental-strip-types src/lib/views.test.mjs && node --no-warnings --experimental-strip-types src/lib/menu-def.test.mjs && node --no-warnings --experimental-strip-types src/lib/translate-detect.test.mjs && (cd supabase/functions/assistant && node --no-warnings --experimental-strip-types agent.test.mjs && node --no-warnings --experimental-strip-types update.test.mjs) && (cd supabase/functions/daily-log-weather && node --no-warnings --experimental-strip-types summary.test.mjs) && (cd supabase/functions/translate && node --no-warnings --experimental-strip-types translate.test.mjs) && (cd supabase/functions/walkthrough && node --no-warnings --experimental-strip-types walkthrough.test.mjs) && (cd supabase/functions/clock-out-reminders && node --no-warnings --experimental-strip-types reminders.test.mjs) && (cd supabase/functions/message-push && node --no-warnings --experimental-strip-types push.test.mjs)'
+suite units bash -c 'node src/lib/file-sniff.test.mjs && node src/lib/safe-next.test.mjs && node --no-warnings --experimental-strip-types src/lib/supabase/jwks.test.mjs && node --no-warnings --experimental-strip-types src/lib/autoclose.test.mjs && node src/hub/shim-names.test.mjs && node --no-warnings --experimental-strip-types src/lib/views.test.mjs && node --no-warnings --experimental-strip-types src/lib/menu-def.test.mjs && node --no-warnings --experimental-strip-types src/lib/translate-detect.test.mjs && (cd supabase/functions/assistant && node --no-warnings --experimental-strip-types agent.test.mjs && node --no-warnings --experimental-strip-types update.test.mjs) && (cd supabase/functions/daily-log-weather && node --no-warnings --experimental-strip-types summary.test.mjs) && (cd supabase/functions/translate && node --no-warnings --experimental-strip-types translate.test.mjs) && (cd supabase/functions/walkthrough && node --no-warnings --experimental-strip-types walkthrough.test.mjs) && (cd supabase/functions/clock-out-reminders && node --no-warnings --experimental-strip-types reminders.test.mjs) && (cd supabase/functions/message-push && node --no-warnings --experimental-strip-types push.test.mjs)'
 # the Claude scripts' own rules (owner 2026-12-08): sync decisions + file references, note-rewrite guards
-suite script-units bash -c 'node scripts/hub-twoway.test.mjs && node scripts/hub-status.test.mjs && node scripts/hub-notes.test.mjs && node --no-warnings scripts/facts.test.mjs && node --no-warnings scripts/notefmt.test.mjs && node --no-warnings scripts/review-tidy.test.mjs && node scripts/ap-import.test.mjs && node --no-warnings scripts/drawdraft.test.mjs && node --no-warnings --experimental-strip-types scripts/offline.test.mjs && node --no-warnings --experimental-strip-types scripts/action-call.test.mjs && node --no-warnings scripts/photos-copy.test.mjs && node --no-warnings scripts/budgetlink.test.mjs && node --no-warnings scripts/linepick.test.mjs && node --no-warnings scripts/subs-import.test.mjs && node --no-warnings scripts/supplier-import.test.mjs && node --no-warnings scripts/costbook-import.test.mjs && node --no-warnings scripts/costbook-daily.test.mjs && node --no-warnings scripts/takeoff-worker.test.mjs && node --no-warnings --experimental-strip-types src/lib/estimator/book.test.mjs && node --no-warnings --experimental-strip-types src/lib/estimator/book-query.test.mjs && node --no-warnings --experimental-strip-types src/lib/estimator/xlsx-read.test.mjs && node --no-warnings --experimental-transform-types src/lib/estimator/takeoff-import.test.mjs && node --no-warnings scripts/leads-import.test.mjs'
+suite script-units bash -c 'node scripts/hub-twoway.test.mjs && node scripts/hub-status.test.mjs && node scripts/hub-notes.test.mjs && node --no-warnings scripts/facts.test.mjs && node --no-warnings scripts/notefmt.test.mjs && node --no-warnings scripts/review-tidy.test.mjs && node scripts/ap-import.test.mjs && node --no-warnings scripts/drawdraft.test.mjs && node --no-warnings --experimental-strip-types scripts/offline.test.mjs && node --no-warnings --experimental-strip-types scripts/action-call.test.mjs && node --no-warnings scripts/photos-copy.test.mjs && node --no-warnings scripts/budgetlink.test.mjs && node --no-warnings scripts/linepick.test.mjs && node --no-warnings scripts/subs-import.test.mjs && node --no-warnings scripts/supplier-import.test.mjs && node --no-warnings scripts/supplier-import.audit.test.mjs && node --no-warnings scripts/supplier-import.r2.test.mjs && node --no-warnings scripts/supplier-import.r3.test.mjs && node --no-warnings scripts/supplier-import.r4.test.mjs && node --no-warnings scripts/supplier-import.r5.test.mjs && node --no-warnings scripts/supplier-import.r6.test.mjs && node --no-warnings scripts/supplier-import.r7.test.mjs && node --no-warnings scripts/supplier-import.gen.test.mjs && node --no-warnings scripts/closeout.test.mjs && node --no-warnings --experimental-strip-types supabase/functions/event-notices/notices.test.mjs && node --no-warnings scripts/costbook-import.test.mjs && node --no-warnings scripts/costbook-daily.test.mjs && node --no-warnings scripts/takeoff-worker.test.mjs && node --no-warnings --experimental-strip-types src/lib/estimator/book.test.mjs && node --no-warnings --experimental-strip-types src/lib/estimator/book-query.test.mjs && node --no-warnings --experimental-strip-types src/lib/estimator/xlsx-read.test.mjs && node --no-warnings --experimental-transform-types src/lib/estimator/takeoff-import.test.mjs && node --no-warnings scripts/leads-import.test.mjs'
 suite playbooks bash -c 'node --no-warnings --experimental-strip-types --test supabase/functions/_shared/playbooks/*.test.ts supabase/functions/_shared/connectors/*/*.test.ts'
 # made-up data + one event dated today (the calendar test looks for something this month)
 rm -rf "$WORK/export" && mkdir -p "$WORK" && cp -r "$REPO/scripts/rehearsal/fake-export" "$WORK/export"
@@ -100,6 +100,8 @@ suite photos-copy node scripts/rehearsal/photos-copy.cjs
 suite invoices node scripts/rehearsal/invoices.cjs
 suite change-orders node scripts/rehearsal/change-orders.cjs
 suite daily-logs node scripts/rehearsal/daily-logs.cjs
+# the project Journal (0059): days fill themselves in, one-tap approval, client page
+suite journal node scripts/rehearsal/journal.cjs
 # speed step 2 (owner OK 2026-12-11): lists from the device copy, saves with no signal (punch, photo, daily log), conflicts,
 # money never offline, sign-out wipe, no money on the device for field without the switch, no store for guests
 suite offline node scripts/rehearsal/offline.cjs
@@ -115,10 +117,12 @@ suite supplier-materials node scripts/rehearsal/supplier-materials.cjs
 suite estimates node scripts/rehearsal/estimates.cjs
 suite schedule node scripts/rehearsal/schedule.cjs
 suite closeout node scripts/rehearsal/closeout.cjs
+suite binder node scripts/rehearsal/binder.cjs
 suite budget node scripts/rehearsal/budget.cjs
 suite budgetlink node scripts/rehearsal/budgetlink.cjs
 suite documents node scripts/rehearsal/documents.cjs
 suite calendar node scripts/rehearsal/calendar.cjs
+suite invites node scripts/rehearsal/invites.cjs
 suite overview node scripts/rehearsal/overview.cjs
 suite readable-notes node scripts/rehearsal/readable-notes.cjs
 suite hub-today node scripts/rehearsal/hub-today.cjs
@@ -151,6 +155,8 @@ suite leads node scripts/rehearsal/leads.cjs
 suite messages node scripts/rehearsal/messages.cjs
 suite translation node scripts/rehearsal/translation.cjs
 suite markup node scripts/rehearsal/markup.cjs
+# long lists keep the person's place, presses always count, one press finishes a punch item (owner, 2026-12-23)
+suite keep-place node scripts/rehearsal/keep-place.cjs
 # Plans tab in the Hub + AI takeoff queue (0044, owner 2026-12-09): upload → sheets prepared → grid by set/revision,
 # viewer and back, field/phone 2 across, sub portal sees shared sets only; Start takeoff, worker next/check/finish (no API)
 suite plans node scripts/rehearsal/plans.cjs

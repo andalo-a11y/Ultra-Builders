@@ -12,12 +12,16 @@ import { withDailyLog, withUpdates } from "@/hub/dailylog";
 import { withSelections } from "@/hub/selections";
 import { withPlans } from "@/hub/plans";
 import { withInspections } from "@/hub/inspections";
+import { withBinder } from "@/hub/closeout";
 import { withFacts, withFactsHeader } from "@/hub/facts";
 import { withStatus } from "@/hub/status";
 import { withBudgetLink } from "@/hub/budgetlink";
 import { withDocPhone } from "@/hub/docphone";
+import { FIT_TABLES_SCRIPT, withFitTables } from "@/hub/fittables";
 import { withPhotosCopy } from "@/hub/photoscopy";
 import { ATTACH_SCRIPT, withAttachments } from "@/hub/attach";
+import { withCalFix } from "@/hub/calfix";
+import { withInvites } from "@/hub/invites";
 import { withGuests } from "@/hub/guests";
 import { SHARE_BUTTON_SCRIPT } from "@/hub/share";
 import { PICKER_SCRIPT } from "@/hub/picker";
@@ -35,6 +39,7 @@ import { DRAWDRAFT_SCRIPT, withDrawDraft } from "@/hub/drawdraft";
 import { TOPBAR_SCRIPT } from "@/hub/topbar";
 import { TRANSLATE_SCRIPT } from "@/hub/translate";
 import { GUARDS_SCRIPT } from "@/hub/guards";
+import { KEEP_SCRIPT, withKeep } from "@/hub/keep";
 import { asset, assetFile, splitMain, withSpeed, type HubAsset } from "@/hub/speed";
 
 // The Hub page with the Job Cost tab added (office roles only). null if the artifact changed the
@@ -56,10 +61,12 @@ export const HUB_WITH_GUESTS = withGuests(HUB_WITH_RFIS);
 // pages only (guests never see a status); unchanged page if its text moved.
 // Budget ↔ estimates (src/hub/budgetlink.ts, 0053; owner 2026-12-11): Committed / Pending bids / Remaining, "Not on a line yet",
 // the Set up budget picker and the vendor → line rule in the invoice form. Money records only reach money people.
+// Tables fit laptops and iPads, else labelled cards (src/hub/fittables.ts, owner 2026-12-17; staff and guest pages).
+// Calendar: after a save it shows the event's day; the event form fits a phone (src/hub/calfix.ts, owner 2026-12-17).
 // Plans & Documents cards fit a phone (src/hub/docphone.ts, owner 2026-12-11; CSS only, staff and guest pages).
 // Site Photos copied to our site by scripts/photos-copy.mjs (src/hub/photoscopy.ts, owner OK 2026-12-14): no "+N in
 // Dropbox" tiles on copied days, the viewer's main button opens our full copy; staff pages only (guests never get `copy`).
-const HUB_BASE = withPhotosCopy(withDocPhone(withBudgetLink(withStatus(withFacts(withPlans(withSelections(withInspections(withDailyLog(withCoField(withBillsLink(withNeeds(withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE))))))))))))));
+const HUB_BASE = withInvites(withCalFix(withFitTables(withPhotosCopy(withDocPhone(withBudgetLink(withStatus(withFacts(withPlans(withSelections(withBinder(withInspections(withDailyLog(withCoField(withBillsLink(withNeeds(withNotes(withAttachments(HUB_WITH_GUESTS ?? HUB_WITH_RFIS ?? HUB_PAGE))))))))))))))))));
 const HUB_WITH_JOBCOST = withJobCost(HUB_BASE);
 // The Estimate tab (src/hub/estimator.ts; money people only), on top of the Job Cost tab; null = the Hub loads without it.
 const HUB_WITH_ESTIMATOR = withEstimator(HUB_WITH_JOBCOST);
@@ -70,13 +77,13 @@ const HUB_DD_ESTIMATOR = withDrawDraft(HUB_WITH_ESTIMATOR);
 // Portals (0024): clients, subs and architects open the same page without staff tools.
 // "Updates" (0042): published client updates for client / architect portals with the screen on.
 // "Selections" (0043): what each portal gets is decided by the database.
-const HUB_GUEST = withDocPhone(withFactsHeader(withPlans(withSelections(withUpdates(withCoField(withNotes(withAttachments(HUB_WITH_RFIS ?? HUB_PAGE))))))));
+const HUB_GUEST = withCalFix(withFitTables(withDocPhone(withFactsHeader(withPlans(withSelections(withUpdates(withCoField(withNotes(withAttachments(HUB_WITH_RFIS ?? HUB_PAGE))))))))));
 
 // A page variant: `shell` holds MAIN_MARK where its code was and `main` is that code as a file; if the page couldn't be
 // split (the artifact changed shape), `shell` is the whole page and `main` is null (the page then loads as before).
 export interface HubVariant { shell: string; main: HubAsset | null }
 // The speed hooks (src/hub/speed.ts) go on last, after every other tab and fix has found its own text.
-const variant = (html: string, name: string): HubVariant => { const h = withSpeed(html); return splitMain(h, name) ?? { shell: h, main: null }; };
+const variant = (html: string, name: string): HubVariant => { const h = withKeep(withSpeed(html)); return splitMain(h, name) ?? { shell: h, main: null }; };
 const maybe = (html: string | null, name: string) => (html === null ? null : variant(html, name));
 export const PAGE_BASE = variant(HUB_BASE, "hub");
 export const PAGE_JOBCOST = maybe(HUB_WITH_JOBCOST, "hub-office");
@@ -94,6 +101,8 @@ export function staffPage(money: boolean, jobCost: boolean, estimator: boolean) 
 
 // The extra scripts the website adds at the end of the page, as files.
 export const JS = {
+  // long lists keep the place, presses survive redraws, one press finishes a punch item (src/hub/keep.ts, owner 2026-12-23)
+  keep: asset("keep", KEEP_SCRIPT),
   i18n: asset("i18n", HUB_I18N_SCRIPT),
   jobcost: asset("jobcost", JOBCOST_SCRIPT),
   estimator: asset("estimator", ESTIMATOR_TAB_SCRIPT),
@@ -122,6 +131,8 @@ export const JS = {
   translate: asset("translate", TRANSLATE_SCRIPT),
   // form guards: money boxes over $50,000,000 or not a number stop the save (src/hub/guards.ts, pass B 2026-12-09)
   guards: asset("guards", GUARDS_SCRIPT),
+  // tables fit their box on laptops and iPads, else labelled cards (src/hub/fittables.ts, owner 2026-12-17)
+  fit: asset("fittables", FIT_TABLES_SCRIPT),
 };
 // ---- the whole page's code in ONE file (speed step 1, owner OK 2026-12-09) ----
 // The page used to load ~22 code files (/hub/a/<name>.<hash>.js). On the live site requests arriving at the same moment
@@ -151,9 +162,9 @@ export function staffBundle(v: HubVariant, f: BundleFlags): HubAsset {
   const key = `all-${i >= 0 ? i : "x"}${f.jobCost ? "j" : ""}${f.estimator ? "e" : ""}${f.drawDraft ? "d" : ""}${f.share ? "s" : ""}${f.assistant ? "a" : ""}`;
   let a = built.get(key);
   if (!a) {
-    a = joined(key, [i >= 0 && v.main, JS.bills, JS.i18n, f.jobCost && JS.jobcost, f.estimator && JS.estimator, f.drawDraft && JS.drawDraft, "@book",
+    a = joined(key, [i >= 0 && v.main, JS.keep, JS.bills, JS.i18n, f.jobCost && JS.jobcost, f.estimator && JS.estimator, f.drawDraft && JS.drawDraft, "@book",
       JS.nav, "@nav", JS.sortable, JS.layout, JS.board, JS.addProject, "@clock", JS.picker, JS.selects, JS.invlist, JS.all, JS.attach, JS.notes, JS.needs,
-      JS.translate, JS.guards, "@people", f.share && JS.share, JS.topbar, f.assistant && JS.assistant]);
+      JS.translate, JS.guards, "@people", f.share && JS.share, JS.topbar, f.assistant && JS.assistant, JS.fit]);
     built.set(key, a);
   }
   return a;
@@ -162,7 +173,7 @@ export function staffBundle(v: HubVariant, f: BundleFlags): HubAsset {
 export function guestBundle(): HubAsset {
   const key = PAGE_GUEST.main ? "all-g" : "all-gx";
   let a = built.get(key);
-  if (!a) { a = joined(key, [PAGE_GUEST.main, JS.i18n, JS.nav, JS.picker, JS.selects, JS.attach, JS.notes, "@people", "@portal"]); built.set(key, a); }
+  if (!a) { a = joined(key, [PAGE_GUEST.main, JS.keep, JS.i18n, JS.nav, JS.picker, JS.selects, JS.attach, JS.notes, "@people", "@portal", JS.fit]); built.set(key, a); }
   return a;
 }
 // A bundle asked for by name on a server copy that hasn't built it yet: build it from the name (same code everywhere, so

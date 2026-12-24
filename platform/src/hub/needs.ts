@@ -306,10 +306,11 @@ function closeFields(r, extra){
 function undoOf(r, patch){ var u = {}; Object.keys(patch).forEach(function(k){ u[k] = r[k] === undefined ? null : r[k]; }); return u; }
 function busy(card, on){ if (card) card.querySelectorAll("button,input,textarea").forEach(function(b){ b.disabled = on; }); }
 function save(path, patch){ return getDb().then(function(d){ return d.doc(path).update(patch); }); }
-function fail(card, err){ busy(card, false); toast(W("cantSave", {why: (err && err.message) || LBx("hub.m.tryAgain")}), null); }
+function buzz(k){ if (window.__ubBuzz) window.__ubBuzz(k); }
+function fail(card, err){ busy(card, false); buzz("bad"); toast(W("cantSave", {why: (err && err.message) || LBx("hub.m.tryAgain")}), null); }
 // one or more items closed together, with Undo
 function act(list, msg, card, after){
-  busy(card, true);
+  busy(card, true); if (card) { buzz("done"); if (window.__ubLeave) window.__ubLeave(card); }
   var undo = list.map(function(x){ return {path: x.path, patch: undoOf(x.r, x.patch)}; });
   return Promise.all(list.map(function(x){ return save(x.path, x.patch); })).then(function(){
     list.forEach(function(x){ delete open[x.path]; });   // the page's own copy updates itself (the shim) and redraws
@@ -457,6 +458,7 @@ function boxAction(b){
 // ---------- toasts ----------
 function pageToast(t){ try { if (window.__hubAPI) { window.__hubAPI.toast(t); return; } } catch(e){} toast(t, null, true); }
 var tt = null;
+window.__ubToast = function(msg, undo){ toast(msg, undo, true); };   // the same bar for punch items (src/hub/keep.ts)
 function toast(msg, undo, own){
   if (!undo && !own && window.__hubAPI) { pageToast(msg); return; }
   var t = document.getElementById("ubnd-toast");

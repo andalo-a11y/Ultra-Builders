@@ -228,17 +228,101 @@ async function open(p, url) {
       await open(p, "/hub#documents"); await chip(p, "");
       const r = await p.evaluate(deskFits);
       check(`Documents fit a computer · ${w} px · whole table, file buttons on screen, no sideways scroll`, r.ok && r.n >= 3, r.why);
+      // the Discipline chip never splits a word (owner 2026-12-17: "Architectura / l"): the longest names stay on one line
+      const dz = await p.evaluate(() => { const cs = [...document.querySelectorAll("#doc-body tbody .disc")]; if (cs[0]) cs[0].textContent = "Architectural"; if (cs[1]) cs[1].textContent = "Arquitectónico";
+        const bad = cs.filter((c) => { const lh = parseFloat(getComputedStyle(c).lineHeight) || parseFloat(getComputedStyle(c).fontSize) * 1.3; const r = c.getClientRects(); return r.length > 1 || c.scrollWidth > c.clientWidth + 1 || c.getBoundingClientRect().height > lh * 1.6 + 8; });
+        return { n: cs.length, bad: bad.map((c) => c.textContent) }; });
+      check(`Documents · ${w} px · each Discipline label on one line, never split mid-word`, dz.n >= 1 && !dz.bad.length, JSON.stringify(dz));
       if (w === 1280 && SHOTS) await p.screenshot({ path: path.join(SHOTS, "documents-all-laptop.png") }).catch(() => {});
       await p.context().close();
     }
-    {   // iPad portrait: the table keeps its width and the box swipes sideways (the page itself does not)
+    {   // iPad portrait (owner 2026-12-17): the whole table fits its box (columns, or labelled cards), nothing to swipe sideways
       const p = await H.login(b, "owner", DEVICES.ipad);
       await open(p, "/hub#documents"); await chip(p, "");
-      const r = await p.evaluate(() => { const w = document.querySelector("#doc-body .table-wrap"); return { ox: w && getComputedStyle(w).overflowX, page: document.documentElement.scrollWidth, W: innerWidth }; });
-      check("Documents on an iPad · the table box swipes sideways, the page doesn't", r.ox === "auto" && r.page <= r.W + 1, JSON.stringify(r));
+      const r = await p.evaluate(deskFits);
+      check("Documents on an iPad · the whole table fits, no sideways scroll", r.ok && r.n >= 3, r.why);
       await p.context().close();
     }
     wipeDocs();
+  }
+
+  // ---- Every Hub table fits (owner 2026-12-16, after the Documents fix; 2026-12-17: "The RFIs table is wider than the
+  // screen on smaller laptops ... fit desktop, iPad and phone"): on each Hub tab, All Projects and one project, at iPad
+  // portrait (820), small laptop (1024), 1100, 1280 and 1440 px, no table is wider than its box (a mouse can't scroll
+  // sideways), no row or card ends past the screen and the page itself doesn't scroll sideways. A table that can't fit
+  // as columns shows labelled cards (src/hub/fittables.ts). Phones: the page checks above. An RFI with long words is
+  // seeded so the RFIs table is always there. ----
+  if (!ONLY.length || ONLY.includes("tables")) {
+    const LONGRFI = "Rehearsal RFI: confirm the steel beam bearing at grid line C-4 against the revised structural drawings S-201.3 before framing";
+    H.seed("rfis", "rehearsal-devrfi1", { number: 41, subject: LONGRFI, question: LONGRFI, status: "sent", sentTo: "Colorado Structural Engineering Consultants (Geoff Heller, PE)",
+      reference: "S-201.3 Revised For Coordination", submittedByName: "Nicole Forness", needBy: "2026-12-20", costImpact: "unknown", timeImpact: "yes" });
+    process.on("exit", () => { try { H.wipe("rfis", `doc_id = 'rehearsal-devrfi1'`); } catch (e) {} });
+    const tabs = async (p) => p.evaluate(() => [...document.querySelectorAll("[id^='v-']")].map((e) => e.id.slice(2)).filter((x) => /^[a-z-]+$/.test(x)));
+    const wide = () => { const W = innerWidth, out = [];
+      for (const w of document.querySelectorAll(".table-wrap, table")) {
+        if (!w.getClientRects().length) continue;
+        const box = w.classList.contains("table-wrap") ? w : (w.closest(".table-wrap") ? null : w.parentElement);
+        if (!box) continue;
+        const r = w.getBoundingClientRect(), sw = box.scrollWidth, cw = box.clientWidth;
+        if (sw > cw + 1 || r.right > W + 1) out.push(`${(w.closest("[id^='v-']") || {}).id || "?"} ${sw}/${cw}px right=${Math.round(r.right)}/${W}`);
+      }
+      for (const tr of document.querySelectorAll(".table-wrap tr")) { if (!tr.getClientRects().length) continue; const r = tr.getBoundingClientRect(); if (r.right > W + 1) out.push(`${(tr.closest("[id^='v-']") || {}).id || "?"} row right=${Math.round(r.right)}/${W} "${(tr.innerText || "").replace(/\s+/g, " ").slice(0, 24)}"`); }
+      return { page: document.documentElement.scrollWidth, W, out: [...new Set(out)].slice(0, 4), rfis: document.querySelectorAll("#v-rfis tbody tr").length, stacked: document.querySelectorAll("table.ub-stack").length }; };
+    // DEV_TABLES_WIDTHS="1440" (comma list) runs only those widths; "none" skips the width sweep (re-run of the rest)
+    const WIDTHS = process.env.DEV_TABLES_WIDTHS ? (process.env.DEV_TABLES_WIDTHS === "none" ? [] : process.env.DEV_TABLES_WIDTHS.split(",").map(Number)) : [820, 1024, 1100, 1280, 1440];
+    for (const scope of (process.env.DEV_TABLES_REPORT ? ["project"] : ["all", "project"])) for (const w of (process.env.DEV_TABLES_REPORT ? [1280] : WIDTHS)) {
+      const p = await H.login(b, "owner", { viewport: { width: w, height: 900 }, ...(scope === "project" ? { stayInHub: true, pick: true } : {}) });
+      await open(p, "/hub#overview");
+      if (scope === "project") { await p.evaluate((x) => { try { localStorage.setItem("ubp-project", x); } catch (e) {} }, H.PROJ); await p.reload(); await sleep(2500); }
+      for (const t of await tabs(p)) {
+        await H.openTab(p, t);
+        const r = await p.evaluate(wide);
+        if (process.env.DEV_TABLES_REPORT) { const vis = await p.evaluate(() => [...document.querySelectorAll("[id^='v-']")].filter((e) => !e.hidden && e.getClientRects().length).map((e) => e.id).join(",")); console.log(`TAB ${scope} ${w} #${t}: visible=${vis}${r.out.length || r.page > r.W + 1 ? ` WIDE page ${r.page}/${r.W} ${r.out.join(" ; ")}` : ""}`); continue; }
+        check(`Tables fit ${w < 1000 ? "an iPad" : "a computer"} · ${scope === "all" ? "All Projects" : "a project"} · #${t} · ${w} px`, !r.out.length && r.page <= r.W + 1, `page ${r.page}/${r.W} ${r.out.join(" ; ")}`);
+        if (t === "rfis" && scope === "project") check(`Tables fit · the RFIs table is shown · ${w} px`, r.rfis >= 1, `${r.rfis} rows, ${r.stacked} as cards`);
+      }
+      await p.context().close();
+    }
+    // codex R5-07: the table is measured again on changes a width + text-length cache misses. A test table (6 columns
+    // of 20 narrow letters, fits) is put on the page, then: the same number of WIDE letters (same length) → cards;
+    // back to narrow → a table again; a style change the page's MutationObserver can't see (font size) → cards and
+    // back; the box narrowed like a sidebar opening → cards, and widened again → a table; the window to 1000 px → cards.
+    if (!process.env.DEV_TABLES_REPORT) {
+      const p = await H.login(b, "owner", { viewport: { width: 1280, height: 900 } });
+      await open(p, "/hub#overview"); await sleep(1500);
+      const ok = await p.evaluate(() => { const v = [...document.querySelectorAll("[id^='v-']")].find((e) => !e.hidden && e.getClientRects().length); if (!v) return false;
+        const box = document.createElement("div"); box.id = "ub-fit-test"; const w = document.createElement("div"); w.className = "table-wrap"; box.appendChild(w);
+        const cells = (ch) => "<tr>" + Array.from({ length: 6 }, () => `<td>${ch.repeat(20)}</td>`).join("") + "</tr>";
+        w.innerHTML = `<table class="ubc"><thead><tr>${Array.from({ length: 6 }, (_, i) => `<th>C${i}</th>`).join("")}</tr></thead><tbody>${cells("i")}</tbody></table>`;
+        v.prepend(box); return true; });
+      const stacked = async () => { await sleep(400); return p.evaluate(() => document.querySelector("#ub-fit-test table").classList.contains("ub-stack")); };
+      const set = (js) => p.evaluate(js);
+      if (!ok) check("Tables refit · test table placed", false, "no visible view");
+      else {
+        check("Tables refit · a narrow table stays a table", !(await stacked()), "stacked");
+        await set(() => document.querySelectorAll("#ub-fit-test td").forEach((td) => { td.firstChild.nodeValue = "W".repeat(20); }));
+        check("Tables refit · same-length text that no longer fits → cards", await stacked(), "not stacked");
+        await set(() => document.querySelectorAll("#ub-fit-test td").forEach((td) => { td.firstChild.nodeValue = "i".repeat(20); }));
+        check("Tables refit · same-length text that fits again → a table", !(await stacked()), "still stacked");
+        // a stylesheet rule: the cells grow, but nothing inside the table changes (the cells set their own font size)
+        await set(() => { const st = document.createElement("style"); st.id = "ub-fit-test-style"; st.textContent = "#ub-fit-test td{font-size:48px!important}"; document.head.appendChild(st); });
+        check("Tables refit · a font/style change the page can't see as a mutation → cards", await stacked(), "not stacked");
+        await set(() => { document.getElementById("ub-fit-test-style").remove(); });
+        check("Tables refit · style back → a table", !(await stacked()), "still stacked");
+        await set(() => { document.querySelector("#ub-fit-test").style.marginRight = "900px"; });
+        check("Tables refit · the box narrowed (like a sidebar opening) → cards", await stacked(), "not stacked");
+        await set(() => { document.querySelector("#ub-fit-test").style.marginRight = ""; });
+        check("Tables refit · the box widened again → a table", !(await stacked()), "still stacked");
+        // window resizes: at each width the answer must match an independent measurement (class off, overflow?, class back)
+        const truth = () => p.evaluate(() => { const t = document.querySelector("#ub-fit-test table"), w = t.parentElement, had = t.classList.contains("ub-stack");
+          t.classList.remove("ub-stack"); const over = w.scrollWidth > w.clientWidth + 1; if (had) t.classList.add("ub-stack"); return { had, over }; });
+        for (const vw of [1440, 1100, 900, 1280]) { await p.setViewportSize({ width: vw, height: 900 }); await sleep(400); const r = await truth();
+          check(`Tables refit · window ${vw} px: table or cards matches what fits`, r.had === r.over, `cards=${r.had} but too wide=${r.over}`); }
+        const loops = await p.evaluate(() => new Promise((res) => { let n = 0; const t = document.querySelector("#ub-fit-test table"); const mo = new MutationObserver(() => n++); mo.observe(t, { attributes: true, attributeFilter: ["class"] }); setTimeout(() => { mo.disconnect(); res(n); }, 1500); }));
+        check("Tables refit · settles (no measuring loop)", loops <= 2, `${loops} class changes in 1.5 s with nothing changing`);
+      }
+      await p.context().close();
+    }
   }
 
   // ---- The website plans page on a phone (owner report 2026-12-12, iPhone, "122 Adams Way · Unit AR-56R"): the title

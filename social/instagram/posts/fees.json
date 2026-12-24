@@ -1,0 +1,89 @@
+{
+ "slug": "fees-before-building",
+ "slides": [
+  {
+   "type": "cover",
+   "photo": "../adu/prog-110-lawson-overlook-cabin-a5343f84.webp",
+   "kicker": "Field Notes \u00b7 Mountain Village",
+   "title": "What a new home pays before construction starts"
+  },
+  {
+   "type": "text",
+   "kicker": "The example",
+   "title": "A 4,000 sq ft home in Mountain Village, $4 million to build",
+   "body": [
+    "Before the first day of construction, the town and the county collect permits, taxes, a hookup fee and a housing fee.",
+    "Here is the list, line by line."
+   ]
+  },
+  {
+   "type": "text",
+   "kicker": "Permits, taxes and hookup",
+   "title": "$191,482",
+   "rows": [
+    [
+     "Building permit|From the town's fee table",
+     "$22,450"
+    ],
+    [
+     "Plan review|65% of the permit",
+     "$14,593"
+    ],
+    [
+     "Town use tax|4.5% of 40% of the construction value",
+     "$72,000"
+    ],
+    [
+     "County use tax|1% of 40% of the construction value",
+     "$16,000"
+    ],
+    [
+     "Road fee|$1 per square foot",
+     "$4,000"
+    ],
+    [
+     "Water and sewer hookup|Our reading of the 2027 table",
+     "$62,439"
+    ]
+   ]
+  },
+  {
+   "type": "text",
+   "kicker": "The housing fee",
+   "title": "Then the housing fee",
+   "body": [
+    "A one-time fee new homes pay to help house local workers."
+   ],
+   "rows": [
+    [
+     "Permits, taxes and hookup",
+     "$191,482"
+    ],
+    [
+     "Housing fee|County report figure for a 4,000 sq ft Mountain Village home",
+     "$69,690"
+    ],
+    [
+     "Total before construction starts",
+     "$261,172",
+     "total"
+    ]
+   ]
+  },
+  {
+   "type": "text",
+   "kicker": "What it means",
+   "title": "Add up the fees before you settle on a size",
+   "body": [
+    "Hookup fees rise every year. A Mountain Village permit pulled in 2027 pays 2027 rates.",
+    "Every one of our Mountain Village projects started with a list like this."
+   ],
+   "source": "Sources: Mountain Village Town Council packet, Nov. 19, 2026 (2027 fees); San Miguel County Planning Commission packet, Nov. 12, 2026. From our Nov. 27 Field Note."
+  },
+  {
+   "type": "close",
+   "line": "A weekly, sourced read on building in Telluride and Mountain Village.",
+   "cta": "Field Notes at ultrabuildersllc.com"
+  }
+ ]
+}

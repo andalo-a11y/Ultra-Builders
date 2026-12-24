@@ -41,6 +41,7 @@ function hubCode() {
   for (const k of ["PAGE_BASE", "PAGE_JOBCOST", "PAGE_ESTIMATOR", "PAGE_DD_BASE", "PAGE_DD_JOBCOST", "PAGE_DD_ESTIMATOR", "PAGE_GUEST"]) {
     if (!B[k]) problems.push(`${k} is not built: a page fix no longer finds its text (src/hub/bundle.ts)`);
     else if (!B[k].main) problems.push(`${k} could not be split into page + code (src/hub/speed.ts)`);
+    else if ((B[k].main.body.match(/__ubHold\(/g) || []).length !== 4) problems.push(`${k} is missing the keep-my-place hooks: a page fix no longer finds its text (src/hub/keep.ts)`);
   }
   for (const f of files) { try { acorn.parse(f.body, { ecmaVersion: "latest", sourceType: "script" }); } catch (e) { problems.push(`${f.file} does not parse: ${e.message}`); } }
   return { files: [...new Map(files.map((f) => [f.file, f])).values()], problems };

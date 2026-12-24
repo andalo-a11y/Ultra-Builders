@@ -42,7 +42,7 @@ const keys = (p) => p.$$eval("#v-overview .boxes > .box", (bs) => bs.filter((b) 
   // ---- mouse drag: mid-drag shows the dashed outline and a lifted copy, others already moved ----
   // the Today boxes above (hub-today, owner 2026-12-09) push the third box below a 900 px window: bring the boxes up
   // first, or the mouse is "moved" to a point off the screen and the drop never lands (stress test 2026-12-09)
-  await p.evaluate(() => { const b = document.querySelector("#v-overview .boxes > .box"); scrollBy(0, b.getBoundingClientRect().top - 90); }); await sleep(300);
+  await p.evaluate(() => { const b = document.querySelector("#v-overview .boxes > .box"); scrollBy({ top: b.getBoundingClientRect().top - 90, behavior: "instant" }); /* the page glides otherwise, and the handle is measured before it stops */ }); await sleep(300);
   const g = p.locator("#v-overview .boxes > .box").first().locator(".grip");
   const gb = await g.boundingBox(), target = await p.locator("#v-overview .boxes > .box").nth(2).boundingBox();
   await p.mouse.move(gb.x + gb.width / 2, gb.y + gb.height / 2); await p.mouse.down();
@@ -109,7 +109,7 @@ const keys = (p) => p.$$eval("#v-overview .boxes > .box", (bs) => bs.filter((b) 
     return on.length === 3 && tops.size === 1 && bar.length <= 5; }));
   await ph.screenshot({ path: SH + "layout-0-phone-topbar.png" });
   const cdp = await ph.context().newCDPSession(ph);
-  await ph.evaluate(() => { const w = document.querySelector("#v-overview .boxes"); window.scrollBy(0, w.getBoundingClientRect().top - 60); }); await sleep(400);
+  await ph.evaluate(() => { const w = document.querySelector("#v-overview .boxes"); window.scrollBy({ top: w.getBoundingClientRect().top - 60, behavior: "instant" }); }); await sleep(400);
   const hb = await ph.locator("#v-overview .boxes > .box").first().locator(".grip").boundingBox();
   const sb = await ph.locator("#v-overview .boxes > .box").nth(1).boundingBox();
   const x = hb.x + hb.width / 2, y0 = hb.y + hb.height / 2, y1 = sb.y + sb.height * 0.75;

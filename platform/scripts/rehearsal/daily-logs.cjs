@@ -42,6 +42,10 @@ async function openLog(p) {
   await p.goto(H.BASE + "/hub#dailylog"); await hubReady(p);
   await waitFor(async () => p.evaluate(() => { const b = document.querySelector('.side-btn[data-tab="dailylog"]'); return !!b && !b.classList.contains("ub-dl-off"); }), 10000);
   await p.evaluate(() => { const b = document.querySelector('.side-btn[data-tab="dailylog"]'); if (b) b.click(); });
+  // the office opens on the Journal (0059, journal.cjs); this suite is about the log itself
+  await waitFor(async () => (await p.locator("#v-dailylog .ub-dl-seg button").count()) > 0, 10000);
+  const day = p.locator("#v-dailylog .ub-dl-seg button", { hasText: /^(Daily log|Reporte del día)$/ });
+  if (await day.count() && (await day.first().getAttribute("aria-pressed")) !== "true") await day.first().click();
   await waitFor(async () => (await p.locator("#v-dailylog .ub-dl-box").count()) > 0, 10000); await sleep(500);
 }
 // a 95%+ opaque dark box with light text
@@ -319,7 +323,7 @@ function makePortal(email, name, org, kind, screens) {
   check("A published update can't be deleted", delPub.status >= 400 && sql(`select state from client_updates where id = '${up2.id}'`) === "published", delPub.body);
   // Portals page: the Updates screen
   await o.goto(H.BASE + "/portals"); await sleep(1500);
-  check("Portals page offers the client 'Updates from the office' screen", /Updates from the office|Updates/.test(await text(o, "main")));
+  check("Portals page offers the client the Journal screen (their updates show there)", /Journal/.test(await text(o, "main")));
   await shot(o, "12-owner-portals", true);
   // field: can't write or publish client updates
   const fw = await apiPost(fl, { op: "usave", project: PROJ, id: null, version: 0, data: { title: "field", body: "x", from: TODAY, to: TODAY, photos: [] } });

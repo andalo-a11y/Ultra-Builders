@@ -24,7 +24,7 @@ export interface Ctx {
 export const getCtx = cache(async (): Promise<Ctx> => {
   const sb = await supabaseServer();
   // Signed login token, checked locally (no auth-server round trip). The database checks it again.
-  const { data: auth } = await sb.auth.getClaims(undefined, claimsOptions);
+  const { data: auth } = await sb.auth.getClaims(undefined, claimsOptions());
   const claims = auth?.claims;
   if (!claims?.sub) redirect("/login");
   const user = { id: claims.sub, email: typeof claims.email === "string" ? claims.email : "" };

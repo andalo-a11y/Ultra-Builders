@@ -162,7 +162,7 @@ function draw(tab){
     var out = own({data:d, projects:ps, hidden:hid, fmt:F(), head:function(lead){ return head(tab, ps, lead); }, chip:chip,
       row:function(p, r, item){ return rowEl(p, r, tab, item); }, redraw:function(){ draw(tab); }});
     sec.textContent = ""; if (out) sec.appendChild(out); lastView = tab;
-    if (y0 >= 0) window.scrollTo(0, y0);
+    if (y0 >= 0) window.scrollTo({top:y0, behavior:"instant"});
     return;
   }
   var box = mk("div", "panel ub-all-list"), cfg = LISTS[tab], frag = document.createDocumentFragment();
@@ -195,7 +195,7 @@ function draw(tab){
   frag.appendChild(box);
   var y = lastView === tab ? window.scrollY : -1;
   sec.textContent = ""; sec.appendChild(frag); lastView = tab;
-  if (y >= 0) window.scrollTo(0, y);
+  if (y >= 0) window.scrollTo({top:y, behavior:"instant"});
 }
 var want = "";
 function schedule(){ if (raf) return; raf = requestAnimationFrame(function(){ raf = 0; var d = H.allData(); if (H.pid === H.COMPANY && want && want === d.view) draw(want); }); }

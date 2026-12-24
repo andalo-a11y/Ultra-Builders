@@ -18,8 +18,9 @@
 // No HTML from strings in the browser: everything is built with createElement / textContent (security scan check 11).
 // Motion (docs/design/MOTION.md): colour changes on press / hover only, with the motion tokens (fallbacks = their values).
 import { PDF_LIB_SRI, PDF_LIB_URL } from "./drawdraft";
+import { JOURNAL_CORE, JOURNAL_STYLE } from "./journal";
 
-const STYLE = `<style>
+const STYLE = `<style>${JOURNAL_STYLE}
 .side-btn.ub-dl-off{display:none!important}
 #v-dailylog,#v-updates{color:#fff}
 #v-dailylog .ub-dl-box,#v-updates .ub-dl-box{background:rgba(20,19,22,.96);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}
@@ -35,6 +36,7 @@ const STYLE = `<style>
 #v-dailylog .ub-dl-seg button{background:transparent;color:#fff;border:0;padding:8px 14px;min-height:40px;font:inherit;cursor:pointer;
   transition:background-color var(--dur-press,120ms) var(--ease-out,cubic-bezier(0.23,1,0.32,1))}
 #v-dailylog .ub-dl-seg button[aria-pressed="true"]{background:#2d6cdf}
+#v-dailylog .ub-dl-seg{max-width:100%;overflow-x:auto}#v-dailylog .ub-dl-seg button{white-space:nowrap;min-height:44px}
 .ub-dl-chip{display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;background:#2a2930;color:#fff;white-space:nowrap;align-self:flex-start;width:max-content}
 .ub-dl-chip.draft{background:#3a3320;color:#ffd77a}.ub-dl-chip.submitted{background:#1d2c47;color:#9cc3ff}
 .ub-dl-chip.signed_off,.ub-dl-chip.published{background:#15301F;color:#9be3b8}.ub-dl-chip.missing{background:#4a1717;color:#ffb3b3}
@@ -111,17 +113,28 @@ const SCRIPT = `
 (function(){
 "use strict";
 ${COMMON}
-var API = "/api/hub/dailylog";
+${JOURNAL_CORE}
+var API = "/api/hub/dailylog", JAPI = "/api/hub/journal", jOff = false, jn = null;
 var st = {pid:null, date:null, data:null, f:null, ver:0, busy:false, off:false, denied:{}, err:"", mode:"day", list:null, listKey:"", all:null, allKey:"", allMissing:false, ups:null, ed:null, probe:{}, local:false, saving:false};
 var REASONS = ["weather", "decision", "inspection", "material", "sub", "access", "other"];
 var IRES = ["", "passed", "failed", "noshow"], DRES = ["", "arrived", "short", "noshow"];
 function tabBtn(){ return document.querySelector('.side-btn[data-tab="dailylog"]'); }
 function sec(){ return document.getElementById("v-dailylog"); }
-function post(body){
-  return fetch(API, {method:"POST", credentials:"same-origin", headers:{"content-type":"application/json"}, body:JSON.stringify(body)})
+function post(body, url){
+  return fetch(url || API, {method:"POST", credentials:"same-origin", headers:{"content-type":"application/json"}, body:JSON.stringify(body)})
     .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if (!r.ok){ var e = new Error(j.error || "failed"); e.code = j.code || (r.status === 409 ? "conflict" : ""); e.status = r.status; throw e; } return j.data; }); });
 }
 function errText(e){ if (!e) return L("failed"); if (e.code === "conflict") return L("conflict"); if (e.status && e.status !== 500 && e.message && e.message !== "failed") return e.message; return L("failed"); }
+// ---- the Journal (src/hub/journal.ts, 0059): first choice in this tab once the database has it ----
+function theJournal(){
+  return jn || (jn = journal({staff:true,
+    load:function(pid, from, to, cb){ getJ(JAPI + "?project=" + encodeURIComponent(pid) + "&from=" + from + "&to=" + to).then(function(x){
+      if (x.j.off) return cb("off"); if (x.j.denied) return cb(L("notOnJob")); if (!x.ok || !x.j.data) return cb(x.j.error && x.status === 400 ? x.j.error : L("failed")); cb(null, x.j.data); }).catch(function(){ cb(L("offline")); }); },
+    off:function(){ jOff = true; if (st.mode === "journal"){ st.mode = "day"; draw(true); } },
+    post:function(b){ return post(b, JAPI); },
+    team:function(pid, day, cb){ getJ(API + "?project=" + encodeURIComponent(pid) + "&date=" + day).then(function(x){ cb(x.ok && x.j.data || null); }).catch(function(){ cb(null); }); },
+    log:function(day){ st.mode = "day"; go(day); window.scrollTo({top:0, behavior:"instant"}); }}));
+}
 // ---- local copy of unsent work (this phone only) ----
 function lkey(){ return "ubh-dl:" + st.pid + ":" + st.date; }
 function keepLocal(){ try { localStorage.setItem(lkey(), JSON.stringify({v:st.ver, f:st.f, at:Date.now(), send:!!st.wantSend})); st.local = true; } catch(e){} }
@@ -593,12 +606,13 @@ function go(date){ st.date = date; st.data = null; st.f = null; st.err = ""; st.
 var drawn = "";
 function draw(force){
   var s = sec(); if (!s || s.hidden || !st.pid) return;
+  if (st.mode === "journal" && !force && s.querySelector(".jn") && theJournal().pid() === st.pid){ theJournal().tick(); return; }   /* it redraws itself, so half-typed text stays */
   var key = JSON.stringify([st.pid, st.date, st.mode, st.data && st.data.log, !!st.data, st.err]); if (!force && key === drawn) return; drawn = key;
   var y = window.scrollY, root = mk("div", "ub-dl-stack");
   var bar = mk("div", "toolbar ub-dl-bar"), g = mk("div", "grow"); g.appendChild(mk("h2", null, L("title")));
   g.appendChild(mk("span", "muted", st.data && st.data.name ? st.data.name : "")); bar.appendChild(g);
   var seg = mk("div", "ub-dl-seg"); seg.setAttribute("role", "group");
-  [["day", L("mDay")], ["list", L("mList")], ["updates", L("mUpdates")]].concat(canAll() ? [["all", L("mAll")]] : []).forEach(function(m){ var b = mk("button", null, m[1]); b.type = "button"; b.setAttribute("aria-pressed", String(st.mode === m[0]));
+  (jOff ? [] : [["journal", L("mJournal")]]).concat([["day", L("mDay")], ["list", L("mList")], ["updates", L("mUpdates")]], canAll() ? [["all", L("mAll")]] : []).forEach(function(m){ var b = mk("button", null, m[1]); b.type = "button"; b.setAttribute("aria-pressed", String(st.mode === m[0]));
     if (m[0] === "all") b.setAttribute("data-dl-all", "");
     b.addEventListener("click", function(){ st.mode = m[0]; st.ed = null; if (m[0] === "list") loadList(); else if (m[0] === "updates") loadUps(); else if (m[0] === "all") loadAll(); else draw(true); }); seg.appendChild(b); });
   bar.appendChild(seg); root.appendChild(bar);
@@ -612,8 +626,9 @@ function draw(force){
     day.appendChild(mk("span", "mut", fdate(st.date, true)));
     root.appendChild(day);
   }
+  if (st.mode === "journal"){ var jh = mk("div"); root.appendChild(jh); clear(s); s.appendChild(root); theJournal().mount(jh, st.pid); if (force) window.scrollTo({top:y, behavior:"instant"}); return; }
   if (st.mode === "day") drawDay(root); else if (st.mode === "list") drawList(root); else if (st.mode === "all") drawAll(root); else drawUps(root);
-  clear(s); s.appendChild(root); if (force) window.scrollTo(0, y);
+  clear(s); s.appendChild(root); if (force) window.scrollTo({top:y, behavior:"instant"});
 }
 // the page calls this on every render (src/hub/page.ts render())
 window.__ubDailyLog = function(pid, view){
@@ -622,6 +637,8 @@ window.__ubDailyLog = function(pid, view){
     st.pid = pid; st.mode = "day"; st.list = null; st.ups = null; st.ed = null; drawn = "";
     var want = ""; try { want = sessionStorage.getItem("ub-dl-date") || ""; sessionStorage.removeItem("ub-dl-date"); } catch(e){}
     st.date = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(want) && want <= todayIso() ? want : todayIso();
+    // the office opens on the Journal; the crew on today's log to fill in (or whoever followed a link to one day's log)
+    if (canAll() && !jOff && st.date !== want && !waitingKeys().some(function(k){ return k.indexOf("ubh-dl:" + pid + ":") === 0; })) st.mode = "journal";
     st.data = null; st.f = null; st.err = "";
     // /daily-logs (every job) lands here: the All Jobs view first (src/app/hub/route.ts ?dl=all)
     var wantAll = ""; try { wantAll = sessionStorage.getItem("ub-dl-mode") || ""; sessionStorage.removeItem("ub-dl-mode"); } catch(e){}
@@ -670,35 +687,45 @@ const GUEST_SCRIPT = `
 (function(){
 "use strict";
 ${COMMON}
-var st = {pid:null, rows:null, off:false, busy:false, err:false, at:0};
+${JOURNAL_CORE}
+var st = {pid:null, rows:null, days:null, off:false, busy:false, err:false, at:0};
 function q(pid){ var c = window.__ubUpQ; if (!c) return null; return "/api/portal/updates?" + (c.as ? "as=" + encodeURIComponent(c.as) : "c=" + encodeURIComponent(c.c)) + "&project=" + encodeURIComponent(pid); }
 function load(pid, force){
   var url = q(pid); if (!url || st.busy || st.off) return;
   if (!force && st.pid === pid && Date.now() - st.at < 30000) return;
-  if (st.pid !== pid){ st.pid = pid; st.rows = null; st.err = false; }
+  if (st.pid !== pid){ st.pid = pid; st.rows = null; st.days = null; st.err = false; }
   st.busy = true;
   getJ(url).then(function(x){ st.busy = false; st.at = Date.now(); if (st.pid !== pid) return;
     if (x.j.off){ st.off = true; var b = document.querySelector('.side-btn[data-tab="updates"]'); if (b) b.classList.add("ub-dl-off"); return; }
     if (!x.ok || !Array.isArray(x.j.rows)){ st.err = true; draw(); return; }
-    st.err = false; st.rows = x.j.rows; draw(); }).catch(function(){ st.busy = false; st.err = true; draw(); });
+    st.err = false; var was = JSON.stringify([st.rows, st.days]); st.rows = x.j.rows; st.days = Array.isArray(x.j.days) ? x.j.days : x.j.daysError ? st.days : null; var bad = !!x.j.daysError; if (bad !== !!st.jerr){ st.jerr = bad; was = ""; } if (was !== JSON.stringify([st.rows, st.days])){ draw(); jn.tick(true); } }).catch(function(){ st.busy = false; st.err = true; draw(); });
 }
+// the Journal: approved days only, all of them already here (0059)
+function near(l, from, to, up){ var f = l.filter(function(x){ return up ? x.day > to : x.day < from; }); return f.length ? (up ? f[0].day : f[f.length - 1].day) : null; }
+var jn = journal({staff:false, load:function(pid, from, to, cb){ var l = st.days || [];
+  cb(null, {today:todayIso(), share:false, last:l.length ? l[l.length - 1].day : null, prev:near(l, from, to, false), next:near(l, from, to, true),
+    days:l.filter(function(x){ return x.day >= from && x.day <= to; }).map(function(x){ return {day:x.day, text:x.text, photos:x.photos || [], count:(x.photos || []).length, weather:x.weather, state:"shared"}; })}); }});
 function draw(){
   var s = document.getElementById("v-updates"); if (!s || s.hidden) return;
   var root = mk("div", "ub-dl-stack"), bar = mk("div", "toolbar"), g = mk("div", "grow");
   g.appendChild(mk("h2", null, L("gTitle"))); g.appendChild(mk("span", "muted", L("gIntro"))); bar.appendChild(g); root.appendChild(bar);
   if (st.err && !st.rows) root.appendChild(mk("div", "ub-dl-banner bad", L("failed")));
   else if (!st.rows) root.appendChild(mk("p", "mut", L("loading")));
-  else if (!st.rows.length){ var e = mk("div", "ub-dl-box"); e.appendChild(mk("h3", null, L("gNone"))); e.appendChild(mk("p", "mut", L("gNoneP"))); root.appendChild(e); }
-  else st.rows.forEach(function(u){
+  else if (!st.rows.length && !(st.days || []).length && !st.jerr){ var e = mk("div", "ub-dl-box"); e.appendChild(mk("h3", null, L("gNone"))); e.appendChild(mk("p", "mut", L("gNoneP"))); root.appendChild(e); }
+  else {
+  if (st.jerr) root.appendChild(mk("div", "ub-dl-banner bad", L("failed")));
+  var jh = null; if ((st.days || []).length){ jh = mk("div"); root.appendChild(jh); if (st.rows.length) root.appendChild(mk("h2", null, L("gPosts"))); }
+  st.rows.forEach(function(u){
     var b = mk("article", "ub-dl-box ub-up-card"); b.appendChild(mk("h3", null, u.title));
     b.appendChild(mk("span", "mut", fdate(u.from) + " – " + fdate(u.to, true) + (u.publishedAt ? " · " + L("postedOn", {date:new Date(u.publishedAt).toLocaleDateString(LOC())}) : "")));
     b.appendChild(mk("p", "ub-up-body", u.body));
     if ((u.photos || []).length){ var gr = mk("div", "ub-dl-photos"); u.photos.forEach(function(id){ if (!FILE.test(String(id))) return; var a = mk("a"); a.href = "/_blob/" + id; a.target = "_blank"; a.rel = "noopener"; a.setAttribute("aria-label", L("photo")); a.appendChild(thumb(id)); gr.appendChild(a); }); b.appendChild(gr); }
     root.appendChild(b);
-  });
-  clear(s); s.appendChild(root);
+  }); }
+  clear(s); s.appendChild(root); if (jh) jn.mount(jh, st.pid);
 }
-window.__ubUpdates = function(pid, view){ if (!pid || pid === H().COMPANY) return; load(pid, false); if (view === "updates") setTimeout(draw, 0); };
+window.__ubUpdates = function(pid, view){ if (!pid || pid === H().COMPANY) return; load(pid, false); if (view === "updates") setTimeout(function(){ var s = document.getElementById("v-updates"); if (!s || !s.querySelector(".jn") || st.pid !== drawnFor){ drawnFor = st.pid; draw(); } }, 0); };
+var drawnFor = null;
 window.__ubUpdatesKick = function(){ try { window.__ubUpdates(H().pid, null); } catch(e){} };
 })();
 `;
@@ -727,7 +754,7 @@ export const UPDATES_FIXES: Fix[] = [
   {
     name: "updates-tab-button",
     find: BEFORE_CLOSEOUT,
-    replace: `<button class="tab side-btn" role="tab" data-tab="updates" aria-selected="false" aria-label="Updates" type="button">${ICON_UPD}<span class="side-lbl">Updates</span></button>\n    ${BEFORE_CLOSEOUT}`,
+    replace: `<button class="tab side-btn" role="tab" data-tab="updates" aria-selected="false" aria-label="Journal" type="button">${ICON_UPD}<span class="side-lbl">Journal</span></button>\n    ${BEFORE_CLOSEOUT}`,
   },
   { name: "updates-section", find: CLOSEOUT_SEC, replace: `${STYLE}<section id="v-updates" class="stack" hidden></section>${CLOSEOUT_SEC}` },
   { name: "updates-render-hook", find: RENDER, replace: RENDER + "\n  try { if (window.__ubUpdates) window.__ubUpdates(pid, view); } catch(e){}" },

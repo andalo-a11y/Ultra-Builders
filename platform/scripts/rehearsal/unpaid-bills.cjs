@@ -89,7 +89,7 @@ const money = (s) => Number(String(s).replace(/[$,]/g, ""));
     // rows by status rank then the sheet's order
     await o.goto(BASE + "/hub/bills#by-project"); await sleep(500);
     const pGroups = await o.locator("#view-proj .ghead h2").allTextContents();
-    check("project groups by total, the two catch-all buckets last", JSON.stringify(pGroups) === JSON.stringify(["225 Test Ave", "103 Granite Ridge", "— multiple projects (monthly statement)", "— project not assigned"]), JSON.stringify(pGroups));
+    check("project groups by total, the two catch-all buckets last", JSON.stringify(pGroups) === JSON.stringify(["225 Test Ave", "103 Granite Ridge", "— multiple projects (monthly statement)", "— No project name"]), JSON.stringify(pGroups));
     const order = await o.locator('#view-proj .group:has(h2:text-is("225 Test Ave")) tbody tr').evaluateAll((t) => t.map((x) => x.dataset.id));
     check("rows by billing status (funded, personal, holding)", JSON.stringify(order) === '["f002","f008","f003"]', JSON.stringify(order));
     check("title (By Project)", (await o.locator("#title").textContent()) === "Accounts Payable — Unpaid Bills by Project"
